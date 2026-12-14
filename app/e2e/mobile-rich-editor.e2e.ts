@@ -117,6 +117,28 @@ async function expectTouchSized(controls: Locator): Promise<void> {
   }
 }
 
+/** Expects `control` to be shown whole and on top, so a tap anywhere on it lands on it. */
+async function expectTappable(control: Locator): Promise<void> {
+  await control.scrollIntoViewIfNeeded();
+  await expect(control).toBeVisible();
+  const missed = await control.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const points = [
+      [box.left + 8, box.top + 8],
+      [box.left + box.width / 2, box.top + box.height / 2],
+      [box.right - 8, box.bottom - 8],
+    ];
+    return points.filter(([x = 0, y = 0]) => !element.contains(document.elementFromPoint(x, y)));
+  });
+  expect(missed).toEqual([]);
+}
+
+async function boxOf(element: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+  const box = await element.boundingBox();
+  if (box === null) throw new Error(`${element.toString()} is not shown`);
+  return box;
+}
+
 async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   const overflowing = await page.evaluate(() =>
     [document.documentElement, ...document.querySelectorAll(".editor-scroll")]
@@ -375,8 +397,17 @@ test.describe("Mobile rich Note editor", () => {
       expect(findBox.width).toBeGreaterThan(340);
       expect(findBox.x + findBox.width).toBeLessThanOrEqual(390);
 
-      await find.getByRole("textbox", { name: "Find in note" }).fill("apple");
+      // The count's words never squeeze the field or the buttons below a fingertip.
+      const field = find.getByRole("textbox", { name: "Find in note" });
+      await field.fill("zzz");
+      await expect(find.getByRole("status")).toHaveText("No matches");
+      expect((await boxOf(field)).height).toBeGreaterThanOrEqual(44);
+      await expectTouchSized(find.getByRole("button"));
+
+      await field.fill("apple");
       await expect(find.getByRole("status")).toHaveText("1 of 3");
+      expect((await boxOf(field)).height).toBeGreaterThanOrEqual(44);
+      await expectTouchSized(find.getByRole("button"));
       await expect(body.locator(".found")).toHaveCount(3);
       await expect(body.locator(".found.current")).toHaveText("Apple");
       await find.getByRole("button", { name: "Next match" }).tap();
@@ -397,6 +428,117 @@ test.describe("Mobile rich Note editor", () => {
       await expect(find.getByRole("status")).toHaveText("1 of 2");
       await page.keyboard.press("Escape");
       await expect(find).toBeHidden();
+    });
+  });
+
+  test("keeps a file card's save button whole for a long name and inside a Table cell", async ({ startServer }) => {
+    await onPhone(startServer, async (page) => {
+      await newNote(page, "Survey");
+      const body = bodyOf(page);
+      const longName = "quarterly-field-survey-of-the-northern-ridge-orchards-and-meadows-2026.txt";
+
+      const fileChooser = page.waitForEvent("filechooser");
+      await insert(page, "File");
+      await (await fileChooser).setFiles({ name: longName, mimeType: "text/plain", buffer: Buffer.from("Ridge") });
+      const save = body.getByRole("button", { name: `Save a copy of ${longName}` });
+      await expect(save).toBeVisible();
+      await expectTouchSized(save);
+      await expectTappable(save);
+      // The name gives up its room, cut short, rather than the button.
+      const name = body.locator('[data-type="file"] .file-name');
+      expect(await name.evaluate((shown) => shown.scrollWidth > shown.clientWidth)).toBe(true);
+      await expectNoHorizontalOverflow(page);
+
+      await lastLine(page);
+      await insert(page, "Table");
+      const firstCell = body.locator("table th").first();
+      const cellChooser = page.waitForEvent("filechooser");
+      await insert(page, "File");
+      await (await cellChooser).setFiles({ name: "budget.txt", mimeType: "text/plain", buffer: Buffer.from("Costs") });
+      const cellSave = firstCell.getByRole("button", { name: "Save a copy of budget.txt" });
+      await expect(cellSave).toBeVisible();
+      await expectTouchSized(cellSave);
+      await expectTappable(cellSave);
+      const cellBox = await boxOf(firstCell);
+      const saveBox = await boxOf(cellSave);
+      expect(saveBox.x).toBeGreaterThanOrEqual(cellBox.x);
+      expect(saveBox.x + saveBox.width).toBeLessThanOrEqual(cellBox.x + cellBox.width);
+      await expectNoHorizontalOverflow(page);
+    });
+  });
+
+  test("keeps the / menu above the toolbar and out of the way of scrolling and finding", async ({ startServer }) => {
+    await onPhone(startServer, async (page) => {
+      await newNote(page, "Long note");
+      const menu = page.getByRole("listbox", { name: "Insert block" });
+      const popup = menu.locator("..");
+      const toolbar = toolbarOf(page);
+
+      // Opening find takes the menu away, so a tap meant for the find bar cannot pick from it.
+      await page.keyboard.type("/");
+      await expect(menu).toBeVisible();
+      await page.getByRole("button", { name: "Find in note" }).tap();
+      await expect(page.getByRole("search", { name: "Find in note" })).toBeVisible();
+      await expect(menu).toBeHidden();
+      await page.getByRole("button", { name: "Close find" }).tap();
+      await page.keyboard.press("Backspace");
+      await expect(menu).toBeHidden();
+
+      for (let line = 1; line <= 30; line++) {
+        await page.keyboard.type(`Line ${line}`);
+        await page.keyboard.press("Enter");
+      }
+
+      // Typed at the foot of the screen, the menu opens above the line rather than under the toolbar.
+      await page.keyboard.type("/");
+      await expect(menu).toBeVisible();
+      let popupBox = await boxOf(popup);
+      expect(popupBox.y + popupBox.height).toBeLessThanOrEqual((await boxOf(toolbar)).y);
+
+      // An on-screen keyboard lifts the toolbar, and the menu stays above it.
+      await page.keyboard.press("Backspace");
+      await expect(menu).toBeHidden();
+      await page
+        .locator(".mobile")
+        .first()
+        .evaluate((pane: HTMLElement) => {
+          pane.style.setProperty("--keyboard-inset", "300px");
+        });
+      await expect.poll(async () => (await boxOf(toolbar)).y).toBeLessThanOrEqual(844 - 300);
+      await page.keyboard.type("/");
+      await expect(menu).toBeVisible();
+      popupBox = await boxOf(popup);
+      expect(popupBox.height).toBeGreaterThan(44);
+      expect(popupBox.y + popupBox.height).toBeLessThanOrEqual((await boxOf(toolbar)).y);
+
+      // Scrolling the "/" out of view hides the menu, and scrolling back shows it again.
+      const scroller = page.locator(".editor-scroll");
+      await scroller.evaluate((area) => area.scrollTo({ top: 0 }));
+      await expect(menu).toBeHidden();
+      await scroller.evaluate((area) => area.scrollTo({ top: area.scrollHeight }));
+      await expect(menu).toBeVisible();
+    });
+  });
+
+  test("disables linking inside a code block", async ({ startServer }) => {
+    await onPhone(startServer, async (page) => {
+      await newNote(page, "Snippets");
+      await page.keyboard.type("Intro");
+      const linkNote = toolbarOf(page).getByRole("button", { name: "Link note", exact: true });
+      const webLink = toolbarOf(page).getByRole("button", { name: "Link", exact: true });
+      await expect(linkNote).toBeEnabled();
+      await expect(webLink).toBeEnabled();
+
+      await page.keyboard.press("Enter");
+      await tool(page, "Code block");
+      await page.keyboard.type("const answer = 42;");
+      await expect(bodyOf(page).locator("pre")).toContainText("const answer = 42;");
+      await expect(linkNote).toBeDisabled();
+      await expect(webLink).toBeDisabled();
+
+      await bodyOf(page).locator("p").first().tap();
+      await expect(linkNote).toBeEnabled();
+      await expect(webLink).toBeEnabled();
     });
   });
 });

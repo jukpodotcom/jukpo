@@ -31,7 +31,7 @@
   import MediaLinkDialog from "./MediaLinkDialog.svelte";
   import MobileTableBar from "./MobileTableBar.svelte";
   import NoteLinkSheet from "./NoteLinkSheet.svelte";
-  import SuggestionPopup, { type PopupItem } from "./SuggestionPopup.svelte";
+  import SuggestionPopup, { type PopupAnchor, type PopupItem } from "./SuggestionPopup.svelte";
   import TableMenu from "./TableMenu.svelte";
   import WebLinkSheet from "./WebLinkSheet.svelte";
 
@@ -94,6 +94,14 @@
     sheet = opened;
     return true;
   };
+
+  // A code block holds plain text, so neither kind of link can go in one.
+  const linkable = (editor: Editor): boolean => !editor.isActive("codeBlock");
+
+  const opensLink = (opened: "note link" | "web link"): Pick<Tool, "run" | "enabled"> => ({
+    run: (editor) => linkable(editor) && opens(opened)(),
+    enabled: linkable,
+  });
 
   const history: Tool[] = [
     {
@@ -162,7 +170,7 @@
       : [
           [
             { label: "Insert", icon: "plus", run: opens("insert") },
-            { label: "Link note", icon: "file-symlink", run: opens("note link") },
+            { label: "Link note", icon: "file-symlink", ...opensLink("note link") },
           ],
           history,
           "text style",
@@ -173,7 +181,7 @@
             strike,
             code,
             mark("Highlight", "highlighter", "highlight"),
-            { label: "Link", icon: "link", run: opens("web link"), active: (editor) => editor.isActive("link") },
+            { label: "Link", icon: "link", ...opensLink("web link"), active: (editor) => editor.isActive("link") },
           ],
           blocks,
         ],
@@ -248,16 +256,21 @@
   };
 
   // The "/" or "[[" menu that is open, if any, as the popup draws it.
-  let suggestion = $state.raw<{ label: string; items: PopupItem[]; anchor: DOMRect | null }>();
+  let suggestion = $state.raw<{ label: string; items: PopupItem[]; anchor: PopupAnchor | null }>();
   let popup = $state<SuggestionPopup>();
 
   function suggestionRender<Item extends { label: string; section: string; icon: string | null }>(
     label: string,
   ): SuggestionOptions<Item>["render"] {
     const show = (props: SuggestionProps<Item>) => {
+      const typed = props.clientRect;
       suggestion = {
         label,
-        anchor: props.clientRect?.() ?? null,
+        // Live, so the popup follows the typed character as the Note scrolls.
+        anchor:
+          typed === null || typed === undefined
+            ? null
+            : { getBoundingClientRect: () => typed() ?? new DOMRect(), contextElement: props.editor.view.dom },
         items: props.items.map((item) => ({
           label: item.label,
           section: item.section,
@@ -606,7 +619,8 @@
   <BubbleMenuBar {editor} onopenlink={openLink} />
 {/if}
 
-{#if suggestion !== undefined}
+<!-- While finding, the writer types in the find bar, so a menu left open in the Note must not take a tap. -->
+{#if suggestion !== undefined && find === undefined}
   <SuggestionPopup bind:this={popup} label={suggestion.label} items={suggestion.items} anchor={suggestion.anchor} />
 {/if}
 

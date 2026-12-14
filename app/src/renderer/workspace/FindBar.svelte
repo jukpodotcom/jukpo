@@ -132,6 +132,7 @@
   }
 
   .count {
+    flex: none;
     min-width: 72px;
     padding: 0 8px;
     font-size: 12px;
@@ -141,6 +142,7 @@
 
   button {
     display: grid;
+    flex: none;
     place-items: center;
     width: 26px;
     height: 26px;
@@ -171,9 +173,12 @@
       border-radius: 12px;
     }
 
+    /* The field gives up width to the count and buttons, never they to it. */
     input[type="text"] {
-      height: 40px;
-      min-height: 40px;
+      flex: 1;
+      width: 0;
+      height: 44px;
+      min-height: 44px;
       font-size: 16px;
       border-radius: 8px;
     }
