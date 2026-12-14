@@ -178,7 +178,11 @@ Complete the single-user editing, media, navigation, and workspace feature set.
 
 ## Slice 4. Collaboration, roles, rekeying, admin, and lease
 
-Add multi-user sharing, cryptographic key rotation, offline lease protection, and server administration.
+Add multi-user sharing, cryptographic key rotation, offline lease protection, inline Note comments, and server administration.
+
+### Decisions to lock in
+
+- **Inline Note comments and Reader permissions (S4.6, S5.2).** Store comment anchors as a Tiptap `comment` mark (`threadId`) inside `Y.XmlFragment("body")`. Store each thread (`status`, `quote`, and a `Y.Array` of replies) in a sibling `Y.Map("comments")` on `NoteDoc`. Threads inside `NoteDoc` let Editors comment and merge replies through Yjs without new Server routes. If Readers must comment without Editor rights on the Note, store comment threads as separate signed records so the Server enforces Reader permissions independently. In S5.2, export comments to Markdown as Obsidian-compatible highlights and footnotes (`==text==[^c1]`) with indented reply bullets and a hidden `<!-- jukpo-comment ... -->` metadata tag.
 
 ### Issues
 
@@ -210,6 +214,14 @@ Add multi-user sharing, cryptographic key rotation, offline lease protection, an
   - Scope. Adapt **ManageServer** for Mobile settings navigation and touch actions.
   - Depends on. S4.4b, S4.5a.
   - Done when. Mobile viewport admin end-to-end tests pass.
+- **S4.6a. `core/` and `app/` Desktop inline Note comments and threads.**
+  - Scope. Add the `comment` mark (`threadId`) in `Y.XmlFragment("body")` and `Y.Map("comments")` in `NoteDoc` with thread status, quoted text, and a `Y.Array` of replies with each reply's author and timestamp. Build Desktop comment creation, thread popover, reply, and resolve controls.
+  - Depends on. S3.3a, S4.4a.
+  - Done when. Yjs concurrent-reply and overlapping-mark unit tests and Desktop multi-user comment end-to-end tests pass.
+- **S4.6b. `app/` Mobile inline Note comments and threads.**
+  - Scope. Adapt comment creation, thread sheets, reply, and resolve controls for Mobile viewports.
+  - Depends on. S3.3b, S4.4b, S4.6a.
+  - Done when. Mobile viewport comment end-to-end tests pass.
 
 ## Slice 5. Version history, Markdown I/O, backups, polish, and packaging
 
@@ -222,9 +234,9 @@ Finish remaining parity features, operational hardening, performance gates, and 
   - Depends on. S2.8, S4.2.
   - Done when. Property tests for thinning idempotency and end-to-end tests for version diff and restore pass.
 - **S5.2. `app/` Markdown import and export plus print and PDF.**
-  - Scope. Implement lossless GFM Markdown export and import for a single note, folder, or space with `attachments/` and Obsidian-compatible YAML frontmatter for Note properties, plus print (`Cmd/Ctrl+P`) and `printToPDF` for Letter or A4.
-  - Depends on. S3.3, S3.2, S3.7.
-  - Done when. Markdown round-trip unit tests, including YAML frontmatter, and import, export, and print end-to-end suites pass.
+  - Scope. Implement lossless GFM Markdown export and import for a single Note, Folder, or Space with `attachments/` and Obsidian-compatible YAML frontmatter for Note properties. Round-trip inline comments as Obsidian-compatible highlights and footnotes (`==text==[^c1]`), indented reply bullets, and hidden `<!-- jukpo-comment ... -->` metadata tags. Attach multiple footnote markers to shared spans for overlapping comments. Add an export toggle to include open comments, omit resolved threads, or write resolved threads inside a collapsed `> [!note]-` callout. Add print (`Cmd/Ctrl+P`) and `printToPDF` for Letter or A4.
+  - Depends on. S3.2, S3.3, S3.7, S4.6.
+  - Done when. Markdown round-trip unit tests for YAML frontmatter, inline comments, and overlapping comment spans pass alongside import, export, and print end-to-end suites.
 - **S5.3. `server/` and `app/` backups, restore, history recovery, and deploy.**
   - Scope. Implement the nightly backup scheduler with overlap lock and manifest checksums, `back-up` and `restore` CLI commands (with a live-connection guard and `server.history` rotation), cached backup timestamp outside `GET /people` transactions, client post-restore recovery replay, Docker Compose (localhost-bound by default), and Proxmox deploy scripts.
   - Depends on. S4.3, S5.1.
