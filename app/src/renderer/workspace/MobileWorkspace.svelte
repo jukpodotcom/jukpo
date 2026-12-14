@@ -13,6 +13,7 @@
   } from "../../bridge";
   import { createCatalogStore } from "../catalog.svelte";
   import { createOpenNotes } from "../open-notes";
+  import { createSpaceSearch } from "../space-search";
   import { ancestorsOf, isDescendant } from "../tree";
   import { createWorkspaceController, type ActiveSpace } from "../workspace.svelte";
   import AccountsDialog from "./AccountsDialog.svelte";
@@ -24,6 +25,7 @@
   import MobileSpaceContents from "./MobileSpaceContents.svelte";
   import MobileSpaces from "./MobileSpaces.svelte";
   import NameSheet from "./NameSheet.svelte";
+  import SearchPanel from "./SearchPanel.svelte";
 
   let {
     bridge,
@@ -58,12 +60,16 @@
   const workspace = createWorkspaceController(bridge, catalog);
   // svelte-ignore state_referenced_locally
   const openNotes = createOpenNotes(bridge.workspace, (error) => workspace.reportError(error));
+  // svelte-ignore state_referenced_locally
+  const spaceSearch = createSpaceSearch(bridge.workspace, openNotes);
 
   let pane = $state.raw<Pane>({ kind: "spaces" });
   let sheet = $state.raw<Sheet | undefined>(undefined);
   let lookTarget = $state.raw<{ accountId: string; space: SpaceSummary } | undefined>(undefined);
   let iconTarget = $state.raw<{ item: TreeItem; current: string | null } | undefined>(undefined);
   let showAccounts = $state(false);
+  let searchSpaceId = $state<string | undefined>(undefined);
+  let searchPanel = $state<SearchPanel | undefined>(undefined);
   let keyboardInset = $state(0);
 
   const view = $derived.by((): View => {
@@ -87,7 +93,10 @@
       if (event.kind === "catalog-changed") {
         void catalog.refresh();
       } else if (event.kind === "space-changed") {
-        if (workspace.active?.space.id === event.spaceId) void workspace.spaces.reload(event.spaceId);
+        if (workspace.active?.space.id === event.spaceId) {
+          void workspace.spaces.reload(event.spaceId);
+          spaceSearch.refreshIfIdle(searchPanel);
+        }
       } else {
         openNotes.applyRemoteUpdate(event.spaceId, event.noteId, event.update);
       }
@@ -130,6 +139,7 @@
   }
 
   function enterSpace(accountId: string, spaceId: string): void {
+    searchSpaceId = undefined;
     workspace.spaces.enter(accountId, spaceId);
     pane = { kind: "contents", folderId: null };
   }
@@ -147,7 +157,10 @@
         const before = workspace.active?.space.id;
         await workspace.spaces.create(entry.accountId, name);
         const after = workspace.active?.space.id;
-        if (after !== undefined && after !== before) pane = { kind: "contents", folderId: null };
+        if (after !== undefined && after !== before) {
+          searchSpaceId = undefined;
+          pane = { kind: "contents", folderId: null };
+        }
       },
     });
   }
@@ -293,6 +306,7 @@
       onspaceoptions={active.space.role === "owner"
         ? () => showSpaceOptions(active.entry.accountId, active.space)
         : undefined}
+      onsearch={() => (searchSpaceId = active.space.id)}
     />
   {:else}
     {@const { active, note } = view}
@@ -317,6 +331,22 @@
         oncreatepage={async () => (await workspace.items.addNote(note.parentId))?.id}
       />
     {/key}
+  {/if}
+
+  {#if searchSpaceId !== undefined && workspace.active?.space.id === searchSpaceId}
+    {@const spaceId = searchSpaceId}
+    <SearchPanel
+      bind:this={searchPanel}
+      layout="mobile"
+      search={(query) => spaceSearch.search(spaceId, query)}
+      onopen={(noteId) => {
+        searchSpaceId = undefined;
+        const target = workspace.items.notes.find((candidate) => candidate.id === noteId);
+        const fallbackFolderId = pane.kind === "contents" ? pane.folderId : null;
+        pane = { kind: "note", noteId, folderId: target !== undefined ? target.parentId : fallbackFolderId };
+      }}
+      onclose={() => (searchSpaceId = undefined)}
+    />
   {/if}
 
   {#if catalog.error !== undefined || workspace.actionError !== undefined}
@@ -389,7 +419,7 @@
     top: calc(env(safe-area-inset-top) + 56px);
     right: max(16px, env(safe-area-inset-right));
     left: max(16px, env(safe-area-inset-left));
-    z-index: 30;
+    z-index: 60;
     display: flex;
     align-items: center;
     gap: 10px;

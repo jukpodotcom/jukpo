@@ -586,6 +586,17 @@ test.describe("Auth screenshots", () => {
           await expect(page.getByRole("button", { name: /^Fieldwork/ })).toBeVisible();
           await captureThemes(page, dir, "02-space-contents");
 
+          await page.getByRole("button", { name: "Search pages" }).click();
+          const searchPanel = page.getByRole("dialog", { name: "Search pages" });
+          await expect(searchPanel.getByRole("listbox", { name: "Recent pages", exact: true })).toBeVisible();
+          await expect(searchPanel.getByRole("option")).toHaveCount(2);
+          await captureThemes(page, dir, "09-search-recent");
+          await searchPanel.getByRole("combobox", { name: "Search pages" }).fill("ridge");
+          await expect(searchPanel.getByRole("option")).toHaveCount(1);
+          await captureThemes(page, dir, "10-search-results");
+          await searchPanel.getByRole("button", { name: "Cancel" }).click();
+          await expect(searchPanel).toBeHidden();
+
           // Second space with a custom Look, then the Spaces list.
           await page.getByRole("button", { name: "Back to Spaces" }).click();
           await page.getByRole("button", { name: "New space" }).click();

@@ -23,6 +23,7 @@
     onitemoptions,
     oneditspace,
     onspaceoptions,
+    onsearch,
   }: {
     space: SpaceSummary;
     folders: readonly FolderSummary[];
@@ -38,6 +39,7 @@
     onitemoptions: (item: TreeItem, name: string, icon: string | null) => void;
     oneditspace: (() => void) | undefined;
     onspaceoptions: (() => void) | undefined;
+    onsearch: () => void;
   } = $props();
 
   type DraggedItem = { item: TreeItem; name: string; icon: string | null };
@@ -130,6 +132,9 @@
 </script>
 
 <MobileBar {back}>
+  <button type="button" aria-label="Search pages" title="Search pages" onclick={onsearch}>
+    <Icon name="search" />
+  </button>
   {#if onspaceoptions !== undefined}
     <button type="button" aria-label="Space options" title="Space options" onclick={onspaceoptions}>
       <Icon name="more" />
