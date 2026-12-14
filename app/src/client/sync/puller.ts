@@ -81,7 +81,7 @@ export async function pullSpace(
       } else if (record.document === treeDocument) {
         await store.notes.applyRemoteTreeUpdate(spaceId, opened.content, record.at);
       } else {
-        await store.notes.applyRemoteNoteUpdate(spaceId, record.document, opened.content, record.at);
+        await store.notes.applyRemoteNoteUpdate(spaceId, record.document, opened.content, record.at, record.author);
         onNoteUpdated?.(record.document, opened.content);
       }
       applied++;

@@ -196,6 +196,22 @@ export type SpaceTask = {
   checked: boolean;
 };
 
+export type RecentPageEditor = "you" | "other" | "unknown";
+
+export type RecentPage = {
+  accountId: string;
+  spaceId: string;
+  spaceName: string;
+  spaceColor: SpaceColor | null;
+  spaceIcon: string | null;
+  noteId: string;
+  title: string;
+  icon: string | null;
+  updatedAt: number;
+  editedBy: RecentPageEditor;
+  editorName: string | null;
+};
+
 export type WorkspaceBridge = {
   catalog(): Promise<AccountCatalog[]>;
   createSpace(accountId: string, name: string, look?: Partial<SpaceLook>): Promise<SpaceSummary>;
@@ -207,6 +223,8 @@ export type WorkspaceBridge = {
   linkedFrom(spaceId: string, noteId: string): Promise<NoteSummary[]>;
   /** To-do items across all non-deleted, non-erased Pages in the Space. */
   listTasks(spaceId: string): Promise<SpaceTask[]>;
+  /** Most recently updated Pages across all signed-in Accounts' Spaces, with last-editor attribution. */
+  recentPages(limit?: number): Promise<RecentPage[]>;
   /**
    * Pages in the Space (or under `folderId` when set), neither deleted nor erased, holding every word of `query` as a
    * word prefix, title matches first; a blank `query` gives the most recently updated. Any text is a valid query;

@@ -136,13 +136,14 @@ export async function projectTreeViewTx(
     const existing = await tx.query(`select erased from notes where space_id = ? and id = ?`, [spaceId, erasedId]);
     if (existing[0] !== undefined && boolCol(existing[0], "erased")) continue;
     await tx.execute(
-      `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased)
-       values (?, ?, null, '', null, null, null, ?, ?, 1)
+      `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, last_edited_by)
+       values (?, ?, null, '', null, null, null, ?, ?, 1, null)
        on conflict (space_id, id) do update set
          state = null,
          title = '',
          deleted_at = coalesce(notes.deleted_at, excluded.deleted_at),
          erased = 1,
+         last_edited_by = null,
          updated_at = excluded.updated_at`,
       [spaceId, erasedId, now, now],
     );

@@ -276,6 +276,10 @@ test.describe("Auth screenshots", () => {
       await expect(page.getByRole("article", { name: "Fieldwork overview" })).toBeVisible();
       await captureThemes(page, dir, "13-folder-overview");
 
+      await page.getByRole("button", { name: "Home", exact: true }).click();
+      await expect(page.getByRole("article", { name: "Home" })).toBeVisible();
+      await captureThemes(page, dir, "14-home-overview");
+
       expect(app.errors).toEqual([]);
     } finally {
       await app.close();

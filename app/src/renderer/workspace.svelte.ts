@@ -112,7 +112,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     }
   }
 
-  function enterSpace(accountId: string, spaceId: string): void {
+  function enterSpace(accountId: string, spaceId: string): Promise<void> {
     const switching = selectedSpace?.spaceId !== spaceId;
     selectedSpace = { accountId, spaceId };
     actionError = undefined;
@@ -120,7 +120,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
       folders = [];
       notes = [];
     }
-    void loadSpaceContents(spaceId);
+    return loadSpaceContents(spaceId);
   }
 
   async function runAction<T>(task: () => Promise<T>): Promise<T | undefined> {

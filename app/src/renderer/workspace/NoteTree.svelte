@@ -584,7 +584,7 @@
   }
 
   .row.folder {
-    padding-left: calc(28px + var(--depth) * 16px);
+    padding-left: calc(30px + var(--depth) * 16px);
   }
 
   .row.note {

@@ -4,6 +4,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { attachmentBlockTypes, emptyNoteState, NoteDoc, noteLinkTypes, type BlockJson } from "@jukpo/core/note-doc";
 import type { AttachmentStub } from "@jukpo/core/record";
+import { parseEncryptionKey, parseSigningKey } from "@jukpo/core/user-keys";
 import { afterEach, describe, expect, it } from "vitest";
 import { openStore, STORE_SCHEMA_VERSION, type Store } from "../client/store";
 import { createDesktopSqlDriver } from "./sql-driver";
@@ -89,7 +90,7 @@ describe("attachments store", () => {
 
     const store = await openStore(createDesktopSqlDriver(file));
     try {
-      expect(STORE_SCHEMA_VERSION).toBe(5);
+      expect(STORE_SCHEMA_VERSION).toBe(6);
       expect((await store.notes.get(spaceId, note.id))?.title).toBe("Kept");
       const attachmentId = randomUUID();
       await store.attachments.recordLocal({ accountId, spaceId, id: attachmentId, name: "a", mime: "b", size: 1 });
@@ -192,6 +193,56 @@ describe("attachments store", () => {
       expect(await driver.query("select note_id from note_tasks where space_id = ?", [spaceId])).toEqual([]);
     } finally {
       await store.close();
+    }
+  });
+
+  it("tracks last_edited_by across local edits, remote edits, and v5 -> v6 solo-Space backfill", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "jukpo-store-"));
+    dirs.push(dir);
+    const file = path.join(dir, "jukpo.sqlite");
+    const first = await openStore(createDesktopSqlDriver(file));
+    const { accountId, spaceId } = await seed(first);
+    const localNote = await first.notes.create(accountId, spaceId, { title: "Local page" });
+    const remoteNote = await first.notes.create(accountId, spaceId, { title: "Remote page" });
+    const erasedNote = await first.notes.create(accountId, spaceId, { title: "Erased page" });
+    await first.notes.markErased(spaceId, erasedNote.id);
+
+    const collaboratorId = randomUUID();
+    const signingKey = parseSigningKey(new Uint8Array(32).fill(1));
+    const encryptionKey = parseEncryptionKey(new Uint8Array(32).fill(2));
+    if (!signingKey || !encryptionKey) throw new Error("expected valid test keys");
+    await first.knownUsers.pin({
+      serverOrigin: "https://notes.example",
+      userId: collaboratorId,
+      username: "grace",
+      displayName: "Grace Hopper",
+      signingKey,
+      encryptionKey,
+    });
+    await first.notes.applyRemoteNoteUpdate(spaceId, remoteNote.id, emptyNoteState, Date.now() + 10, collaboratorId);
+
+    const recent = await first.notes.recentAcrossSpaces([accountId], 20);
+    expect(recent.map((page) => ({ id: page.noteId, editedBy: page.editedBy, editorName: page.editorName }))).toEqual([
+      { id: remoteNote.id, editedBy: "other", editorName: "Grace Hopper" },
+      { id: localNote.id, editedBy: "you", editorName: null },
+    ]);
+    await first.close();
+
+    // Downgrade to schema v5 (clearing last_edited_by) and verify v5 -> v6 backfills solo-owner Pages.
+    const downgrade = createDesktopSqlDriver(file);
+    await downgrade.execute("update notes set last_edited_by = null");
+    await downgrade.execute("pragma user_version = 5");
+    await downgrade.close();
+
+    const reopened = await openStore(createDesktopSqlDriver(file));
+    try {
+      const backfilled = await reopened.notes.recentAcrossSpaces([accountId], 20);
+      expect(backfilled.map((page) => ({ id: page.noteId, editedBy: page.editedBy }))).toEqual([
+        { id: remoteNote.id, editedBy: "you" },
+        { id: localNote.id, editedBy: "you" },
+      ]);
+    } finally {
+      await reopened.close();
     }
   });
 

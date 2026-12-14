@@ -8,6 +8,7 @@ import type {
   NewAttachment,
   NoteSnapshot,
   NoteSummary,
+  RecentPage,
   SearchResult,
   SpaceContents,
   SpaceLook,
@@ -400,6 +401,13 @@ export function createWorkspaceClient({
       const tasks = await store.notes.tasks(spaceId);
       await requireSpaceAccess(spaceId);
       return tasks;
+    },
+
+    async recentPages(limit = 30): Promise<RecentPage[]> {
+      await syncAccounts();
+      const wanted = Number.isFinite(limit) ? Math.trunc(limit) : 30;
+      const bounded = Math.min(Math.max(wanted, 1), 100);
+      return store.notes.recentAcrossSpaces([...followed.values()], bounded);
     },
 
     async search(

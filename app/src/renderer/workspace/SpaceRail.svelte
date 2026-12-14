@@ -10,6 +10,8 @@
     catalog,
     activeAccountId,
     activeSpaceId,
+    homeActive = false,
+    onhome,
     onenter,
     oncreatespace,
     oneditspace,
@@ -18,6 +20,8 @@
     catalog: readonly AccountCatalog[];
     activeAccountId: string | undefined;
     activeSpaceId: string | undefined;
+    homeActive?: boolean;
+    onhome: () => void;
     onenter: (accountId: string, spaceId: string) => void;
     oncreatespace: (accountId: string, name: string) => void;
     oneditspace: (accountId: string, space: SpaceSummary) => void;
@@ -242,6 +246,24 @@
   <div class="top window-drag"></div>
   <div class="rail-body">
     <div class="spaces" onscroll={() => clearTip()}>
+      <button
+        type="button"
+        class="space"
+        class:current={homeActive}
+        aria-label="Home"
+        aria-current={homeActive ? "page" : undefined}
+        onpointerenter={(event) => showTip(tipForAction("Home", event.currentTarget))}
+        onpointerleave={() => hideTip()}
+        onfocus={(event) => showTip(tipForAction("Home", event.currentTarget))}
+        onblur={() => clearTip()}
+        onmousedown={() => clearTip()}
+        onclick={onhome}
+      >
+        <span class="home-tile" class:active={homeActive} aria-hidden="true">
+          <Icon name="home" />
+        </span>
+      </button>
+      <div class="rail-sep" aria-hidden="true"></div>
       {#each catalog as entry, groupIndex (entry.accountId)}
         {@const canDragGroup = catalog.length > 1}
         <div
@@ -305,7 +327,7 @@
           {/if}
           <ul>
             {#each entry.spaces as space, index (space.id)}
-              {@const current = activeAccountId === entry.accountId && activeSpaceId === space.id}
+              {@const current = !homeActive && activeAccountId === entry.accountId && activeSpaceId === space.id}
               {@const canDrag = entry.spaces.length > 1}
               <li>
                 <button
@@ -607,6 +629,29 @@
 
   .space:hover {
     background: color-mix(in srgb, var(--tx) 6%, transparent);
+  }
+
+  .home-tile {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    color: var(--tx-3);
+    background: var(--bg-3);
+    border-radius: 8px;
+  }
+
+  .space:hover .home-tile,
+  .home-tile.active {
+    color: var(--tx);
+    background: var(--bg-4);
+  }
+
+  .rail-sep {
+    width: 20px;
+    height: 1px;
+    margin: 4px auto;
+    background: var(--bg-4);
   }
 
   .space.current::before {

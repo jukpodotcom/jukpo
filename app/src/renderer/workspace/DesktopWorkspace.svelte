@@ -1,14 +1,16 @@
 <!-- Desktop workspace shell framing the floating note sheet beside SpaceRail and Sidebar. -->
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { CLOSE_FLUSH_BUDGET_MS, type Account, type Bridge, type SpaceSummary, type TreeItem } from "../../bridge";
   import { createCatalogStore } from "../catalog.svelte";
   import { createOpenNotes } from "../open-notes";
+  import type { OpenMode } from "../tabs";
   import { ancestorsOf, noteDisplayTitle } from "../tree";
   import { createWorkspaceController } from "../workspace.svelte";
   import { tooltip } from "../tooltip.svelte";
   import AccountsDialog from "./AccountsDialog.svelte";
   import EditSpaceDialog from "./EditSpaceDialog.svelte";
+  import HomeOverview from "./HomeOverview.svelte";
   import Icon from "./Icon.svelte";
   import IconPicker from "./IconPicker.svelte";
   import NoteEditor from "./NoteEditor.svelte";
@@ -38,7 +40,7 @@
   // svelte-ignore state_referenced_locally
   const openNotes = createOpenNotes(bridge.workspace, (error) => workspace.reportError(error));
 
-  type OverviewTarget = { kind: "space" } | { kind: "folder"; folderId: string };
+  type OverviewTarget = { kind: "home" } | { kind: "space" } | { kind: "folder"; folderId: string };
 
   let lookTarget = $state.raw<{ accountId: string; space: SpaceSummary } | undefined>(undefined);
   let iconTarget = $state.raw<{ item: TreeItem; current: string | null; at: { x: number; y: number } } | undefined>(
@@ -65,12 +67,14 @@
   });
   const showOverview = $derived(overview !== undefined);
 
-  // Search and overview belong to one Space, so both reset when another Space, or none, becomes active.
+  // Search and folder overviews belong to one Space, so they reset when another Space, or none, becomes active.
   $effect(() => {
     void activeSpaceId;
     showSearch = false;
     searchFolderId = undefined;
-    overview = undefined;
+    untrack(() => {
+      if (overview?.kind === "folder") overview = undefined;
+    });
   });
 
   // If the folder currently shown in overview is deleted, fall back cleanly to the Space overview.
@@ -135,6 +139,16 @@
   function dismissBanner(): void {
     workspace.clearError();
     catalog.clearError();
+  }
+
+  async function openRecentPage(accountId: string, spaceId: string, noteId: string, mode: OpenMode): Promise<void> {
+    overview = undefined;
+    if (workspace.active?.space.id !== spaceId || workspace.active?.entry.accountId !== accountId) {
+      await workspace.spaces.enter(accountId, spaceId);
+    }
+    if (workspace.active?.space.id === spaceId) {
+      workspace.tabs.open(noteId, mode);
+    }
   }
 
   async function createNoteAndShow(parentId: string | null, title?: string): Promise<void> {
@@ -208,7 +222,8 @@
       const target = flatSpaces[index];
       if (target !== undefined) {
         event.preventDefault();
-        workspace.spaces.enter(target.accountId, target.space.id);
+        overview = undefined;
+        void workspace.spaces.enter(target.accountId, target.space.id);
       }
       return;
     }
@@ -242,7 +257,12 @@
     catalog={catalog.entries}
     activeAccountId={workspace.active?.entry.accountId}
     activeSpaceId={workspace.active?.space.id}
-    onenter={(accountId, spaceId) => workspace.spaces.enter(accountId, spaceId)}
+    homeActive={overview?.kind === "home"}
+    onhome={() => (overview = { kind: "home" })}
+    onenter={(accountId, spaceId) => {
+      overview = undefined;
+      void workspace.spaces.enter(accountId, spaceId);
+    }}
     oncreatespace={(accountId, name) => void workspace.spaces.create(accountId, name)}
     oneditspace={(accountId, space) => (lookTarget = { accountId, space })}
     onaccounts={() => (showAccounts = true)}
@@ -259,7 +279,7 @@
         notes={workspace.items.notes}
         openNoteId={showOverview ? undefined : workspace.tabs.openNoteId}
         openFolderId={activeOverviewFolder?.id}
-        overviewOpen={showOverview}
+        overviewOpen={overview?.kind === "space" || overview?.kind === "folder"}
         onresize={(px) => workspace.sidebar.resize(px)}
         onhide={() => (workspace.sidebar.open = false)}
         onoverview={() => (overview = { kind: "space" })}
@@ -364,7 +384,9 @@
             </button>
           </div>
           {#if showOverview}
-            {#if activeOverviewFolder !== undefined}
+            {#if overview?.kind === "home"}
+              <span class="crumb current">Home</span>
+            {:else if activeOverviewFolder !== undefined}
               <button
                 type="button"
                 class="crumb crumb-btn"
@@ -418,33 +440,50 @@
         {#if showOverview}
           <div class="note-surface">
             <div class="note-sheet">
-              <SpaceOverview
-                accountId={active.entry.accountId}
-                account={active.entry.account}
-                space={active.space}
-                folder={activeOverviewFolder}
-                folders={workspace.items.folders}
-                notes={workspace.items.notes}
-                {openNotes}
-                {bridge}
-                {canEdit}
-                {tasksVersion}
-                onopen={(noteId, mode) => {
-                  overview = undefined;
-                  workspace.tabs.open(noteId, mode);
-                }}
-                onopenfolder={(folderId) => (overview = { kind: "folder", folderId })}
-                oncreatenote={(parentId, title) => {
-                  void createNoteAndShow(parentId, title);
-                }}
-                oncreatefolder={(parentId, name) => workspace.items.createFolder(parentId, name)}
-                onsearch={() => {
-                  searchFolderId = activeOverviewFolder?.id;
-                  showSearch = true;
-                }}
-                oneditspace={() => (lookTarget = { accountId: active.entry.accountId, space: active.space })}
-                onerror={(error) => workspace.reportError(error)}
-              />
+              {#if overview?.kind === "home"}
+                <HomeOverview
+                  catalog={catalog.entries}
+                  {openNotes}
+                  {bridge}
+                  refreshVersion={tasksVersion}
+                  onopenspace={(accountId, spaceId) => {
+                    overview = { kind: "space" };
+                    void workspace.spaces.enter(accountId, spaceId);
+                  }}
+                  onopenpage={(accountId, spaceId, noteId, mode) => {
+                    void openRecentPage(accountId, spaceId, noteId, mode);
+                  }}
+                  onerror={(error) => workspace.reportError(error)}
+                />
+              {:else}
+                <SpaceOverview
+                  accountId={active.entry.accountId}
+                  account={active.entry.account}
+                  space={active.space}
+                  folder={activeOverviewFolder}
+                  folders={workspace.items.folders}
+                  notes={workspace.items.notes}
+                  {openNotes}
+                  {bridge}
+                  {canEdit}
+                  {tasksVersion}
+                  onopen={(noteId, mode) => {
+                    overview = undefined;
+                    workspace.tabs.open(noteId, mode);
+                  }}
+                  onopenfolder={(folderId) => (overview = { kind: "folder", folderId })}
+                  oncreatenote={(parentId, title) => {
+                    void createNoteAndShow(parentId, title);
+                  }}
+                  oncreatefolder={(parentId, name) => workspace.items.createFolder(parentId, name)}
+                  onsearch={() => {
+                    searchFolderId = activeOverviewFolder?.id;
+                    showSearch = true;
+                  }}
+                  oneditspace={() => (lookTarget = { accountId: active.entry.accountId, space: active.space })}
+                  onerror={(error) => workspace.reportError(error)}
+                />
+              {/if}
             </div>
           </div>
         {:else if workspace.tabs.openNote !== undefined}
