@@ -20,26 +20,6 @@ export function isNoteSort(value: unknown): value is NoteSort {
   return typeof value === "string" && noteSortOptions.some((option) => option.value === value);
 }
 
-const NOTE_SORT_STORAGE_KEY = "jukpo.note-sort.v1";
-
-export function loadNoteSort(): NoteSort {
-  try {
-    const saved = window.localStorage.getItem(NOTE_SORT_STORAGE_KEY);
-    if (isNoteSort(saved)) return saved;
-  } catch {
-    // Storage may be unavailable in restricted contexts.
-  }
-  return "name-asc";
-}
-
-export function saveNoteSort(next: NoteSort): void {
-  try {
-    window.localStorage.setItem(NOTE_SORT_STORAGE_KEY, next);
-  } catch {
-    // Ignore storage quota or restriction errors.
-  }
-}
-
 export type FolderTreeNode = {
   kind: "folder";
   folder: FolderSummary;

@@ -151,8 +151,10 @@ test.describe("Mobile workspace navigation shell", () => {
       await page.keyboard.press("Escape");
       await expect(sortBtn).toBeFocused();
       await sortBtn.click();
-      await page.getByRole("menuitemradio", { name: "Name (Z to A)" }).click();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
       await expect(itemNames).toHaveText(["Scratch", "Fieldwork", "Untitled"]);
+      await expect(sortBtn).toBeFocused();
       await sortBtn.click();
       await expect(page.getByRole("menuitemradio", { name: "Name (Z to A)" })).toHaveAttribute("aria-checked", "true");
       await page.getByRole("menuitemradio", { name: "Name (A to Z)" }).click();

@@ -166,8 +166,12 @@
           }}
         >
           <span class="who-name">
-            <span class="dot {status.tone}" role="img" aria-label={status.statusLabel} title={status.statusLabel}
-            ></span>
+            {#if entry.connection === "connected"}
+              <span class="dot {status.tone}" role="img" aria-label={status.statusLabel} title={status.statusLabel}
+              ></span>
+            {:else}
+              <span class="dot {status.tone}" aria-hidden="true"></span>
+            {/if}
             <span class="who-label">{entry.account.displayName}</span>
           </span>
           <span class="who-server">{entry.account.serverName}</span>

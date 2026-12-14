@@ -61,12 +61,14 @@
     bind:this={popoverEl}
     onclick={(event) => event.stopPropagation()}
   >
-    <div class="picker-head">
-      <h2>Change icon</h2>
-      <button type="button" class="close-btn" aria-label="Close" onclick={onclose}>
-        <Icon name="close" />
-      </button>
-    </div>
+    {#if layout === "mobile"}
+      <div class="picker-head">
+        <h2>Change icon</h2>
+        <button type="button" class="close-btn" aria-label="Close" onclick={onclose}>
+          <Icon name="close" />
+        </button>
+      </div>
+    {/if}
     <IconGrid {current} onchoose={(icon) => pick(icon)} />
     <button type="button" class="reset" onclick={() => pick(null)}>
       <Icon name={kind} />
@@ -94,10 +96,6 @@
     background: var(--bg-2);
     border: 1px solid var(--bg-4);
     border-radius: 8px;
-  }
-
-  .picker-head {
-    display: none;
   }
 
   .close-btn {

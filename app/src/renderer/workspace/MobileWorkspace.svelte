@@ -1,23 +1,22 @@
 <!-- Mobile single-pane workspace: a Spaces → Folders and Notes → Note stack over the shared workspace controller. -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import { SvelteMap } from "svelte/reactivity";
   import {
     CLOSE_FLUSH_BUDGET_MS,
     type Account,
     type AccountCatalog,
     type Bridge,
-    type ConnectionState,
     type FolderSummary,
     type NoteSummary,
     type SpaceSummary,
     type TreeItem,
   } from "../../bridge";
   import { createCatalogStore } from "../catalog.svelte";
-  import { describeConnection } from "../format";
+  import { createConnectionAlerts } from "../connection-alerts.svelte";
+  import { createNoteSortPreference } from "../note-sort-preference.svelte";
   import { createOpenNotes } from "../open-notes";
   import { createSpaceSearch } from "../space-search";
-  import { ancestorsOf, isDescendant, loadNoteSort, noteSortOptions, saveNoteSort, type NoteSort } from "../tree";
+  import { ancestorsOf, isDescendant, noteSortOptions } from "../tree";
   import { createWorkspaceController, type ActiveSpace } from "../workspace.svelte";
   import AccountsDialog from "./AccountsDialog.svelte";
   import ActionSheet from "./ActionSheet.svelte";
@@ -65,6 +64,7 @@
   const openNotes = createOpenNotes(bridge.workspace, (error) => workspace.reportError(error));
   // svelte-ignore state_referenced_locally
   const spaceSearch = createSpaceSearch(bridge.workspace, openNotes);
+  const noteSort = createNoteSortPreference();
 
   let pane = $state.raw<Pane>({ kind: "spaces" });
   let sheet = $state.raw<Sheet | undefined>(undefined);
@@ -73,30 +73,7 @@
   let showAccounts = $state(false);
   let searchSpaceId = $state<string | undefined>(undefined);
   let searchPanel = $state<SearchPanel | undefined>(undefined);
-  let sort = $state<NoteSort>(loadNoteSort());
   let keyboardInset = $state(0);
-  const dismissedConnectionAlerts = new SvelteMap<string, ConnectionState>();
-
-  const connectionAlert = $derived.by(() => {
-    const candidates =
-      view.kind === "spaces" ? catalog.entries : workspace.active !== undefined ? [workspace.active.entry] : [];
-    for (const entry of candidates) {
-      const banner = describeConnection(entry.connection, entry.account.serverName).banner;
-      if (banner === undefined) continue;
-      if (dismissedConnectionAlerts.get(entry.accountId) === entry.connection) continue;
-      return { accountId: entry.accountId, state: entry.connection, ...banner };
-    }
-    return undefined;
-  });
-
-  // Re-arm connection alerts once an Account reconnects so a future disconnect or refusal surfaces again.
-  $effect(() => {
-    for (const entry of catalog.entries) {
-      if (entry.connection === "connected") {
-        dismissedConnectionAlerts.delete(entry.accountId);
-      }
-    }
-  });
 
   const view = $derived.by((): View => {
     const active = workspace.active;
@@ -108,6 +85,12 @@
     }
     return { kind: "contents", active, folder: folderById(pane.folderId) };
   });
+
+  const connectionAlerts = createConnectionAlerts(
+    () => catalog.entries,
+    () => (view.kind === "spaces" ? catalog.entries : workspace.active !== undefined ? [workspace.active.entry] : []),
+  );
+  const connectionAlert = $derived(connectionAlerts.current);
 
   const canEdit = $derived(
     view.kind !== "spaces" && (view.active.space.role === "owner" || view.active.space.role === "editor"),
@@ -191,20 +174,15 @@
     });
   }
 
-  function chooseSort(next: NoteSort): void {
-    sort = next;
-    saveNoteSort(next);
-  }
-
   function showSortMenu(): void {
     sheet = {
       kind: "actions",
       label: "Sort pages",
       actions: noteSortOptions.map((option) => ({
         label: option.label,
-        checked: sort === option.value,
+        checked: noteSort.current === option.value,
         dividerBefore: option.dividerBefore,
-        run: () => chooseSort(option.value),
+        run: () => noteSort.choose(option.value),
       })),
     };
   }
@@ -345,7 +323,7 @@
       folders={workspace.items.folders}
       notes={workspace.items.notes}
       {folder}
-      {sort}
+      sort={noteSort.current}
       {canEdit}
       back={folder === undefined
         ? { to: "Spaces", onclick: () => (pane = { kind: "spaces" }) }
@@ -411,23 +389,12 @@
       <button type="button" class="inline-action" onclick={dismissBanner}>Dismiss</button>
     </div>
   {:else if connectionAlert !== undefined}
-    <div
-      class="banner connection-banner"
-      class:offline={connectionAlert.severity === "offline"}
-      role="status"
-      aria-live="polite"
-    >
+    <div class="banner connection-banner" class:offline={connectionAlert.severity === "offline"} role="status">
       <span>{connectionAlert.message}</span>
       {#if connectionAlert.showAccounts}
         <button type="button" class="inline-action" onclick={() => (showAccounts = true)}>Accounts</button>
       {/if}
-      <button
-        type="button"
-        class="inline-action"
-        onclick={() => dismissedConnectionAlerts.set(connectionAlert.accountId, connectionAlert.state)}
-      >
-        Dismiss
-      </button>
+      <button type="button" class="inline-action" onclick={() => connectionAlerts.dismiss()}>Dismiss</button>
     </div>
   {/if}
   {#if sheet?.kind === "actions"}
@@ -510,6 +477,11 @@
 
   .banner.connection-banner {
     z-index: 30;
+  }
+
+  .banner.offline {
+    color: var(--tx);
+    background: var(--bg-3);
   }
 
   .banner span {

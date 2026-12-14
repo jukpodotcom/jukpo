@@ -570,6 +570,21 @@
     justify-content: flex-end;
   }
 
+  @media (max-width: 520px) {
+    .dialog:not(.mobile) {
+      padding: 20px 18px;
+    }
+
+    .card-main {
+      flex-wrap: wrap;
+    }
+
+    .row-actions {
+      flex-basis: 100%;
+      justify-content: flex-end;
+    }
+  }
+
   @media (pointer: coarse) {
     .close-btn {
       width: 44px;

@@ -1,4 +1,4 @@
-<!-- Touch bottom sheet of actions for one Space, Folder, or Note, kept clear of the home indicator. -->
+<!-- Touch bottom sheet of actions or choices (Space, Folder, Page, Sort, or New), kept clear of the home indicator. -->
 <script lang="ts">
   import { tick } from "svelte";
   import { returnFocus } from "../focus-return";
@@ -36,6 +36,7 @@
   function choose(action: MenuAction): void {
     const top = sheetEl?.getBoundingClientRect().top ?? 0;
     onclose();
+    returnFocus(previous);
     action.run({ x: 0, y: top });
   }
   function trapFocus(event: KeyboardEvent): void {
@@ -44,14 +45,23 @@
       cancel();
       return;
     }
-    if ((event.key === "ArrowDown" || event.key === "ArrowUp") && sheetEl !== undefined) {
+    if (
+      (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") &&
+      sheetEl !== undefined
+    ) {
       const items = [...sheetEl.querySelectorAll<HTMLElement>(".actions button:not([disabled])")];
       if (items.length > 0) {
         event.preventDefault();
-        const active = document.activeElement instanceof HTMLElement ? items.indexOf(document.activeElement) : -1;
-        const step = event.key === "ArrowDown" ? 1 : -1;
-        const from = active === -1 && step < 0 ? 0 : active;
-        items[(from + step + items.length) % items.length]?.focus();
+        if (event.key === "Home") {
+          items[0]?.focus();
+        } else if (event.key === "End") {
+          items[items.length - 1]?.focus();
+        } else {
+          const active = document.activeElement instanceof HTMLElement ? items.indexOf(document.activeElement) : -1;
+          const step = event.key === "ArrowDown" ? 1 : -1;
+          const from = active === -1 && step < 0 ? 0 : active;
+          items[(from + step + items.length) % items.length]?.focus();
+        }
       }
       return;
     }
