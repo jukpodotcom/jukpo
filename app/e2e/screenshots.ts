@@ -204,10 +204,30 @@ test.describe("Auth screenshots", () => {
       await expect(page.getByRole("tooltip")).toHaveCount(0);
       await captureThemes(page, dir, "04-code-block");
 
+      const platform = await page.evaluate(() => document.documentElement.dataset.platform ?? null);
       await page.evaluate(() => {
         document.documentElement.dataset.platform = "mac";
       });
       await captureThemes(page, dir, "02-workspace-mac");
+      await page.evaluate((value) => {
+        if (value === null) delete document.documentElement.dataset.platform;
+        else document.documentElement.dataset.platform = value;
+      }, platform);
+
+      await page.getByRole("navigation", { name: "Space sidebar" }).getByRole("button", { name: "New page" }).click();
+      await page.getByLabel("Page title").fill("Lichen field guide");
+      await page.getByLabel("Page title").press("Enter");
+      await page.keyboard.type("Crustose lichen grows flat on granite, while foliose lichen lifts at its edges.");
+      await page.keyboard.press("ControlOrMeta+K");
+      const search = page.getByRole("dialog", { name: "Search pages" });
+      await expect(search.getByRole("listbox", { name: "Recent pages", exact: true }).getByRole("option")).toHaveCount(
+        2,
+      );
+      await captureThemes(page, dir, "09-search-recent");
+      await search.getByRole("combobox", { name: "Search pages" }).fill("lichen");
+      await expect(search.getByRole("listbox", { name: "Pages", exact: true }).getByRole("option")).toHaveCount(2);
+      await captureThemes(page, dir, "10-search-results");
+      await page.keyboard.press("Escape");
 
       expect(app.errors).toEqual([]);
     } finally {

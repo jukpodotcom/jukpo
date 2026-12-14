@@ -83,6 +83,19 @@ export class NoteDoc {
     return new Set(referencedIds(this.body, linkNames, "note"));
   }
 
+  /**
+   * The body as search reads it, NFC-normalized with one line per Block: its text, the title `titleOf` gives each
+   * linked Page, image captions, and file names.
+   */
+  searchText(titleOf: (noteId: string) => string | undefined): string {
+    return searchableText(this.body, titleOf)
+      .split("\n")
+      .map((line) => line.replace(/\s+/g, " ").trim())
+      .filter((line) => line.length > 0)
+      .join("\n")
+      .normalize("NFC");
+  }
+
   /** Distinct Attachment IDs shown by image or file Blocks anywhere inside this Note. */
   get referencedAttachments(): Set<string> {
     return new Set(referencedIds(this.body, attachmentNames, "attachment"));
@@ -175,6 +188,34 @@ function toYjs(blocks: BlockJson[]): (Y.XmlElement | Y.XmlText)[] {
   }
   flushText();
   return made;
+}
+
+const captionAttribute: ReadonlyMap<string, string> = new Map([
+  [attachmentBlockTypes.image, "alt"],
+  [attachmentBlockTypes.file, "name"],
+]);
+
+// Every Block element starts a line; a Page link, block or inline, reads as its title within the line around it.
+function searchableText(node: Y.XmlFragment | Y.XmlElement, titleOf: (noteId: string) => string | undefined): string {
+  return node
+    .toArray()
+    .map((child) => {
+      if (child instanceof Y.XmlText) return plainRuns(child);
+      if (!(child instanceof Y.XmlElement)) return "";
+      if (linkNames.has(child.nodeName)) {
+        const id: unknown = child.getAttribute("note");
+        return typeof id === "string" ? ` ${titleOf(id) ?? ""} ` : " ";
+      }
+      const attribute = captionAttribute.get(child.nodeName);
+      const caption: unknown = attribute === undefined ? undefined : child.getAttribute(attribute);
+      return `\n${typeof caption === "string" ? caption : ""}\n${searchableText(child, titleOf)}\n`;
+    })
+    .join("");
+}
+
+function plainRuns(text: Y.XmlText): string {
+  const delta: { insert: unknown }[] = text.toDelta();
+  return delta.map(({ insert }) => (typeof insert === "string" ? insert : "")).join("");
 }
 
 function referencedIds(node: Y.XmlFragment | Y.XmlElement, types: ReadonlySet<string>, attribute: string): string[] {

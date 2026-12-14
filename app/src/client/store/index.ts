@@ -8,6 +8,7 @@ import { createMembershipStore, type MembershipStore } from "./membership";
 import { createNotesStore, type NotesStore } from "./notes";
 import { createOutboxStore, type OutboxStore } from "./outbox";
 import { initializeStoreSchema } from "./schema";
+import { createSearchStore, type SearchStore } from "./search";
 import { createSpacesStore, type SpacesStore } from "./spaces";
 
 export type Store = {
@@ -19,6 +20,7 @@ export type Store = {
   membership: MembershipStore;
   knownUsers: KnownUsersStore;
   attachments: AttachmentsStore;
+  search: SearchStore;
   close(): Promise<void>;
 };
 
@@ -33,6 +35,7 @@ export async function openStore(driver: SqlDriver): Promise<Store> {
     membership: createMembershipStore(driver),
     knownUsers: createKnownUsersStore(driver),
     attachments: createAttachmentsStore(driver),
+    search: createSearchStore(driver),
     close: () => driver.close(),
   };
 }
@@ -54,6 +57,7 @@ export type { MembershipStore, StoredMembershipEntry } from "./membership";
 export type { NotesStore, StoredNote, StoredNoteSummary } from "./notes";
 export { MAX_OUTBOX_COALESCE_BYTES, type OutboxItem, type OutboxKind, type OutboxStore } from "./outbox";
 export { STORE_SCHEMA_VERSION } from "./schema";
+export type { SearchStore } from "./search";
 export type {
   AccountSpaceSummary,
   CreateSpaceInput,

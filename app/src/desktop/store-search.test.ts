@@ -1,0 +1,334 @@
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { emptyNoteState, NoteDoc, noteLinkTypes, type BlockJson } from "@jukpo/core/note-doc";
+import { afterEach, describe, expect, it } from "vitest";
+import type { HighlightedText, SearchResult } from "../bridge";
+import type { SqlConnection, SqlDriver } from "../client/ports";
+import { openStore, type Store } from "../client/store";
+import { createDesktopSqlDriver } from "./sql-driver";
+
+const dirs: string[] = [];
+afterEach(async () => {
+  await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
+// Answers as an engine built without FTS5 does, such as the sql.js one behind Mobile's browser build.
+function withoutFts5(driver: SqlDriver): SqlDriver {
+  const hide = (connection: SqlConnection): SqlConnection => ({
+    execute: (sql, params) => connection.execute(sql, params),
+    query: async (sql, params) => (sql.includes("ENABLE_FTS5") ? [{ fts5: 0 }] : connection.query(sql, params)),
+  });
+  return {
+    ...hide(driver),
+    transaction: (fn) => driver.transaction((tx) => fn(hide(tx))),
+    close: () => driver.close(),
+  };
+}
+
+const engines = [
+  { name: "FTS5", driver: (file: string) => createDesktopSqlDriver(file), fts: true },
+  { name: "an engine without FTS5", driver: (file: string) => withoutFts5(createDesktopSqlDriver(file)), fts: false },
+] as const;
+
+const plain = (text: HighlightedText): string => text.map((part) => part.text).join("");
+const marked = (text: HighlightedText): string[] => text.filter((part) => part.match).map((part) => part.text);
+const titles = (results: readonly SearchResult[]): string[] => results.map((result) => plain(result.title));
+
+const paragraph = (text: string): BlockJson => ({ type: "paragraph", content: [{ type: "text", text }] });
+const mention = (noteId: string, before = "", after = ""): BlockJson => ({
+  type: "paragraph",
+  content: [
+    ...(before ? [{ type: "text", text: before }] : []),
+    { type: noteLinkTypes.mention, attrs: { note: noteId } },
+    ...(after ? [{ type: "text", text: after }] : []),
+  ],
+});
+
+/** The Yjs update that gives a Page with `state` this title and body. */
+function editOf(state: Uint8Array, change: { title?: string; blocks?: BlockJson[] }): Uint8Array {
+  const doc = new NoteDoc(state);
+  const updates: Uint8Array[] = [];
+  doc.onEdit((update) => updates.push(update));
+  if (change.title !== undefined) doc.title = change.title;
+  if (change.blocks !== undefined) doc.blocks = change.blocks;
+  doc.destroy();
+  const [update] = updates;
+  if (update === undefined || updates.length > 1) throw new Error("Expected exactly one edit.");
+  return update;
+}
+
+type Space = { store: Store; driver: SqlDriver; accountId: string; spaceId: string };
+
+async function openSpace(driver: SqlDriver): Promise<Space> {
+  const store = await openStore(driver);
+  const account = await store.accounts.upsert({
+    id: randomUUID(),
+    serverOrigin: "https://notes.example",
+    serverName: "The House",
+    userId: randomUUID(),
+    username: "alex",
+    displayName: "Alex",
+    role: "user",
+  });
+  const spaceId = await addSpace(store, account.id);
+  return { store, driver, accountId: account.id, spaceId };
+}
+
+async function addSpace(store: Store, accountId: string): Promise<string> {
+  const id = randomUUID();
+  await store.spaces.create({
+    id,
+    accountId,
+    serverOrigin: "https://notes.example",
+    name: "Personal",
+    color: null,
+    icon: null,
+  });
+  return id;
+}
+
+async function writePage(
+  { store, accountId, spaceId }: Space,
+  page: { title: string; blocks?: BlockJson[]; parentId?: string | null; now?: number },
+  inSpace = spaceId,
+): Promise<string> {
+  const created = await store.notes.create(accountId, inSpace, {
+    title: page.title,
+    parentId: page.parentId ?? null,
+    now: page.now,
+  });
+  if (page.blocks !== undefined) {
+    const update = editOf(created.state, { blocks: page.blocks });
+    await store.notes.saveLocalUpdate(accountId, inSpace, created.id, update, page.now);
+  }
+  return created.id;
+}
+
+async function rename({ store, accountId, spaceId }: Space, noteId: string, title: string): Promise<void> {
+  const note = await store.notes.get(spaceId, noteId);
+  await store.notes.saveLocalUpdate(accountId, spaceId, noteId, editOf(note?.state ?? emptyNoteState, { title }));
+}
+
+describe.each(engines)("Page search on $name", (engine) => {
+  const open = async () => openSpace(engine.driver(":memory:"));
+
+  it("ranks Pages whose title matches above Pages whose body matches, by word prefix", async () => {
+    const space = await open();
+    try {
+      await writePage(space, { title: "Field log", blocks: [paragraph("Saw lichen on the boulders.")], now: 300 });
+      await writePage(space, { title: "Lichen survey", blocks: [paragraph("Grid squares.")], now: 100 });
+      await writePage(space, { title: "Unrelated", blocks: [paragraph("Lichenometry is a dating method.")], now: 200 });
+
+      const results = await space.store.search.query(space.spaceId, "lich", 20);
+      expect(titles(results)[0]).toBe("Lichen survey");
+      expect(new Set(titles(results))).toEqual(new Set(["Lichen survey", "Field log", "Unrelated"]));
+      expect(marked(results[0]?.title ?? [])).toEqual(["Lichen"]);
+
+      const both = await space.store.search.query(space.spaceId, "lichen boulders", 20);
+      expect(titles(both)).toEqual(["Field log"]);
+      expect(marked(both[0]?.snippet ?? [])).toEqual(["lichen", "boulders"]);
+      expect(await space.store.search.query(space.spaceId, "lichens", 20)).toEqual([]);
+    } finally {
+      await space.store.close();
+    }
+  });
+
+  it("matches across case, accents, and composed or decomposed Unicode", async () => {
+    const space = await open();
+    try {
+      await writePage(space, { title: "Café notes", blocks: [paragraph("Crème brûlée recipe")] });
+
+      for (const query of ["cafe", "CAFÉ", "Café", "creme brulee", "BRÛL"]) {
+        expect(titles(await space.store.search.query(space.spaceId, query, 20)), query).toEqual(["Café notes"]);
+      }
+      const [result] = await space.store.search.query(space.spaceId, "creme", 20);
+      expect(marked(result?.snippet ?? [])).toEqual(["Crème"]);
+    } finally {
+      await space.store.close();
+    }
+  });
+
+  it("reads any text as plain words, so search syntax in a query never fails", async () => {
+    const space = await open();
+    try {
+      await writePage(space, { title: "Parser", blocks: [paragraph("foo:bar (baz) and NEAR or NOT")] });
+
+      expect(titles(await space.store.search.query(space.spaceId, "foo:bar (baz)*", 20))).toEqual(["Parser"]);
+      for (const query of ['"', '"foo', "*", "-foo", "NEAR(foo bar)", "title:foo", "foo OR", "AND", "^foo", "{", ")"]) {
+        await expect(space.store.search.query(space.spaceId, query, 20), query).resolves.toBeDefined();
+      }
+      expect(titles(await space.store.search.query(space.spaceId, "near not", 20))).toEqual(["Parser"]);
+      expect(await space.store.search.query(space.spaceId, "!!! ???", 20)).toEqual([]);
+    } finally {
+      await space.store.close();
+    }
+  });
+
+  it("finds a Page by the titles of the Pages it links to, and follows their renames", async () => {
+    const space = await open();
+    try {
+      const trip = await writePage(space, { title: "Alpine trip", now: 100 });
+      const journal = await writePage(space, { title: "Journal", blocks: [mention(trip, "Planning the ")], now: 50 });
+
+      const found = await space.store.search.query(space.spaceId, "alpine", 20);
+      expect(titles(found)).toEqual(["Alpine trip", "Journal"]);
+      expect(plain(found[1]?.snippet ?? [])).toBe("Planning the Alpine trip");
+
+      await rename(space, trip, "Glacier hike");
+      expect(titles(await space.store.search.query(space.spaceId, "glacier", 20))).toEqual(["Glacier hike", "Journal"]);
+      expect(await space.store.search.query(space.spaceId, "alpine", 20)).toEqual([]);
+
+      // A link can arrive before the Page it names; the Page's first title makes the linking Page findable.
+      const later = randomUUID();
+      const linking = await space.store.notes.get(space.spaceId, journal);
+      await space.store.notes.saveLocalUpdate(
+        space.accountId,
+        space.spaceId,
+        journal,
+        editOf(linking?.state ?? emptyNoteState, { blocks: [mention(trip), mention(later)] }),
+      );
+      expect(await space.store.search.query(space.spaceId, "moraine", 20)).toEqual([]);
+      await space.store.notes.applyRemoteNoteUpdate(space.spaceId, later, editOf(emptyNoteState, { title: "Moraine" }));
+      expect(new Set(titles(await space.store.search.query(space.spaceId, "moraine", 20)))).toEqual(
+        new Set(["Moraine", "Journal"]),
+      );
+    } finally {
+      await space.store.close();
+    }
+  });
+
+  it("leaves out deleted and erased Pages, and finds a restored one again", async () => {
+    const space = await open();
+    try {
+      await writePage(space, { title: "Kept", blocks: [paragraph("granite")] });
+      const trashed = await writePage(space, { title: "Trashed", blocks: [paragraph("granite")] });
+      const erased = await writePage(space, { title: "Erased", blocks: [paragraph("granite")] });
+      await writePage(space, { title: "Linker", blocks: [mention(erased, "Was ")] });
+      const search = async (query: string) => titles(await space.store.search.query(space.spaceId, query, 20));
+
+      await space.store.notes.delete(space.accountId, space.spaceId, trashed);
+      await space.store.notes.markErased(space.spaceId, erased);
+      expect(new Set(await search("granite"))).toEqual(new Set(["Kept"]));
+      // Its title leaves the Page that linked to it, too.
+      expect(await search("erased")).toEqual([]);
+      expect(new Set(titles(await space.store.search.query(space.spaceId, "", 20)))).toEqual(
+        new Set(["Kept", "Linker"]),
+      );
+
+      await space.store.notes.restore(space.accountId, space.spaceId, trashed);
+      expect(new Set(await search("granite"))).toEqual(new Set(["Kept", "Trashed"]));
+    } finally {
+      await space.store.close();
+    }
+  });
+
+  it("keeps each Space's Pages to that Space", async () => {
+    const space = await open();
+    try {
+      const other = await addSpace(space.store, space.accountId);
+      await writePage(space, { title: "Ours", blocks: [paragraph("shared word")] });
+      await writePage(space, { title: "Theirs", blocks: [paragraph("shared word")] }, other);
+
+      expect(titles(await space.store.search.query(space.spaceId, "shared", 20))).toEqual(["Ours"]);
+      expect(titles(await space.store.search.query(other, "shared", 20))).toEqual(["Theirs"]);
+      expect(titles(await space.store.search.query(other, "", 20))).toEqual(["Theirs"]);
+    } finally {
+      await space.store.close();
+    }
+  });
+
+  it("lists recent Pages for a blank query, newest first, with their Folders and no snippet", async () => {
+    const space = await open();
+    try {
+      const outer = await space.store.folders.create(space.accountId, space.spaceId, { name: "Field" });
+      const inner = await space.store.folders.create(space.accountId, space.spaceId, {
+        name: "2026",
+        parentId: outer.id,
+      });
+      await writePage(space, { title: "Oldest", now: 100 });
+      await writePage(space, { title: "Newest", parentId: inner.id, now: 300 });
+      await writePage(space, { title: "Middle", now: 200 });
+
+      const recent = await space.store.search.query(space.spaceId, "   ", 2);
+      expect(titles(recent)).toEqual(["Newest", "Middle"]);
+      expect(recent[0]).toMatchObject({ folderPath: ["Field", "2026"], snippet: [], icon: null, updatedAt: 300 });
+      expect(recent[0]?.title).toEqual([{ text: "Newest", match: false }]);
+      expect(recent[1]?.folderPath).toEqual([]);
+    } finally {
+      await space.store.close();
+    }
+  });
+
+  it("returns a snippet around the first match, marking each matched word", async () => {
+    const space = await open();
+    try {
+      const filler = "Lorem ipsum dolor sit amet consectetur ".repeat(6);
+      await writePage(space, {
+        title: "Long",
+        blocks: [paragraph(`${filler}the quartz vein runs north.`), paragraph(filler)],
+      });
+      await writePage(space, { title: "Quartz", blocks: [paragraph("Opening line."), paragraph("Second line.")] });
+
+      const [long] = await space.store.search.query(space.spaceId, "vein", 20);
+      const snippet = long?.snippet ?? [];
+      expect(snippet[0]).toEqual({ text: "…", match: false });
+      expect(snippet.at(-1)).toEqual({ text: "…", match: false });
+      expect(marked(snippet)).toEqual(["vein"]);
+      expect(plain(snippet)).toContain("the quartz vein runs north.");
+
+      const titleOnly = await space.store.search.query(space.spaceId, "quartz", 20);
+      expect(titles(titleOnly)).toEqual(["Quartz", "Long"]);
+      expect(plain(titleOnly[0]?.snippet ?? [])).toBe("Opening line. · Second line.");
+    } finally {
+      await space.store.close();
+    }
+  });
+
+  it("drops a removed Space's Pages from the index", async () => {
+    const space = await open();
+    try {
+      await writePage(space, { title: "Gone soon", blocks: [paragraph("basalt")] });
+      await space.store.spaces.detachAccount(space.accountId, space.spaceId);
+      expect(await space.driver.query(`select * from note_search`)).toEqual([]);
+      if (engine.fts) {
+        expect(await space.driver.query(`select rowid from notes_fts where notes_fts match 'basalt'`)).toEqual([]);
+        await space.driver.execute(`insert into notes_fts (notes_fts, rank) values ('integrity-check', 1)`);
+      }
+    } finally {
+      await space.store.close();
+    }
+  });
+
+  it("indexes every stored Page when a version 3 database upgrades", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "jukpo-search-"));
+    dirs.push(dir);
+    const file = path.join(dir, "jukpo.sqlite");
+    const first = await openSpace(engine.driver(file));
+    const trip = await writePage(first, { title: "Alpine trip" });
+    await writePage(first, { title: "Journal", blocks: [mention(trip, "Off on the "), paragraph("Pack crampons")] });
+    await first.store.close();
+
+    const downgrade = createDesktopSqlDriver(file);
+    for (const statement of [
+      "drop trigger if exists note_search_after_insert",
+      "drop trigger if exists note_search_after_update",
+      "drop trigger if exists note_search_after_delete",
+      "drop table if exists notes_fts",
+      "drop table note_search",
+      "pragma user_version = 3",
+    ]) {
+      await downgrade.execute(statement);
+    }
+    await downgrade.close();
+
+    const store = await openStore(engine.driver(file));
+    try {
+      expect(titles(await store.search.query(first.spaceId, "crampons", 20))).toEqual(["Journal"]);
+      expect(titles(await store.search.query(first.spaceId, "alpine", 20))).toEqual(["Alpine trip", "Journal"]);
+    } finally {
+      await store.close();
+    }
+  });
+});

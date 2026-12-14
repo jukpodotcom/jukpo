@@ -128,6 +128,21 @@ export type NoteSnapshot = {
   updatedAt: number;
 };
 
+/** Text split into the runs a search matched and the runs around them, so a view marks matches without HTML. */
+export type HighlightedText = readonly { readonly text: string; readonly match: boolean }[];
+
+/** A Page found by search; a blank query finds recent Pages, with nothing matched and no snippet. */
+export type SearchResult = {
+  noteId: string;
+  title: HighlightedText;
+  icon: string | null;
+  /** Names of the Folders holding the Page, outermost first. */
+  folderPath: readonly string[];
+  updatedAt: number;
+  /** A stretch of the body around its first match, or its opening when only the title matched. */
+  snippet: HighlightedText;
+};
+
 export type SpaceContents = {
   spaceId: string;
   folders: FolderSummary[];
@@ -180,6 +195,11 @@ export type WorkspaceBridge = {
   loadNote(spaceId: string, noteId: string): Promise<NoteSnapshot | undefined>;
   /** Notes that link to the Note and are neither deleted nor erased, most recently updated first. */
   linkedFrom(spaceId: string, noteId: string): Promise<NoteSummary[]>;
+  /**
+   * Pages in the Space, neither deleted nor erased, holding every word of `query` as a word prefix, title matches
+   * first; a blank `query` gives the most recently updated. Any text is a valid query; `limit` defaults to 20.
+   */
+  search(spaceId: string, query: string, limit?: number): Promise<SearchResult[]>;
   createFolder(accountId: string, spaceId: string, parentId: string | null, name: string): Promise<FolderSummary>;
   renameFolder(accountId: string, spaceId: string, folderId: string, name: string): Promise<void>;
   createNote(accountId: string, spaceId: string, parentId: string | null, title?: string): Promise<NoteSummary>;
@@ -303,6 +323,9 @@ export const isNullableId = (value: unknown): value is string | null =>
 
 export const isOptionalString = (value: unknown): value is string | undefined =>
   value === undefined || typeof value === "string";
+
+export const isOptionalPositiveInteger = (value: unknown): value is number | undefined =>
+  value === undefined || (typeof value === "number" && Number.isSafeInteger(value) && value > 0);
 
 export function isTreeItem(value: unknown): value is TreeItem {
   if (!hasExactKeys(value, ["kind", "id"])) return false;

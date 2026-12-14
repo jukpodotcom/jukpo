@@ -11,6 +11,7 @@
   import Icon from "./Icon.svelte";
   import IconPicker from "./IconPicker.svelte";
   import NoteEditor from "./NoteEditor.svelte";
+  import SearchPanel from "./SearchPanel.svelte";
   import Sidebar from "./Sidebar.svelte";
   import SpaceRail from "./SpaceRail.svelte";
   import TabBar from "./TabBar.svelte";
@@ -39,6 +40,7 @@
     undefined,
   );
   let showAccounts = $state(false);
+  let showSearch = $state(false);
 
   const flatSpaces = $derived(
     catalog.entries.flatMap((entry) => entry.spaces.map((space) => ({ accountId: entry.accountId, space }))),
@@ -107,9 +109,16 @@
   }
 
   function handleKeydown(event: KeyboardEvent): void {
-    if (showAccounts || lookTarget !== undefined || iconTarget !== undefined) return;
+    if (showAccounts || showSearch || lookTarget !== undefined || iconTarget !== undefined) return;
     const target = event.target instanceof HTMLElement ? event.target : null;
     if (target !== null && target.closest("dialog, [role='dialog']") !== null) return;
+    // Search opens even while writing, as Cmd/Ctrl+K means nothing in a text field.
+    const plainMod = (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
+    if (plainMod && event.key.toLowerCase() === "k" && workspace.active !== undefined) {
+      event.preventDefault();
+      showSearch = true;
+      return;
+    }
     const inText = target !== null && target.closest("input, textarea, select, [contenteditable]") !== null;
     const step = historyStep(event, inText);
     if (step !== undefined && workspace.active !== undefined) {
@@ -181,6 +190,7 @@
         onmove={(item, parentId) => void workspace.items.move(item, parentId)}
         ondelete={(item) => void workspace.items.remove(item)}
         oneditspace={() => (lookTarget = { accountId: active.entry.accountId, space: active.space })}
+        onsearch={() => (showSearch = true)}
       />
     {/key}
   {/if}
@@ -335,6 +345,22 @@
     {/if}
   </main>
 </div>
+
+{#if showSearch && workspace.active !== undefined}
+  {@const spaceId = workspace.active.space.id}
+  <SearchPanel
+    search={async (query) => {
+      // Saves the open Page's latest edits first, so search reads what is on screen.
+      await openNotes.flushAll();
+      return bridge.workspace.search(spaceId, query);
+    }}
+    onopen={(noteId, mode) => {
+      showSearch = false;
+      workspace.tabs.open(noteId, mode);
+    }}
+    onclose={() => (showSearch = false)}
+  />
+{/if}
 
 {#if lookTarget !== undefined}
   <EditSpaceDialog

@@ -3,6 +3,7 @@ import { treeDocument } from "@jukpo/core/record";
 import { SpaceTree, type NoteStates, type TreeEdit, type TreeView } from "@jukpo/core/space-tree";
 import type { SqlConnection } from "../ports";
 import { enqueueChangeTx } from "./outbox";
+import { forgetPageTx } from "./search";
 import { boolCol, bytesCol, nullableBytesCol, numberCol, stringCol } from "./schema";
 
 export async function applyTreeEditTx(
@@ -135,5 +136,6 @@ export async function projectTreeViewTx(
          updated_at = excluded.updated_at`,
       [spaceId, erasedId, now, now],
     );
+    await forgetPageTx(tx, spaceId, erasedId);
   }
 }

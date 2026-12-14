@@ -232,3 +232,73 @@ describe("NoteDoc blocks", () => {
     note.destroy();
   });
 });
+
+describe("NoteDoc searchText", () => {
+  const cell = (text: string): BlockJson => ({
+    type: "tableCell",
+    content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+  });
+  const paragraph = (...content: BlockJson[]): BlockJson => ({ type: "paragraph", content });
+  const text = (value: string): BlockJson => ({ type: "text", text: value });
+
+  function searchTextOf(blocks: BlockJson[], titles: Record<string, string> = {}): string {
+    const note = new NoteDoc(emptyNoteState);
+    note.blocks = blocks;
+    const found = note.searchText((id) => titles[id]);
+    note.destroy();
+    return found;
+  }
+
+  it("puts each Block on its own line so words in adjacent Blocks never join", () => {
+    const found = searchTextOf([
+      { type: "heading", attrs: { level: 1 }, content: [text("Ridge")] },
+      paragraph(text("north"), { type: "text", text: "ern", marks: [{ type: "bold" }] }),
+      {
+        type: "bulletList",
+        content: [{ type: "listItem", content: [paragraph(text("first"))] }],
+      },
+      {
+        type: "taskList",
+        content: [{ type: "taskItem", attrs: { checked: true }, content: [paragraph(text("second"))] }],
+      },
+      { type: "blockquote", content: [paragraph(text("quoted"))] },
+      { type: "callout", attrs: { tone: "note" }, content: [paragraph(text("aside"))] },
+      { type: "table", content: [{ type: "tableRow", content: [cell("left"), cell("right")] }] },
+      { type: "codeBlock", content: [text("let a = 1;\nlet b = 2;")] },
+      { type: "horizontalRule" },
+    ]);
+    expect(found).toBe(
+      ["Ridge", "northern", "first", "second", "quoted", "aside", "left", "right", "let a = 1;", "let b = 2;"].join(
+        "\n",
+      ),
+    );
+  });
+
+  it("reads linked Pages as their titles, and images and files as their captions and names", () => {
+    const found = searchTextOf(
+      [
+        paragraph(text("See"), { type: noteLinkTypes.mention, attrs: { note: trip } }, text("now")),
+        { type: noteLinkTypes.block, attrs: { note: packing } },
+        paragraph(text("Gone:"), { type: noteLinkTypes.mention, attrs: { note: journal } }),
+        { type: attachmentBlockTypes.image, attrs: { attachment: "a1", alt: "Lichen on granite" } },
+        { type: attachmentBlockTypes.image, attrs: { src: "https://example.com/x.png" } },
+        { type: attachmentBlockTypes.file, attrs: { attachment: "a2", name: "survey-grid.pdf" } },
+      ],
+      { [trip]: "Alpine trip", [packing]: "Packing list" },
+    );
+    expect(found).toBe(
+      ["See Alpine trip now", "Packing list", "Gone:", "Lichen on granite", "survey-grid.pdf"].join("\n"),
+    );
+  });
+
+  it("normalizes text to NFC so composed and decomposed accents search alike", () => {
+    const decomposed = "Café résumé";
+    const found = searchTextOf([paragraph(text(decomposed))], {});
+    expect(found).toBe("Café résumé");
+    expect(found).toBe(decomposed.normalize("NFC"));
+  });
+
+  it("is empty for an empty body", () => {
+    expect(searchTextOf([])).toBe("");
+  });
+});

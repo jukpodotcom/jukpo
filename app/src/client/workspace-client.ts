@@ -8,6 +8,7 @@ import type {
   NewAttachment,
   NoteSnapshot,
   NoteSummary,
+  SearchResult,
   SpaceContents,
   SpaceLook,
   SpaceLookChange,
@@ -66,6 +67,10 @@ export type WorkspaceClient = WorkspaceBridge & {
   stopAccount(origin: string, username: string): void;
   stopAll(): void;
 };
+
+const defaultSearchLimit = 20;
+const maxSearchLimit = 50;
+const maxQueryLength = 500;
 
 const accountKey = (origin: string, username: string): string => `${origin}\n${username}`;
 
@@ -388,6 +393,14 @@ export function createWorkspaceClient({
       const notes = await store.notes.linkedFrom(spaceId, noteId);
       await requireSpaceAccess(spaceId);
       return notes.map(toNoteSummary);
+    },
+
+    async search(spaceId: string, query: string, limit = defaultSearchLimit): Promise<SearchResult[]> {
+      await requireSpaceAccess(spaceId);
+      const clamped = Math.min(Math.max(Math.trunc(limit), 1), maxSearchLimit);
+      const results = await store.search.query(spaceId, query.slice(0, maxQueryLength), clamped);
+      await requireSpaceAccess(spaceId);
+      return results;
     },
 
     async createFolder(

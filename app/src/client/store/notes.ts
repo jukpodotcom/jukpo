@@ -1,9 +1,10 @@
 // CRDT-primary Note persistence, SQL projections, remote merges, and atomic outbox queueing.
-// Every write that changes a Note's body also replaces its materialized links and Attachment references.
+// Every write that changes a Note's body also replaces its materialized links, Attachment references, and search entry.
 import { emptyNoteState, NoteDoc } from "@jukpo/core/note-doc";
 import type { SqlDriver, SqlRow } from "../ports";
 import { dropNoteReferencesTx, storeNoteReferencesTx, type ReferenceChanges } from "./note-references";
 import { enqueueChangeTx } from "./outbox";
+import { forgetPageTx, indexPageTx } from "./search";
 import { boolCol, nullableBytesCol, nullableNumberCol, nullableStringCol, numberCol, stringCol } from "./schema";
 import { applyRemoteTreeUpdateTx, applyTreeEditTx, reprojectTreeTx } from "./tree-projection";
 
@@ -89,6 +90,12 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
            values (?, ?, ?, ?, ?, null, ?, ?, null, 0)`,
           [spaceId, id, state, title, input.parentId ?? null, now, now],
         );
+        const created = new NoteDoc(state);
+        try {
+          await indexPageTx(tx, spaceId, id, created);
+        } finally {
+          created.destroy();
+        }
         await applyTreeEditTx(
           tx,
           accountId,
@@ -172,6 +179,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
             noteId,
           ]);
           references = await storeNoteReferencesTx(tx, spaceId, noteId, doc);
+          await indexPageTx(tx, spaceId, noteId, doc);
         } finally {
           doc.destroy();
         }
@@ -223,6 +231,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
               ]);
             }
             await storeNoteReferencesTx(tx, spaceId, noteId, doc);
+            await indexPageTx(tx, spaceId, noteId, doc);
           } finally {
             doc.destroy();
           }
@@ -292,6 +301,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
           [spaceId, noteId, now, now],
         );
         await dropNoteReferencesTx(tx, spaceId, noteId);
+        await forgetPageTx(tx, spaceId, noteId);
       });
     },
   };
