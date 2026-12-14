@@ -222,12 +222,18 @@
               {#key `${active.entry.accountId}:${active.space.id}:${note.id}`}
                 <NoteEditor
                   notes={openNotes}
+                  {bridge}
                   accountId={active.entry.accountId}
                   spaceId={active.space.id}
                   noteId={note.id}
+                  spaceNotes={workspace.items.notes}
+                  spaceFolders={workspace.items.folders}
+                  people={workspace.people}
                   {canEdit}
                   ontitle={(noteId, title) => workspace.items.showLiveTitle(noteId, title)}
                   onerror={(error) => workspace.reportError(error)}
+                  onopen={(noteId, mode) => workspace.tabs.open(noteId, mode)}
+                  oncreatepage={async () => (await workspace.items.addNote(note.parentId))?.id}
                 >
                   {#snippet leading()}
                     {#if canEdit}

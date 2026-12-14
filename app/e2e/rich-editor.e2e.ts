@@ -1,0 +1,381 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { launchApp, type LaunchedApp } from "./launch";
+import { test, type RunningServer } from "./real-server";
+import { confirmRecoveryKey } from "./recovery";
+
+const password = "rich-editor-pass-1";
+
+async function setUpAdmin(page: Page, server: RunningServer): Promise<void> {
+  await page.getByLabel("Server address or invite link").fill(server.origin);
+  await page.getByRole("button", { name: "Connect to Server" }).click();
+  await page.getByLabel("Setup code").fill(server.setupCode);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("Server name").fill("Studio");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("Username").fill("ada");
+  await page.getByLabel("Display name (optional)").fill("Ada Lovelace");
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel("Confirm password").fill(password);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await confirmRecoveryKey(page);
+  await expect(page.getByRole("button", { name: "Personal", exact: true })).toBeVisible();
+}
+
+const sidebarOf = (page: Page): Locator => page.getByRole("navigation", { name: "Space sidebar" });
+const bodyOf = (page: Page): Locator => page.getByRole("textbox", { name: "Note body" });
+
+/** Creates a Note, names it, and leaves the cursor at the start of its body. */
+async function newNote(page: Page, title: string): Promise<void> {
+  await sidebarOf(page).getByRole("button", { name: "New note" }).click();
+  await page.getByLabel("Note title").fill(title);
+  await expect(page.getByRole("tab", { name: title })).toBeVisible();
+  await page.getByLabel("Note title").press("Enter");
+}
+
+/** Types "/" and `query`, then picks `option` from the menu that opens. */
+async function slash(page: Page, query: string, option: string): Promise<void> {
+  await page.keyboard.type(`/${query}`);
+  const menu = page.getByRole("listbox", { name: "Insert block" });
+  await expect(menu.getByRole("option", { name: option, exact: true })).toBeVisible();
+  await menu.getByRole("option", { name: option, exact: true }).click();
+  await expect(menu).toBeHidden();
+}
+
+/** Types "@" and `query`, then picks `option` with Enter, as a writer would without leaving the keyboard. */
+async function mention(page: Page, query: string, option: string): Promise<void> {
+  await page.keyboard.type(`@${query}`);
+  const menu = page.getByRole("listbox", { name: "Mention" });
+  await expect(menu.getByRole("option", { name: option, exact: true })).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(menu).toBeHidden();
+}
+
+// Puts the cursor in the empty line every body keeps after its last Block.
+async function lastLine(page: Page): Promise<void> {
+  await bodyOf(page).locator(":scope > p").last().click();
+}
+
+// Selects `word` in the Note body the way a double-click would, since ProseMirror follows the page's selection.
+async function selectWord(page: Page, word: string): Promise<void> {
+  await bodyOf(page).evaluate((body, word) => {
+    const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+    for (let text = walker.nextNode(); text !== null; text = walker.nextNode()) {
+      const at = text.textContent?.indexOf(word) ?? -1;
+      if (at < 0) continue;
+      const range = document.createRange();
+      range.setStart(text, at);
+      range.setEnd(text, at + word.length);
+      document.getSelection()?.removeAllRanges();
+      document.getSelection()?.addRange(range);
+      return;
+    }
+    throw new Error(`No "${word}" in the Note body`);
+  }, word);
+}
+
+/** A 2 × 2 red PNG. */
+const png = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP4z8DwnwGM/zMwAAAf7gP9NRsAMwAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+/** A one-page, 200 × 100 point PDF filled with a red rectangle. */
+function redRectanglePdf(): Buffer {
+  const content = "1 0 0 rg 0 0 200 100 re f";
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R /Resources << >> >>",
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets: number[] = [];
+  objects.forEach((body, index) => {
+    offsets.push(pdf.length);
+    pdf += `${index + 1} 0 obj\n${body}\nendobj\n`;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const offset of offsets) pdf += `${String(offset).padStart(10, "0")} 00000 n \n`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(pdf);
+}
+
+// Picks `file` in the file chooser that choosing the "/" menu's `option` opens.
+async function upload(page: Page, option: string, file: { name: string; mimeType: string; buffer: Buffer }) {
+  const chooser = page.waitForEvent("filechooser");
+  await slash(page, option.toLowerCase(), option);
+  await (await chooser).setFiles(file);
+}
+
+async function withApp(server: () => Promise<RunningServer>, run: (app: LaunchedApp) => Promise<void>) {
+  const running = await server();
+  const app = await launchApp();
+  try {
+    await setUpAdmin(app.page, running);
+    await run(app);
+    expect(app.errors).toEqual([]);
+  } finally {
+    await app.close();
+  }
+}
+
+test.describe("Desktop rich Note editor", () => {
+  test("adds Callouts, resizable Tables, Dividers, and Pages from the slash menu", async ({ startServer }) => {
+    await withApp(startServer, async ({ page }) => {
+      await newNote(page, "Trip plan");
+      const body = bodyOf(page);
+
+      await slash(page, "call", "Callout");
+      await page.keyboard.type("Remember the passports");
+      const callout = body.locator('[data-type="callout"]');
+      await expect(callout).toContainText("Remember the passports");
+      await expect(callout.getByRole("button", { name: "Change callout icon" })).toHaveText("💡");
+      await callout.getByRole("button", { name: "Change callout icon" }).click();
+      await page.getByRole("menu", { name: "Callout icons" }).getByRole("menuitem", { name: "⚠️" }).click();
+      await expect(callout.getByRole("button", { name: "Change callout icon" })).toHaveText("⚠️");
+
+      await lastLine(page);
+      await slash(page, "table", "Table");
+      const table = body.locator("table");
+      await expect(table.locator("tr")).toHaveCount(3);
+      await expect(table.locator("tr").first().locator("th")).toHaveCount(3);
+      const tableMenu = page.getByRole("toolbar", { name: "Table" });
+      await expect(tableMenu).toBeVisible();
+      await page.keyboard.type("Day");
+      await tableMenu.getByRole("button", { name: "Add row" }).click();
+      await expect(table.locator("tr")).toHaveCount(4);
+      await tableMenu.getByRole("button", { name: "Add column" }).click();
+      await expect(table.locator("tr").first().locator("th")).toHaveCount(4);
+      await expect(table.locator("th").first()).toHaveText("Day");
+      await expect(table.locator(".column-resize-handle, colgroup col").first()).toBeAttached();
+
+      await lastLine(page);
+      await expect(tableMenu).toBeHidden();
+      await slash(page, "divider", "Divider");
+      await expect(body.locator("hr")).toHaveCount(1);
+
+      await lastLine(page);
+      await slash(page, "page", "Page");
+      // The new Page opens in this tab, ready to be named.
+      await expect(page.getByLabel("Note title")).toHaveValue("");
+      await page.getByLabel("Note title").fill("Packing list");
+      await expect(page.getByRole("tab", { name: "Packing list" })).toBeVisible();
+
+      await sidebarOf(page).getByRole("button", { name: "Trip plan", exact: true }).click();
+      await expect(page.getByLabel("Note title")).toHaveValue("Trip plan");
+      const pageLink = bodyOf(page).locator('[data-type="note-link"]').getByRole("button", { name: "Packing list" });
+      await expect(pageLink).toBeVisible();
+      await expect(bodyOf(page).locator('[data-type="callout"]')).toContainText("Remember the passports");
+      await expect(bodyOf(page).locator("table tr")).toHaveCount(4);
+      await pageLink.click();
+      await expect(page.getByLabel("Note title")).toHaveValue("Packing list");
+    });
+  });
+
+  test("mentions people, Notes, and dates, and lists the mentioning Note under Linked from", async ({
+    startServer,
+  }) => {
+    await withApp(startServer, async ({ page }) => {
+      await newNote(page, "Packing list");
+      await page.keyboard.type("Sunscreen");
+      await newNote(page, "Trip plan");
+
+      await page.keyboard.type("Ask ");
+      await mention(page, "ada", "Ada Lovelace");
+      await page.keyboard.type("to check ");
+      await mention(page, "pack", "Packing list");
+      await page.keyboard.type("by ");
+      await mention(page, "tomorrow", "Tomorrow");
+
+      const body = bodyOf(page);
+      await expect(body.locator('[data-type="person-mention"]')).toHaveText("@Ada Lovelace");
+      await expect(body.locator('[data-type="note-mention"]')).toHaveText("Packing list");
+      const tomorrow = await page.evaluate(() => {
+        const day = new Date();
+        day.setDate(day.getDate() + 1);
+        const pad = (value: number) => String(value).padStart(2, "0");
+        return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+      });
+      await expect(body.locator('[data-type="date-mention"]')).toHaveAttribute("data-date", tomorrow);
+      await expect(body.locator('[data-type="date-mention"]')).toHaveText(/^@\w+ \d{1,2}, \d{4}$/);
+
+      await sidebarOf(page).getByRole("button", { name: "Packing list", exact: true }).click();
+      await expect(page.getByLabel("Note title")).toHaveValue("Packing list");
+      const linkedFrom = page.getByRole("region", { name: "Linked from" });
+      await expect(linkedFrom.getByRole("button", { name: /Trip plan/ })).toBeVisible();
+      await linkedFrom.getByRole("button", { name: /Trip plan/ }).click();
+      await expect(page.getByLabel("Note title")).toHaveValue("Trip plan");
+      await expect(page.getByRole("region", { name: "Linked from" })).toBeHidden();
+    });
+  });
+
+  test("formats, highlights, and links a selection from the bubble menu", async ({ startServer }) => {
+    await withApp(startServer, async ({ page }) => {
+      await newNote(page, "Reading list");
+      await page.keyboard.type("Read this essay soon");
+      const body = bodyOf(page);
+      const bubble = page.getByRole("toolbar", { name: "Selection formatting" });
+
+      await selectWord(page, "Read");
+      await expect(bubble).toBeVisible();
+      await bubble.getByRole("button", { name: "Bold" }).click();
+      await expect(body.locator("strong")).toHaveText("Read");
+      await expect(bubble.getByRole("button", { name: "Bold" })).toHaveAttribute("aria-pressed", "true");
+
+      await selectWord(page, "soon");
+      await expect(bubble.getByRole("button", { name: "Bold" })).toHaveAttribute("aria-pressed", "false");
+      await bubble.getByRole("button", { name: "Highlight", exact: true }).click();
+      await page
+        .getByRole("menu", { name: "Highlight color" })
+        .getByRole("menuitem", { name: "Highlight green" })
+        .click();
+      await expect(body.locator('mark[data-color="green"]')).toHaveText("soon");
+
+      await selectWord(page, "essay");
+      await bubble.getByRole("button", { name: "Link", exact: true }).click();
+      await bubble.getByLabel("Link address").fill("https://example.com/essay");
+      await bubble.getByRole("button", { name: "Apply link" }).click();
+      await expect(body.locator('a[href="https://example.com/essay"]')).toHaveText("essay");
+
+      await bubble.getByRole("button", { name: "Turn into" }).click();
+      await bubble.getByRole("menuitemradio", { name: "Heading 2" }).click();
+      await expect(body.locator("h2")).toHaveText("Read this essay soon");
+    });
+  });
+
+  test("uploads images and files, embeds videos, and keeps them across a reopen", async ({ startServer }) => {
+    const saved = await mkdtemp(path.join(os.tmpdir(), "jukpo-saved-"));
+    try {
+      await withApp(startServer, async ({ page, electron }) => {
+        const copy = path.join(saved, "report.pdf");
+        await electron.evaluate(({ dialog, session }, filePath) => {
+          dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath });
+          // Keep the test offline: the embed's address is what matters, not YouTube's player.
+          session.defaultSession.webRequest.onBeforeRequest(
+            { urls: ["https://www.youtube-nocookie.com/*"] },
+            (_details, callback) => callback({ cancel: true }),
+          );
+        }, copy);
+
+        await newNote(page, "Field photos");
+        const body = bodyOf(page);
+        await upload(page, "Image", { name: "ridge.png", mimeType: "image/png", buffer: png });
+        const image = body.getByRole("img", { name: "ridge" });
+        await expect(image).toHaveAttribute("src", /^jukpo-file:\/\/attachment\//);
+        await expect.poll(() => image.evaluate((shown: HTMLImageElement) => shown.naturalWidth)).toBe(2);
+
+        await lastLine(page);
+        await upload(page, "File", { name: "report.pdf", mimeType: "application/pdf", buffer: redRectanglePdf() });
+        const card = body.locator('[data-type="file"]');
+        await expect(card.getByRole("button", { name: "Open report.pdf" })).toBeVisible();
+        await expect(card.getByRole("img", { name: "First page of report.pdf" })).toBeVisible();
+        await card.getByRole("button", { name: "Save a copy of report.pdf" }).click();
+        await expect
+          .poll(() =>
+            readFile(copy).then(
+              (bytes) => bytes.subarray(0, 5).toString(),
+              () => "",
+            ),
+          )
+          .toBe("%PDF-");
+
+        await lastLine(page);
+        await slash(page, "video", "Video");
+        const dialog = page.getByRole("dialog", { name: "Video" });
+        await dialog.getByLabel("Video address").fill("https://youtu.be/aqz-KE-bpKQ");
+        await dialog.getByRole("button", { name: "Add" }).click();
+        await expect(dialog).toBeHidden();
+        const frame = body.locator('iframe[title="YouTube video"]');
+        await expect(frame).toHaveAttribute("src", /^https:\/\/www\.youtube-nocookie\.com\/embed\/aqz-KE-bpKQ/);
+
+        // Reopening reads the Note back from the Device, so its media must have been kept by reference.
+        await page.getByRole("button", { name: "Close Field photos" }).click();
+        await sidebarOf(page).getByRole("button", { name: "Field photos", exact: true }).click();
+        await expect(page.getByLabel("Note title")).toHaveValue("Field photos");
+        await expect(image).toHaveAttribute("src", /^jukpo-file:\/\/attachment\//);
+        await expect(card.getByRole("img", { name: "First page of report.pdf" })).toBeVisible();
+        await expect(frame).toHaveAttribute("src", /youtube-nocookie\.com\/embed\/aqz-KE-bpKQ/);
+
+        await body.locator('[data-type="video"]').getByRole("button", { name: "Show as link" }).click();
+        await expect(frame).toHaveCount(0);
+        await expect(body.locator('a[href="https://youtu.be/aqz-KE-bpKQ"]')).toHaveText("https://youtu.be/aqz-KE-bpKQ");
+      });
+    } finally {
+      await rm(saved, { recursive: true, force: true });
+    }
+  });
+
+  test("finds words in a Note with Ctrl/Cmd+F and steps between matches", async ({ startServer }) => {
+    await withApp(startServer, async ({ page }) => {
+      await newNote(page, "Orchard");
+      await page.keyboard.type("Apple trees, pear trees, and one old apple tree.");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("Pick every apple.");
+      const body = bodyOf(page);
+
+      await page.getByLabel("Note title").click();
+      await page.keyboard.press("ControlOrMeta+f");
+      const find = page.getByRole("search", { name: "Find in note" });
+      await expect(find).toBeVisible();
+      await find.getByRole("textbox", { name: "Find in note" }).fill("apple");
+      await expect(find.getByRole("status")).toHaveText("1 of 3");
+      await expect(body.locator(".found")).toHaveCount(3);
+      await expect(body.locator(".found.current")).toHaveText("Apple");
+
+      await find.getByRole("button", { name: "Next match" }).click();
+      await expect(find.getByRole("status")).toHaveText("2 of 3");
+      await expect(body.locator(".found").nth(1)).toHaveClass(/current/);
+      await find.getByRole("button", { name: "Next match" }).click();
+      await find.getByRole("button", { name: "Next match" }).click();
+      await expect(find.getByRole("status")).toHaveText("1 of 3");
+      await find.getByRole("button", { name: "Previous match" }).click();
+      await expect(find.getByRole("status")).toHaveText("3 of 3");
+
+      await find.getByRole("textbox", { name: "Find in note" }).fill("plum");
+      await expect(find.getByRole("status")).toHaveText("No matches");
+      await expect(body.locator(".found")).toHaveCount(0);
+
+      await find.getByRole("textbox", { name: "Find in note" }).press("Escape");
+      await expect(find).toBeHidden();
+      await expect(body.locator(".found")).toHaveCount(0);
+
+      await body.getByText("Pick every apple.").click();
+      await page.keyboard.press("ControlOrMeta+f");
+      await expect(find).toBeVisible();
+      await find.getByRole("textbox", { name: "Find in note" }).fill("trees");
+      await expect(find.getByRole("status")).toHaveText("1 of 2");
+      await page.keyboard.press("Escape");
+      await expect(find).toBeHidden();
+      await expect(body.locator(".found")).toHaveCount(0);
+    });
+  });
+
+  test("duplicates and deletes a Block from its drag handle", async ({ startServer }) => {
+    await withApp(startServer, async ({ page }) => {
+      await newNote(page, "Errands");
+      await page.keyboard.type("Buy bread\nPost the letter\nWater the plants");
+      const body = bodyOf(page);
+      const lines = body.locator(":scope > p");
+      await expect(lines).toHaveText(["Buy bread", "Post the letter", "Water the plants"]);
+
+      const grip = page.getByRole("button", { name: "Drag to move, click for block options" });
+      await body.getByText("Post the letter").hover();
+      await expect(grip).toBeVisible();
+      await grip.click();
+      const menu = page.getByRole("menu", { name: "Block options" });
+      await menu.getByRole("menuitem", { name: "Duplicate" }).click();
+      await expect(menu).toBeHidden();
+      await expect(lines).toHaveText(["Buy bread", "Post the letter", "Post the letter", "Water the plants"]);
+
+      await body.getByText("Buy bread").hover();
+      await expect(grip).toBeVisible();
+      await grip.click();
+      await menu.getByRole("menuitem", { name: "Delete" }).click();
+      await expect(lines).toHaveText(["Post the letter", "Post the letter", "Water the plants"]);
+    });
+  });
+});

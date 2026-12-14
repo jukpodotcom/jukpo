@@ -1,6 +1,6 @@
 <!-- Mobile Note pane: the shared Note editor in its mobile layout, under a back bar and the Note's path. -->
 <script lang="ts">
-  import type { FolderSummary, NoteSummary, SpaceSummary } from "../../bridge";
+  import type { Bridge, FolderSummary, NoteSummary, Person, SpaceSummary } from "../../bridge";
   import type { OpenNotes } from "../open-notes";
   import { ancestorsOf, noteDisplayTitle } from "../tree";
   import Icon from "./Icon.svelte";
@@ -9,26 +9,36 @@
 
   let {
     notes,
+    bridge,
     accountId,
     space,
     folders,
+    spaceNotes,
+    people,
     note,
     canEdit,
     back,
     onpickicon,
     ontitle,
     onerror,
+    onopennote,
+    oncreatepage,
   }: {
     notes: OpenNotes;
+    bridge: Pick<Bridge, "attachments" | "web" | "workspace">;
     accountId: string;
     space: SpaceSummary;
     folders: readonly FolderSummary[];
+    spaceNotes: readonly NoteSummary[];
+    people: readonly Person[];
     note: NoteSummary;
     canEdit: boolean;
     back: { to: string; onclick: () => void };
     onpickicon: () => void;
     ontitle: (noteId: string, title: string | null) => void;
     onerror: (error: unknown) => void;
+    onopennote: (noteId: string) => void;
+    oncreatepage: () => Promise<string | undefined>;
   } = $props();
 
   const path = $derived([
@@ -41,7 +51,22 @@
 
 <MobileBar {back} />
 
-<NoteEditor layout="mobile" {notes} {accountId} spaceId={space.id} noteId={note.id} {canEdit} {ontitle} {onerror}>
+<NoteEditor
+  layout="mobile"
+  {notes}
+  {bridge}
+  {accountId}
+  spaceId={space.id}
+  noteId={note.id}
+  {spaceNotes}
+  spaceFolders={folders}
+  {people}
+  {canEdit}
+  {ontitle}
+  {onerror}
+  onopen={(noteId) => onopennote(noteId)}
+  {oncreatepage}
+>
   {#snippet header()}
     <nav class="crumbs" aria-label="Note path">
       {#each path as name, index (index)}

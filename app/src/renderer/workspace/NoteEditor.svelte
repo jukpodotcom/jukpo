@@ -1,39 +1,70 @@
 <!--
-  Collaborative Note editor binding a shared NoteDoc's title and Blocks to a title field and a Tiptap body. The mobile
-  layout scrolls its own content and pins the formatting toolbar to the bottom, above `--keyboard-inset` when set.
+  Collaborative Note editor binding a shared NoteDoc's title and Blocks to a title field and a Tiptap body. Both layouts
+  hold the same Block schema, so a Note syncs between Devices intact; Desktop adds the "/" and "@" menus, selection,
+  table, and block menus, find-in-note, and backlinks. The mobile layout scrolls its own content and pins the
+  formatting toolbar to the bottom, above `--keyboard-inset` when set.
 -->
 <script lang="ts">
-  import { onMount, type Snippet } from "svelte";
+  import { onMount, tick, untrack, type Snippet } from "svelte";
   import { Editor } from "@tiptap/core";
   import { Collaboration } from "@tiptap/extension-collaboration";
   import { Placeholder } from "@tiptap/extension-placeholder";
-  import { TaskItem } from "@tiptap/extension-task-item";
-  import { TaskList } from "@tiptap/extension-task-list";
-  import StarterKit from "@tiptap/starter-kit";
+  import type { SuggestionOptions, SuggestionProps } from "@tiptap/suggestion";
+  import type { Bridge, FolderSummary, NoteSummary, Person } from "../../bridge";
+  import { textBlocks } from "../editor/blocks";
+  import "../editor/editor-styles.css";
+  import { FindInNote, foundIn, showFound, type Found } from "../editor/find-in-note";
+  import { Media, type LinkKind } from "../editor/media";
+  import { MentionMenu, Mentions } from "../editor/mentions";
+  import { NoteLinks } from "../editor/note-links";
+  import { SlashMenu } from "../editor/slash-menu";
   import type { OpenNotes } from "../open-notes";
-  import { HighlightedCodeBlock } from "./highlighted-code-block";
+  import type { OpenMode } from "../tabs";
+  import BlockHandle from "./BlockHandle.svelte";
+  import BubbleMenuBar from "./BubbleMenuBar.svelte";
+  import FindBar from "./FindBar.svelte";
   import Icon from "./Icon.svelte";
+  import LinkedFrom from "./LinkedFrom.svelte";
+  import MediaLinkDialog from "./MediaLinkDialog.svelte";
+  import SuggestionPopup, { type PopupItem } from "./SuggestionPopup.svelte";
+  import TableMenu from "./TableMenu.svelte";
 
   let {
     notes,
+    bridge,
     accountId,
     spaceId,
     noteId,
+    spaceNotes,
+    spaceFolders,
+    people,
     canEdit,
     ontitle,
     onerror,
+    onopen,
+    oncreatepage,
     layout = "desktop",
     header,
     leading,
   }: {
     notes: OpenNotes;
+    bridge: Pick<Bridge, "attachments" | "web" | "workspace">;
     accountId: string;
     spaceId: string;
     noteId: string;
+    /** The Space's Notes, for link titles, the "@" menu, and backlinks. */
+    spaceNotes: readonly NoteSummary[];
+    spaceFolders: readonly FolderSummary[];
+    /** People who may read the Space, for "@" mentions. */
+    people: readonly Person[];
     canEdit: boolean;
     /** Receives the live title on every local or remote change, then null once the editor closes. */
     ontitle: (noteId: string, title: string | null) => void;
     onerror: (error: unknown) => void;
+    /** Opens a linked Note. */
+    onopen: (noteId: string, mode: OpenMode) => void;
+    /** Creates an empty Note beside this one, for a page Block, without opening it. */
+    oncreatepage: () => Promise<string | undefined>;
     layout?: "desktop" | "mobile";
     /** Scrolls with the title, above it. */
     header?: Snippet;
@@ -165,6 +196,69 @@
     );
   });
 
+  // Link titles and @names redraw whenever the Space's Notes or people change, such as a renamed Note.
+  let redraws: (() => void)[] = [];
+  $effect(() => {
+    void spaceNotes;
+    void people;
+    untrack(() => {
+      for (const redraw of redraws) redraw();
+    });
+  });
+
+  function watch(redraw: () => void): () => void {
+    redraws = [...redraws, redraw];
+    return () => {
+      redraws = redraws.filter((each) => each !== redraw);
+    };
+  }
+
+  const openLink = (url: string): void => {
+    bridge.web.open(url).catch(onerror);
+  };
+
+  // The "/" or "@" menu that is open, if any, as the popup draws it.
+  let suggestion = $state.raw<{ label: string; items: PopupItem[]; anchor: DOMRect | null }>();
+  let popup = $state<SuggestionPopup>();
+
+  function suggestionRender<Item extends { label: string; section: string; icon: string | null }>(
+    label: string,
+  ): SuggestionOptions<Item>["render"] {
+    const show = (props: SuggestionProps<Item>) => {
+      suggestion = {
+        label,
+        anchor: props.clientRect?.() ?? null,
+        items: props.items.map((item) => ({
+          label: item.label,
+          section: item.section,
+          icon: item.icon,
+          run: () => props.command(item),
+        })),
+      };
+    };
+    return () => ({
+      onStart: show,
+      onUpdate: show,
+      onKeyDown: ({ event }) => popup?.keydown(event) ?? false,
+      onExit: () => {
+        suggestion = undefined;
+      },
+    });
+  }
+
+  // An image or video Block waiting for its link; it goes with this editor however the Note is left.
+  let asking = $state.raw<{ kind: LinkKind; answer: (link: string | undefined) => void }>();
+
+  function askLink(kind: LinkKind): Promise<string | undefined> {
+    answered(undefined);
+    return new Promise((answer) => (asking = { kind, answer }));
+  }
+
+  function answered(link: string | undefined): void {
+    asking?.answer(link);
+    asking = undefined;
+  }
+
   onMount(() => {
     const openedId = noteId;
     let closed = false;
@@ -192,23 +286,56 @@
         };
         doc.titleText.observe(showTitle);
 
+        const desktop = layout === "desktop";
+        const menus = desktop
+          ? [
+              SlashMenu.configure({ render: suggestionRender("Insert block") }),
+              MentionMenu.configure({
+                sources: () => ({ people, notes: spaceNotes, self: openedId, today: new Date() }),
+                render: suggestionRender("Mention"),
+              }),
+            ]
+          : [];
         const created = new Editor({
           element: bodyHost,
           editable: canEdit,
           injectCSS: false,
           extensions: [
-            StarterKit.configure({ undoRedo: false, codeBlock: false, heading: { levels: [...headingLevels] } }),
-            HighlightedCodeBlock,
-            TaskList,
-            TaskItem.configure({ nested: true }),
-            Placeholder.configure({ placeholder: canEdit ? "Start writing…" : "" }),
+            ...textBlocks(openLink),
+            NoteLinks.configure({
+              notes: () => spaceNotes,
+              watchNotes: watch,
+              open: (linked, mode) => onopen(linked, mode),
+              createPage: () => oncreatepage(),
+              onerror: (error) => onerror(error),
+            }),
+            Mentions.configure({ people: () => people, watchPeople: watch }),
+            Media.configure({
+              attachments: bridge.attachments,
+              note: { accountId, spaceId, noteId: openedId },
+              askLink,
+              onerror: (error) => onerror(error),
+            }),
+            FindInNote,
+            ...menus,
+            Placeholder.configure({
+              placeholder: canEdit ? (desktop ? "Type / for blocks, or @ to mention" : "Start writing…") : "",
+            }),
             Collaboration.configure({ fragment: doc.body }),
           ],
           editorProps: {
             attributes: { "aria-label": "Note body", role: "textbox", "aria-multiline": "true" },
           },
           onTransaction: () => {
-            if (!closed) revision++;
+            if (closed) return;
+            // Untracked: menus register plugins from their own effects, which must not come to depend on this.
+            untrack(() => revision++);
+            // After the transaction, since the find effect below dispatches transactions of its own.
+            queueMicrotask(() => {
+              if (closed) return;
+              const found = foundIn(created.state);
+              if (found !== bodyFound) bodyFound = found;
+            });
           },
         });
         editor = created;
@@ -228,9 +355,80 @@
       closed = true;
       editor = undefined;
       setTitle = undefined;
+      answered(undefined);
       close?.();
     };
   });
+
+  // The find bar's words, or undefined while it is closed, and which of the body's matches is current.
+  let find = $state<string | undefined>();
+  let findBar = $state<FindBar>();
+  let chosen = $state(0);
+  let bodyFound = $state.raw<readonly Found[]>([]);
+  const current = $derived(Math.min(chosen, bodyFound.length - 1));
+
+  $effect(() => {
+    const view = editor?.view;
+    const words = find ?? "";
+    const index = current;
+    // Untracked: the transaction this dispatches updates state the editor's own listeners read.
+    if (view !== undefined) untrack(() => showFound(view, words, index));
+  });
+
+  /** Opens the find bar with a short selection in it, or selects its words when it is already open. */
+  function openFind(): void {
+    if (find === undefined) {
+      find = selectedWords();
+      chosen = 0;
+      reveal();
+    }
+    void tick().then(() => findBar?.select());
+  }
+
+  // Words selected on one line are likely what the writer wants to find; a long or multi-line selection is not.
+  function selectedWords(): string {
+    const current = editor;
+    if (current === undefined) return "";
+    const { from, to } = current.state.selection;
+    const words = current.state.doc.textBetween(from, to, "\n");
+    return words.length <= 80 && !words.includes("\n") ? words : "";
+  }
+
+  function findWords(words: string): void {
+    find = words;
+    chosen = 0;
+    reveal();
+  }
+
+  function step(by: 1 | -1): void {
+    const total = bodyFound.length;
+    if (total === 0) return;
+    chosen = (current + by + total) % total;
+    reveal();
+  }
+
+  function reveal(): void {
+    void tick().then(() => {
+      editor?.view.dom.querySelector(".found.current")?.scrollIntoView({ block: "center" });
+    });
+  }
+
+  // Closing selects the current match, so typing carries on from it.
+  function closeFind(): void {
+    const match = bodyFound[current];
+    find = undefined;
+    if (match !== undefined) editor?.commands.setTextSelection(match);
+    editor?.view.focus();
+  }
+
+  function handleWindowKeydown(event: KeyboardEvent): void {
+    if (layout !== "desktop" || editor === undefined) return;
+    const mod = event.metaKey || event.ctrlKey;
+    if (!mod || event.altKey || event.shiftKey || event.key.toLowerCase() !== "f") return;
+    if (event.target instanceof Element && event.target.closest("[role='dialog']") !== null) return;
+    event.preventDefault();
+    openFind();
+  }
 
   $effect(() => {
     editor?.setEditable(canEdit);
@@ -309,8 +507,24 @@
   </div>
 {/snippet}
 
+<svelte:window onkeydown={handleWindowKeydown} />
+
 <div class="note-editor {layout}">
   {#if canEdit && layout === "desktop"}{@render toolbar()}{/if}
+
+  {#if find !== undefined}
+    <div class="find-anchor">
+      <FindBar
+        bind:this={findBar}
+        words={find}
+        {current}
+        total={bodyFound.length}
+        onwords={findWords}
+        onstep={step}
+        onclose={closeFind}
+      />
+    </div>
+  {/if}
 
   <div class="editor-scroll">
     {@render header?.()}
@@ -332,10 +546,30 @@
     </div>
 
     <div class="body" bind:this={bodyHost}></div>
+
+    {#if layout === "desktop"}
+      <LinkedFrom workspace={bridge.workspace} {spaceId} {noteId} notes={spaceNotes} folders={spaceFolders} {onopen} />
+    {/if}
   </div>
 
   {#if canEdit && layout === "mobile"}{@render toolbar()}{/if}
 </div>
+
+{#if editor !== undefined && layout === "desktop"}
+  {#if canEdit}
+    <BlockHandle {editor} />
+    <TableMenu {editor} />
+  {/if}
+  <BubbleMenuBar {editor} onopenlink={openLink} />
+{/if}
+
+{#if suggestion !== undefined}
+  <SuggestionPopup bind:this={popup} label={suggestion.label} items={suggestion.items} anchor={suggestion.anchor} />
+{/if}
+
+{#if asking !== undefined}
+  <MediaLinkDialog kind={asking.kind} onanswer={answered} />
+{/if}
 
 <style>
   .note-editor {
@@ -345,6 +579,23 @@
 
   .editor-scroll {
     display: contents;
+  }
+
+  .find-anchor {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    display: flex;
+    justify-content: flex-end;
+    height: 0;
+  }
+
+  .find-anchor > :global(*) {
+    margin-top: 4px;
+  }
+
+  .body {
+    position: relative;
   }
 
   .mobile {

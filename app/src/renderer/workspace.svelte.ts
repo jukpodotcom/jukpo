@@ -5,6 +5,7 @@ import type {
   Bridge,
   FolderSummary,
   NoteSummary,
+  Person,
   SpaceLook,
   SpaceLookChange,
   SpaceSummary,
@@ -76,6 +77,14 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
   const currentTabs = $derived.by((): TabStrip => {
     if (active === undefined) return emptyTabs();
     return tabsBySpace.get(active.space.id) ?? emptyTabs();
+  });
+
+  // Until the Server lists a Space's members, its people are the signed-in Accounts on the Space's Server.
+  const people = $derived.by((): Person[] => {
+    const server = active?.space.serverAddress;
+    return catalog.entries
+      .filter((entry) => entry.account.serverAddress === server)
+      .map(({ account }) => ({ username: account.username, displayName: account.displayName }));
   });
 
   const openNoteId = $derived(activeNoteId(currentTabs));
@@ -235,14 +244,22 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
       await runAction(() => bridge.workspace.renameFolder(entry.accountId, space.id, folderId, name));
       await loadSpaceContents(space.id);
     },
-    async createNote(parentId: string | null, title?: string): Promise<NoteSummary | undefined> {
+    /** Creates a Note without opening it, resolving once the Space lists it; undefined after reporting a failure. */
+    async addNote(parentId: string | null, title?: string): Promise<NoteSummary | undefined> {
       if (active === undefined) return undefined;
       const { entry, space } = active;
       const created = await runAction(() => bridge.workspace.createNote(entry.accountId, space.id, parentId, title));
       if (created !== undefined) {
         await loadSpaceContents(space.id);
         await catalog.refresh();
-        updateTabs(space.id, (strip) => openTab(strip, created.id, "current"));
+      }
+      return created;
+    },
+    async createNote(parentId: string | null, title?: string): Promise<NoteSummary | undefined> {
+      const spaceId = active?.space.id;
+      const created = await items.addNote(parentId, title);
+      if (created !== undefined && spaceId !== undefined) {
+        updateTabs(spaceId, (strip) => openTab(strip, created.id, "current"));
       }
       return created;
     },
@@ -273,6 +290,10 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     },
     get actionError() {
       return actionError;
+    },
+    /** People who may read the active Space, for "@" mentions. */
+    get people() {
+      return people;
     },
     clearError() {
       actionError = undefined;

@@ -215,6 +215,63 @@ test.describe("Auth screenshots", () => {
     }
   });
 
+  test("captures the Desktop rich editor in light and dark mode", async ({ startServer }) => {
+    const server = await startServer();
+    const app = await launchApp();
+    try {
+      const { page } = app;
+      const sidebar = page.getByRole("navigation", { name: "Space sidebar" });
+      const body = page.getByRole("textbox", { name: "Note body" });
+      const pick = async (menu: string, typed: string, option: string) => {
+        await page.keyboard.type(typed);
+        await page.getByRole("listbox", { name: menu }).getByRole("option", { name: option, exact: true }).click();
+      };
+      const lastLine = () => body.locator(":scope > p").last().click();
+
+      await setUpFieldNotes(page, server);
+      await sidebar.getByRole("button", { name: "New note" }).click();
+      await page.getByLabel("Note title").fill("Base camp");
+      await sidebar.getByRole("button", { name: "New note" }).click();
+      await page.getByLabel("Note title").fill("Expedition brief");
+      await page.getByLabel("Note title").press("Enter");
+
+      await page.keyboard.type("Led by ");
+      await pick("Mention", "@ada", "Ada Lovelace");
+      await page.keyboard.type("with supplies staged at ");
+      await pick("Mention", "@base", "Base camp");
+      await page.keyboard.type("from ");
+      await pick("Mention", "@tomorrow", "Tomorrow");
+      await pick("Insert block", "\n/callout", "Callout");
+      await page.keyboard.type("Turn back if the cloud base drops below the ridge line.");
+      await lastLine();
+      await pick("Insert block", "/table", "Table");
+      const cells = ["Day", "Route", "Distance", "1", "Valley trail", "9 km", "2", "North ridge", "6 km"];
+      for (const [index, cell] of cells.entries()) {
+        if (index > 0) await page.keyboard.press("Tab");
+        await page.keyboard.type(cell);
+      }
+      await lastLine();
+
+      await sidebar.getByRole("button", { name: "Base camp", exact: true }).click();
+      await expect(page.getByLabel("Note title")).toHaveValue("Base camp");
+      await page.getByLabel("Note title").press("Enter");
+      await page.keyboard.type("Stock the tents before ");
+      await pick("Mention", "@exped", "Expedition brief");
+
+      await sidebar.getByRole("button", { name: "Expedition brief", exact: true }).click();
+      await expect(page.getByLabel("Note title")).toHaveValue("Expedition brief");
+      await expect(
+        page.getByRole("region", { name: "Linked from" }).getByRole("button", { name: /Base camp/ }),
+      ).toBeVisible();
+      await body.locator(":scope > p").first().click();
+      await captureThemes(page, path.join(outDir, "desktop", "workspace"), "05-rich-editor");
+
+      expect(app.errors).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  });
+
   test("captures Mobile onboarding and auth screens in light and dark mode", async ({ startServer }) => {
     const server = await startServer();
     const bundle = await startMobileBundleServer();

@@ -299,15 +299,23 @@
     {#key `${active.entry.accountId}:${active.space.id}:${note.id}`}
       <MobileNote
         notes={openNotes}
+        {bridge}
         accountId={active.entry.accountId}
         space={active.space}
         folders={workspace.items.folders}
+        spaceNotes={workspace.items.notes}
+        people={workspace.people}
         {note}
         {canEdit}
         back={backTo(active, note.parentId)}
         onpickicon={() => (iconTarget = { item: { kind: "note", id: note.id }, current: note.icon })}
         ontitle={(noteId, title) => workspace.items.showLiveTitle(noteId, title)}
         onerror={(error) => workspace.reportError(error)}
+        onopennote={(noteId) => {
+          const linked = workspace.items.notes.find((candidate) => candidate.id === noteId);
+          if (linked !== undefined) pane = { kind: "note", noteId, folderId: linked.parentId };
+        }}
+        oncreatepage={async () => (await workspace.items.addNote(note.parentId))?.id}
       />
     {/key}
   {/if}
