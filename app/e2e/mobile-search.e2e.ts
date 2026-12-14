@@ -148,11 +148,27 @@ test.describe("Mobile search", () => {
         // Clear button resets to Recent pages and keeps focus on the input.
         const clearBtn = panel.getByRole("button", { name: "Clear search" });
         await assertTouchTarget(clearBtn);
+
+        // Hardware keyboard Tab/Shift+Tab stays trapped inside the modal dialog.
+        await page.keyboard.press("Shift+Tab");
+        await expect(cancelBtn).toBeFocused();
+        await page.keyboard.press("Tab");
+        await expect(fieldOf(page)).toBeFocused();
+        await page.keyboard.press("Tab");
+        await expect(clearBtn).toBeFocused();
+        await page.keyboard.press("Tab");
+        await expect(cancelBtn).toBeFocused();
+
         await clearBtn.tap();
         await expect(fieldOf(page)).toHaveValue("");
         await expect(fieldOf(page)).toBeFocused();
         await expect(panel.getByRole("listbox", { name: "Recent pages", exact: true })).toBeVisible();
         await expect(resultTitles(page)).toHaveCount(3);
+
+        // ArrowDown highlights the selected row on Mobile before Enter opens it.
+        await page.keyboard.press("ArrowDown");
+        await expect(panel.getByRole("option").nth(1)).toHaveClass(/selected/);
+        await expect(panel.getByRole("option").nth(1)).toHaveAttribute("aria-selected", "true");
 
         // Tapping a root result opens it with Back leading to Personal.
         await fieldOf(page).fill("crampons");

@@ -37,26 +37,29 @@
   /** The query `results` answer, undefined until the first answer arrives. */
   let answered = $state<string | undefined>(undefined);
   let selected = $state(0);
+  let keyboardNav = $state(false);
   let panel = $state<HTMLDivElement | undefined>(undefined);
   let input = $state<HTMLInputElement | undefined>(undefined);
   /** The latest search asked for; only its answer shows. */
-  let asking: { query: string; answer: Promise<readonly SearchResult[]> } | undefined;
+  let asking: { query: string; version: number; answer: Promise<readonly SearchResult[]> } | undefined;
   let typingTimer: ReturnType<typeof setTimeout> | undefined;
   /** Set once the panel opened a Page or was cancelled; nothing opens after that. */
   let closed = false;
   /** Moves on each time the Space's Pages change, so an answer asked for before then no longer counts. */
-  let version = 0;
+  let version = $state(0);
+  let answeredVersion = $state(-1);
   /** Whether the pointer went down on the backdrop itself, so only a click that also started there closes. */
   let backdropDown = false;
 
   const recent = $derived((answered ?? query).trim() === "");
   const heading = $derived(recent ? "Recent pages" : "Pages");
   const listed = $derived(results.length > 0);
-  // Rows left from an earlier query stay on screen until the new answer comes, but must not open.
-  const stale = $derived(query !== answered);
+  // Rows left from an earlier query or pre-refresh snapshot stay on screen until the new answer comes, but must not open.
+  const stale = $derived(query !== answered || answeredVersion !== version);
 
   $effect(() => {
     const current = query;
+    keyboardNav = false;
     typingTimer = setTimeout(() => void ask(current), current.trim() === "" ? 0 : typingPauseMs);
     return () => clearTimeout(typingTimer);
   });
@@ -70,15 +73,20 @@
   });
 
   $effect(() => {
-    if (layout === "desktop") {
+    if (layout === "desktop" || keyboardNav) {
       document.getElementById(optionId(selected))?.scrollIntoView({ block: "nearest" });
     }
   });
 
   /** Answers `current`, joining a search for it that is still running; a selected Page stays selected if listed. */
   function ask(current: string): Promise<readonly SearchResult[]> {
-    if (asking?.query === current) return asking.answer;
-    const entry = { query: current, answer: search(current).catch((): readonly SearchResult[] => []) };
+    const requestVersion = version;
+    if (asking?.query === current && asking.version === requestVersion) return asking.answer;
+    const entry = {
+      query: current,
+      version: requestVersion,
+      answer: search(current).catch((): readonly SearchResult[] => []),
+    };
     asking = entry;
     void entry.answer.then((found) => {
       if (asking !== entry) return;
@@ -86,6 +94,7 @@
       const kept = answered === current ? results[selected]?.noteId : undefined;
       results = found;
       answered = current;
+      answeredVersion = requestVersion;
       selected = Math.max(
         0,
         found.findIndex((result) => result.noteId === kept),
@@ -140,14 +149,28 @@
     if (event.key === "Escape") {
       event.preventDefault();
       cancel();
-    } else if (event.key === "Tab" && layout === "desktop") {
-      // The query field is the desktop panel's only stop.
+    } else if (event.key === "Tab") {
       event.preventDefault();
-      input?.focus();
+      if (layout === "desktop") {
+        // The query field is the desktop panel's only stop.
+        input?.focus();
+      } else if (panel !== undefined) {
+        const stops = [...panel.querySelectorAll<HTMLElement>("input, button")];
+        if (stops.length > 0) {
+          const current = document.activeElement instanceof HTMLElement ? stops.indexOf(document.activeElement) : -1;
+          const step = event.shiftKey ? -1 : 1;
+          const next =
+            current === -1 ? (event.shiftKey ? stops.length - 1 : 0) : (current + step + stops.length) % stops.length;
+          stops[next]?.focus();
+        }
+      }
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       const step = event.key === "ArrowDown" ? 1 : -1;
-      if (results.length > 0) selected = (selected + step + results.length) % results.length;
+      if (results.length > 0) {
+        keyboardNav = true;
+        selected = (selected + step + results.length) % results.length;
+      }
     } else if (event.key === "Enter" && !(event.target instanceof HTMLButtonElement)) {
       event.preventDefault();
       void openChosen(event.metaKey || event.ctrlKey ? "new-tab" : "current");
@@ -241,7 +264,7 @@
               id={optionId(index)}
               role="option"
               aria-selected={index === selected}
-              class:selected={layout === "desktop" && index === selected}
+              class:selected={(layout === "desktop" || keyboardNav) && index === selected}
               onpointermove={() => {
                 if (layout === "desktop") selected = index;
               }}

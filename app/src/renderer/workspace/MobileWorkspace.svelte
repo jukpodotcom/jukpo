@@ -352,7 +352,9 @@
       onopen={(noteId) => {
         showSearch = false;
         const target = workspace.items.notes.find((candidate) => candidate.id === noteId);
-        pane = { kind: "note", noteId, folderId: target?.parentId ?? null };
+        if (target !== undefined) {
+          pane = { kind: "note", noteId, folderId: target.parentId };
+        }
       }}
       onclose={() => (showSearch = false)}
     />
