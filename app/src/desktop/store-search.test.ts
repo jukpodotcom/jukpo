@@ -575,4 +575,29 @@ describe.each(engines)("Page search on $name", (engine) => {
       await store.close();
     }
   });
+
+  it("recovers after a transient failure on the first FTS5 table probe", async () => {
+    const inner = engine.driver(":memory:");
+    let failOnce = true;
+    const flaky: SqlDriver = {
+      execute: (sql, params) => inner.execute(sql, params),
+      query: (sql, params) => {
+        if (failOnce && sql.includes("sqlite_master") && sql.includes("notes_fts")) {
+          failOnce = false;
+          return Promise.reject(new Error("SQLITE_BUSY"));
+        }
+        return inner.query(sql, params);
+      },
+      transaction: (fn) => inner.transaction(fn),
+      close: () => inner.close(),
+    };
+    const space = await openSpace(flaky);
+    try {
+      await writePage(space, { title: "Quartz ridge" });
+      await expect(space.store.search.query(space.spaceId, "quartz", 20)).rejects.toThrow("SQLITE_BUSY");
+      expect(titles(await space.store.search.query(space.spaceId, "quartz", 20))).toEqual(["Quartz ridge"]);
+    } finally {
+      await space.store.close();
+    }
+  });
 });

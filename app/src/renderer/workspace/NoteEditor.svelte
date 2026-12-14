@@ -399,7 +399,10 @@
           },
         });
         editor = created;
-        if (focusWanted) created.view.focus();
+        if (focusWanted) {
+          focusWanted = false;
+          if (!covered) created.view.focus();
+        }
         setTitle = (title) => {
           doc.title = title;
         };

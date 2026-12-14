@@ -384,6 +384,16 @@ test.describe("Desktop search", () => {
       await expect(resultTitles(page)).toHaveText(["Untitled", "Index"]);
       await expect(panelOf(page).getByRole("option").first().locator(".title mark")).toHaveText(["Untitled"]);
       await expect(panelOf(page).getByRole("option").nth(1).locator(".snippet mark")).toHaveText(["Untitled"]);
+      await page.keyboard.press("Escape");
+
+      // Flushing a pending title save inside SearchPanel must not trigger a self-refresh that drops immediate Enter.
+      await page.getByLabel("Page title").fill("Flushed Quartz");
+      await page.keyboard.press("ControlOrMeta+K");
+      await expect(panelOf(page)).toBeVisible();
+      await panelOf(page).getByRole("combobox", { name: "Search pages" }).fill("quartz");
+      await page.keyboard.press("Enter");
+      await expect(panelOf(page)).toBeHidden();
+      await expect(page.getByLabel("Page title")).toHaveValue("Flushed Quartz");
     });
   });
 

@@ -104,9 +104,13 @@ const ftsStatements: readonly string[] = [
 export function createSearchStore(driver: SqlDriver): SearchStore {
   let hasFts: Promise<boolean> | undefined;
   const ftsReady = (): Promise<boolean> => {
-    hasFts ??= driver
-      .query(`select 1 from sqlite_master where type = 'table' and name = 'notes_fts'`)
-      .then((rows) => rows.length > 0);
+    hasFts ??= driver.query(`select 1 from sqlite_master where type = 'table' and name = 'notes_fts'`).then(
+      (rows) => rows.length > 0,
+      (error: unknown) => {
+        hasFts = undefined;
+        throw error;
+      },
+    );
     return hasFts;
   };
 
@@ -218,7 +222,7 @@ async function recentPages(driver: SqlDriver, spaceId: string, limit: number): P
   const folders = await folderPaths(driver, spaceId);
   return rows.map((row) => ({
     noteId: stringCol(row, "id"),
-    title: highlight(shownTitle(stringCol(row, "title")), []),
+    title: highlight(shownTitle(stringCol(row, "title").normalize("NFC")), []),
     icon: nullableStringCol(row, "icon"),
     folderPath: folders(nullableStringCol(row, "parent_id")),
     updatedAt: numberCol(row, "updated_at"),

@@ -43,6 +43,7 @@
   let showSearch = $state(false);
   let searchPanel = $state<SearchPanel>();
   let noteEditor = $state<NoteEditor>();
+  let flushingSearch = 0;
 
   const activeSpaceId = $derived(workspace.active?.space.id);
   const covered = $derived(showAccounts || showSearch || lookTarget !== undefined || iconTarget !== undefined);
@@ -69,7 +70,8 @@
       } else if (event.kind === "space-changed") {
         if (workspace.active?.space.id === event.spaceId) {
           void workspace.spaces.reload(event.spaceId);
-          searchPanel?.refresh();
+          // A save flushed right before `bridge.workspace.search` will already be visible to that search.
+          if (flushingSearch === 0) searchPanel?.refresh();
         }
       } else {
         openNotes.applyRemoteUpdate(event.spaceId, event.noteId, event.update);
@@ -366,7 +368,12 @@
     bind:this={searchPanel}
     search={async (query) => {
       // Saves the open Page's latest edits first, so search reads what is on screen.
-      await openNotes.flushAll();
+      flushingSearch++;
+      try {
+        await openNotes.flushAll();
+      } finally {
+        flushingSearch--;
+      }
       return bridge.workspace.search(spaceId, query);
     }}
     onopen={(noteId, mode) => {
