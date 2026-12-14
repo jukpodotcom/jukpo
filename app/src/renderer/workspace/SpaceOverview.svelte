@@ -61,6 +61,7 @@
   let creatingFolder = $state(false);
   let newFolderName = $state("");
   const togglingKeys = new SvelteSet<string>();
+  let tasksLoadSeq = 0;
 
   $effect(() => {
     void space.id;
@@ -102,20 +103,17 @@
   $effect(() => {
     const targetSpaceId = space.id;
     void tasksVersion;
-    let stale = false;
+    const seq = ++tasksLoadSeq;
     void openNotes
       .flushAll()
       .catch(() => undefined)
       .then(() => bridge.workspace.listTasks(targetSpaceId))
       .then((loaded) => {
-        if (!stale) spaceTasks = loaded;
+        if (seq === tasksLoadSeq && targetSpaceId === space.id) spaceTasks = loaded;
       })
       .catch((error: unknown) => {
-        if (!stale) onerror(error);
+        if (seq === tasksLoadSeq && targetSpaceId === space.id) onerror(error);
       });
-    return () => {
-      stale = true;
-    };
   });
 
   const parentId = $derived(folder?.id ?? null);
@@ -178,6 +176,8 @@
     if (!canEdit) return;
     const key = taskKey(task);
     if (togglingKeys.has(key)) return;
+    const targetSpaceId = space.id;
+    const seq = ++tasksLoadSeq;
     const nextChecked = !task.checked;
     togglingKeys.add(key);
     spaceTasks = spaceTasks.map((item) => (taskKey(item) === key ? { ...item, checked: nextChecked } : item));
@@ -186,19 +186,25 @@
       return target === undefined ? undefined : noteDisplayTitle(target.title);
     };
     try {
-      const handle = await openNotes.acquire(accountId, space.id, task.noteId);
+      const handle = await openNotes.acquire(accountId, targetSpaceId, task.noteId);
+      let changed = false;
       if (handle !== undefined) {
         try {
-          handle.doc.setTaskChecked(task.index, nextChecked, { expectedText: task.text, titleOf });
+          changed = handle.doc.setTaskChecked(task.index, nextChecked, { expectedText: task.text, titleOf });
         } finally {
           handle.release();
         }
-        await openNotes.flushAll();
+        if (changed) await openNotes.flushAll();
       }
-      spaceTasks = await bridge.workspace.listTasks(space.id);
+      if (seq === tasksLoadSeq && targetSpaceId === space.id) {
+        const refreshed = await bridge.workspace.listTasks(targetSpaceId);
+        if (seq === tasksLoadSeq && targetSpaceId === space.id) spaceTasks = refreshed;
+      }
     } catch (error: unknown) {
-      spaceTasks = spaceTasks.map((item) => (taskKey(item) === key ? { ...item, checked: task.checked } : item));
-      onerror(error);
+      if (targetSpaceId === space.id) {
+        spaceTasks = spaceTasks.map((item) => (taskKey(item) === key ? { ...item, checked: task.checked } : item));
+        onerror(error);
+      }
     } finally {
       togglingKeys.delete(key);
     }

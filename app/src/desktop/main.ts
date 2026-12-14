@@ -24,6 +24,7 @@ import {
   isNonEmptyString,
   isNullableId,
   isNullableItemIcon,
+  isOptionalNonEmptyString,
   isOptionalPositiveInteger,
   isOptionalSpaceLook,
   isOptionalString,
@@ -234,8 +235,6 @@ function parse<T>(value: unknown, guard: (candidate: unknown) => candidate is T)
 }
 
 const isString = (value: unknown): value is string => typeof value === "string";
-const isOptionalNonEmptyString = (value: unknown): value is string | undefined =>
-  value === undefined || isNonEmptyString(value);
 const isValidUsername = (value: unknown): value is string => typeof value === "string" && isUsername(value);
 const isValidInviteToken = (value: unknown): value is string => typeof value === "string" && isInviteToken(value);
 

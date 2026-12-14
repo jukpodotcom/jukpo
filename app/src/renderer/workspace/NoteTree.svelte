@@ -55,7 +55,7 @@
   let naming = $state<{ parentId: string | null; name: string } | undefined>(undefined);
 
   $effect(() => {
-    if (overviewOpen && openFolderId === undefined) pickedFolderId = null;
+    if ((overviewOpen && openFolderId === undefined) || openNoteId !== undefined) pickedFolderId = null;
   });
   let renaming = $state<{ folderId: string; name: string } | undefined>(undefined);
   let menu = $state<{ label: string; at: { x: number; y: number }; actions: MenuAction[] } | undefined>(undefined);

@@ -1,8 +1,8 @@
 <!--
-  Collaborative Note editor binding a shared NoteDoc's title and Blocks to a title field and a Tiptap body. Both layouts
-  hold the same Block schema, "/" and "[[" menus, find-in-note, and backlinks, so a Note syncs between Devices intact.
-  Desktop adds floating selection, table, and block menus; the mobile layout scrolls its own content and pins a touch
-  toolbar, with sheets for inserting Blocks and links, to the bottom, above `--keyboard-inset` when set.
+  Collaborative Note editor binding a shared NoteDoc's title and Blocks to a title field and a Tiptap body. Desktop and
+  mobile layouts hold the same Block schema, "/" and "[[" menus, find-in-note, and backlinks, so a Note syncs between
+  Devices intact; Desktop adds floating selection, table, and block menus, mobile scrolls its own content with a pinned
+  touch toolbar and sheets, and the read-only `embed` layout renders a live body-only preview (e.g. overview READMEs).
 -->
 <script lang="ts">
   import { onMount, tick, untrack, type Snippet } from "svelte";
