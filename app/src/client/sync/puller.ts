@@ -79,9 +79,21 @@ export async function pullSpace(
       if (record.document === nameDocument) {
         await store.spaces.applyRemoteNameUpdate(spaceId, opened.content, record.at);
       } else if (record.document === treeDocument) {
-        await store.notes.applyRemoteTreeUpdate(spaceId, opened.content, record.at, record.author);
+        await store.notes.applyRemoteTreeUpdate(
+          spaceId,
+          opened.content,
+          record.at,
+          record.kind === "change" ? record.author : undefined,
+        );
       } else {
-        await store.notes.applyRemoteNoteUpdate(spaceId, record.document, opened.content, record.at, record.author);
+        await store.notes.applyRemoteNoteUpdate(
+          spaceId,
+          record.document,
+          opened.content,
+          record.at,
+          record.author,
+          record.kind === "checkpoint" ? "checkpoint" : "change",
+        );
         onNoteUpdated?.(record.document, opened.content);
       }
       applied++;

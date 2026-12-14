@@ -73,6 +73,8 @@ export type WorkspaceClient = WorkspaceBridge & {
 
 const defaultSearchLimit = 20;
 const maxSearchLimit = 50;
+const defaultRecentLimit = 30;
+const maxRecentLimit = 100;
 
 const accountKey = (origin: string, username: string): string => `${origin}\n${username}`;
 
@@ -404,10 +406,10 @@ export function createWorkspaceClient({
       return tasks;
     },
 
-    async recentPages(limit = 30, filter: RecentPageFilter = "all"): Promise<RecentPage[]> {
+    async recentPages(limit = defaultRecentLimit, filter: RecentPageFilter = "all"): Promise<RecentPage[]> {
       await syncAccounts();
-      const wanted = Number.isFinite(limit) ? Math.trunc(limit) : 30;
-      const bounded = Math.min(Math.max(wanted, 1), 100);
+      const wanted = Number.isFinite(limit) ? Math.trunc(limit) : defaultRecentLimit;
+      const bounded = Math.min(Math.max(wanted, 1), maxRecentLimit);
       const pages = await store.notes.recentAcrossSpaces([...followed.values()], bounded, filter);
       const activeAccountIds = new Set(followed.values());
       return pages.filter((page) => activeAccountIds.has(page.accountId));

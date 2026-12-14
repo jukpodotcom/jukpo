@@ -2,7 +2,8 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
-  import type { Account, Bridge, FolderSummary, NoteSummary, SpaceRole, SpaceSummary, SpaceTask } from "../../bridge";
+  import type { Account, Bridge, FolderSummary, NoteSummary, SpaceSummary, SpaceTask } from "../../bridge";
+  import { formatEdited, roleLabels } from "../format";
   import type { OpenNotes } from "../open-notes";
   import { openModeForEvent, type OpenMode } from "../tabs";
   import { ancestorsOf, findReadme, noteDisplayTitle } from "../tree";
@@ -48,7 +49,6 @@
     onerror: (error: unknown) => void;
   } = $props();
 
-  const roleLabels: Record<SpaceRole, string> = { owner: "Owner", editor: "Editor", reader: "Reader" };
   const README_CLAMP_PX = 320;
   const OPEN_TASK_LIMIT = 8;
 
@@ -238,18 +238,6 @@
   function folderPageCount(folderId: string): number {
     return notes.filter((note) => note.parentId !== null && ancestorsOf(folders, note.parentId).includes(folderId))
       .length;
-  }
-
-  function formatEdited(timestamp: number, current: number): string {
-    const deltaSeconds = Math.max(0, Math.floor((current - timestamp) / 1000));
-    if (deltaSeconds < 60) return "Just now";
-    const minutes = Math.floor(deltaSeconds / 60);
-    if (minutes < 60) return `${minutes}m ago`;
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) return `${hours}h ago`;
-    const days = Math.floor(hours / 24);
-    if (days < 7) return `${days}d ago`;
-    return new Date(timestamp).toLocaleDateString(undefined, { month: "short", day: "numeric" });
   }
 
   function openFromClick(event: MouseEvent, noteId: string): void {

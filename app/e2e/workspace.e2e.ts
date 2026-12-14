@@ -220,6 +220,23 @@ test.describe("Desktop workspace shell, navigation, NoteTree, and TabBar", () =>
         await page.keyboard.press("Escape");
         await expect(home).toBeHidden();
 
+        // Clicking a Space card in Home enters that Space's overview, and clicking a recent Page switches Spaces.
+        await page.getByRole("button", { name: "Home", exact: true }).click();
+        await expect(home).toBeVisible();
+        await home.getByRole("button", { name: /^Research/ }).click();
+        await expect(home).toBeHidden();
+        await expect(page.getByRole("article", { name: "Research overview" })).toBeVisible();
+
+        await page.getByRole("button", { name: "Home", exact: true }).click();
+        await expect(home).toBeVisible();
+        await home
+          .getByRole("button", { name: /README/ })
+          .first()
+          .click();
+        await expect(home).toBeHidden();
+        await expect(page.getByLabel("Page title")).toHaveValue("README");
+        await expect(sidebar.getByRole("button", { name: "Open Personal overview" })).toBeVisible();
+
         // Unmounting a hovered control during the 120ms tooltip delay must not leave an orphan tooltip.
         await page.getByRole("button", { name: "Hide sidebar" }).hover();
         await page.keyboard.press("ControlOrMeta+b");

@@ -61,6 +61,7 @@ export type NotesStore = {
     update: Uint8Array,
     now?: number,
     authorId?: string,
+    kind?: "change" | "checkpoint",
   ): Promise<StoredNote>;
   applyRemoteTreeUpdate(spaceId: string, update: Uint8Array, now?: number, authorId?: string): Promise<void>;
   move(accountId: string, spaceId: string, noteId: string, parentId: string | null, now?: number): Promise<boolean>;
@@ -166,62 +167,106 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
     async recentAcrossSpaces(accountIds, limit, filter = "all") {
       if (accountIds.length === 0 || limit <= 0) return [];
       const placeholders = accountIds.map(() => "?").join(", ");
+      const editorClause =
+        filter === "you"
+          ? `and n.last_edited_by is not null and exists (
+               select 1 from account_spaces asp
+               join accounts a on a.id = asp.account_id
+               where asp.space_id = n.space_id
+                 and asp.removed_at is null
+                 and asp.account_id in (${placeholders})
+                 and a.user_id = n.last_edited_by
+             )`
+          : filter === "other"
+            ? `and n.last_edited_by is not null and not exists (
+                 select 1 from account_spaces asp
+                 join accounts a on a.id = asp.account_id
+                 where asp.space_id = n.space_id
+                   and asp.removed_at is null
+                   and asp.account_id in (${placeholders})
+                   and a.user_id = n.last_edited_by
+               )`
+            : "";
+      const params: (string | number)[] = [
+        ...accountIds,
+        ...(filter === "all" ? [] : accountIds),
+        ...accountIds,
+        limit,
+      ];
       const rows = await driver.query(
         `select
-           asp.account_id,
-           n.space_id,
+           picked.account_id,
+           picked.space_id,
            s.name as space_name,
            s.color as space_color,
            s.icon as space_icon,
-           n.id as note_id,
-           n.title,
-           n.icon,
-           n.updated_at,
-           n.last_edited_by,
+           picked.note_id,
+           picked.title,
+           picked.icon,
+           picked.updated_at,
+           picked.last_edited_by,
            a.user_id as account_user_id,
            ku.display_name as editor_display_name,
            ku.username as editor_username
-         from notes n
-         join spaces s on s.id = n.space_id
-         join account_spaces asp on asp.space_id = n.space_id and asp.removed_at is null
-         join accounts a on a.id = asp.account_id
-         left join known_users ku on ku.server_origin = a.server_origin and ku.user_id = n.last_edited_by
-         where asp.account_id in (${placeholders}) and n.deleted_at is null and n.erased = 0
-         order by n.updated_at desc, n.space_id asc, n.id asc, (n.last_edited_by = a.user_id) desc, asp.account_id asc`,
-        [...accountIds],
+         from (
+           select
+             n.space_id,
+             n.id as note_id,
+             n.title,
+             n.icon,
+             n.updated_at,
+             n.last_edited_by,
+             (
+               select asp.account_id
+               from account_spaces asp
+               join accounts acc on acc.id = asp.account_id
+               where asp.space_id = n.space_id
+                 and asp.removed_at is null
+                 and asp.account_id in (${placeholders})
+               order by (n.last_edited_by = acc.user_id) desc, asp.account_id asc
+               limit 1
+             ) as account_id
+           from notes n
+           where n.deleted_at is null
+             and n.erased = 0
+             ${editorClause}
+             and exists (
+               select 1 from account_spaces asp
+               where asp.space_id = n.space_id
+                 and asp.removed_at is null
+                 and asp.account_id in (${placeholders})
+             )
+           order by n.updated_at desc, n.space_id asc, n.id asc
+           limit ?
+         ) picked
+         join spaces s on s.id = picked.space_id
+         join accounts a on a.id = picked.account_id
+         left join known_users ku on ku.server_origin = a.server_origin and ku.user_id = picked.last_edited_by
+         order by picked.updated_at desc, picked.space_id asc, picked.note_id asc`,
+        params,
       );
-      const seen = new Set<string>();
-      const recent: RecentPage[] = [];
-      for (const row of rows) {
-        const spaceId = stringCol(row, "space_id");
-        const noteId = stringCol(row, "note_id");
-        const key = `${spaceId}:${noteId}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
+      return rows.map((row) => {
         const lastEditedBy = nullableStringCol(row, "last_edited_by");
         const accountUserId = stringCol(row, "account_user_id");
         const editedBy: RecentPageEditor =
           lastEditedBy === null ? "unknown" : lastEditedBy === accountUserId ? "you" : "other";
-        if (filter !== "all" && editedBy !== filter) continue;
         const displayName = nullableStringCol(row, "editor_display_name")?.trim() ?? "";
         const username = nullableStringCol(row, "editor_username")?.trim() ?? "";
         const editorName = editedBy === "other" ? displayName || username || null : null;
-        recent.push({
+        return {
           accountId: stringCol(row, "account_id"),
-          spaceId,
+          spaceId: stringCol(row, "space_id"),
           spaceName: stringCol(row, "space_name"),
           spaceColor: normalizeSpaceColor(nullableStringCol(row, "space_color")),
           spaceIcon: nullableStringCol(row, "space_icon"),
-          noteId,
+          noteId: stringCol(row, "note_id"),
           title: stringCol(row, "title"),
           icon: nullableStringCol(row, "icon"),
           updatedAt: numberCol(row, "updated_at"),
           editedBy,
           editorName,
-        });
-        if (recent.length >= limit) break;
-      }
-      return recent;
+        };
+      });
     },
 
     async saveLocalUpdate(accountId, spaceId, noteId, delta, now = Date.now()) {
@@ -279,7 +324,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
       });
     },
 
-    async applyRemoteNoteUpdate(spaceId, noteId, update, now = Date.now(), authorId) {
+    async applyRemoteNoteUpdate(spaceId, noteId, update, now = Date.now(), authorId, kind = "change") {
       return driver.transaction(async (tx) => {
         const rows = await tx.query(
           `select state, title, erased, last_edited_by from notes where space_id = ? and id = ?`,
@@ -302,9 +347,17 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
                 [spaceId, noteId, nextState, title, now, now, editor],
               );
             } else if (prevState !== null && bytesEqual(prevState, nextState)) {
-              // Redundant checkpoints or replays leave the Page's content identical, so preserve updated_at and editor.
               changed = false;
-              if (nullableStringCol(existing, "last_edited_by") === null && editor !== null) {
+              if (kind === "change") {
+                // An echoed change record already merged locally still carries the authoritative server timestamp/author (N6).
+                await tx.execute(`update notes set updated_at = ?, last_edited_by = ? where space_id = ? and id = ?`, [
+                  now,
+                  editor,
+                  spaceId,
+                  noteId,
+                ]);
+              } else if (nullableStringCol(existing, "last_edited_by") === null && editor !== null) {
+                // Redundant checkpoints preserve updated_at and existing attribution, filling only when previously unknown.
                 await tx.execute(`update notes set last_edited_by = ? where space_id = ? and id = ?`, [
                   editor,
                   spaceId,

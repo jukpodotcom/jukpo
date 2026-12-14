@@ -617,6 +617,7 @@
 
   .space {
     position: relative;
+    flex: none;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -648,6 +649,7 @@
   }
 
   .rail-sep {
+    flex: none;
     width: 20px;
     height: 1px;
     margin: 4px auto;

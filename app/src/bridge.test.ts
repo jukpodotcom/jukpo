@@ -6,6 +6,7 @@ import {
   isItemIcon,
   isNewcomer,
   isNonEmptyBytes,
+  isOptionalRecentPageFilter,
   isOptionalSpaceLook,
   isOrigin,
   isRecoveryWords,
@@ -142,6 +143,14 @@ describe("bridge validators", () => {
     expect(isOptionalSpaceLook(undefined)).toBe(true);
     expect(isOptionalSpaceLook({ color: "moss", icon: "🌿" })).toBe(true);
     expect(isOptionalSpaceLook({ name: "NotAllowedHere" })).toBe(false);
+
+    expect(isOptionalRecentPageFilter(undefined)).toBe(true);
+    expect(isOptionalRecentPageFilter("all")).toBe(true);
+    expect(isOptionalRecentPageFilter("you")).toBe(true);
+    expect(isOptionalRecentPageFilter("other")).toBe(true);
+    expect(isOptionalRecentPageFilter("unknown")).toBe(false);
+    expect(isOptionalRecentPageFilter("")).toBe(false);
+    expect(isOptionalRecentPageFilter(1)).toBe(false);
 
     expect(isWorkspaceEvent({ kind: "catalog-changed" })).toBe(true);
     expect(isWorkspaceEvent({ kind: "space-changed", spaceId: "s1" })).toBe(true);

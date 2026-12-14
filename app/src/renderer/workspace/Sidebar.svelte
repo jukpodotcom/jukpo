@@ -1,6 +1,7 @@
 <!-- Resizable Space sidebar with Space title header, quiet Search trigger, NoteTree, and compact account footer. -->
 <script lang="ts">
-  import type { Account, FolderSummary, NoteSummary, SpaceRole, SpaceSummary, TreeItem } from "../../bridge";
+  import type { Account, FolderSummary, NoteSummary, SpaceSummary, TreeItem } from "../../bridge";
+  import { roleLabels } from "../format";
   import type { OpenMode } from "../tabs";
   import { SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "../workspace.svelte";
   import { tooltip } from "../tooltip.svelte";
@@ -58,7 +59,6 @@
   const mac = document.documentElement.dataset.platform === "mac";
   const searchKeys = mac ? "⌘K" : "Ctrl+K";
   const sidebarKeys = mac ? "⌘B" : "Ctrl+B";
-  const roleLabels: Record<SpaceRole, string> = { owner: "Owner", editor: "Editor", reader: "Reader" };
 
   let menu = $state<{ label: string; at: { x: number; y: number; edge?: "right" }; actions: MenuAction[] } | undefined>(
     undefined,

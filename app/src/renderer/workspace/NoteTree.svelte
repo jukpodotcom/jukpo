@@ -583,10 +583,7 @@
     border-radius: 6px;
   }
 
-  .row.folder {
-    padding-left: calc(30px + var(--depth) * 16px);
-  }
-
+  .row.folder,
   .row.note {
     padding-left: calc(30px + var(--depth) * 16px);
   }

@@ -232,6 +232,7 @@ describe("attachments store", () => {
       afterRemote?.state ?? emptyNoteState,
       editTime + 5000,
       randomUUID(),
+      "checkpoint",
     );
 
     const recent = await first.notes.recentAcrossSpaces([accountId], 20);
@@ -247,15 +248,92 @@ describe("attachments store", () => {
       { id: localNote.id, editedBy: "you", editorName: null, updatedAt: localNote.updatedAt },
     ]);
 
+    // An echoed "change" record whose bytes are already merged still converges to the authoritative server timestamp/author.
+    const ownerRow = await first.accounts.get(accountId);
+    const echoTime = editTime + 20;
+    await first.notes.applyRemoteNoteUpdate(
+      spaceId,
+      remoteNote.id,
+      afterRemote?.state ?? emptyNoteState,
+      echoTime,
+      ownerRow?.userId,
+      "change",
+    );
+    expect((await first.notes.recentAcrossSpaces([accountId], 1))[0]).toMatchObject({
+      noteId: remoteNote.id,
+      editedBy: "you",
+      updatedAt: echoTime,
+    });
+
+    // A collaborator with a blank displayName falls back to username; an unknown collaborator resolves to null;
+    // saving a local edit flips attribution back to "you".
+    const usernameOnlyId = randomUUID();
+    await first.knownUsers.pin({
+      serverOrigin: "https://notes.example",
+      userId: usernameOnlyId,
+      username: "ada",
+      displayName: "   ",
+      signingKey,
+      encryptionKey,
+    });
+    const secondEdit = bodyUpdate(afterRemote?.state ?? emptyNoteState, [
+      { type: "paragraph", content: [{ type: "text", text: "Second edit" }] },
+    ]);
+    await first.notes.applyRemoteNoteUpdate(spaceId, remoteNote.id, secondEdit, echoTime + 10, usernameOnlyId);
+    expect((await first.notes.recentAcrossSpaces([accountId], 1, "other"))[0]).toMatchObject({
+      noteId: remoteNote.id,
+      editedBy: "other",
+      editorName: "ada",
+    });
+    const afterSecond = await first.notes.get(spaceId, remoteNote.id);
+    const localReply = bodyUpdate(afterSecond?.state ?? emptyNoteState, [
+      { type: "paragraph", content: [{ type: "text", text: "Local reply" }] },
+    ]);
+    await first.notes.saveLocalUpdate(accountId, spaceId, remoteNote.id, localReply, echoTime + 20);
+    expect((await first.notes.recentAcrossSpaces([accountId], 1))[0]).toMatchObject({
+      noteId: remoteNote.id,
+      editedBy: "you",
+      editorName: null,
+    });
+
     // Filtering by editor applies before limit, so older collaborator edits stay visible behind newer local pages.
+    const collabOnly = await first.notes.create(accountId, spaceId, { title: "Collab page", now: echoTime + 30 });
+    const collabDelta = bodyUpdate(collabOnly.state, [
+      { type: "paragraph", content: [{ type: "text", text: "From Grace" }] },
+    ]);
+    await first.notes.applyRemoteNoteUpdate(spaceId, collabOnly.id, collabDelta, echoTime + 40, collaboratorId);
     for (let i = 0; i < 3; i++) {
-      await first.notes.create(accountId, spaceId, { title: `Newer ${i}`, now: editTime + 100 + i });
+      await first.notes.create(accountId, spaceId, { title: `Newer ${i}`, now: echoTime + 100 + i });
     }
     const othersOnly = await first.notes.recentAcrossSpaces([accountId], 2, "other");
-    expect(othersOnly.map((page) => page.noteId)).toEqual([remoteNote.id]);
+    expect(othersOnly.map((page) => page.noteId)).toEqual([collabOnly.id]);
+
+    // Two local accounts sharing one Space deduplicate to the editing account ("you"), and v5 -> v6 skips shared Spaces.
+    const secondAccountId = await addAccount(first, "bob");
+    const sharedSpaceId = randomUUID();
+    await first.spaces.create({
+      id: sharedSpaceId,
+      accountId,
+      serverOrigin: "https://notes.example",
+      name: "Shared",
+      role: "owner",
+    });
+    await first.spaces.attachAccount(secondAccountId, sharedSpaceId, "editor");
+    const sharedNote = await first.notes.create(secondAccountId, sharedSpaceId, {
+      title: "Shared note",
+      now: echoTime + 200,
+    });
+    expect(await first.notes.recentAcrossSpaces([accountId, secondAccountId], 1, "you")).toMatchObject([
+      { noteId: sharedNote.id, accountId: secondAccountId, editedBy: "you" },
+    ]);
+    expect(
+      (await first.notes.recentAcrossSpaces([accountId, secondAccountId], 20, "other")).some(
+        (page) => page.noteId === sharedNote.id,
+      ),
+    ).toBe(false);
     await first.close();
 
-    // Downgrade to schema v5 (clearing last_edited_by) and verify v5 -> v6 backfills solo-owner Pages.
+    // Downgrade to schema v5 (clearing last_edited_by) and verify v5 -> v6 backfills solo-owner Spaces but skips shared Spaces.
     const downgrade = createDesktopSqlDriver(file);
     await downgrade.execute("update notes set last_edited_by = null");
     await downgrade.execute("pragma user_version = 5");
@@ -263,8 +341,14 @@ describe("attachments store", () => {
 
     const reopened = await openStore(createDesktopSqlDriver(file));
     try {
-      const backfilled = await reopened.notes.recentAcrossSpaces([accountId], 20);
-      expect(backfilled.every((page) => page.editedBy === "you")).toBe(true);
+      const soloPages = (await reopened.notes.recentAcrossSpaces([accountId], 20)).filter(
+        (page) => page.spaceId === spaceId,
+      );
+      expect(soloPages.every((page) => page.editedBy === "you")).toBe(true);
+      const sharedPages = (await reopened.notes.recentAcrossSpaces([accountId, secondAccountId], 20)).filter(
+        (page) => page.spaceId === sharedSpaceId,
+      );
+      expect(sharedPages.map((page) => page.editedBy)).toEqual(["unknown"]);
     } finally {
       await reopened.close();
     }

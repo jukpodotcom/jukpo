@@ -1,6 +1,6 @@
 <!-- Desktop workspace shell framing the floating note sheet beside SpaceRail and Sidebar. -->
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { CLOSE_FLUSH_BUDGET_MS, type Account, type Bridge, type SpaceSummary, type TreeItem } from "../../bridge";
   import { createCatalogStore } from "../catalog.svelte";
   import { createOpenNotes } from "../open-notes";
@@ -69,12 +69,15 @@
   });
   const showOverview = $derived(overview !== undefined);
 
-  // Search and overviews reset when another Space, or none, becomes active.
+  // Search and Space/Folder overviews belong to one Space, so they reset when another Space, or none, becomes active;
+  // Home is cross-Space and stays open across background catalog loads or sign-outs of another Account.
   $effect(() => {
     void activeSpaceId;
     showSearch = false;
     searchFolderId = undefined;
-    overview = undefined;
+    if (untrack(() => overview?.kind) !== "home") {
+      overview = undefined;
+    }
   });
 
   // If the folder currently shown in overview is deleted, fall back cleanly to the Space overview.
@@ -143,11 +146,19 @@
     catalog.clearError();
   }
 
+  function setOverview(next: OverviewTarget | undefined): void {
+    navSeq++;
+    overview = next;
+  }
+
+  function cancelPendingNavigation(): void {
+    navSeq++;
+  }
+
   async function openSpaceCard(accountId: string, spaceId: string): Promise<void> {
     const seq = ++navSeq;
     if (workspace.active?.space.id !== spaceId || workspace.active?.entry.accountId !== accountId) {
       await workspace.spaces.enter(accountId, spaceId);
-      await tick();
     }
     if (seq === navSeq && workspace.active?.space.id === spaceId) {
       overview = { kind: "space" };
@@ -166,8 +177,7 @@
   }
 
   async function createNoteAndShow(parentId: string | null, title?: string): Promise<void> {
-    navSeq++;
-    overview = undefined;
+    setOverview(undefined);
     const created = await workspace.items.createNote(parentId, title);
     overview = undefined;
     if (created !== undefined && title !== undefined) {
@@ -176,7 +186,7 @@
   }
 
   function stepBack(): void {
-    navSeq++;
+    cancelPendingNavigation();
     if (showOverview && workspace.tabs.openNote !== undefined) {
       overview = undefined;
       return;
@@ -208,8 +218,7 @@
     const plainMod = (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
     if (plainMod && event.key.toLowerCase() === "k" && workspace.active !== undefined) {
       event.preventDefault();
-      navSeq++;
-      overview = undefined;
+      setOverview(undefined);
       searchFolderId = undefined;
       showSearch = true;
       return;
@@ -226,7 +235,7 @@
       if (step === "back") {
         stepBack();
       } else if (step === "forward" && workspace.history.canForward) {
-        overview = undefined;
+        setOverview(undefined);
         workspace.history.forward();
       }
       return;
@@ -235,8 +244,7 @@
     if (event.key === "Escape" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
       if (overview?.kind === "home") {
         event.preventDefault();
-        navSeq++;
-        overview = undefined;
+        setOverview(undefined);
       }
       return;
     }
@@ -248,8 +256,7 @@
       const target = flatSpaces[index];
       if (target !== undefined) {
         event.preventDefault();
-        navSeq++;
-        overview = undefined;
+        setOverview(undefined);
         void workspace.spaces.enter(target.accountId, target.space.id);
       }
       return;
@@ -258,8 +265,7 @@
     const lower = event.key.toLowerCase();
     if (lower === "w" && overview?.kind === "home") {
       event.preventDefault();
-      navSeq++;
-      overview = undefined;
+      setOverview(undefined);
       return;
     }
 
@@ -270,17 +276,15 @@
       workspace.sidebar.open = !workspace.sidebar.open;
     } else if (lower === "t" && workspace.items.notes.length > 0) {
       event.preventDefault();
-      navSeq++;
-      overview = undefined;
+      setOverview(undefined);
       workspace.tabs.add();
     } else if (lower === "w") {
       if (showOverview) {
         event.preventDefault();
-        navSeq++;
-        overview = undefined;
+        setOverview(undefined);
       } else if (workspace.items.notes.length > 0) {
         event.preventDefault();
-        navSeq++;
+        cancelPendingNavigation();
         workspace.tabs.close(workspace.tabs.strip.active);
       }
     }
@@ -289,24 +293,44 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
+{#snippet alertBanner()}
+  {#if catalog.error !== undefined || workspace.actionError !== undefined}
+    <div class="floating-alert" role="alert">
+      <span>{workspace.actionError ?? catalog.error}</span>
+      <button type="button" class="inline-action" onclick={dismissBanner}>Dismiss</button>
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet homeOverview()}
+  <HomeOverview
+    catalog={catalog.entries}
+    {openNotes}
+    {bridge}
+    refreshVersion={homeVersion}
+    onopenspace={(accountId, spaceId) => {
+      void openSpaceCard(accountId, spaceId);
+    }}
+    onopenpage={(accountId, spaceId, noteId, mode) => {
+      void openRecentPage(accountId, spaceId, noteId, mode);
+    }}
+    onerror={(error) => workspace.reportError(error)}
+  />
+{/snippet}
+
 <div class="app" class:sidebar-hidden={!workspace.sidebar.open}>
   <SpaceRail
     catalog={catalog.entries}
     activeAccountId={workspace.active?.entry.accountId}
     activeSpaceId={workspace.active?.space.id}
     homeActive={overview?.kind === "home"}
-    onhome={() => {
-      navSeq++;
-      overview = { kind: "home" };
-    }}
+    onhome={() => setOverview({ kind: "home" })}
     onenter={(accountId, spaceId) => {
-      navSeq++;
-      overview = undefined;
+      setOverview(undefined);
       void workspace.spaces.enter(accountId, spaceId);
     }}
     oncreatespace={(accountId, name) => {
-      navSeq++;
-      overview = undefined;
+      setOverview(undefined);
       void workspace.spaces.create(accountId, name);
     }}
     oneditspace={(accountId, space) => (lookTarget = { accountId, space })}
@@ -327,17 +351,10 @@
         overviewOpen={overview?.kind === "space" || overview?.kind === "folder"}
         onresize={(px) => workspace.sidebar.resize(px)}
         onhide={() => (workspace.sidebar.open = false)}
-        onoverview={() => {
-          navSeq++;
-          overview = { kind: "space" };
-        }}
-        onopenfolder={(folderId) => {
-          navSeq++;
-          overview = { kind: "folder", folderId };
-        }}
+        onoverview={() => setOverview({ kind: "space" })}
+        onopenfolder={(folderId) => setOverview({ kind: "folder", folderId })}
         onopen={(noteId, mode) => {
-          navSeq++;
-          overview = undefined;
+          setOverview(undefined);
           workspace.tabs.open(noteId, mode);
         }}
         oncreatenote={(parentId) => {
@@ -350,8 +367,7 @@
         ondelete={(item) => void workspace.items.remove(item)}
         oneditspace={() => (lookTarget = { accountId: active.entry.accountId, space: active.space })}
         onsearch={() => {
-          navSeq++;
-          overview = undefined;
+          setOverview(undefined);
           searchFolderId = undefined;
           showSearch = true;
         }}
@@ -382,19 +398,20 @@
             {noteInfo}
             inactive={showOverview}
             onselect={(index) => {
-              overview = undefined;
+              setOverview(undefined);
               workspace.tabs.select(index);
             }}
             onclose={(index) => {
-              if (index === workspace.tabs.strip.active) overview = undefined;
+              if (index === workspace.tabs.strip.active) setOverview(undefined);
+              else cancelPendingNavigation();
               workspace.tabs.close(index);
             }}
             oncloseothers={(index) => {
-              overview = undefined;
+              setOverview(undefined);
               workspace.tabs.closeOthers(index);
             }}
             onadd={() => {
-              overview = undefined;
+              setOverview(undefined);
               workspace.tabs.add();
             }}
             onmove={(fromIndex, toGap) => workspace.tabs.move(fromIndex, toGap)}
@@ -406,12 +423,7 @@
         class="sheet"
         class:joined={hasNotes && workspace.sidebar.open && !showOverview && workspace.tabs.strip.active === 0}
       >
-        {#if catalog.error !== undefined || workspace.actionError !== undefined}
-          <div class="floating-alert" role="alert">
-            <span>{workspace.actionError ?? catalog.error}</span>
-            <button type="button" class="inline-action" onclick={dismissBanner}>Dismiss</button>
-          </div>
-        {/if}
+        {@render alertBanner()}
 
         <nav class="crumb-row" aria-label="Page path">
           <div class="history">
@@ -430,7 +442,7 @@
               {@attach tooltip({ label: "Forward", keys: `${modKey}]`, side: "bottom" })}
               disabled={!workspace.history.canForward}
               onclick={() => {
-                overview = undefined;
+                setOverview(undefined);
                 workspace.history.forward();
               }}
             >
@@ -445,7 +457,7 @@
                 type="button"
                 class="crumb crumb-btn"
                 aria-label="Open {active.space.name} overview"
-                onclick={() => (overview = { kind: "space" })}
+                onclick={() => setOverview({ kind: "space" })}
               >
                 {active.space.name}
               </button>
@@ -455,7 +467,7 @@
                   type="button"
                   class="crumb crumb-btn"
                   aria-label="Open {crumb.name} overview"
-                  onclick={() => (overview = { kind: "folder", folderId: crumb.id })}
+                  onclick={() => setOverview({ kind: "folder", folderId: crumb.id })}
                 >
                   {crumb.name}
                 </button>
@@ -471,7 +483,7 @@
               type="button"
               class="crumb crumb-btn"
               aria-label="Open {active.space.name} overview"
-              onclick={() => (overview = { kind: "space" })}
+              onclick={() => setOverview({ kind: "space" })}
             >
               {active.space.name}
             </button>
@@ -481,7 +493,7 @@
                 type="button"
                 class="crumb crumb-btn"
                 aria-label="Open {crumb.name} overview"
-                onclick={() => (overview = { kind: "folder", folderId: crumb.id })}
+                onclick={() => setOverview({ kind: "folder", folderId: crumb.id })}
               >
                 {crumb.name}
               </button>
@@ -495,19 +507,7 @@
           <div class="note-surface">
             <div class="note-sheet">
               {#if overview?.kind === "home"}
-                <HomeOverview
-                  catalog={catalog.entries}
-                  {openNotes}
-                  {bridge}
-                  refreshVersion={homeVersion}
-                  onopenspace={(accountId, spaceId) => {
-                    void openSpaceCard(accountId, spaceId);
-                  }}
-                  onopenpage={(accountId, spaceId, noteId, mode) => {
-                    void openRecentPage(accountId, spaceId, noteId, mode);
-                  }}
-                  onerror={(error) => workspace.reportError(error)}
-                />
+                {@render homeOverview()}
               {:else}
                 <SpaceOverview
                   accountId={active.entry.accountId}
@@ -521,18 +521,17 @@
                   {canEdit}
                   {tasksVersion}
                   onopen={(noteId, mode) => {
-                    overview = undefined;
+                    setOverview(undefined);
                     workspace.tabs.open(noteId, mode);
                   }}
-                  onopenfolder={(folderId) => (overview = { kind: "folder", folderId })}
+                  onopenfolder={(folderId) => setOverview({ kind: "folder", folderId })}
                   oncreatenote={(parentId, title) => {
                     void createNoteAndShow(parentId, title);
                   }}
                   oncreatefolder={(parentId, name) => workspace.items.createFolder(parentId, name)}
                   onsearch={() => {
-                    navSeq++;
                     searchFolderId = activeOverviewFolder?.id;
-                    overview = undefined;
+                    setOverview(undefined);
                     showSearch = true;
                   }}
                   oneditspace={() => (lookTarget = { accountId: active.entry.accountId, space: active.space })}
@@ -615,24 +614,13 @@
     {:else if overview?.kind === "home"}
       <div class="top window-drag"></div>
       <div class="sheet">
-        <nav class="crumbs" aria-label="Breadcrumb">
+        {@render alertBanner()}
+        <nav class="crumb-row" aria-label="Page path">
           <span class="crumb current">Home</span>
         </nav>
         <div class="note-surface">
           <div class="note-sheet">
-            <HomeOverview
-              catalog={catalog.entries}
-              {openNotes}
-              {bridge}
-              refreshVersion={homeVersion}
-              onopenspace={(accountId, spaceId) => {
-                void openSpaceCard(accountId, spaceId);
-              }}
-              onopenpage={(accountId, spaceId, noteId, mode) => {
-                void openRecentPage(accountId, spaceId, noteId, mode);
-              }}
-              onerror={(error) => workspace.reportError(error)}
-            />
+            {@render homeOverview()}
           </div>
         </div>
       </div>
@@ -668,7 +656,7 @@
     onopen={(noteId, mode) => {
       showSearch = false;
       searchFolderId = undefined;
-      overview = undefined;
+      setOverview(undefined);
       workspace.tabs.open(noteId, mode);
       void tick().then(() => noteEditor?.focusBody());
     }}
