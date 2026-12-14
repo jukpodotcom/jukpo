@@ -1,4 +1,4 @@
-// Back and Forward through the Notes a writer has viewed in one Space, as a browser does through pages. Pure state:
+// Back and Forward through the Notes a writer has viewed in one tab, as a browser does through pages. Pure state:
 // the caller opens whichever Note `goBack` or `goForward` lands on.
 
 /** The Notes viewed, oldest first, and which of them is showing; `index` is -1 only when `entries` is empty. */
@@ -23,19 +23,16 @@ export function pushHistory(history: NavHistory, noteId: string): NavHistory {
   return { entries, index: entries.length - 1 };
 }
 
-/** Whether Back has a Note to show while `showing` is open; from a blank tab, that is the Note viewed last. */
-export function canGoBack(history: NavHistory, showing: string | undefined): boolean {
-  return showing === undefined ? currentEntry(history) !== undefined : history.index > 0;
+export function canGoBack(history: NavHistory): boolean {
+  return history.index > 0;
 }
 
 export function canGoForward(history: NavHistory): boolean {
   return history.index < history.entries.length - 1;
 }
 
-/** `history` after Back from `showing`; from a blank tab it stays on the Note viewed last, for the tab to show. */
-export function goBack(history: NavHistory, showing: string | undefined): NavHistory {
-  if (showing === undefined || !canGoBack(history, showing)) return history;
-  return { entries: history.entries, index: history.index - 1 };
+export function goBack(history: NavHistory): NavHistory {
+  return canGoBack(history) ? { entries: history.entries, index: history.index - 1 } : history;
 }
 
 export function goForward(history: NavHistory): NavHistory {

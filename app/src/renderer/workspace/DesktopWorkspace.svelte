@@ -223,7 +223,6 @@
           </div>
         {/if}
 
-        <!-- Back and Forward stay on a blank tab too, where Back shows the Note viewed last. -->
         <nav class="crumb-row" aria-label="Note path">
           <div class="history">
             <button

@@ -335,26 +335,29 @@ test.describe("Desktop rich Note editor", () => {
       await back.click();
       await expect(title).toHaveValue("First");
 
-      // From a blank tab, Back shows the Note viewed last again, not the one before, by button or shortcut.
-      await sidebarOf(page).getByRole("button", { name: "Third", exact: true }).click();
-      await expect(title).toHaveValue("Third");
-      await page.getByRole("button", { name: "New tab" }).click();
-      await expect(title).toBeHidden();
-      await expect(forward).toBeDisabled();
-      await back.click();
-      await expect(title).toHaveValue("Third");
-      await page.getByRole("button", { name: "New tab" }).click();
-      await expect(title).toBeHidden();
-      await page.keyboard.press("ControlOrMeta+[");
-      await expect(title).toHaveValue("Third");
-
-      // Forward from a blank tab at the end of the history has nowhere to go, so Back still shows the Note viewed last.
+      // Each tab keeps its own history: a new blank tab starts empty, and navigating in it leaves tab 1 untouched.
       await page.getByRole("button", { name: "New tab", exact: true }).click();
       await expect(title).toBeHidden();
-      await page.keyboard.press("ControlOrMeta+]");
-      await page.keyboard.press("Alt+ArrowRight");
-      await expect(title).toBeHidden();
+      await expect(back).toBeDisabled();
+      await expect(forward).toBeDisabled();
       await page.keyboard.press("ControlOrMeta+[");
+      await page.keyboard.press("ControlOrMeta+]");
+      await expect(title).toBeHidden();
+
+      await sidebarOf(page).getByRole("button", { name: "Second", exact: true }).click();
+      await expect(title).toHaveValue("Second");
+      await expect(back).toBeDisabled();
+      await sidebarOf(page).getByRole("button", { name: "Third", exact: true }).click();
+      await expect(title).toHaveValue("Third");
+      await back.click();
+      await expect(title).toHaveValue("Second");
+
+      // Switching back to the first tab restores its own Forward entry without losing tab 2's history.
+      await page.getByRole("tab", { name: "First" }).click();
+      await expect(title).toHaveValue("First");
+      await expect(back).toBeDisabled();
+      await expect(forward).toBeEnabled();
+      await forward.click();
       await expect(title).toHaveValue("Third");
     });
   });
