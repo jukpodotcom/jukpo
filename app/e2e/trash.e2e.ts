@@ -94,10 +94,15 @@ test.describe("Desktop Trash and permanent erasure (S3.5a)", () => {
         await expect(sidebar.getByRole("button", { name: "Archive", exact: true })).toHaveCount(0);
         await expect(sidebar.getByRole("button", { name: "Trash" })).toContainText("2");
 
-        // Open TrashPanel: restore Archive, permanently erase Alpha.
+        // Open TrashPanel: Tab stays trapped inside the dialog; restore Archive, permanently erase Alpha.
         await sidebar.getByRole("button", { name: "Trash" }).click();
         const dialog = page.getByRole("dialog", { name: "Trash" });
         await expect(dialog).toBeVisible();
+        for (let i = 0; i < 8; i++) {
+          await page.keyboard.press("Tab");
+          const inside = await dialog.evaluate((el) => el.contains(document.activeElement));
+          expect(inside).toBe(true);
+        }
         const archiveRow = dialog.locator(".row", { hasText: "Archive" });
         await expect(archiveRow).toContainText("1 page");
         await archiveRow.getByRole("button", { name: "Restore" }).click();

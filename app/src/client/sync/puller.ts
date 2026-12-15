@@ -27,6 +27,13 @@ export async function pullSpace(
   const existingSpace = await store.spaces.get(spaceId);
   let cursor = existingSpace?.readTo ?? 0;
   let applied = 0;
+  let hadErasure = false;
+
+  const sweepIfErased = async (): Promise<void> => {
+    if (!hadErasure) return;
+    const removed = await store.attachments.removeUnreferenced(spaceId);
+    if (removed.length > 0) await onAttachmentsRemoved?.(removed);
+  };
 
   for (;;) {
     if (shouldStop?.()) return { ok: false, status: 0 };
@@ -87,10 +94,7 @@ export async function pullSpace(
           record.at,
           record.kind === "change" ? record.author : undefined,
         );
-        if (newlyErased.length > 0) {
-          const removed = await store.attachments.removeUnreferenced(spaceId);
-          if (removed.length > 0) await onAttachmentsRemoved?.(removed);
-        }
+        if (newlyErased.length > 0) hadErasure = true;
       } else {
         await store.notes.applyRemoteNoteUpdate(
           spaceId,
@@ -114,6 +118,7 @@ export async function pullSpace(
       await store.spaces.setReadTo(spaceId, highestItem, account.accountId);
       cursor = highestItem;
       if (cursor >= page.latest) {
+        await sweepIfErased();
         return { ok: true, latest: page.latest, applied };
       }
       continue;
@@ -126,6 +131,7 @@ export async function pullSpace(
     if (nextCursor > cursor) {
       await store.spaces.setReadTo(spaceId, nextCursor, account.accountId);
     }
+    await sweepIfErased();
     return { ok: true, latest: page.latest, applied };
   }
 }

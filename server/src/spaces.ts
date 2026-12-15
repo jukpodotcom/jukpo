@@ -415,7 +415,15 @@ async function eraseFromSpace(
     if (held.space_id !== space || held.kind !== tree.kind || held.document !== treeDocument) {
       return "bad-request";
     }
-    return { number: Number(held.number), removedAttachments: [] };
+    let removedAttachments: string[] = [];
+    if (attachments.length > 0) {
+      const live = await tx<{ document: string }[]>`
+        select document from records
+        where space_id = ${space} and kind = 'attachment' and document = any(${[...attachments]}::text[])`;
+      const liveSet = new Set(live.map((row) => row.document));
+      removedAttachments = attachments.filter((id) => !liveSet.has(id));
+    }
+    return { number: Number(held.number), removedAttachments };
   }
 
   if (tree.key !== log.key) return "old-key";

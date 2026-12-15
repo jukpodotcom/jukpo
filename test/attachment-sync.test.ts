@@ -579,4 +579,82 @@ describe("Attachment sync against a real Server", () => {
       await laptop.stop();
     }
   });
+
+  test("flushes in-flight Attachment uploads before permanent erase so bytes do not linger", async ({ server }) => {
+    const user = await setUpUser(server);
+    const toServer = fetchToServer(server);
+    const putStarted = Promise.withResolvers<void>();
+    const releasePut = Promise.withResolvers<void>();
+    const laptop = await createDevice(user, async (url, init) => {
+      if (isAttachmentRequest(url, init.method, "PUT")) {
+        putStarted.resolve();
+        await releasePut.promise;
+      }
+      return toServer(url, init);
+    });
+    try {
+      const { spaceId, accountId } = laptop;
+      const note = await laptop.workspace.createNote(accountId, spaceId, null, "Ephemeral");
+      const added = await attach(laptop, note.id, photo());
+      await putStarted.promise;
+
+      await laptop.workspace.deleteItem(accountId, spaceId, { kind: "note", id: note.id });
+      const erasing = laptop.workspace.eraseItem(accountId, spaceId, { kind: "note", id: note.id });
+      releasePut.resolve();
+      await erasing;
+
+      expect(await laptop.store.attachments.get(spaceId, added.id)).toBeUndefined();
+      const getRes = await server.request(`/spaces/${spaceId}/attachments/${added.id}`, { token: user.token });
+      expect(getRes.status).toBe(404);
+    } finally {
+      releasePut.resolve();
+      await laptop.stop();
+    }
+  });
+
+  test("pushes remaining outbox edits after a 410 erased refusal without stalling", async ({ server }) => {
+    const user = await setUpUser(server);
+    const toServer = fetchToServer(server);
+    let holdPhonePush = false;
+    const releasePush = Promise.withResolvers<void>();
+    const laptop = await createDevice(user, toServer);
+    const phone = await createDevice(user, async (url, init) => {
+      if (holdPhonePush && init.method === "POST" && new URL(url).pathname.endsWith("/records")) {
+        await releasePush.promise;
+      }
+      return toServer(url, init);
+    });
+    try {
+      const { spaceId, accountId } = laptop;
+      const doomed = await laptop.workspace.createNote(accountId, spaceId, null, "Doomed");
+      const keeper = await laptop.workspace.createNote(accountId, spaceId, null, "Keeper");
+      await laptop.workspace.deleteItem(accountId, spaceId, { kind: "note", id: doomed.id });
+      await waitFor(async () => (await phone.store.notes.get(spaceId, keeper.id)) !== undefined);
+      await waitFor(async () => (await phone.store.notes.get(spaceId, doomed.id))?.deletedAt !== null);
+
+      const retitle = async (noteId: string, title: string): Promise<void> => {
+        const doc = new NoteDoc((await phone.workspace.loadNote(spaceId, noteId))?.state ?? emptyNoteState);
+        let update: Uint8Array = new Uint8Array();
+        doc.onEdit((edit) => {
+          update = edit;
+        });
+        doc.title = title;
+        doc.destroy();
+        await phone.workspace.saveNoteUpdate(phone.accountId, spaceId, noteId, update);
+      };
+
+      holdPhonePush = true;
+      await retitle(doomed.id, "Too late");
+      await retitle(keeper.id, "Keeper updated");
+      await laptop.workspace.eraseItem(accountId, spaceId, { kind: "note", id: doomed.id });
+      holdPhonePush = false;
+      releasePush.resolve();
+
+      await waitFor(async () => (await laptop.store.notes.get(spaceId, keeper.id))?.title === "Keeper updated");
+      expect(await phone.store.outbox.listPending(phone.accountId, spaceId)).toEqual([]);
+    } finally {
+      releasePush.resolve();
+      await Promise.all([laptop.stop(), phone.stop()]);
+    }
+  });
 });

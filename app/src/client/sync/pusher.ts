@@ -195,7 +195,9 @@ async function drainOutbox(
         if (pulled.ok) {
           const dropped = await store.notes.dropErasedOutbox(account.accountId, spaceId);
           if (pulled.applied > 0 || dropped > 0) onSpaceUpdated?.(account.accountId, spaceId);
-          if (dropped > 0) continue;
+          const remaining = await store.outbox.listPending(account.accountId, spaceId);
+          const remainingIds = new Set(remaining.map((item) => item.id));
+          if (pending.some((item) => !remainingIds.has(item.id))) continue;
         }
         return { ok: false, status: res.status, refusal: "erased" };
       }

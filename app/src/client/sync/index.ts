@@ -303,6 +303,17 @@ export function createSyncEngine({
                 : "Connect to the server to erase permanently.",
           };
         }
+        const uploaded = await fileLane.flushUploads(account, spaceId);
+        if (!uploaded.ok) {
+          return {
+            ok: false,
+            reason: uploaded.status === 0 ? "offline" : "refused",
+            message:
+              uploaded.refusal === "read-only"
+                ? "You don't have permission to erase in this space."
+                : "Connect to the server to erase permanently.",
+          };
+        }
         const initialPull = await pullSpace(store, http, account, spaceId, pullOptions);
         if (!initialPull.ok) {
           return {
