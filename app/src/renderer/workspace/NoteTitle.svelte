@@ -34,7 +34,7 @@
    */
   export function follow(current: NoteDoc): () => void {
     const input = field;
-    if (input === undefined) return () => {};
+    if (input === undefined) throw new Error("NoteTitle can follow a Page only once mounted.");
     doc = current;
     input.value = current.title;
     ontitle?.(current.title);

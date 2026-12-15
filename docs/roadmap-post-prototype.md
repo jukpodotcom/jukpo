@@ -276,7 +276,7 @@ Add structured Page queries and views compatible with Obsidian Bases, plus zero-
   - Depends on. S3.7.
   - Done when. Parser, filter, formula evaluator, and 5,000-Page SQLite query benchmark and unit tests pass.
 - **S6.2a. `app/` Desktop Base views, inline `base` blocks, two-way editing, and Markdown and PDF I/O.**
-  - Scope. Build Desktop Table, Cards, and List Base views, standalone `.base` items in `SpaceTree`, and inline `base` blocks in Tiptap with `this` host-Page context. Add two-way cell editing through `saveNoteUpdate`, `.base` Markdown import and export, and print and PDF rendering.
+  - Scope. Build Desktop Table, Cards, and List Base views, standalone `.base` items in `SpaceTree`, and inline `base` blocks in Tiptap with `this` host-Page context. Add two-way cell editing through `notes.saveUpdate`, `.base` Markdown import and export, and print and PDF rendering.
   - Depends on. S6.1, S5.2.
   - Done when. Desktop Base view, two-way editing, `this` context, Markdown round-trip, and print and PDF end-to-end tests pass.
 - **S6.2b. `app/` Mobile Base views and touch property editing.**

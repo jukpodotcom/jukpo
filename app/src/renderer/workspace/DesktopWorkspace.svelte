@@ -1,4 +1,4 @@
-<!-- Desktop workspace shell framing the floating note sheet beside SpaceRail and Sidebar. -->
+<!-- Desktop workspace shell framing the floating Page sheet beside SpaceRail and Sidebar. -->
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import { CLOSE_FLUSH_BUDGET_MS, type Account, type Bridge, type SpaceSummary, type TreeItem } from "../../bridge";
