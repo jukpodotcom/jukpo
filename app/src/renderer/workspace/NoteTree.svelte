@@ -1,7 +1,6 @@
 <!-- Hierarchical drag-and-drop Folders and Notes tree with guide lines, hover tools, sorting, and inline naming. -->
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { SvelteSet } from "svelte/reactivity";
   import type { FolderSummary, NoteSummary, TreeItem } from "../../bridge";
   import { createNoteSortPreference } from "../note-sort-preference.svelte";
   import { openModeForEvent, type OpenMode } from "../tabs";
@@ -36,9 +35,9 @@
     openFolderId?: string;
     overviewOpen?: boolean;
     canEdit: boolean;
-    collapsedFolders?: ReadonlySet<string>;
-    ontogglefolder?: (folderId: string) => void;
-    onexpandfolder?: (folderId: string) => void;
+    collapsedFolders: ReadonlySet<string>;
+    ontogglefolder: (folderId: string) => void;
+    onexpandfolder: (folderId: string) => void;
     onopen: (noteId: string, mode: OpenMode) => void;
     onopenfolder?: (folderId: string) => void;
     oncreatenote: (parentId: string | null) => void;
@@ -53,8 +52,7 @@
   const noteSort = createNoteSortPreference();
   const sort = $derived(noteSort.current);
   const sortLabel = $derived(noteSortOptions.find((option) => option.value === sort)?.label ?? "Name (A to Z)");
-  const localCollapsed = new SvelteSet<string>();
-  const collapsed = $derived(collapsedFolders ?? localCollapsed);
+  const collapsed = $derived(collapsedFolders);
   let pickedFolderId = $state<string | null>(null);
   let naming = $state<{ parentId: string | null; name: string } | undefined>(undefined);
 
@@ -87,18 +85,11 @@
   );
 
   function toggleCollapsed(folderId: string): void {
-    if (ontogglefolder !== undefined) {
-      ontogglefolder(folderId);
-    } else if (localCollapsed.has(folderId)) {
-      localCollapsed.delete(folderId);
-    } else {
-      localCollapsed.add(folderId);
-    }
+    ontogglefolder(folderId);
   }
 
   function expandFolder(folderId: string): void {
-    if (onexpandfolder !== undefined) onexpandfolder(folderId);
-    else localCollapsed.delete(folderId);
+    onexpandfolder(folderId);
   }
 
   function clearExpandTimer(): void {

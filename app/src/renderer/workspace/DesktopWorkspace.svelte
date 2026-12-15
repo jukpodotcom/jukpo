@@ -448,7 +448,7 @@
       {@const hasNotes = workspace.items.notes.length > 0}
       {@const splitOpen = hasNotes && workspace.tabs.isSplit && !showOverview}
 
-      {#snippet paneContent(side: PaneSide)}
+      {#snippet paneContent(side: PaneSide, paneId: number)}
         {@const paneNote = workspace.tabs.openNoteFor(side)}
         {@const isActivePane = workspace.tabs.activePane === side}
         <nav class="crumb-row" aria-label={splitOpen ? `Page path (${side} pane)` : "Page path"}>
@@ -519,7 +519,7 @@
                   spaceNotes={workspace.items.notes}
                   spaceFolders={workspace.items.folders}
                   {canEdit}
-                  ontitle={(noteId, title) => workspace.items.showLiveTitle(noteId, title, side)}
+                  ontitle={(noteId, title) => workspace.items.showLiveTitle(noteId, title, `pane-${paneId}`)}
                   onerror={(error) => workspace.reportError(error)}
                   onopen={(noteId, mode) => workspace.tabs.open(noteId, mode, side)}
                   oncreatepage={async () => (await workspace.items.addNote(paneNote.parentId))?.id}
@@ -583,17 +583,20 @@
       {/snippet}
 
       {#if !showOverview}
-        {@const visiblePanes = splitOpen
-          ? [
-              { side: "left" as const, id: workspace.tabs.layout.leftId },
-              { side: "right" as const, id: workspace.tabs.layout.rightId ?? -1 },
-            ]
-          : [{ side: "left" as const, id: workspace.tabs.layout.leftId }]}
+        {@const layout = workspace.tabs.layout}
+        {@const visiblePanes =
+          splitOpen && layout.right !== undefined
+            ? [
+                { side: "left" as const, id: layout.left.id },
+                { side: "right" as const, id: layout.right.id },
+              ]
+            : [{ side: "left" as const, id: layout.left.id }]}
         <div class="split-panes" bind:this={splitHost}>
           {#each visiblePanes as { side, id } (id)}
-            {@const paneStrip = stripFor(workspace.tabs.layout, side)}
-            {@const isActivePane = !splitOpen || workspace.tabs.activePane === side}
+            {@const paneStrip = stripFor(layout, side)}
+            {@const isActivePane = !splitOpen || layout.activePane === side}
             <div
+              id={side === "left" ? `split-pane-${id}` : undefined}
               class="pane-col"
               class:active-pane={isActivePane}
               role={splitOpen ? "region" : undefined}
@@ -601,7 +604,7 @@
               data-pane={splitOpen ? side : undefined}
               style:flex={splitOpen
                 ? side === "left"
-                  ? `0 0 calc(${workspace.tabs.layout.splitRatio * 100}% - 4px)`
+                  ? `0 0 calc(${layout.splitRatio * 100}% - 4px)`
                   : "1 1 0"
                 : "1 1 0"}
               onpointerdown={() => {
@@ -671,7 +674,7 @@
                 class:joined={hasNotes && paneStrip.active === 0 && (side === "right" || workspace.sidebar.open)}
               >
                 {#if side === "left"}{@render alertBanner()}{/if}
-                {@render paneContent(side)}
+                {@render paneContent(side, id)}
                 {#if !splitOpen && draggingTab !== undefined && hasNotes}
                   <div
                     class="split-drop-zone"
@@ -709,8 +712,9 @@
                 class="split-divider"
                 role="separator"
                 aria-label="Resize split view"
+                aria-controls="split-pane-{layout.left.id}"
                 aria-orientation="vertical"
-                aria-valuenow={Math.round(workspace.tabs.layout.splitRatio * 100)}
+                aria-valuenow={Math.round(layout.splitRatio * 100)}
                 aria-valuemin={Math.round(SPLIT_MIN_RATIO * 100)}
                 aria-valuemax={Math.round(SPLIT_MAX_RATIO * 100)}
                 tabindex="0"
@@ -718,13 +722,16 @@
                 onkeydown={(event) => {
                   if (event.key === "ArrowLeft") {
                     event.preventDefault();
-                    workspace.tabs.setSplitRatio(workspace.tabs.layout.splitRatio - 0.05);
+                    workspace.tabs.setSplitRatio(layout.splitRatio - 0.05);
                   } else if (event.key === "ArrowRight") {
                     event.preventDefault();
-                    workspace.tabs.setSplitRatio(workspace.tabs.layout.splitRatio + 0.05);
+                    workspace.tabs.setSplitRatio(layout.splitRatio + 0.05);
                   } else if (event.key === "Home") {
                     event.preventDefault();
-                    workspace.tabs.setSplitRatio(SPLIT_DEFAULT_RATIO);
+                    workspace.tabs.setSplitRatio(SPLIT_MIN_RATIO);
+                  } else if (event.key === "End") {
+                    event.preventDefault();
+                    workspace.tabs.setSplitRatio(SPLIT_MAX_RATIO);
                   }
                 }}
                 ondblclick={() => workspace.tabs.setSplitRatio(SPLIT_DEFAULT_RATIO)}

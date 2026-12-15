@@ -4,6 +4,7 @@ import {
   clampSplitRatio,
   singlePaneLayout,
   SPLIT_DEFAULT_RATIO,
+  splitPaneLayout,
   type PaneSide,
   type SpaceLayout,
 } from "./split-layout";
@@ -46,21 +47,19 @@ function deserializeStrip(raw: PersistedStrip): TabStrip {
 
 export function serializeSpaceLayout(layout: SpaceLayout): PersistedSpaceLayout {
   return {
-    left: serializeStrip(layout.left),
-    ...(layout.right !== undefined ? { right: serializeStrip(layout.right) } : {}),
+    left: serializeStrip(layout.left.strip),
+    ...(layout.right !== undefined ? { right: serializeStrip(layout.right.strip) } : {}),
     activePane: layout.right !== undefined ? layout.activePane : "left",
-    splitRatio: clampSplitRatio(layout.splitRatio),
+    splitRatio: layout.splitRatio,
   };
 }
 
 export function deserializeSpaceLayout(raw: PersistedSpaceLayout): SpaceLayout {
   const left = deserializeStrip(raw.left);
-  const base = singlePaneLayout(left, raw.splitRatio);
-  if (raw.right === undefined) return base;
+  if (raw.right === undefined) return singlePaneLayout(left, raw.splitRatio);
   const right = deserializeStrip(raw.right);
-  const rightBase = singlePaneLayout(right, raw.splitRatio);
   const activePane: PaneSide = raw.activePane === "right" ? "right" : "left";
-  return { ...base, right, rightId: rightBase.leftId, activePane };
+  return splitPaneLayout(left, right, activePane, raw.splitRatio);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -21,9 +21,7 @@ async function setUpAdmin(page: Page, server: RunningServer): Promise<void> {
 }
 
 test.describe("Desktop split view and persisted layout (S3.6)", () => {
-  test("splits with Cmd/Ctrl+\\, shares a live NoteDoc, resizes, drags tabs across panes, and persists across restart", async ({
-    startServer,
-  }) => {
+  test("splits with Cmd/Ctrl+\\, shares a live NoteDoc, resizes, drags tabs, and persists", async ({ startServer }) => {
     const server = await startServer();
     const device = await launchApp();
 

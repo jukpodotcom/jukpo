@@ -29,12 +29,12 @@ describe("layout-storage", () => {
     expect(spaceLayout).toBeDefined();
     if (spaceLayout === undefined) return;
     const restored = deserializeSpaceLayout(spaceLayout);
-    expect(tabNotes(restored.left)).toEqual(["n1", "n2"]);
-    expect(activeNoteId(restored.left)).toBe("n2");
+    expect(tabNotes(restored.left.strip)).toEqual(["n1", "n2"]);
+    expect(activeNoteId(restored.left.strip)).toBe("n2");
     expect(restored.right).toBeDefined();
     if (restored.right === undefined) return;
-    expect(tabNotes(restored.right)).toEqual(["n2", "n3"]);
-    expect(activeNoteId(restored.right)).toBe("n3");
+    expect(tabNotes(restored.right.strip)).toEqual(["n2", "n3"]);
+    expect(activeNoteId(restored.right.strip)).toBe("n3");
     expect(restored.activePane).toBe("right");
     expect(restored.splitRatio).toBe(0.6);
   });

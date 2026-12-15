@@ -49,14 +49,8 @@
   const newTabKeys = mac ? "⌘T" : "Ctrl+T";
   const splitKeys = mac ? "⌘\\" : "Ctrl+\\";
 
-  let localDragging = $state<number | undefined>(undefined);
   let dropGap = $state<number | undefined>(undefined);
   let menu = $state<{ index: number; label: string; at: { x: number; y: number } } | undefined>(undefined);
-
-  function currentDrag(): DraggedTab | undefined {
-    if (draggingTab !== undefined) return draggingTab;
-    return localDragging !== undefined ? { side: pane, index: localDragging } : undefined;
-  }
 
   function gapAt(container: HTMLElement, x: number): number {
     const items = [...container.querySelectorAll(".tab")];
@@ -68,7 +62,7 @@
   }
 
   function handleDragOver(event: DragEvent & { currentTarget: HTMLElement }): void {
-    const drag = currentDrag();
+    const drag = draggingTab;
     if (!event.dataTransfer?.types.includes(tabMime) || drag === undefined) return;
     if (drag.side !== pane && onmoveacross === undefined) return;
     event.preventDefault();
@@ -78,11 +72,10 @@
   }
 
   function handleDrop(event: DragEvent & { currentTarget: HTMLElement }): void {
-    const drag = currentDrag();
+    const drag = draggingTab;
     if (!event.dataTransfer?.types.includes(tabMime) || drag === undefined) return;
     event.preventDefault();
     const gap = gapAt(event.currentTarget, event.clientX);
-    localDragging = undefined;
     dropGap = undefined;
     ondragtab?.(undefined);
     if (drag.side === pane) {
@@ -142,13 +135,11 @@
         draggable="true"
         ondragstart={(event) => {
           menu = undefined;
-          localDragging = index;
           ondragtab?.({ side: pane, index });
-          event.dataTransfer?.setData(tabMime, JSON.stringify({ side: pane, index }));
+          event.dataTransfer?.setData(tabMime, label);
           if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
         }}
         ondragend={() => {
-          localDragging = undefined;
           dropGap = undefined;
           ondragtab?.(undefined);
         }}
