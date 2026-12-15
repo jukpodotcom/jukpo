@@ -8,6 +8,7 @@
   import Icon from "./Icon.svelte";
 
   let {
+    layout,
     spaceName,
     items,
     canEdit,
@@ -16,6 +17,7 @@
     onempty,
     onclose,
   }: {
+    layout: "desktop" | "mobile";
     spaceName: string;
     items: readonly TrashItem[];
     canEdit: boolean;
@@ -183,11 +185,20 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div
   class="backdrop"
+  class:mobile={layout === "mobile"}
   onclick={(event) => {
     if (event.target === event.currentTarget) close();
   }}
 >
-  <div bind:this={dialogEl} class="dialog" role="dialog" aria-modal="true" aria-label="Trash" tabindex="-1">
+  <div
+    bind:this={dialogEl}
+    class="dialog"
+    class:mobile={layout === "mobile"}
+    role="dialog"
+    aria-modal="true"
+    aria-label="Trash"
+    tabindex="-1"
+  >
     <header>
       <div class="title-group">
         <h2>Trash</h2>
@@ -501,5 +512,89 @@
   button:disabled {
     opacity: 0.55;
     cursor: default;
+  }
+
+  .backdrop.mobile {
+    place-items: stretch;
+    background: var(--bg);
+    backdrop-filter: none;
+  }
+
+  .dialog.mobile {
+    gap: 0;
+    width: 100%;
+    height: calc(100dvh - var(--keyboard-inset, 0px));
+    max-height: none;
+    padding: 0;
+    background: var(--bg);
+    border-radius: 0;
+  }
+
+  .dialog.mobile header {
+    min-height: calc(52px + env(safe-area-inset-top));
+    padding: calc(env(safe-area-inset-top) + 4px) max(16px, env(safe-area-inset-right)) 8px
+      max(16px, env(safe-area-inset-left));
+    border-bottom: 1px solid var(--bg-3);
+  }
+
+  .dialog.mobile h2 {
+    font-size: 17px;
+  }
+
+  .dialog.mobile .error {
+    margin: 12px max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+  }
+
+  .dialog.mobile .empty {
+    margin: auto 0;
+    padding: 40px max(24px, env(safe-area-inset-right)) 40px max(24px, env(safe-area-inset-left));
+  }
+
+  .dialog.mobile .list {
+    flex: 1;
+    gap: 8px;
+    padding: 12px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
+  }
+
+  .dialog.mobile .row {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px;
+    background: var(--bg-2);
+  }
+
+  .dialog.mobile .name {
+    font-size: 15px;
+  }
+
+  .dialog.mobile .meta {
+    font-size: 12.5px;
+  }
+
+  .dialog.mobile .actions {
+    flex-basis: 100%;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .dialog.mobile .icon-close {
+    width: 44px;
+    height: 44px;
+    margin: -8px;
+  }
+
+  .dialog.mobile .ghost,
+  .dialog.mobile .danger-ghost,
+  .dialog.mobile .danger-solid {
+    min-height: 40px;
+    padding: 0 14px;
+    font-size: 14px;
+  }
+
+  .dialog.mobile .actions .ghost,
+  .dialog.mobile .actions .danger-ghost,
+  .dialog.mobile .actions .danger-solid {
+    min-height: 44px;
   }
 </style>

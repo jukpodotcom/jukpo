@@ -6,6 +6,7 @@
   import { createConnectionAlerts } from "../connection-alerts.svelte";
   import { createOpenNotes } from "../open-notes";
   import { createSpaceSearch } from "../space-search";
+  import { createUndoToast } from "../undo-toast.svelte";
   import {
     canSplitPane,
     computeLayoutGeometry,
@@ -67,8 +68,7 @@
   let showTrash = $state(false);
   let searchFolderId = $state<string | undefined>(undefined);
   let overview = $state.raw<OverviewTarget | undefined>(undefined);
-  let undoToast = $state.raw<{ item: TreeItem; label: string } | undefined>(undefined);
-  let undoTimer: ReturnType<typeof setTimeout> | undefined;
+  const undoToast = createUndoToast();
   let tasksVersion = $state(0);
   let homeVersion = $state(0);
   let searchPanel = $state<SearchPanel>();
@@ -106,16 +106,8 @@
   $effect(() => () => {
     stopSplitResize?.();
     stopSplitResize = undefined;
-    if (undoTimer !== undefined) clearTimeout(undoTimer);
+    undoToast.clear();
   });
-
-  function clearUndoToast(): void {
-    if (undoTimer !== undefined) {
-      clearTimeout(undoTimer);
-      undoTimer = undefined;
-    }
-    undoToast = undefined;
-  }
 
   async function deleteWithUndo(item: TreeItem): Promise<void> {
     const label =
@@ -124,12 +116,7 @@
         : noteDisplayTitle(workspace.items.notes.find((n) => n.id === item.id)?.title ?? "");
     const deleted = await workspace.items.remove(item);
     if (!deleted) return;
-    clearUndoToast();
-    undoToast = { item, label };
-    undoTimer = setTimeout(() => {
-      undoToast = undefined;
-      undoTimer = undefined;
-    }, 6_000);
+    undoToast.show(item, label);
   }
 
   function startSplitResize(event: PointerEvent, divider: DividerRect): void {
@@ -251,7 +238,7 @@
     showSearch = false;
     showTrash = false;
     searchFolderId = undefined;
-    clearUndoToast();
+    undoToast.clear();
     if (untrack(() => overview?.kind) !== "home") {
       overview = undefined;
     }
@@ -562,7 +549,7 @@
         ondelete={(item) => void deleteWithUndo(item)}
         trashCount={workspace.items.trash.length}
         ontrash={() => {
-          clearUndoToast();
+          undoToast.clear();
           showTrash = true;
         }}
         onsplitnote={canSplitPane(workspace.tabs.layout, workspace.tabs.activePaneId)
@@ -1140,6 +1127,7 @@
 {#if showTrash && workspace.active !== undefined}
   {@const active = workspace.active}
   <TrashPanel
+    layout="desktop"
     spaceName={active.space.name}
     items={workspace.items.trash}
     canEdit={active.space.role === "owner" || active.space.role === "editor"}
@@ -1150,22 +1138,23 @@
   />
 {/if}
 
-{#if undoToast !== undefined}
-  {@const toast = undoToast}
+{#if undoToast.current !== undefined}
+  {@const toast = undoToast.current}
   <div class="undo-toast" role="status" aria-live="polite">
     <span>Moved "{toast.label}" to Trash</span>
     <button
       type="button"
       class="undo-btn"
       onclick={() => {
-        const { item } = toast;
-        clearUndoToast();
-        void workspace.items.restore(item).catch((err: unknown) => workspace.reportError(err));
+        const item = undoToast.take();
+        if (item !== undefined) {
+          void workspace.items.restore(item).catch((err: unknown) => workspace.reportError(err));
+        }
       }}
     >
       Undo
     </button>
-    <button type="button" class="undo-close" aria-label="Dismiss" onclick={clearUndoToast}>
+    <button type="button" class="undo-close" aria-label="Dismiss" onclick={() => undoToast.clear()}>
       <Icon name="close" />
     </button>
   </div>
