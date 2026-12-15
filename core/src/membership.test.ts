@@ -371,7 +371,9 @@ describe("membership refusals", () => {
   ])("refuses a %s", async (_, change, edit) => {
     const entry = await write(team, change);
     expect(await verdict(team, entry)).toBe("ok");
-    expect(await verdict(team, await resign(entry, { key: edit(keyBody(entry.key)) }))).toBe("not-allowed");
+    const edited = edit(keyBody(entry.key));
+    const key = edited && { ...edited, wrapped: Object.fromEntries(Object.entries(edited.wrapped).sort()) };
+    expect(await verdict(team, await resign(entry, { key }))).toBe("not-allowed");
   });
 
   it("refuses a role change or hand-over that carries a key", async () => {
@@ -386,9 +388,10 @@ describe("membership refusals", () => {
     }
   });
 
-  it("accepts any current Member as successor, and null only when no Members remain", async () => {
+  it("accepts only the longest-standing Editor, else Reader, as successor, and null with no Members", async () => {
     const rekey = await write(team, { type: "rekey" });
-    expect(await verdict(team, await resign(rekey, { successor: kim.id }))).toBe("ok");
+    expect(rekey.successor).toBe(sam.id);
+    expect(await verdict(team, await resign(rekey, { successor: kim.id }))).toBe("not-allowed");
     expect(await verdict(team, await resign(rekey, { successor: bob.id }))).toBe("not-allowed");
     expect(await verdict(team, await resign(rekey, { successor: alex.id }))).toBe("not-allowed");
     expect(await verdict(team, await resign(rekey, { successor: null }))).toBe("not-allowed");
@@ -576,6 +579,15 @@ describe("wire format", () => {
     const chain = await append(await opened(), extra);
     const roleFirst = await append(chain, { role: "editor", user: sam.id, type: "role" });
     expect(head(roleFirst).members).toEqual([{ ...userOf(sam), role: "editor" }]);
+  });
+
+  it("parses a rotation only with its recipients sorted by User ID", async () => {
+    const rekey = await write(team, { type: "rekey" });
+    const body: Body = JSON.parse(decodeUtf8(rekey.bytes) ?? "");
+    const key = keyBody(rekey.key);
+    const reversed = { ...key, wrapped: Object.fromEntries(Object.entries(key.wrapped).reverse()) };
+    expect(Object.keys(reversed.wrapped)).not.toEqual(Object.keys(key.wrapped));
+    expect(await readEntry(encodeUtf8(JSON.stringify({ ...body, key: reversed })), rekey.signature)).toBeUndefined();
   });
 
   it("parses only the canonical encoding, so one entry has exactly one hash", async () => {

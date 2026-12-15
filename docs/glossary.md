@@ -106,7 +106,7 @@ A **User** with access to a **Space**, as its **Owner**, an **Editor**, or a **R
 _Avoid_: collaborator, participant
 
 **Owner**:
-The one **Member** who signs a **Space**'s **Membership log** and so decides who else belongs to it and in what role.
+The one **Member** who signs every change to a **Space**'s **Membership log** except a **Successor**'s take-over, and so decides who else belongs to it and in what role.
 _Avoid_: admin (an **Admin** manages a **Server**, not a **Space**)
 
 **Editor**:

@@ -86,7 +86,7 @@ describe("membership sync on a Device", () => {
     const spaceId = randomUUID();
     const [open, grantSam, grantKim, removeKim] = await ownerLog(spaceId, alex, sam, kim);
     if (!open || !grantSam || !grantKim || !removeKim) throw new Error("Expected four entries");
-    return { spaceId, sam, first: [open, grantSam, grantKim], removeKim };
+    return { spaceId, alex, sam, kim, first: [open, grantSam, grantKim], removeKim };
   }
 
   it("loads the rotated key from a log numbered with gaps", async () => {
@@ -107,5 +107,37 @@ describe("membership sync on a Device", () => {
     expect((await loadSpaceKeys(store, account, spaceId))?.membership.key).toBe(1);
     expect(await verifyAndAppendMembership(store, account, spaceId, numbered([removeKim], [8]))).toBe(true);
     expect((await loadSpaceKeys(store, account, spaceId))?.membership.key).toBe(2);
+  });
+
+  it("pins a Space's opening Owner Server-wide, but trusts a granted User only within that Space", async () => {
+    const { spaceId, alex, sam, kim, first } = await setup();
+    const { store, account } = await deviceOf(sam, spaceId);
+
+    expect(await verifyAndAppendMembership(store, account, spaceId, numbered(first, [1, 2, 3]))).toBe(true);
+    const pinned = (await store.knownUsers.listByServer(origin)).map((known) => known.userId);
+    expect(pinned).toContain(alex.id);
+    expect(pinned).not.toContain(kim.id);
+    expect((await loadSpaceKeys(store, account, spaceId))?.membership.members.map((m) => m.id)).toEqual([
+      sam.id,
+      kim.id,
+    ]);
+  });
+
+  it("refuses a grant whose User is already pinned with other keys", async () => {
+    const { spaceId, sam, kim, first } = await setup();
+    const { store, account } = await deviceOf(sam, spaceId);
+    const impostor = memberOf({ ...kim, keys: await newUserKeys() });
+    const pinned = await store.knownUsers.pin({
+      serverOrigin: origin,
+      userId: kim.id,
+      username: kim.username,
+      displayName: kim.username,
+      signingKey: impostor.signing,
+      encryptionKey: impostor.encryption,
+    });
+    expect(pinned.ok).toBe(true);
+
+    expect(await verifyAndAppendMembership(store, account, spaceId, numbered(first, [1, 2, 3]))).toBe(false);
+    expect(await store.membership.list(spaceId)).toEqual([]);
   });
 });

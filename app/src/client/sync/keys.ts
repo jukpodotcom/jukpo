@@ -6,10 +6,12 @@ import {
   readEntry,
   writersOf,
   type AppliedEntry,
+  type AppliedMembership,
   type KnownUserKeys,
   type MemberUser,
   type Membership,
   type NumberedMembershipEntry,
+  type UnverifiedMembershipEntry,
 } from "@jukpo/core/membership";
 import type { RecordReader } from "@jukpo/core/record";
 import type { Store } from "../store";
@@ -32,7 +34,7 @@ export type SyncAccountContext = {
 
 /**
  * Verifies incoming membership entries against existing stored membership, signatures, and TOFU pins BEFORE persisting
- * them to `store.membership` or pinning the Users they newly introduce in `store.knownUsers` (E11).
+ * them to `store.membership` or pinning the Owners of Spaces they open in `store.knownUsers` (E11).
  */
 export async function verifyAndAppendMembership(
   store: Store,
@@ -42,20 +44,13 @@ export async function verifyAndAppendMembership(
 ): Promise<boolean> {
   if (incoming.length === 0) return true;
 
-  const pinned = await loadPinnedKeys(store, account);
-  const stored = await store.membership.list(spaceId);
-  const existingNumbers = new Set(stored.map((item) => item.number));
+  const trust = await trustFor(store, account);
+  const stored = await replayStored(store, spaceId, trust);
+  if (!stored) return false;
+  const existingNumbers = new Set(stored.numbers);
   // Storage replays by number, so an entry numbered below one already held could never be replayed.
-  let lastNumber = stored.at(-1)?.number ?? 0;
-
-  let membership: Membership | undefined;
-  for (const item of stored) {
-    const parsed = await readEntry(item.entry, item.signature);
-    if (!parsed) return false;
-    const applied = await applyEntry(spaceId, membership, parsed, (userId) => pinned.get(userId));
-    if (!applied.ok) return false;
-    membership = applied.membership;
-  }
+  let lastNumber = stored.numbers.at(-1) ?? 0;
+  let membership = stored.log.at(-1)?.membership;
 
   const toAppend: { number: number; entry: Uint8Array; signature: Uint8Array }[] = [];
   const toPin: MemberUser[] = [];
@@ -64,18 +59,12 @@ export async function verifyAndAppendMembership(
     if (existingNumbers.has(entry.number)) continue;
     if (entry.number <= lastNumber) return false;
     lastNumber = entry.number;
-    const { newcomer } = entry;
-    const unpinned = newcomer !== null && !pinned.has(newcomer.id) ? newcomer : undefined;
-    const lookup = (userId: string): KnownUserKeys | undefined =>
-      pinned.get(userId) ?? (userId === unpinned?.id ? unpinned : undefined);
-
-    const applied = await applyEntry(spaceId, membership, entry, lookup);
+    const { change } = entry;
+    const opener = change.type === "open" && !trust.pinned.has(change.owner.id) ? change.owner : undefined;
+    const applied = await applyTrusted(spaceId, membership, entry, trust);
     if (!applied.ok) return false;
     membership = applied.membership;
-    if (unpinned) {
-      pinned.set(unpinned.id, { signing: unpinned.signing, encryption: unpinned.encryption });
-      toPin.push(unpinned);
-    }
+    if (opener) toPin.push(opener);
     toAppend.push({ number: entry.number, entry: entry.bytes, signature: entry.signature });
   }
 
@@ -104,33 +93,64 @@ export async function loadSpaceKeys(
   account: SyncAccountContext,
   spaceId: string,
 ): Promise<SpaceKeyState | undefined> {
-  const stored = await store.membership.list(spaceId);
-  if (stored.length === 0) return undefined;
-
-  const pinned = await loadPinnedKeys(store, account);
-  const log: AppliedEntry[] = [];
-
-  for (const item of stored) {
-    const parsed = await readEntry(item.entry, item.signature);
-    if (!parsed) return undefined;
-    const applied = await applyEntry(spaceId, log.at(-1)?.membership, parsed, (userId) => pinned.get(userId));
-    if (!applied.ok) return undefined;
-    log.push(applied);
-  }
-
-  const membership = log.at(-1)?.membership;
-  if (!membership) return undefined;
-  const keys = await openKeys(spaceId, log, { id: account.userId, keys: account.keys });
+  const stored = await replayStored(store, spaceId, await trustFor(store, account));
+  const membership = stored?.log.at(-1)?.membership;
+  if (!stored || !membership) return undefined;
+  const keys = await openKeys(spaceId, stored.log, { id: account.userId, keys: account.keys });
   const currentKey = keys.get(membership.key);
   if (!currentKey) return undefined;
 
   const reader: RecordReader = {
     space: spaceId,
     key: (number) => keys.get(number),
-    writer: writersOf(log),
+    writer: writersOf(stored.log),
   };
 
   return { membership, keys, currentKey, reader };
+}
+
+/**
+ * Keys a Device trusts while replaying one Space: Server-wide pins, plus Users this Space's log granted. A grant's
+ * keys are vouched for only by that Space's Owner, so they never become Server-wide pins.
+ */
+type Trust = { pinned: ReadonlyMap<string, KnownUserKeys>; granted: Map<string, KnownUserKeys> };
+
+async function trustFor(store: Store, account: SyncAccountContext): Promise<Trust> {
+  return { pinned: await loadPinnedKeys(store, account), granted: new Map() };
+}
+
+async function applyTrusted(
+  spaceId: string,
+  membership: Membership | undefined,
+  entry: UnverifiedMembershipEntry,
+  trust: Trust,
+): Promise<AppliedMembership> {
+  const { newcomer } = entry;
+  const lookup = (userId: string): KnownUserKeys | undefined =>
+    trust.pinned.get(userId) ?? trust.granted.get(userId) ?? (userId === newcomer?.id ? newcomer : undefined);
+  const applied = await applyEntry(spaceId, membership, entry, lookup);
+  if (applied.ok && newcomer && !trust.pinned.has(newcomer.id)) {
+    trust.granted.set(newcomer.id, { signing: newcomer.signing, encryption: newcomer.encryption });
+  }
+  return applied;
+}
+
+async function replayStored(
+  store: Store,
+  spaceId: string,
+  trust: Trust,
+): Promise<{ log: AppliedEntry[]; numbers: number[] } | undefined> {
+  const log: AppliedEntry[] = [];
+  const numbers: number[] = [];
+  for (const item of await store.membership.list(spaceId)) {
+    const parsed = await readEntry(item.entry, item.signature);
+    if (!parsed) return undefined;
+    const applied = await applyTrusted(spaceId, log.at(-1)?.membership, parsed, trust);
+    if (!applied.ok) return undefined;
+    log.push(applied);
+    numbers.push(item.number);
+  }
+  return { log, numbers };
 }
 
 async function loadPinnedKeys(store: Store, account: SyncAccountContext): Promise<Map<string, KnownUserKeys>> {

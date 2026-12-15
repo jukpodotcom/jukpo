@@ -95,7 +95,7 @@ export type Membership = {
   owner: MemberUser;
   /** Longest-standing first. */
   members: readonly Member[];
-  /** The Member who may `take-over` from the Owner; null exactly when there are no Members (M17). */
+  /** The longest-standing Editor, else Reader, who may `take-over` from the Owner; null with no Members (M17). */
   successor: string | null;
   /** The current Space key number. */
   key: number;
@@ -186,7 +186,7 @@ export async function applyEntry(
   if (!sodium.crypto_sign_verify_detached(entry.signature, signedPayload(entry.bytes), signer.signing)) {
     return { ok: false, reason: "bad-signature" };
   }
-  if (next === undefined || !isSuccessor(entry.successor, next.members)) return { ok: false, reason: "not-allowed" };
+  if (next === undefined || entry.successor !== successorOf(next.members)) return { ok: false, reason: "not-allowed" };
   if (!(await carriesKey(space, entry.key, next, signer))) return { ok: false, reason: "not-allowed" };
 
   const { owner, members, key, rekeyOwed } = next;
@@ -392,10 +392,6 @@ function successorOf(members: readonly Member[]): string | null {
   return (members.find((member) => member.role === "editor") ?? members[0])?.id ?? null;
 }
 
-function isSuccessor(successor: string | null, members: readonly Member[]): boolean {
-  return successor === null ? members.length === 0 : members.some((member) => member.id === successor);
-}
-
 /** Whether `key` matches what `next` must carry, with every recipient's wrap signed by `signer` for them. */
 async function carriesKey(space: string, key: EntryKey | null, next: Next, signer: MemberUser): Promise<boolean> {
   if (next.carries === null || key === null) return next.carries === key;
@@ -452,6 +448,7 @@ function hashOf(bytes: Uint8Array, signature: Uint8Array): string {
   return sodium.to_hex(sodium.crypto_generichash(32, concat(bytes, signature), null));
 }
 
+/** The one canonical encoding of an entry, with recipients sorted by User ID; `readEntry` refuses any other. */
 function entryToJson({ space, previous, change, successor, key }: MembershipEntry): object {
   return {
     format,
@@ -464,13 +461,17 @@ function entryToJson({ space, previous, change, successor, key }: MembershipEntr
         ? null
         : {
             number: key.number,
-            wrapped: Object.fromEntries([...key.wrapped].map(([userId, wrapped]) => [userId, encodeBase64(wrapped)])),
+            wrapped: Object.fromEntries(
+              [...key.wrapped]
+                .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+                .map(([userId, wrapped]) => [userId, encodeBase64(wrapped)]),
+            ),
             previous: key.previous === null ? null : encodeBase64(key.previous),
           },
   };
 }
 
-/** Writes each change's fields in the order `parseChange` builds them, so honest bytes are always canonical. */
+/** Writes only each change's own fields in a fixed order, so a caller's extra or reordered fields never get signed. */
 function changeToJson(change: MembershipChange): object {
   switch (change.type) {
     case "open":
