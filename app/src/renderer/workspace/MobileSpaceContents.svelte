@@ -1,26 +1,36 @@
-<!-- Mobile pane listing one level of a Space's Folders and Notes, with a breadcrumb up the tree and touch actions. -->
+<!-- Mobile Space and Folder overview with scoped search, README card, task rollup, and touch directory. -->
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import type { FolderSummary, NoteSummary, SpaceSummary, TreeItem } from "../../bridge";
+  import type { Bridge, FolderSummary, NoteSummary, SpaceSummary, TreeItem } from "../../bridge";
+  import type { OpenNotes } from "../open-notes";
   import { createTouchDrag } from "../touch-drag.svelte";
   import {
     ancestorsOf,
     buildTree,
     contentsSummary,
+    findReadme,
     folderContents,
     noteDisplayTitle,
+    subtreeFolderCount,
+    subtreeNotes,
     type NoteSort,
     type TreeNode,
   } from "../tree";
   import Icon from "./Icon.svelte";
   import MobileBar from "./MobileBar.svelte";
+  import OverviewReadmeCard from "./OverviewReadmeCard.svelte";
+  import OverviewTasksSection from "./OverviewTasksSection.svelte";
   import SpaceTile from "./SpaceTile.svelte";
 
   let {
+    accountId,
     space,
     folders,
     notes,
     folder,
+    openNotes,
+    bridge,
+    tasksVersion,
     sort,
     canEdit,
     back,
@@ -31,13 +41,19 @@
     onmoveitem,
     onitemoptions,
     oneditspace,
-    onspaceoptions,
+    onoptions,
     onsearch,
+    onsearchscoped,
+    onerror,
   }: {
+    accountId: string;
     space: SpaceSummary;
     folders: readonly FolderSummary[];
     notes: readonly NoteSummary[];
     folder: FolderSummary | undefined;
+    openNotes: OpenNotes;
+    bridge: Pick<Bridge, "attachments" | "web" | "workspace">;
+    tasksVersion: number;
     sort: NoteSort;
     canEdit: boolean;
     back: { to: string; onclick: () => void };
@@ -48,15 +64,21 @@
     onmoveitem: (item: TreeItem, targetParentId: string | null) => void;
     onitemoptions: (item: TreeItem, name: string, icon: string | null) => void;
     oneditspace: (() => void) | undefined;
-    onspaceoptions: (() => void) | undefined;
+    onoptions: (() => void) | undefined;
     onsearch: () => void;
+    onsearchscoped: () => void;
+    onerror: (error: unknown) => void;
   } = $props();
 
   type DraggedItem = { item: TreeItem; name: string; icon: string | null };
   type DropTarget = { kind: "folder"; id: string } | { kind: "crumb"; parentId: string | null };
 
+  const parentId = $derived(folder?.id ?? null);
   const title = $derived(folder?.name ?? space.name);
-  const nodes = $derived(folderContents(buildTree(folders, notes, sort), folder?.id ?? null) ?? []);
+  const nodes = $derived(folderContents(buildTree(folders, notes, sort), parentId) ?? []);
+  const scopedNotes = $derived(subtreeNotes(notes, folders, parentId));
+  const subfolderCount = $derived(subtreeFolderCount(folders, parentId));
+  const readme = $derived(findReadme(notes, parentId));
   const crumbs = $derived(
     folder === undefined
       ? []
@@ -148,8 +170,9 @@
   <button type="button" aria-label="Sort pages" title="Sort pages" onclick={onopensort}>
     <Icon name="sort" />
   </button>
-  {#if onspaceoptions !== undefined}
-    <button type="button" aria-label="Space options" title="Space options" onclick={onspaceoptions}>
+  {#if onoptions !== undefined}
+    {@const optionsLabel = folder === undefined ? "Space options" : "Folder options"}
+    <button type="button" aria-label={optionsLabel} title={optionsLabel} onclick={onoptions}>
       <Icon name="more" />
     </button>
   {/if}
@@ -196,75 +219,123 @@
     {:else}
       <span class="folder-tile" aria-hidden="true"><Icon name="folder" icon={folder.icon} /></span>
     {/if}
-    <h1>{title}</h1>
-  </div>
-  {#if !canEdit}
-    <p class="view-only">View only</p>
-  {/if}
-
-  {#if nodes.length === 0}
-    <div class="empty">
-      <p>Nothing in {title} yet.</p>
-      {#if canEdit}
-        <p class="hint">Add a page or a folder below.</p>
-      {/if}
+    <div class="title-stack">
+      <h1>{title}</h1>
+      <p class="overview-meta">
+        <span>{scopedNotes.length} {scopedNotes.length === 1 ? "page" : "pages"}</span>
+        {#if subfolderCount > 0}
+          <span aria-hidden="true">·</span>
+          <span>{subfolderCount} {subfolderCount === 1 ? "folder" : "folders"}</span>
+        {/if}
+        {#if !canEdit}
+          <span aria-hidden="true">·</span>
+          <span>View only</span>
+        {/if}
+      </p>
     </div>
-  {:else}
-    <ul class="list" aria-label="Folders and pages in {title}">
-      {#each nodes as node (node.kind === "folder" ? `f:${node.folder.id}` : `n:${node.note.id}`)}
-        {@const name = node.kind === "folder" ? node.folder.name : noteDisplayTitle(node.note.title)}
-        {@const icon = node.kind === "folder" ? node.folder.icon : node.note.icon}
-        <li
-          class="row"
-          class:dragging={isDraggingNode(node)}
-          class:drop-target={node.kind === "folder" &&
-            dropTarget?.kind === "folder" &&
-            dropTarget.id === node.folder.id}
-          data-drop-folder={node.kind === "folder" ? node.folder.id : undefined}
-        >
-          {#if node.kind === "folder"}
-            {@const childNotes = node.children.filter((child) => child.kind === "note").length}
-            <button
-              type="button"
-              class="open"
-              class:draggable={canEdit}
-              onpointerdown={(event) => beginDrag(event, node, name, icon)}
-              oncontextmenu={(event) => {
-                if (canEdit) event.preventDefault();
-              }}
-              onclick={() => onopenfolder(node.folder.id)}
-            >
-              <span class="glyph"><Icon name="folder" {icon} /></span>
-              <span class="text">
-                <span class="name">{name}</span>
-                <span class="meta">{contentsSummary(childNotes, node.children.length - childNotes)}</span>
-              </span>
-              <span class="chevron"><Icon name="chevron" /></span>
-            </button>
-          {:else}
-            <button
-              type="button"
-              class="open"
-              class:draggable={canEdit}
-              onpointerdown={(event) => beginDrag(event, node, name, icon)}
-              oncontextmenu={(event) => {
-                if (canEdit) event.preventDefault();
-              }}
-              onclick={() => onopennote(node.note.id)}
-            >
-              <span class="glyph"><Icon name="note" {icon} /></span>
-              <span class="text"><span class="name">{name}</span></span>
-            </button>
-          {/if}
-          {#if canEdit}
-            <button type="button" class="options" aria-label="Options for {name}" onclick={() => showOptions(node)}>
-              <Icon name="more" />
-            </button>
-          {/if}
-        </li>
-      {/each}
-    </ul>
-  {/if}
+  </div>
+
+  <div class="overview-sections">
+    <button type="button" class="search-bar" onclick={onsearchscoped}>
+      <Icon name="search" />
+      <span class="search-placeholder">Search in {title}…</span>
+    </button>
+
+    {#if readme !== undefined}
+      <OverviewReadmeCard
+        {accountId}
+        spaceId={space.id}
+        {readme}
+        {notes}
+        {folders}
+        {openNotes}
+        {bridge}
+        {canEdit}
+        layout="mobile"
+        onopen={(noteId) => onopennote(noteId)}
+        {onerror}
+      />
+    {/if}
+
+    <OverviewTasksSection
+      {accountId}
+      spaceId={space.id}
+      folderId={parentId}
+      {folders}
+      {notes}
+      {openNotes}
+      {bridge}
+      {canEdit}
+      {tasksVersion}
+      layout="mobile"
+      onopen={(noteId) => onopennote(noteId)}
+      {onerror}
+    />
+
+    {#if nodes.length === 0}
+      <div class="empty">
+        <p>Nothing in {title} yet.</p>
+        {#if canEdit}
+          <p class="hint">Add a page or a folder below.</p>
+        {/if}
+      </div>
+    {:else}
+      <ul class="list" aria-label="Folders and pages in {title}">
+        {#each nodes as node (node.kind === "folder" ? `f:${node.folder.id}` : `n:${node.note.id}`)}
+          {@const name = node.kind === "folder" ? node.folder.name : noteDisplayTitle(node.note.title)}
+          {@const icon = node.kind === "folder" ? node.folder.icon : node.note.icon}
+          <li
+            class="row"
+            class:dragging={isDraggingNode(node)}
+            class:drop-target={node.kind === "folder" &&
+              dropTarget?.kind === "folder" &&
+              dropTarget.id === node.folder.id}
+            data-drop-folder={node.kind === "folder" ? node.folder.id : undefined}
+          >
+            {#if node.kind === "folder"}
+              {@const childNotes = node.children.filter((child) => child.kind === "note").length}
+              <button
+                type="button"
+                class="open"
+                class:draggable={canEdit}
+                onpointerdown={(event) => beginDrag(event, node, name, icon)}
+                oncontextmenu={(event) => {
+                  if (canEdit) event.preventDefault();
+                }}
+                onclick={() => onopenfolder(node.folder.id)}
+              >
+                <span class="glyph"><Icon name="folder" {icon} /></span>
+                <span class="text">
+                  <span class="name">{name}</span>
+                  <span class="meta">{contentsSummary(childNotes, node.children.length - childNotes)}</span>
+                </span>
+                <span class="chevron"><Icon name="chevron" /></span>
+              </button>
+            {:else}
+              <button
+                type="button"
+                class="open"
+                class:draggable={canEdit}
+                onpointerdown={(event) => beginDrag(event, node, name, icon)}
+                oncontextmenu={(event) => {
+                  if (canEdit) event.preventDefault();
+                }}
+                onclick={() => onopennote(node.note.id)}
+              >
+                <span class="glyph"><Icon name="note" {icon} /></span>
+                <span class="text"><span class="name">{name}</span></span>
+              </button>
+            {/if}
+            {#if canEdit}
+              <button type="button" class="options" aria-label="Options for {name}" onclick={() => showOptions(node)}>
+                <Icon name="more" />
+              </button>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </div>
 </div>
 
 {#if drag.active !== undefined}
@@ -385,18 +456,69 @@
     height: 18px;
   }
 
+  .title-stack {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
   h1 {
     min-width: 0;
     margin: 0;
     overflow-wrap: anywhere;
-    font-size: 26px;
+    font-size: 24px;
     line-height: 1.2;
   }
 
-  .view-only {
-    margin: -10px 4px 14px;
+  .overview-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    margin: 0;
     font-size: 13px;
     color: var(--tx-4);
+  }
+
+  .overview-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .search-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 14.5px;
+    color: var(--tx-4);
+    text-align: left;
+    background: var(--bg-2);
+    border-radius: 10px;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .search-bar:active {
+    background: var(--bg-3);
+  }
+
+  .search-bar :global(svg) {
+    width: 16px;
+    height: 16px;
+    flex: none;
+  }
+
+  .search-placeholder {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .list {

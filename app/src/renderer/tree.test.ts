@@ -9,6 +9,8 @@ import {
   isDescendant,
   isNoteSort,
   noteDisplayTitle,
+  subtreeFolderCount,
+  subtreeNotes,
 } from "./tree";
 
 const folder = (id: string, name: string, parentId: string | null = null, createdAt = 100): FolderSummary => ({
@@ -176,5 +178,20 @@ describe("tree", () => {
         ?.id,
     ).toBe("n3");
     expect(findReadme([note("n1", "readme", null, 100), note("n2", "Readme", null, 300)])?.id).toBe("n2");
+  });
+
+  it("collects subtree notes and counts descendant folders for a Space or Folder", () => {
+    const folders = [folder("f1", "Root"), folder("f2", "Mid", "f1"), folder("f3", "Side")];
+    const notes = [note("n1", "Top"), note("n2", "InRoot", "f1"), note("n3", "Deep", "f2"), note("n4", "Other", "f3")];
+
+    expect(subtreeNotes(notes, folders, null).map((n) => n.id)).toEqual(["n1", "n2", "n3", "n4"]);
+    expect(subtreeNotes(notes, folders, "f1").map((n) => n.id)).toEqual(["n2", "n3"]);
+    expect(subtreeNotes(notes, folders, "f2").map((n) => n.id)).toEqual(["n3"]);
+    expect(subtreeNotes(notes, folders, "missing")).toEqual([]);
+
+    expect(subtreeFolderCount(folders, null)).toBe(3);
+    expect(subtreeFolderCount(folders, "f1")).toBe(1);
+    expect(subtreeFolderCount(folders, "f2")).toBe(0);
+    expect(subtreeFolderCount(folders, "missing")).toBe(0);
   });
 });

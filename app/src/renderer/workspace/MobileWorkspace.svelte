@@ -16,7 +16,7 @@
   import { createNoteSortPreference } from "../note-sort-preference.svelte";
   import { createOpenNotes } from "../open-notes";
   import { createSpaceSearch } from "../space-search";
-  import { ancestorsOf, isDescendant, noteSortOptions } from "../tree";
+  import { ancestorsOf, findReadme, isDescendant, noteSortOptions } from "../tree";
   import { createWorkspaceController, type ActiveSpace } from "../workspace.svelte";
   import AccountsDialog from "./AccountsDialog.svelte";
   import ActionSheet from "./ActionSheet.svelte";
@@ -71,9 +71,12 @@
   let lookTarget = $state.raw<{ accountId: string; space: SpaceSummary } | undefined>(undefined);
   let iconTarget = $state.raw<{ item: TreeItem; current: string | null } | undefined>(undefined);
   let showAccounts = $state(false);
-  let searchSpaceId = $state<string | undefined>(undefined);
+  let searchTarget = $state.raw<
+    { spaceId: string; folder?: { id: string; name: string }; scopeName?: string } | undefined
+  >(undefined);
   let searchPanel = $state<SearchPanel | undefined>(undefined);
   let homeVersion = $state(0);
+  let tasksVersion = $state(0);
   let navSeq = 0;
   let keyboardInset = $state(0);
 
@@ -106,12 +109,16 @@
       } else if (event.kind === "space-changed") {
         homeVersion++;
         if (workspace.active?.space.id === event.spaceId) {
+          tasksVersion++;
           void workspace.spaces.reload(event.spaceId);
           spaceSearch.refreshIfIdle(searchPanel);
         }
       } else {
         openNotes.applyRemoteUpdate(event.spaceId, event.noteId, event.update);
         homeVersion++;
+        if (workspace.active?.space.id === event.spaceId) {
+          tasksVersion++;
+        }
       }
     });
     const unregister = bridge.onBeforeClose(() => openNotes.flushAll({ retryBudgetMs: CLOSE_FLUSH_BUDGET_MS }));
@@ -151,16 +158,21 @@
     };
   }
 
+  function openNoteInPane(noteId: string, fallbackFolderId: string | null): void {
+    const target = workspace.items.notes.find((candidate) => candidate.id === noteId);
+    pane = { kind: "note", noteId, folderId: target !== undefined ? target.parentId : fallbackFolderId };
+  }
+
   function enterSpace(accountId: string, spaceId: string): void {
     navSeq++;
-    searchSpaceId = undefined;
+    searchTarget = undefined;
     workspace.spaces.enter(accountId, spaceId);
     pane = { kind: "contents", folderId: null };
   }
 
   async function openRecentPage(accountId: string, spaceId: string, noteId: string): Promise<void> {
     const seq = ++navSeq;
-    searchSpaceId = undefined;
+    searchTarget = undefined;
     await workspace.spaces.enter(accountId, spaceId);
     if (seq === navSeq && workspace.active?.space.id === spaceId) {
       const target = workspace.items.notes.find((candidate) => candidate.id === noteId);
@@ -183,7 +195,7 @@
         const after = workspace.active?.space.id;
         if (after !== undefined && after !== before) {
           navSeq++;
-          searchSpaceId = undefined;
+          searchTarget = undefined;
           pane = { kind: "contents", folderId: null };
         }
       },
@@ -204,14 +216,14 @@
   }
 
   function showAddMenu(folderId: string | null): void {
-    sheet = {
-      kind: "actions",
-      label: "New",
-      actions: [
-        { label: "New page", icon: "compose", run: () => void createNote(folderId) },
-        { label: "New folder", icon: "folder-plus", run: () => askNewFolder(folderId) },
-      ],
-    };
+    const actions: MenuAction[] = [
+      { label: "New page", icon: "compose", run: () => void createNote(folderId) },
+      { label: "New folder", icon: "folder-plus", run: () => askNewFolder(folderId) },
+    ];
+    if (findReadme(workspace.items.notes, folderId) === undefined) {
+      actions.push({ label: "Add README", icon: "note", run: () => void createNote(folderId, "README") });
+    }
+    sheet = { kind: "actions", label: "New", actions };
   }
 
   function showSpaceOptions(accountId: string, space: SpaceSummary): void {
@@ -224,12 +236,12 @@
 
   let creatingNote = $state(false);
 
-  async function createNote(folderId: string | null): Promise<void> {
+  async function createNote(folderId: string | null, title?: string): Promise<void> {
     if (creatingNote) return;
     const expectedSpaceId = workspace.active?.space.id;
     creatingNote = true;
     try {
-      const created = await workspace.items.createNote(folderId);
+      const created = await workspace.items.createNote(folderId, title);
       if (
         created !== undefined &&
         pane.kind === "contents" &&
@@ -340,17 +352,21 @@
   {:else if view.kind === "contents"}
     {@const { active, folder } = view}
     <MobileSpaceContents
+      accountId={active.entry.accountId}
       space={active.space}
       folders={workspace.items.folders}
       notes={workspace.items.notes}
       {folder}
+      {openNotes}
+      {bridge}
+      {tasksVersion}
       sort={noteSort.current}
       {canEdit}
       back={folder === undefined
         ? { to: "Spaces", onclick: () => (pane = { kind: "spaces" }) }
         : backTo(active, folder.parentId)}
       onopenfolder={(folderId) => (pane = { kind: "contents", folderId })}
-      onopennote={(noteId) => (pane = { kind: "note", noteId, folderId: folder?.id ?? null })}
+      onopennote={(noteId) => openNoteInPane(noteId, folder?.id ?? null)}
       onopenadd={() => showAddMenu(folder?.id ?? null)}
       onopensort={showSortMenu}
       onmoveitem={(item, targetParentId) => void workspace.items.move(item, targetParentId)}
@@ -358,10 +374,21 @@
       oneditspace={active.space.role === "owner"
         ? () => (lookTarget = { accountId: active.entry.accountId, space: active.space })
         : undefined}
-      onspaceoptions={active.space.role === "owner"
-        ? () => showSpaceOptions(active.entry.accountId, active.space)
-        : undefined}
-      onsearch={() => (searchSpaceId = active.space.id)}
+      onoptions={folder === undefined
+        ? active.space.role === "owner"
+          ? () => showSpaceOptions(active.entry.accountId, active.space)
+          : undefined
+        : canEdit
+          ? () => showItemOptions(active, { kind: "folder", id: folder.id }, folder.name, folder.icon)
+          : undefined}
+      onsearch={() => (searchTarget = { spaceId: active.space.id })}
+      onsearchscoped={() =>
+        (searchTarget = {
+          spaceId: active.space.id,
+          folder: folder !== undefined ? { id: folder.id, name: folder.name } : undefined,
+          scopeName: folder?.name ?? active.space.name,
+        })}
+      onerror={(error) => workspace.reportError(error)}
     />
   {:else}
     {@const { active, note } = view}
@@ -388,19 +415,19 @@
     {/key}
   {/if}
 
-  {#if searchSpaceId !== undefined && workspace.active?.space.id === searchSpaceId}
-    {@const spaceId = searchSpaceId}
+  {#if searchTarget !== undefined && workspace.active?.space.id === searchTarget.spaceId}
+    {@const target = searchTarget}
     <SearchPanel
       bind:this={searchPanel}
       layout="mobile"
-      search={(query) => spaceSearch.search(spaceId, query)}
+      placeholder={target.scopeName !== undefined ? `Search pages in ${target.scopeName}…` : undefined}
+      emptySpaceText={target.folder !== undefined ? `No pages in ${target.folder.name} yet` : undefined}
+      search={(query) => spaceSearch.search(target.spaceId, query, target.folder?.id)}
       onopen={(noteId) => {
-        searchSpaceId = undefined;
-        const target = workspace.items.notes.find((candidate) => candidate.id === noteId);
-        const fallbackFolderId = pane.kind === "contents" ? pane.folderId : null;
-        pane = { kind: "note", noteId, folderId: target !== undefined ? target.parentId : fallbackFolderId };
+        searchTarget = undefined;
+        openNoteInPane(noteId, pane.kind === "contents" ? pane.folderId : null);
       }}
-      onclose={() => (searchSpaceId = undefined)}
+      onclose={() => (searchTarget = undefined)}
     />
   {/if}
 

@@ -227,6 +227,66 @@ test.describe("Mobile workspace navigation shell", () => {
       await expect(page.getByLabel("Page title")).toHaveValue("");
       await expect(page.getByRole("navigation", { name: "Page path" })).not.toContainText("Fieldwork");
       await page.getByRole("button", { name: "Back to Personal" }).click();
+
+      // Space & Folder overviews: Add README, embedded README card, interactive Tasks rollup, and folder-scoped search.
+      await expect(page.getByRole("heading", { level: 1, name: "Personal" })).toBeVisible();
+      await page.getByRole("button", { name: "New", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Add README" }).click();
+      await expect(page.getByLabel("Page title")).toHaveValue("README");
+      const editor = page.locator(".ProseMirror");
+      await editor.click();
+      await page.keyboard.type("Space guide text");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("[ ] Pack compass");
+      await page.getByRole("button", { name: "Back to Personal" }).click();
+      const spaceReadme = page.getByRole("region", { name: "README" });
+      await expect(spaceReadme).toContainText("Space guide text");
+      const spaceTasks = page.getByRole("region", { name: "Tasks" });
+      await expect(spaceTasks.getByRole("checkbox", { name: "Pack compass" })).toBeVisible();
+
+      // Enter Fieldwork folder: verify Folder options, Folder-scoped search, Folder README, and scoped Tasks.
+      await page.getByRole("button", { name: /^Fieldwork/ }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Fieldwork" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Folder options" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Tasks" })).toHaveCount(0);
+      await page.getByRole("button", { name: "New", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Add README" }).click();
+      await expect(page.getByLabel("Page title")).toHaveValue("README");
+      await editor.click();
+      await page.keyboard.type("Fieldwork intro");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("[ ] Check lichen samples");
+      await page.getByRole("button", { name: "Back to Fieldwork" }).click();
+      await expect(page.getByRole("region", { name: "README" })).toContainText("Fieldwork intro");
+      const folderTasks = page.getByRole("region", { name: "Tasks" });
+      await expect(folderTasks.getByRole("checkbox", { name: "Check lichen samples" })).toBeVisible();
+      await expect(folderTasks.getByRole("checkbox", { name: "Pack compass" })).toHaveCount(0);
+
+      // Folder-scoped search shows only Fieldwork's README, not the Space root's pages.
+      await page.getByRole("button", { name: "Search in Fieldwork…" }).click();
+      const searchDialog = page.getByRole("dialog", { name: "Search pages" });
+      await expect(searchDialog.getByPlaceholder("Search pages in Fieldwork…")).toBeVisible();
+      await expect(searchDialog.getByRole("option")).toHaveCount(1);
+      await searchDialog.getByRole("button", { name: "Cancel" }).click();
+
+      // Toggle the Folder task from the Space overview; README stays collapsed and task state survives reload.
+      await page.getByRole("button", { name: "Back to Personal" }).click();
+      const readmeToggle = spaceReadme.getByRole("button", { name: "README" });
+      await readmeToggle.click();
+      await expect(readmeToggle).toHaveAttribute("aria-expanded", "false");
+      await expect(spaceTasks.getByRole("checkbox", { name: "Pack compass" })).toBeVisible();
+      await expect(spaceTasks.getByRole("checkbox", { name: "Check lichen samples" })).toBeVisible();
+      await spaceTasks.getByRole("checkbox", { name: "Check lichen samples" }).click();
+      await expect(spaceTasks.getByText("1 open")).toBeVisible();
+      await expect(readmeToggle).toHaveAttribute("aria-expanded", "false");
+      await readmeToggle.click();
+      await expect(readmeToggle).toHaveAttribute("aria-expanded", "true");
+      await spaceTasks.getByRole("button", { name: "Show 1 completed" }).click();
+      await expect(spaceTasks.getByRole("checkbox", { name: "Check lichen samples" })).toBeChecked();
+      await page.reload();
+      await personal.click();
+      await expect(spaceTasks.getByText("1 open")).toBeVisible();
+      await expect(spaceTasks.getByRole("button", { name: "Show 1 completed" })).toBeVisible();
       await page.getByRole("button", { name: "Back to Spaces" }).click();
       await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
 
