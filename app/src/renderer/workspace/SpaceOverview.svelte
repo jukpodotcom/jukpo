@@ -110,8 +110,7 @@
   }
 
   function folderPageCount(folderId: string): number {
-    return notes.filter((note) => note.parentId !== null && ancestorsOf(folders, note.parentId).includes(folderId))
-      .length;
+    return subtreeNotes(notes, folders, folderId).length;
   }
 
   function openFromClick(event: MouseEvent, noteId: string): void {

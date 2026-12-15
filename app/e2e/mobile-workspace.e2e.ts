@@ -269,7 +269,7 @@ test.describe("Mobile workspace navigation shell", () => {
       await expect(searchDialog.getByRole("option")).toHaveCount(1);
       await searchDialog.getByRole("button", { name: "Cancel" }).click();
 
-      // Toggle the Folder task from the Space overview; README collapse stays intact and Tasks state persists across reload.
+      // Toggle the Folder task from the Space overview; README stays collapsed and task state survives reload.
       await page.getByRole("button", { name: "Back to Personal" }).click();
       const readmeToggle = spaceReadme.getByRole("button", { name: "README" });
       await readmeToggle.click();

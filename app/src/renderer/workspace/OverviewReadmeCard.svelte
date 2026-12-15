@@ -16,7 +16,7 @@
     openNotes,
     bridge,
     canEdit,
-    layout = "desktop",
+    layout,
     onopen,
     onerror,
   }: {
@@ -28,7 +28,7 @@
     openNotes: OpenNotes;
     bridge: Pick<Bridge, "attachments" | "web" | "workspace">;
     canEdit: boolean;
-    layout?: "desktop" | "mobile";
+    layout: "desktop" | "mobile";
     onopen: (noteId: string, mode: OpenMode) => void;
     onerror: (error: unknown) => void;
   } = $props();
@@ -51,7 +51,7 @@
   $effect(() => {
     const el = bodyEl;
     const limit = clampPx;
-    if (el == null) {
+    if (el === null) {
       overflows = false;
       return;
     }
@@ -104,7 +104,7 @@
       style:--readme-clamp="{clampPx}px"
       bind:this={bodyEl}
       onfocusin={(event) => {
-        if (!overflows || expanded || bodyEl == null) return;
+        if (!overflows || expanded || bodyEl === null) return;
         if (!(event.target instanceof Element)) return;
         const target = event.target;
         if (target.getBoundingClientRect().bottom > bodyEl.getBoundingClientRect().bottom) {
