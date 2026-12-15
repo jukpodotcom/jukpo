@@ -32,14 +32,16 @@
     onerror: (error: unknown) => void;
   } = $props();
 
-  const clampPx = $derived(layout === "mobile" ? 240 : 320);
+  const clampPx = $derived(layout === "mobile" ? 120 : 320);
 
   let bodyEl = $state<HTMLDivElement | undefined>(undefined);
+  let collapsed = $state(false);
   let expanded = $state(false);
   let overflows = $state(false);
 
   $effect(() => {
     void readme.id;
+    collapsed = false;
     expanded = false;
   });
 
@@ -69,10 +71,11 @@
 
 <section class="readme-box" class:mobile={layout === "mobile"} aria-label={readme.title.trim()}>
   <div class="readme-header">
-    <span class="readme-label">
+    <button type="button" class="readme-label" aria-expanded={!collapsed} onclick={() => (collapsed = !collapsed)}>
+      <span class="collapse-chevron" class:open={!collapsed} aria-hidden="true"><Icon name="chevron" /></span>
       <Icon name="note" icon={readme.icon} />
       <span>{readme.title.trim()}</span>
-    </span>
+    </button>
     <button
       type="button"
       class="readme-open"
@@ -84,39 +87,41 @@
       {canEdit ? "Edit" : "Open"}
     </button>
   </div>
-  <div
-    class="readme-body"
-    class:clamped={overflows && !expanded}
-    style:--readme-clamp="{clampPx}px"
-    bind:this={bodyEl}
-    onfocusin={(event) => {
-      if (!overflows || expanded || bodyEl === undefined) return;
-      if (!(event.target instanceof Element)) return;
-      if (event.target.getBoundingClientRect().bottom > bodyEl.getBoundingClientRect().bottom) {
-        expanded = true;
-      }
-    }}
-  >
-    {#key `${accountId}:${spaceId}:${readme.id}`}
-      <NoteEditor
-        layout="embed"
-        notes={openNotes}
-        {bridge}
-        {accountId}
-        {spaceId}
-        noteId={readme.id}
-        spaceNotes={notes}
-        spaceFolders={folders}
-        canEdit={false}
-        {onerror}
-        {onopen}
-      />
-    {/key}
-  </div>
-  {#if overflows}
-    <button type="button" class="readme-toggle" onclick={() => (expanded = !expanded)}>
-      {expanded ? "Show less" : "Show more"}
-    </button>
+  {#if !collapsed}
+    <div
+      class="readme-body"
+      class:clamped={overflows && !expanded}
+      style:--readme-clamp="{clampPx}px"
+      bind:this={bodyEl}
+      onfocusin={(event) => {
+        if (!overflows || expanded || bodyEl === undefined) return;
+        if (!(event.target instanceof Element)) return;
+        if (event.target.getBoundingClientRect().bottom > bodyEl.getBoundingClientRect().bottom) {
+          expanded = true;
+        }
+      }}
+    >
+      {#key `${accountId}:${spaceId}:${readme.id}`}
+        <NoteEditor
+          layout="embed"
+          notes={openNotes}
+          {bridge}
+          {accountId}
+          {spaceId}
+          noteId={readme.id}
+          spaceNotes={notes}
+          spaceFolders={folders}
+          canEdit={false}
+          {onerror}
+          {onopen}
+        />
+      {/key}
+    </div>
+    {#if overflows}
+      <button type="button" class="readme-toggle" onclick={() => (expanded = !expanded)}>
+        {expanded ? "Show less" : "Show more"}
+      </button>
+    {/if}
   {/if}
 </section>
 
@@ -139,13 +144,37 @@
 
   .readme-label {
     display: inline-flex;
+    flex: 1;
     align-items: center;
     gap: 6px;
     min-width: 0;
+    padding: 2px 0;
     font-family: var(--mono);
     font-size: 11.5px;
     font-weight: 500;
     color: var(--tx-3);
+    text-align: left;
+    background: transparent;
+  }
+
+  .readme-label:hover {
+    color: var(--tx);
+  }
+
+  .collapse-chevron {
+    display: grid;
+    flex: none;
+    place-items: center;
+    transition: transform 120ms ease;
+  }
+
+  .collapse-chevron.open {
+    transform: rotate(90deg);
+  }
+
+  .collapse-chevron :global(svg) {
+    width: 12px;
+    height: 12px;
   }
 
   .readme-label span {
@@ -216,7 +245,13 @@
   }
 
   .readme-box.mobile .readme-label {
+    min-height: 44px;
     font-size: 12.5px;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .readme-box.mobile .readme-label:hover {
+    color: var(--tx-3);
   }
 
   .readme-box.mobile .readme-open {

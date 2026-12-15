@@ -5,6 +5,7 @@
   import type { OpenNotes } from "../open-notes";
   import { openModeForEvent, type OpenMode } from "../tabs";
   import { noteDisplayTitle } from "../tree";
+  import Icon from "./Icon.svelte";
 
   let {
     accountId,
@@ -34,10 +35,11 @@
     onerror: (error: unknown) => void;
   } = $props();
 
-  const OPEN_TASK_LIMIT = 8;
   const headingId = $props.id();
+  const openTaskLimit = $derived(layout === "mobile" ? 3 : 8);
 
   let taskResult = $state.raw<{ spaceId: string; tasks: readonly SpaceTask[] } | undefined>();
+  let collapsed = $state(false);
   let showCompleted = $state(false);
   let showAllOpen = $state(false);
   const togglingKeys = new SvelteSet<string>();
@@ -45,6 +47,7 @@
 
   $effect(() => {
     void scopeKey;
+    collapsed = false;
     showCompleted = false;
     showAllOpen = false;
   });
@@ -75,7 +78,7 @@
   const scopedTasks = $derived(spaceTasks.filter((task) => scopedNoteIds.has(task.noteId)));
   const openTasks = $derived(scopedTasks.filter((task) => !task.checked));
   const doneTasks = $derived(scopedTasks.filter((task) => task.checked));
-  const shownOpenTasks = $derived(showAllOpen ? openTasks : openTasks.slice(0, OPEN_TASK_LIMIT));
+  const shownOpenTasks = $derived(showAllOpen ? openTasks : openTasks.slice(0, openTaskLimit));
   const hiddenOpenCount = $derived(openTasks.length - shownOpenTasks.length);
   const visibleTasks = $derived(showCompleted ? [...shownOpenTasks, ...doneTasks] : shownOpenTasks);
 
@@ -147,55 +150,60 @@
 {#if scopedTasks.length > 0}
   <section class="block" class:mobile={layout === "mobile"} aria-labelledby={headingId}>
     <div class="section-head">
-      <div class="section-title">
-        <h2 id={headingId}>Tasks</h2>
-        <span class="section-count">{openTasks.length} open</span>
-      </div>
-      {#if doneTasks.length > 0}
+      <h2 class="section-heading">
+        <button type="button" class="section-title" aria-expanded={!collapsed} onclick={() => (collapsed = !collapsed)}>
+          <span class="collapse-chevron" class:open={!collapsed} aria-hidden="true"><Icon name="chevron" /></span>
+          <span id={headingId} class="section-label">Tasks</span>
+          <span class="section-count">{openTasks.length} open</span>
+        </button>
+      </h2>
+      {#if !collapsed && doneTasks.length > 0}
         <button type="button" class="section-toggle" onclick={() => (showCompleted = !showCompleted)}>
           {showCompleted ? "Hide completed" : `Show ${doneTasks.length} completed`}
         </button>
       {/if}
     </div>
-    {#if visibleTasks.length === 0}
-      <p class="tasks-done">All tasks completed.</p>
-    {:else}
-      <ul class="task-list">
-        {#each visibleTasks as task (`${task.noteId}:${task.index}`)}
-          {@const source = noteById.get(task.noteId)}
-          {@const key = taskKey(task)}
-          {@const label = task.text || "Untitled task"}
-          <li class="task-row" class:checked={task.checked}>
-            <label class="task-check-wrap">
-              <input
-                type="checkbox"
-                class="task-check"
-                checked={task.checked}
-                disabled={!canEdit || togglingKeys.has(key)}
-                aria-label={label}
-                onchange={() => void toggleTask(task)}
-              />
-            </label>
-            <button
-              type="button"
-              class="task-link"
-              onclick={(event) => openFromClick(event, task.noteId)}
-              onauxclick={(event) => {
-                if (layout === "desktop") openFromClick(event, task.noteId);
-              }}
-            >
-              <span class="task-text">{label}</span>
-              {#if source !== undefined}
-                <span class="task-source">{noteDisplayTitle(source.title)}</span>
-              {/if}
-            </button>
-          </li>
-        {/each}
-      </ul>
-      {#if hiddenOpenCount > 0 || (showAllOpen && openTasks.length > OPEN_TASK_LIMIT)}
-        <button type="button" class="list-more" onclick={() => (showAllOpen = !showAllOpen)}>
-          {showAllOpen ? "Show fewer open tasks" : `Show all ${openTasks.length} open tasks`}
-        </button>
+    {#if !collapsed}
+      {#if visibleTasks.length === 0}
+        <p class="tasks-done">All tasks completed.</p>
+      {:else}
+        <ul class="task-list">
+          {#each visibleTasks as task (`${task.noteId}:${task.index}`)}
+            {@const source = noteById.get(task.noteId)}
+            {@const key = taskKey(task)}
+            {@const label = task.text || "Untitled task"}
+            <li class="task-row" class:checked={task.checked}>
+              <label class="task-check-wrap">
+                <input
+                  type="checkbox"
+                  class="task-check"
+                  checked={task.checked}
+                  disabled={!canEdit || togglingKeys.has(key)}
+                  aria-label={label}
+                  onchange={() => void toggleTask(task)}
+                />
+              </label>
+              <button
+                type="button"
+                class="task-link"
+                onclick={(event) => openFromClick(event, task.noteId)}
+                onauxclick={(event) => {
+                  if (layout === "desktop") openFromClick(event, task.noteId);
+                }}
+              >
+                <span class="task-text">{label}</span>
+                {#if source !== undefined}
+                  <span class="task-source">{noteDisplayTitle(source.title)}</span>
+                {/if}
+              </button>
+            </li>
+          {/each}
+        </ul>
+        {#if hiddenOpenCount > 0 || (showAllOpen && openTasks.length > openTaskLimit)}
+          <button type="button" class="list-more" onclick={() => (showAllOpen = !showAllOpen)}>
+            {showAllOpen ? "Show fewer open tasks" : `Show all ${openTasks.length} open tasks`}
+          </button>
+        {/if}
       {/if}
     {/if}
   </section>
@@ -215,22 +223,50 @@
     gap: 8px;
   }
 
-  .section-title {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
+  .section-heading {
+    margin: 0;
   }
 
-  h2 {
-    margin: 0;
+  .section-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 4px 2px 0;
+    color: var(--tx-4);
+    background: transparent;
+    border-radius: 5px;
+  }
+
+  .section-title:hover {
+    color: var(--tx-3);
+  }
+
+  .collapse-chevron {
+    display: grid;
+    flex: none;
+    place-items: center;
+    transition: transform 120ms ease;
+  }
+
+  .collapse-chevron.open {
+    transform: rotate(90deg);
+  }
+
+  .collapse-chevron :global(svg) {
+    width: 12px;
+    height: 12px;
+  }
+
+  .section-label {
     font-size: 11.5px;
     font-weight: 600;
     letter-spacing: 0.02em;
-    color: var(--tx-4);
+    color: inherit;
   }
 
   .section-count {
     font-size: 11.5px;
+    font-weight: 400;
     color: var(--tx-4);
   }
 
@@ -360,7 +396,18 @@
     padding: 0 4px;
   }
 
-  .block.mobile h2 {
+  .block.mobile .section-title {
+    min-height: 44px;
+    margin: -10px 0 -10px -4px;
+    padding: 0 6px 0 4px;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .block.mobile .section-title:hover {
+    color: var(--tx-4);
+  }
+
+  .block.mobile .section-label {
     font-size: 13px;
   }
 
