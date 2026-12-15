@@ -33,6 +33,13 @@
   const opener = document.activeElement;
   let menuEl = $state<HTMLElement | undefined>(undefined);
   let place = $state({ left: 0, top: 0 });
+  // Once closed, the caller may have dropped the props this menu reads, so events still arriving are ignored.
+  let closed = false;
+
+  function close(): void {
+    closed = true;
+    onclose();
+  }
 
   $effect(() => {
     if (menuEl === undefined) return;
@@ -48,15 +55,16 @@
 
   function choose(action: MenuAction): void {
     const anchor = { x: place.left, y: place.top };
-    onclose();
+    close();
     action.run(anchor);
     scheduleFocusReturn(opener);
   }
 
   function handleKeydown(event: KeyboardEvent): void {
+    if (closed) return;
     if (event.key === "Escape") {
       event.preventDefault();
-      onclose();
+      close();
       returnFocus(opener);
       return;
     }
@@ -83,9 +91,10 @@
 
 <svelte:window
   onpointerdown={(event) => {
+    if (closed) return;
     const path = event.composedPath();
     if (trigger !== undefined && path.includes(trigger)) return;
-    if (menuEl !== undefined && !path.includes(menuEl)) onclose();
+    if (menuEl !== undefined && !path.includes(menuEl)) close();
   }}
   onkeydown={handleKeydown}
 />
@@ -97,9 +106,9 @@
   aria-label={label}
   tabindex="-1"
   onfocusout={(event) => {
-    if (event.relatedTarget instanceof Node) {
+    if (!closed && event.relatedTarget instanceof Node) {
       if (trigger !== undefined && trigger.contains(event.relatedTarget)) return;
-      if (!event.currentTarget.contains(event.relatedTarget)) onclose();
+      if (!event.currentTarget.contains(event.relatedTarget)) close();
     }
   }}
   style:left="{place.left}px"

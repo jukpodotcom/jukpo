@@ -195,97 +195,109 @@
           return;
         }
         const { doc } = handle;
-        let stopProperties: (() => void) | undefined;
-        if (!embedded) {
-          noteProperties = doc.properties;
-          stopProperties = doc.onUpdate(() => {
-            if (!closed) noteProperties = doc.properties;
-          });
-          propertyActions = {
-            set: (key, value) => {
-              doc.setProperty(key, value);
-            },
-            rename: (oldKey, newKey) => doc.renameProperty(oldKey, newKey),
-            remove: (key) => {
-              doc.deleteProperty(key);
-            },
-          };
-        }
-        const stopTitle = embedded ? undefined : titleView?.follow(doc);
-
-        const initialEditable = canEdit && !embedded;
-        const created = new Editor({
-          element: bodyHost,
-          editable: initialEditable,
-          injectCSS: false,
-          extensions: [
-            ...textBlocks(openLink),
-            NoteLinks.configure({
-              spaceId,
-              notes: () => spaceNotes,
-              watchNotes: watch,
-              open: (linked, mode) => onopen(linked, mode),
-              createPage: () => oncreatepage?.() ?? Promise.resolve(undefined),
-              onerror: (error) => onerror(error),
-            }),
-            Media.configure({
-              attachments: bridge.attachments,
-              note: { accountId, spaceId, noteId: openedId },
-              askImageLink,
-              watchNotes: watch,
-              onerror: (error) => onerror(error),
-            }),
-            MarkdownPaste,
-            FindInNote,
-            SlashMenu.configure({ render: suggestionRender("Insert block") }),
-            MentionMenu.configure({
-              sources: () => ({ notes: spaceNotes, self: openedId }),
-              render: suggestionRender("Link page"),
-            }),
-            InlineTags.configure({
-              loadTags: async () => [...(await bridge.index.tags(spaceId, openedId)), ...doc.propertyTags],
-              render: suggestionRender("Tag"),
-            }),
-            Placeholder.configure({
-              placeholder: initialEditable
-                ? layout === "desktop"
-                  ? "Type / for blocks, or [[ to link a page"
-                  : "Start writing…"
-                : embedded
-                  ? "This page is empty."
-                  : "",
-            }),
-            Collaboration.configure({ fragment: doc.body }),
-          ],
-          editorProps: {
-            attributes: embedded
-              ? { "aria-label": "Page preview" }
-              : { "aria-label": "Page body", role: "textbox", "aria-multiline": "true" },
-            transformPastedHTML: sanitizePastedHtml,
-          },
-          onTransaction: ({ transaction }) => {
-            if (closed) return;
-            // An edit moves the matches but never the view; only the writer's own finding scrolls.
-            if (transaction.docChanged) revealPending = false;
-            // After the transaction, since the find effect below dispatches transactions of its own.
-            queueMicrotask(() => {
-              if (closed) return;
-              const found = foundIn(created.state);
-              if (found !== bodyFound) bodyFound = found;
-            });
-          },
-        });
-        editor = created;
-        if (focusWanted) {
-          focusWanted = false;
-          if (!covered && !embedded) created.view.focus();
-        }
-        close = () => {
-          created.destroy();
-          stopProperties?.();
-          stopTitle?.();
-          handle.release();
+        // Each step registers its undo as soon as it holds something, so a throw part way releases only what exists.
+        const undo: (() => void)[] = [() => handle.release()];
+        const release = (): void => {
+          for (const step of undo.splice(0).reverse()) step();
         };
+        close = release;
+        try {
+          if (!embedded) {
+            noteProperties = doc.properties;
+            undo.push(
+              doc.onUpdate(() => {
+                if (!closed) noteProperties = doc.properties;
+              }),
+            );
+            propertyActions = {
+              set: (key, value) => {
+                doc.setProperty(key, value);
+              },
+              rename: (oldKey, newKey) => doc.renameProperty(oldKey, newKey),
+              remove: (key) => {
+                doc.deleteProperty(key);
+              },
+            };
+          }
+          const stopTitle = embedded ? undefined : titleView?.follow(doc);
+          if (stopTitle !== undefined) undo.push(stopTitle);
+
+          const initialEditable = canEdit && !embedded;
+          const created = new Editor({
+            element: bodyHost,
+            editable: initialEditable,
+            injectCSS: false,
+            extensions: [
+              ...textBlocks(openLink),
+              NoteLinks.configure({
+                spaceId,
+                notes: () => spaceNotes,
+                watchNotes: watch,
+                open: (linked, mode) => onopen(linked, mode),
+                createPage: () => oncreatepage?.() ?? Promise.resolve(undefined),
+                onerror: (error) => onerror(error),
+              }),
+              Media.configure({
+                attachments: bridge.attachments,
+                note: { accountId, spaceId, noteId: openedId },
+                askImageLink,
+                watchNotes: watch,
+                onerror: (error) => onerror(error),
+              }),
+              MarkdownPaste,
+              FindInNote,
+              SlashMenu.configure({ render: suggestionRender("Insert block") }),
+              MentionMenu.configure({
+                sources: () => ({ notes: spaceNotes, self: openedId }),
+                render: suggestionRender("Link page"),
+              }),
+              InlineTags.configure({
+                loadTags: async () => [...(await bridge.index.tags(spaceId, openedId)), ...doc.propertyTags],
+                render: suggestionRender("Tag"),
+              }),
+              Placeholder.configure({
+                placeholder: initialEditable
+                  ? layout === "desktop"
+                    ? "Type / for blocks, or [[ to link a page"
+                    : "Start writing…"
+                  : embedded
+                    ? "This page is empty."
+                    : "",
+              }),
+              Collaboration.configure({ fragment: doc.body }),
+            ],
+            editorProps: {
+              attributes: embedded
+                ? { "aria-label": "Page preview" }
+                : { "aria-label": "Page body", role: "textbox", "aria-multiline": "true" },
+              transformPastedHTML: sanitizePastedHtml,
+            },
+            onTransaction: ({ transaction }) => {
+              if (closed) return;
+              // An edit moves the matches but never the view; only the writer's own finding scrolls.
+              if (transaction.docChanged) revealPending = false;
+              // After the transaction, since the find effect below dispatches transactions of its own.
+              queueMicrotask(() => {
+                if (closed) return;
+                const found = foundIn(created.state);
+                if (found !== bodyFound) bodyFound = found;
+              });
+            },
+          });
+          undo.push(() => created.destroy());
+          editor = created;
+          if (focusWanted) {
+            focusWanted = false;
+            if (!covered && !embedded) created.view.focus();
+          }
+        } catch (error) {
+          release();
+          close = undefined;
+          editor = undefined;
+          propertyActions = undefined;
+          noteProperties = [];
+          onerror(error);
+        }
       },
       (error: unknown) => onerror(error),
     );

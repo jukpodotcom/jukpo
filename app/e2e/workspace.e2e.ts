@@ -258,6 +258,14 @@ test.describe("Desktop workspace shell, navigation, NoteTree, and TabBar", () =>
         await sortBtn.click();
         await expect(sortMenu).toBeHidden();
 
+        // Escape closes it and returns focus to the button without the closed menu reading its dropped props.
+        await sortBtn.click();
+        await expect(sortMenu).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(sortMenu).toBeHidden();
+        await expect(sortBtn).toBeFocused();
+        expect(device.errors).toEqual([]);
+
         await sortBtn.click();
         await expect(sortMenu.getByRole("menuitemradio")).toHaveText([
           "Name (A to Z)",
