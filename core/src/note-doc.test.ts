@@ -576,12 +576,16 @@ describe("NoteDoc properties", () => {
             { type: "text", text: "#aftercode and " },
             { type: "text", text: "#linked", marks: [{ type: "link", attrs: { href: "https://example.com#linked" } }] },
             { type: "text", text: "#afterlink plus #2026/q1." },
+            { type: "hardBreak" },
+            { type: "text", text: "#afterbreak " },
+            { type: noteLinkTypes.mention, attrs: { note: trip } },
+            { type: "text", text: "#aftermention" },
           ],
         },
         { type: "codeBlock", content: [{ type: "text", text: "#in-code-block" }] },
       ];
-      expect(doc.inlineTags).toEqual(["todo", "fieldwork", "ΟΣ", "2026/q1"]);
-      expect(doc.allTags).toEqual(["Fieldwork", "urgent", "οσ", "todo", "2026/q1"]);
+      expect(doc.inlineTags).toEqual(["todo", "fieldwork", "ΟΣ", "2026/q1", "afterbreak"]);
+      expect(doc.allTags).toEqual(["Fieldwork", "urgent", "οσ", "todo", "2026/q1", "afterbreak"]);
     } finally {
       doc.destroy();
     }

@@ -175,6 +175,10 @@ Complete the single-user editing, media, navigation, and workspace feature set.
   - Scope. Add `Y.Map("properties")` to `NoteDoc`, update `note_properties` in SQLite inside the `notes` transaction, and add the Page properties editor bar on Desktop and Mobile for text, number, checkbox, date, list, tags, and page links. See [ADR 0007](adr/0007-page-properties-and-obsidian-bases.md).
   - Depends on. S3.3a, S3.3b.
   - Done when. Yjs merge tests, SQLite projection tests, and Desktop and Mobile property-editing end-to-end tests pass.
+- **S3.7b. `core/` and `app/` Inline `#tags`, `note_tags` index, and Space-wide tag autocomplete.**
+  - Scope. Extract Obsidian-compatible inline `#tags` from `NoteDoc` body text, project unified `tags` properties + inline `#tags` into `note_tags` inside the `notes` transaction, and add `#` editor autocomplete, inline `.inline-tag` highlighting, and Space-wide tag suggestions in the properties bar.
+  - Depends on. S3.7.
+  - Done when. Unicode/case-folding unit tests, `note_tags` migration/projection tests, and Desktop/Mobile autocomplete end-to-end tests pass.
 
 ## Slice 4. Collaboration, roles, rekeying, admin, and lease
 

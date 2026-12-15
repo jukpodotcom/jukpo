@@ -333,38 +333,6 @@
   };
   let noteProperties = $state.raw<NoteProperty[]>([]);
   let propertyActions = $state.raw<PropertyActions | undefined>(undefined);
-  let spaceTags = $state.raw<string[]>([]);
-  let tagLoadSeq = 0;
-
-  $effect(() => {
-    void spaceNotes;
-    const currentSpace = spaceId;
-    if (isEmbed) return;
-    const seq = ++tagLoadSeq;
-    void bridge.workspace
-      .listTags(currentSpace)
-      .then((tags) => {
-        if (seq === tagLoadSeq) spaceTags = tags;
-      })
-      .catch(() => {});
-  });
-
-  function docPropertyTags(properties: readonly NoteProperty[]): string[] {
-    const out: string[] = [];
-    for (const prop of properties) {
-      if (prop.type === "tags") out.push(...prop.value);
-    }
-    return out;
-  }
-
-  function mergeTagLists(primary: readonly string[], secondary: readonly string[]): string[] {
-    const out: string[] = [];
-    for (const tag of [...primary, ...secondary]) {
-      const lower = tag.normalize("NFC").toUpperCase().toLowerCase();
-      if (!out.some((existing) => existing.normalize("NFC").toUpperCase().toLowerCase() === lower)) out.push(tag);
-    }
-    return out;
-  }
 
   onMount(() => {
     const openedId = noteId;
@@ -449,12 +417,7 @@
               render: suggestionRender("Link page"),
             }),
             InlineTags.configure({
-              tags: () => mergeTagLists(spaceTags, docPropertyTags(doc.properties)),
-              loadTags: async () => {
-                const loaded = await bridge.workspace.listTags(spaceId);
-                spaceTags = loaded;
-                return mergeTagLists(loaded, docPropertyTags(doc.properties));
-              },
+              loadTags: async () => [...(await bridge.workspace.listTags(spaceId, openedId)), ...doc.propertyTags],
               render: suggestionRender("Tag"),
             }),
             Placeholder.configure({

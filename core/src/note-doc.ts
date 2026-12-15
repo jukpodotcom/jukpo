@@ -148,7 +148,10 @@ export type InlineTagMatch = {
 const inlineTagPattern = /(^|[\s([{])#((?:[\p{L}\p{M}\p{N}\p{Extended_Pictographic}_/-]|\u200d|\ufe0f)+)/gu;
 const hasTagContent = /[\p{L}\p{Extended_Pictographic}_]/u;
 
-/** Case-folds and NFC-normalizes a tag for case-insensitive comparison across Unicode scripts (e.g. `σ`/`ς`/`Σ`). */
+/**
+ * Case-folds and NFC-normalizes a tag for case-insensitive comparison across Unicode scripts (e.g. `σ`/`ς`/`Σ`).
+ * Note: upper-then-lower folding also folds `ß` to `ss`, which is slightly stricter than Obsidian's `toLowerCase()`.
+ */
 export function foldTag(tag: string): string {
   return tag.normalize("NFC").toUpperCase().toLowerCase();
 }
@@ -159,6 +162,34 @@ export function isValidInlineTag(raw: string): boolean {
   if (clean.length === 0) return false;
   const matches = findInlineTags(`#${clean}`);
   return matches.length === 1 && matches[0]?.start === 0 && matches[0].end === clean.length + 1;
+}
+
+/** Ranks `existingTags` matching `query` (prefix first, then substring), preserving caller order within each tier. */
+export function rankTags(
+  query: string,
+  existingTags: readonly string[],
+  options?: { limit?: number; inlineOnly?: boolean; exclude?: readonly string[] },
+): string[] {
+  const foldedQuery = foldTag(query.replace(/^#+/, "").trim());
+  const excluded = new Set((options?.exclude ?? []).map(foldTag));
+  const seen = new Set<string>();
+  const prefix: string[] = [];
+  const contains: string[] = [];
+
+  for (const tag of existingTags) {
+    if (options?.inlineOnly === true && !isValidInlineTag(tag)) continue;
+    const folded = foldTag(tag);
+    if (excluded.has(folded) || seen.has(folded)) continue;
+    seen.add(folded);
+    if (foldedQuery.length === 0 || folded.startsWith(foldedQuery)) {
+      prefix.push(tag);
+    } else if (folded.includes(foldedQuery)) {
+      contains.push(tag);
+    }
+  }
+
+  const combined = [...prefix, ...contains];
+  return options?.limit === undefined ? combined : combined.slice(0, options.limit);
 }
 
 /** Finds Obsidian-compatible inline `#tags` in `text`, ignoring numeric-only tokens like `#123`. */
@@ -245,6 +276,22 @@ export class NoteDoc {
     return ids;
   }
 
+  /** Distinct tags stored in `tags`-typed Page properties, deduplicated case-insensitively. */
+  get propertyTags(): string[] {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const prop of this.properties) {
+      if (prop.type !== "tags") continue;
+      for (const tag of prop.value) {
+        const folded = foldTag(tag);
+        if (seen.has(folded)) continue;
+        seen.add(folded);
+        out.push(tag);
+      }
+    }
+    return out;
+  }
+
   /** Distinct inline `#tags` written in the body outside code blocks, inline code, and links. */
   get inlineTags(): string[] {
     const seen = new Set<string>();
@@ -257,18 +304,12 @@ export class NoteDoc {
   get allTags(): string[] {
     const seen = new Set<string>();
     const out: string[] = [];
-    const add = (tag: string) => {
+    for (const tag of [...this.propertyTags, ...this.inlineTags]) {
       const folded = foldTag(tag);
-      if (seen.has(folded)) return;
+      if (seen.has(folded)) continue;
       seen.add(folded);
       out.push(tag);
-    };
-    for (const prop of this.properties) {
-      if (prop.type === "tags") {
-        for (const tag of prop.value) add(tag);
-      }
     }
-    for (const tag of this.inlineTags) add(tag);
     return out;
   }
 
@@ -460,10 +501,21 @@ export class NoteDoc {
 }
 
 function collectInlineTags(node: Y.XmlFragment | Y.XmlElement, seen: Set<string>, out: string[]): void {
+  let plainRun = "";
+  const flush = () => {
+    if (plainRun.length === 0) return;
+    for (const match of findInlineTags(plainRun)) {
+      const folded = foldTag(match.tag);
+      if (seen.has(folded)) continue;
+      seen.add(folded);
+      out.push(match.tag);
+    }
+    plainRun = "";
+  };
+
   for (const child of node.toArray()) {
     if (child instanceof Y.XmlText) {
       const delta: { insert: unknown; attributes?: Record<string, unknown> }[] = child.toDelta();
-      let plainRun = "";
       for (const { insert, attributes = {} } of delta) {
         if (typeof insert !== "string") {
           plainRun += "\ufffc";
@@ -473,19 +525,23 @@ function collectInlineTags(node: Y.XmlFragment | Y.XmlElement, seen: Set<string>
           const mark = name.replace(overlappingMarkSuffix, "");
           return mark === "code" || mark === "link";
         });
-        // Sentinel preserves non-boundary adjacency so text immediately after inline code/link does not match `^`.
         plainRun += excluded ? "\ufffc" : insert;
       }
-      for (const match of findInlineTags(plainRun)) {
-        const folded = foldTag(match.tag);
-        if (seen.has(folded)) continue;
-        seen.add(folded);
-        out.push(match.tag);
+    } else if (child instanceof Y.XmlElement) {
+      if (child.nodeName === "codeBlock") {
+        flush();
+      } else if (child.nodeName === "hardBreak") {
+        plainRun += "\n";
+      } else if (child.length === 0) {
+        // Inline leaf element (e.g. noteMention): blocks `^` so `[[Page]]#x` is not a tag.
+        plainRun += "\ufffc";
+      } else {
+        flush();
+        collectInlineTags(child, seen, out);
       }
-    } else if (child instanceof Y.XmlElement && child.nodeName !== "codeBlock") {
-      collectInlineTags(child, seen, out);
     }
   }
+  flush();
 }
 
 function toJson(child: Y.XmlElement | Y.XmlText | Y.XmlHook): BlockJson[] {

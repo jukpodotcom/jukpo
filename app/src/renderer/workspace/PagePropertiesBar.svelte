@@ -4,9 +4,9 @@
   import {
     convertPropertyValue,
     defaultPropertyValue,
-    foldTag,
     normalizePropertyKey,
     propertyTypes,
+    rankTags,
     type NoteProperty,
     type PropertyType,
     type PropertyValue,
@@ -273,19 +273,7 @@
   }
 
   function matchingTagsFor(prop: Extract<NoteProperty, { type: "tags" }>): string[] {
-    const query = foldTag((chipDrafts[prop.key] ?? "").trim().replace(/^#+/, ""));
-    const prefix: string[] = [];
-    const contains: string[] = [];
-    for (const tag of spaceTags) {
-      const folded = foldTag(tag);
-      if (prop.value.some((existing) => foldTag(existing) === folded)) continue;
-      if (query.length === 0 || folded.startsWith(query)) {
-        prefix.push(tag);
-      } else if (folded.includes(query)) {
-        contains.push(tag);
-      }
-    }
-    return [...prefix, ...contains].slice(0, 6);
+    return rankTags(chipDrafts[prop.key] ?? "", spaceTags, { limit: 6, exclude: prop.value });
   }
 
   function pickTagSuggestion(prop: Extract<NoteProperty, { type: "tags" }>, tag: string): void {

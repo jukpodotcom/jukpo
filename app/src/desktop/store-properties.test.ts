@@ -204,7 +204,9 @@ describe("note_properties SQLite projection", () => {
       await store.close();
     }
   });
+});
 
+describe("note_tags SQLite projection", () => {
   test("indexes combined frontmatter and inline #tags and backfills note_tags on v8 -> v9 migration", async () => {
     const dir = mkdtempSync(join(tmpdir(), "jukpo-tags-mig-"));
     const dbPath = join(dir, "jukpo.sqlite");

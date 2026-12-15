@@ -68,7 +68,7 @@ export type NotesStore = {
   /** Distinct property keys used across live Pages in the Space, with each key's most common type. */
   propertyKeys(spaceId: string): Promise<PropertyKeySuggestion[]>;
   /** Distinct tags across live Pages in the Space (frontmatter + inline), ordered by total uses. */
-  tags(spaceId: string): Promise<string[]>;
+  tags(spaceId: string, excludeNoteId?: string): Promise<string[]>;
   /** Most recently updated Pages across all Spaces held by `accountIds`, deduplicated per Page. */
   recentAcrossSpaces(accountIds: readonly string[], limit: number, filter?: RecentPageFilter): Promise<RecentPage[]>;
   saveLocalUpdate(
@@ -203,8 +203,8 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
       return listSpacePropertyKeys(driver, spaceId);
     },
 
-    async tags(spaceId) {
-      return listSpaceTags(driver, spaceId);
+    async tags(spaceId, excludeNoteId) {
+      return listSpaceTags(driver, spaceId, excludeNoteId);
     },
 
     async recentAcrossSpaces(accountIds, limit, filter = "all") {

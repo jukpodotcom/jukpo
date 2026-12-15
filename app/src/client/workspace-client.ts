@@ -540,9 +540,9 @@ export function createWorkspaceClient({
       return keys;
     },
 
-    async listTags(spaceId: string): Promise<string[]> {
+    async listTags(spaceId: string, excludeNoteId?: string): Promise<string[]> {
       await requireSpaceAccess(spaceId);
-      const tags = await store.notes.tags(spaceId);
+      const tags = await store.notes.tags(spaceId, excludeNoteId);
       await requireSpaceAccess(spaceId);
       return tags;
     },

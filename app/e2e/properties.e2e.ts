@@ -100,9 +100,11 @@ test.describe("Page properties", () => {
         await page.keyboard.type("# Heading");
         await expect(body.locator("h1")).toContainText("Heading");
         await page.keyboard.press("Enter");
-        await page.keyboard.type("Track (#fi");
+        await page.keyboard.type("Track (#f");
         const tagMenu = page.getByRole("listbox", { name: "Tag" });
         await expect(tagMenu).toBeVisible();
+        await expect(tagMenu.getByRole("option", { name: "Create #f" })).toBeVisible();
+        await page.keyboard.type("i");
         await expect(tagMenu.getByRole("option", { name: "Create #fi" })).toBeVisible();
         await tagMenu.getByRole("option", { name: "#fieldwork" }).click();
         await expect(body.locator(".inline-tag", { hasText: "#fieldwork" })).toBeVisible();
