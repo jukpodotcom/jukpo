@@ -621,6 +621,17 @@ test.describe("Auth screenshots", () => {
           await captureThemes(page, dir, "11-sort-sheet");
           await page.getByRole("button", { name: "Cancel" }).click();
 
+          // Trash one Page, capture full-screen Mobile Trash, then restore it so counts stay intact.
+          await page.getByRole("button", { name: "Options for Untitled" }).click();
+          await page.getByRole("menuitem", { name: "Delete" }).click();
+          await page.getByRole("button", { name: /^Trash/ }).click();
+          const trashDialog = page.getByRole("dialog", { name: "Trash" });
+          await expect(trashDialog).toBeVisible();
+          await captureThemes(page, dir, "12-trash");
+          await trashDialog.getByRole("button", { name: "Restore" }).click();
+          await trashDialog.getByRole("button", { name: "Close trash" }).click();
+          await expect(trashDialog).toBeHidden();
+
           // Second space with a custom Look, then the Spaces list.
           await page.getByRole("button", { name: "Back to Spaces" }).click();
           await page.getByRole("button", { name: "New space" }).click();

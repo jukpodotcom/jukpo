@@ -44,6 +44,8 @@
     onoptions,
     onsearch,
     onsearchscoped,
+    trashCount,
+    ontrash,
     onerror,
   }: {
     accountId: string;
@@ -67,6 +69,8 @@
     onoptions: (() => void) | undefined;
     onsearch: () => void;
     onsearchscoped: () => void;
+    trashCount: number;
+    ontrash: () => void;
     onerror: (error: unknown) => void;
   } = $props();
 
@@ -335,6 +339,17 @@
         {/each}
       </ul>
     {/if}
+
+    {#if folder === undefined}
+      <button type="button" class="trash-row" onclick={ontrash}>
+        <span class="trash-icon" aria-hidden="true"><Icon name="trash" /></span>
+        <span class="trash-label">Trash</span>
+        {#if trashCount > 0}
+          <span class="trash-count">{trashCount}</span>
+        {/if}
+        <span class="chevron" aria-hidden="true"><Icon name="chevron" /></span>
+      </button>
+    {/if}
   </div>
 </div>
 
@@ -366,7 +381,8 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 0 max(16px, env(safe-area-inset-right)) 24px max(16px, env(safe-area-inset-left));
+    padding: 0 max(16px, env(safe-area-inset-right)) calc(24px + var(--toast-clearance, 0px))
+      max(16px, env(safe-area-inset-left));
   }
 
   .crumbs {
@@ -633,6 +649,45 @@
     margin-top: 4px;
     font-size: 13px;
     color: var(--tx-4);
+  }
+
+  .trash-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 48px;
+    margin-top: 8px;
+    padding: 0 14px;
+    font-size: 14.5px;
+    font-weight: 500;
+    color: var(--tx-2);
+    background: var(--bg-2);
+    border-radius: 10px;
+  }
+
+  .trash-row:active {
+    background: var(--bg-3);
+  }
+
+  .trash-icon {
+    display: grid;
+    place-items: center;
+    color: var(--tx-3);
+  }
+
+  .trash-label {
+    flex: 1;
+    text-align: left;
+  }
+
+  .trash-count {
+    padding: 2px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--tx-2);
+    background: var(--bg-3);
+    border-radius: 999px;
   }
 
   .toolbar {

@@ -17,17 +17,20 @@
   import { createOpenNotes } from "../open-notes";
   import { createSpaceSearch } from "../space-search";
   import { ancestorsOf, findReadme, isDescendant, noteSortOptions } from "../tree";
+  import { createUndoToast } from "../undo-toast.svelte";
   import { createWorkspaceController, type ActiveSpace } from "../workspace.svelte";
   import AccountsDialog from "./AccountsDialog.svelte";
   import ActionSheet from "./ActionSheet.svelte";
   import type { MenuAction } from "./ContextMenu.svelte";
   import EditSpaceDialog from "./EditSpaceDialog.svelte";
+  import Icon from "./Icon.svelte";
   import IconPicker from "./IconPicker.svelte";
   import MobileNote from "./MobileNote.svelte";
   import MobileSpaceContents from "./MobileSpaceContents.svelte";
   import MobileSpaces from "./MobileSpaces.svelte";
   import NameSheet from "./NameSheet.svelte";
   import SearchPanel from "./SearchPanel.svelte";
+  import TrashPanel from "./TrashPanel.svelte";
 
   let {
     bridge,
@@ -71,6 +74,8 @@
   let lookTarget = $state.raw<{ accountId: string; space: SpaceSummary } | undefined>(undefined);
   let iconTarget = $state.raw<{ item: TreeItem; current: string | null } | undefined>(undefined);
   let showAccounts = $state(false);
+  let showTrash = $state(false);
+  const undoToast = createUndoToast();
   let searchTarget = $state.raw<
     { spaceId: string; folder?: { id: string; name: string }; scopeName?: string } | undefined
   >(undefined);
@@ -125,6 +130,7 @@
     return () => {
       unsubscribe();
       unregister();
+      undoToast.clear();
       void openNotes.dispose();
     };
   });
@@ -166,6 +172,8 @@
   function enterSpace(accountId: string, spaceId: string): void {
     navSeq++;
     searchTarget = undefined;
+    showTrash = false;
+    undoToast.clear();
     workspace.spaces.enter(accountId, spaceId);
     pane = { kind: "contents", folderId: null };
   }
@@ -173,6 +181,8 @@
   async function openRecentPage(accountId: string, spaceId: string, noteId: string): Promise<void> {
     const seq = ++navSeq;
     searchTarget = undefined;
+    showTrash = false;
+    undoToast.clear();
     await workspace.spaces.enter(accountId, spaceId);
     if (seq === navSeq && workspace.active?.space.id === spaceId) {
       const target = workspace.items.notes.find((candidate) => candidate.id === noteId);
@@ -196,6 +206,8 @@
         if (after !== undefined && after !== before) {
           navSeq++;
           searchTarget = undefined;
+          showTrash = false;
+          undoToast.clear();
           pane = { kind: "contents", folderId: null };
         }
       },
@@ -299,6 +311,17 @@
     return actions;
   }
 
+  async function deleteWithUndo(item: TreeItem, label: string): Promise<void> {
+    const deletedFolderParent = item.kind === "folder" ? parentOf(item) : null;
+    const epoch = undoToast.capture();
+    const deleted = await workspace.items.remove(item);
+    if (!deleted) return;
+    if (item.kind === "folder" && pane.kind === "contents" && pane.folderId === item.id) {
+      pane = { kind: "contents", folderId: deletedFolderParent };
+    }
+    undoToast.show(item, label, epoch);
+  }
+
   function showItemOptions(active: ActiveSpace, item: TreeItem, name: string, icon: string | null): void {
     const actions: MenuAction[] = [];
     if (item.kind === "folder") {
@@ -324,7 +347,7 @@
         run: () => (sheet = { kind: "actions", label: `Move ${name} to`, actions: moves }),
       });
     }
-    actions.push({ label: "Delete", icon: "trash", destructive: true, run: () => void workspace.items.remove(item) });
+    actions.push({ label: "Delete", icon: "trash", destructive: true, run: () => void deleteWithUndo(item, name) });
     sheet = { kind: "actions", label: name, actions };
   }
 
@@ -334,7 +357,11 @@
   }
 </script>
 
-<div class="mobile" style:--keyboard-inset="{keyboardInset}px">
+<div
+  class="mobile"
+  style:--keyboard-inset="{keyboardInset}px"
+  style:--toast-clearance={undoToast.current !== undefined ? "68px" : "0px"}
+>
   {#if view.kind === "spaces"}
     <MobileSpaces
       catalog={catalog.entries}
@@ -363,7 +390,14 @@
       sort={noteSort.current}
       {canEdit}
       back={folder === undefined
-        ? { to: "Spaces", onclick: () => (pane = { kind: "spaces" }) }
+        ? {
+            to: "Spaces",
+            onclick: () => {
+              showTrash = false;
+              undoToast.clear();
+              pane = { kind: "spaces" };
+            },
+          }
         : backTo(active, folder.parentId)}
       onopenfolder={(folderId) => (pane = { kind: "contents", folderId })}
       onopennote={(noteId) => openNoteInPane(noteId, folder?.id ?? null)}
@@ -388,6 +422,11 @@
           folder: folder !== undefined ? { id: folder.id, name: folder.name } : undefined,
           scopeName: folder?.name ?? active.space.name,
         })}
+      trashCount={workspace.items.trash.length}
+      ontrash={() => {
+        undoToast.clear();
+        showTrash = true;
+      }}
       onerror={(error) => workspace.reportError(error)}
     />
   {:else}
@@ -482,6 +521,42 @@
     />
   {/if}
 
+  {#if showTrash && workspace.active !== undefined}
+    {@const active = workspace.active}
+    <TrashPanel
+      layout="mobile"
+      spaceName={active.space.name}
+      items={workspace.items.trash}
+      canEdit={active.space.role === "owner" || active.space.role === "editor"}
+      onrestore={(item) => workspace.items.restore(item)}
+      onerase={(item) => workspace.items.erase(item)}
+      onempty={() => workspace.items.emptyTrash()}
+      onclose={() => (showTrash = false)}
+    />
+  {/if}
+
+  {#if undoToast.current !== undefined}
+    {@const toast = undoToast.current}
+    <div class="undo-toast" role="status" aria-live="polite">
+      <span class="undo-text">Moved "{toast.label}" to Trash</span>
+      <button
+        type="button"
+        class="undo-btn"
+        onclick={() => {
+          const item = undoToast.take();
+          if (item !== undefined) {
+            void workspace.items.restore(item).catch((err: unknown) => workspace.reportError(err));
+          }
+        }}
+      >
+        Undo
+      </button>
+      <button type="button" class="undo-close" aria-label="Dismiss" onclick={() => undoToast.clear()}>
+        <Icon name="close" />
+      </button>
+    </div>
+  {/if}
+
   {#if showAccounts}
     <AccountsDialog
       layout="mobile"
@@ -536,5 +611,51 @@
     flex: 1;
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+
+  .undo-toast {
+    position: fixed;
+    right: max(16px, env(safe-area-inset-right));
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 74px);
+    left: max(16px, env(safe-area-inset-left));
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px 6px 14px;
+    font-size: 13.5px;
+    color: var(--tx);
+    background: var(--bg-3);
+    border-radius: 12px;
+  }
+
+  .undo-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .undo-btn {
+    min-height: 36px;
+    padding: 0 12px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--accent-text);
+    background: var(--accent-tint);
+    border-radius: 8px;
+    flex: none;
+  }
+
+  .undo-close {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    color: var(--tx-3);
+    background: transparent;
+    border-radius: 8px;
+    flex: none;
   }
 </style>
