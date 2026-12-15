@@ -1,4 +1,4 @@
-// Decomposed Svelte 5 workspace controller grouped into cohesive navigation, sidebar, tabs, and item sub-objects.
+// Decomposed Svelte 5 workspace controller grouped into navigation, sidebar, split tabs, folder state, and items.
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import type {
   AccountCatalog,
@@ -11,22 +11,40 @@ import type {
   TreeItem,
 } from "../bridge";
 import type { CatalogStore } from "./catalog.svelte";
+import {
+  deserializeSpaceLayout,
+  readPersistedLayout,
+  serializeSpaceLayout,
+  writePersistedLayout,
+  type PersistedSpaceLayout,
+} from "./layout-storage";
+import { createLiveTitles } from "./live-titles.svelte";
 import { canGoBack, canGoForward, goBack, goForward } from "./nav-history";
 import {
-  activeHistory,
-  activeNoteId,
-  addEmptyTab,
-  closeOtherTabs,
-  closeTab,
-  emptyTabs,
-  moveTab,
-  openTab,
-  pruneMissingNotes,
-  selectTab,
-  stepTabHistory,
-  type OpenMode,
-  type TabStrip,
-} from "./tabs";
+  activeStrip,
+  addTabInPane,
+  closeOtherTabsInPane,
+  closeTabInPane,
+  focusPane,
+  insertNoteInPane,
+  isSplit,
+  moveTabAcrossPanes,
+  openInPane,
+  pruneLayoutNotes,
+  selectInPane,
+  setSplitRatio,
+  singlePaneLayout,
+  splitWithNote,
+  splitWithTab,
+  stepHistoryInPane,
+  stripFor,
+  toggleSplit,
+  type PaneId,
+  type SpaceLayout,
+  type SplitEdge,
+  type SplitId,
+} from "./split-layout";
+import { activeHistory, activeNoteId, type OpenMode, type TabStrip } from "./tabs";
 
 export type ActiveSpace = {
   entry: AccountCatalog;
@@ -52,19 +70,42 @@ function readSidebarWidth(): number {
 }
 
 export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore) {
+  const initialPersisted = readPersistedLayout();
+
   let selectedSpace = $state<{ accountId: string; spaceId: string } | undefined>(undefined);
   let sidebarOpen = $state(true);
   let sidebarWidth = $state(readSidebarWidth());
   let folders = $state<FolderSummary[]>([]);
   let notes = $state<NoteSummary[]>([]);
   let actionError = $state<string | undefined>(undefined);
-  const tabsBySpace = new SvelteMap<string, TabStrip>();
-  const liveTitles = new SvelteMap<string, string>();
+  const layoutsBySpace = new SvelteMap<string, SpaceLayout>(
+    Object.entries(initialPersisted.spaces).map(([id, raw]) => [id, deserializeSpaceLayout(raw)]),
+  );
+  const collapsedFoldersBySpace = new SvelteMap<string, SvelteSet<string>>(
+    Object.entries(initialPersisted.collapsedFolders).map(([id, ids]) => [id, new SvelteSet(ids)]),
+  );
+  const liveTitles = createLiveTitles();
   let spaceLoadVersion = 0;
+
+  function persistWorkspaceLayout(): void {
+    const spaces: Record<string, PersistedSpaceLayout> = {};
+    for (const [spaceId, layout] of layoutsBySpace) {
+      spaces[spaceId] = serializeSpaceLayout(layout);
+    }
+    const collapsedFolders: Record<string, readonly string[]> = {};
+    for (const [spaceId, set] of collapsedFoldersBySpace) {
+      if (set.size > 0) collapsedFolders[spaceId] = [...set];
+    }
+    writePersistedLayout({
+      ...(selectedSpace !== undefined ? { activeSpace: selectedSpace } : {}),
+      spaces,
+      collapsedFolders,
+    });
+  }
 
   const shownNotes = $derived(
     notes.map((note) => {
-      const live = liveTitles.get(note.id);
+      const live = liveTitles.titleFor(note.id);
       return live === undefined || live === note.title ? note : { ...note, title: live };
     }),
   );
@@ -76,24 +117,38 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     return entry && space ? { entry, space } : undefined;
   });
 
-  const currentTabs = $derived.by((): TabStrip => {
-    if (active === undefined) return emptyTabs();
-    return tabsBySpace.get(active.space.id) ?? emptyTabs();
+  const defaultLayout = singlePaneLayout();
+  const currentLayout = $derived.by((): SpaceLayout => {
+    if (active === undefined) return defaultLayout;
+    return layoutsBySpace.get(active.space.id) ?? defaultLayout;
   });
 
+  const currentTabs = $derived(activeStrip(currentLayout));
   const openNoteId = $derived(activeNoteId(currentTabs));
   const openNote = $derived(openNoteId === undefined ? undefined : shownNotes.find((note) => note.id === openNoteId));
-
   const currentHistory = $derived(activeHistory(currentTabs));
+  const emptyFolderSet: ReadonlySet<string> = new SvelteSet();
+  const currentCollapsedFolders = $derived.by((): ReadonlySet<string> => {
+    if (active === undefined) return emptyFolderSet;
+    return collapsedFoldersBySpace.get(active.space.id) ?? emptyFolderSet;
+  });
 
-  function updateTabs(spaceId: string, updater: (strip: TabStrip) => TabStrip): void {
-    const next = updater(tabsBySpace.get(spaceId) ?? emptyTabs());
-    tabsBySpace.set(spaceId, next);
+  function updateLayout(spaceId: string, updater: (layout: SpaceLayout) => SpaceLayout): void {
+    const prev = layoutsBySpace.get(spaceId) ?? defaultLayout;
+    const next = updater(prev);
+    if (next === prev && layoutsBySpace.has(spaceId)) return;
+    layoutsBySpace.set(spaceId, next);
+    persistWorkspaceLayout();
   }
 
-  function updateActiveTabs(updater: (strip: TabStrip) => TabStrip): void {
+  function updateActiveLayout(updater: (layout: SpaceLayout) => SpaceLayout): void {
     if (active === undefined) return;
-    updateTabs(active.space.id, updater);
+    updateLayout(active.space.id, updater);
+  }
+
+  function openNoteFor(paneId: PaneId): NoteSummary | undefined {
+    const id = activeNoteId(stripFor(currentLayout, paneId));
+    return id === undefined ? undefined : shownNotes.find((note) => note.id === id);
   }
 
   async function loadSpaceContents(spaceId: string): Promise<void> {
@@ -105,7 +160,19 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
       folders = contents.folders;
       notes = contents.notes;
       const validIds = new SvelteSet(contents.notes.map((note) => note.id));
-      updateTabs(spaceId, (strip) => pruneMissingNotes(strip, validIds));
+      updateLayout(spaceId, (layout) => pruneLayoutNotes(layout, validIds));
+      const collapsedSet = collapsedFoldersBySpace.get(spaceId);
+      if (collapsedSet !== undefined && collapsedSet.size > 0) {
+        const validFolderIds = new SvelteSet(contents.folders.map((folder) => folder.id));
+        let prunedFolders = false;
+        for (const id of [...collapsedSet]) {
+          if (!validFolderIds.has(id)) {
+            collapsedSet.delete(id);
+            prunedFolders = true;
+          }
+        }
+        if (prunedFolders) persistWorkspaceLayout();
+      }
     } catch (err: unknown) {
       if (version !== spaceLoadVersion || selectedSpace?.spaceId !== spaceId) return;
       actionError = err instanceof Error ? err.message : String(err);
@@ -113,12 +180,13 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
   }
 
   function enterSpace(accountId: string, spaceId: string): Promise<void> {
-    const switching = selectedSpace?.spaceId !== spaceId;
+    const switching = selectedSpace?.spaceId !== spaceId || selectedSpace?.accountId !== accountId;
     selectedSpace = { accountId, spaceId };
     actionError = undefined;
     if (switching) {
       folders = [];
       notes = [];
+      persistWorkspaceLayout();
     }
     return loadSpaceContents(spaceId);
   }
@@ -155,34 +223,67 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
   };
 
   const tabs = {
-    get strip() {
+    get layout(): SpaceLayout {
+      return currentLayout;
+    },
+    get isSplit(): boolean {
+      return isSplit(currentLayout);
+    },
+    get activePaneId(): PaneId {
+      return currentLayout.activePaneId;
+    },
+    get strip(): TabStrip {
       return currentTabs;
     },
-    get openNoteId() {
+    get openNoteId(): string | undefined {
       return openNoteId;
     },
-    get openNote() {
+    get openNote(): NoteSummary | undefined {
       return openNote;
     },
-    /** Opens a Note the active Space lists; any other ID, such as a Note deleted meanwhile, opens nothing. */
-    open(noteId: string, mode: OpenMode = "current"): void {
+    openNoteFor,
+    focusPane(paneId: PaneId): void {
+      updateActiveLayout((layout) => focusPane(layout, paneId));
+    },
+    toggleSplit(): void {
+      updateActiveLayout((layout) => toggleSplit(layout));
+    },
+    setSplitRatio(splitId: SplitId, ratio: number): void {
+      updateActiveLayout((layout) => setSplitRatio(layout, splitId, ratio));
+    },
+    splitWithTab(fromPaneId: PaneId, fromIndex: number, targetPaneId: PaneId, edge: SplitEdge): void {
+      updateActiveLayout((layout) => splitWithTab(layout, fromPaneId, fromIndex, targetPaneId, edge));
+    },
+    splitWithNote(noteId: string, targetPaneId: PaneId, edge: SplitEdge): void {
       if (!notes.some((note) => note.id === noteId)) return;
-      updateActiveTabs((strip) => openTab(strip, noteId, mode));
+      updateActiveLayout((layout) => splitWithNote(layout, noteId, targetPaneId, edge));
     },
-    select(index: number): void {
-      updateActiveTabs((strip) => selectTab(strip, index));
+    insertNote(noteId: string, targetPaneId: PaneId, toGap: number): void {
+      if (!notes.some((note) => note.id === noteId)) return;
+      updateActiveLayout((layout) => insertNoteInPane(layout, noteId, targetPaneId, toGap));
     },
-    add(): void {
-      updateActiveTabs((strip) => addEmptyTab(strip));
+    moveAcross(fromPaneId: PaneId, fromIndex: number, toPaneId: PaneId, toGap: number): void {
+      updateActiveLayout((layout) => moveTabAcrossPanes(layout, fromPaneId, fromIndex, toPaneId, toGap));
     },
-    close(index: number): void {
-      updateActiveTabs((strip) => closeTab(strip, index));
+    /** Opens a Note the active Space lists; any other ID, such as a Note deleted meanwhile, opens nothing. */
+    open(noteId: string, mode: OpenMode = "current", paneId?: PaneId): void {
+      if (!notes.some((note) => note.id === noteId)) return;
+      updateActiveLayout((layout) => openInPane(layout, noteId, mode, paneId));
     },
-    closeOthers(index: number): void {
-      updateActiveTabs((strip) => closeOtherTabs(strip, index));
+    select(index: number, paneId: PaneId = currentLayout.activePaneId): void {
+      updateActiveLayout((layout) => selectInPane(layout, paneId, index));
     },
-    move(fromIndex: number, toGap: number): void {
-      updateActiveTabs((strip) => moveTab(strip, fromIndex, toGap));
+    add(paneId: PaneId = currentLayout.activePaneId): void {
+      updateActiveLayout((layout) => addTabInPane(layout, paneId));
+    },
+    close(index: number, paneId: PaneId = currentLayout.activePaneId): void {
+      updateActiveLayout((layout) => closeTabInPane(layout, paneId, index));
+    },
+    closeOthers(index: number, paneId: PaneId = currentLayout.activePaneId): void {
+      updateActiveLayout((layout) => closeOtherTabsInPane(layout, paneId, index));
+    },
+    move(fromIndex: number, toGap: number, paneId: PaneId = currentLayout.activePaneId): void {
+      updateActiveLayout((layout) => moveTabAcrossPanes(layout, paneId, fromIndex, paneId, toGap));
     },
   };
 
@@ -193,11 +294,41 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     get canForward() {
       return canGoForward(currentHistory);
     },
-    back(): void {
-      updateActiveTabs((strip) => stepTabHistory(strip, goBack));
+    canBackFor(paneId: PaneId): boolean {
+      return canGoBack(activeHistory(stripFor(currentLayout, paneId)));
     },
-    forward(): void {
-      updateActiveTabs((strip) => stepTabHistory(strip, goForward));
+    canForwardFor(paneId: PaneId): boolean {
+      return canGoForward(activeHistory(stripFor(currentLayout, paneId)));
+    },
+    back(paneId: PaneId = currentLayout.activePaneId): void {
+      updateActiveLayout((layout) => stepHistoryInPane(layout, paneId, goBack));
+    },
+    forward(paneId: PaneId = currentLayout.activePaneId): void {
+      updateActiveLayout((layout) => stepHistoryInPane(layout, paneId, goForward));
+    },
+  };
+
+  const folderState = {
+    get collapsed(): ReadonlySet<string> {
+      return currentCollapsedFolders;
+    },
+    toggleCollapsed(folderId: string): void {
+      if (active === undefined) return;
+      let set = collapsedFoldersBySpace.get(active.space.id);
+      if (set === undefined) {
+        set = new SvelteSet<string>();
+        collapsedFoldersBySpace.set(active.space.id, set);
+      }
+      if (set.has(folderId)) set.delete(folderId);
+      else set.add(folderId);
+      persistWorkspaceLayout();
+    },
+    expand(folderId: string): void {
+      if (active === undefined) return;
+      const set = collapsedFoldersBySpace.get(active.space.id);
+      if (set !== undefined && set.delete(folderId)) {
+        persistWorkspaceLayout();
+      }
     },
   };
 
@@ -206,10 +337,19 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     reload: loadSpaceContents,
     ensureInitial(): void {
       if (active !== undefined) return;
+      const saved = initialPersisted.activeSpace;
+      if (saved !== undefined) {
+        const savedEntry = catalog.entries.find((entry) => entry.accountId === saved.accountId);
+        const savedSpace = savedEntry?.spaces.find((space) => space.id === saved.spaceId);
+        if (savedEntry && savedSpace) {
+          void enterSpace(savedEntry.accountId, savedSpace.id);
+          return;
+        }
+      }
       const firstEntry = catalog.entries.find((entry) => entry.spaces.length > 0);
       const firstSpace = firstEntry?.spaces[0];
       if (firstEntry && firstSpace) {
-        enterSpace(firstEntry.accountId, firstSpace.id);
+        void enterSpace(firstEntry.accountId, firstSpace.id);
       } else {
         selectedSpace = undefined;
         folders = [];
@@ -220,7 +360,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
       const created = await runAction(() => bridge.workspace.createSpace(accountId, name, look));
       if (created !== undefined) {
         await catalog.refresh();
-        enterSpace(accountId, created.id);
+        void enterSpace(accountId, created.id);
       }
     },
     async updateLook(accountId: string, spaceId: string, change: SpaceLookChange): Promise<void> {
@@ -236,10 +376,9 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     get notes() {
       return shownNotes;
     },
-    /** Shows an open Note's live title everywhere at once; null returns to the stored title once its editor closes. */
-    showLiveTitle(noteId: string, title: string | null): void {
-      if (title === null) liveTitles.delete(noteId);
-      else liveTitles.set(noteId, title);
+    /** Shows an open Note's live title everywhere; null clears only `holder`'s claim when its editor closes. */
+    showLiveTitle(noteId: string, title: string | null, holder = "default"): void {
+      liveTitles.claim(noteId, title, holder);
     },
     async createFolder(parentId: string | null, name: string): Promise<FolderSummary | undefined> {
       if (active === undefined) return undefined;
@@ -272,7 +411,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
       const spaceId = active?.space.id;
       const created = await items.addNote(parentId, title);
       if (created !== undefined && spaceId !== undefined) {
-        updateTabs(spaceId, (strip) => openTab(strip, created.id, "current"));
+        updateLayout(spaceId, (layout) => openInPane(layout, created.id, "current"));
       }
       return created;
     },
@@ -314,6 +453,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     tabs,
     /** Back and Forward through the Notes viewed in the active Space. */
     history,
+    folders: folderState,
     spaces,
     items,
   };

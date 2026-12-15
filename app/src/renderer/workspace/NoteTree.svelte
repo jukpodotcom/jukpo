@@ -1,9 +1,9 @@
 <!-- Hierarchical drag-and-drop Folders and Notes tree with guide lines, hover tools, sorting, and inline naming. -->
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { SvelteSet } from "svelte/reactivity";
   import type { FolderSummary, NoteSummary, TreeItem } from "../../bridge";
   import { createNoteSortPreference } from "../note-sort-preference.svelte";
+  import type { SplitEdge } from "../split-layout";
   import { openModeForEvent, type OpenMode } from "../tabs";
   import { ancestorsOf, buildTree, isDescendant, noteDisplayTitle, noteSortOptions, type TreeNode } from "../tree";
   import { tooltip } from "../tooltip.svelte";
@@ -17,6 +17,9 @@
     openFolderId,
     overviewOpen = false,
     canEdit,
+    collapsedFolders,
+    ontogglefolder,
+    onexpandfolder,
     onopen,
     onopenfolder,
     oncreatenote,
@@ -25,6 +28,8 @@
     onpickicon,
     onmove,
     ondelete,
+    onsplitnote,
+    ondragnote,
     top,
   }: {
     folders: readonly FolderSummary[];
@@ -33,6 +38,9 @@
     openFolderId?: string;
     overviewOpen?: boolean;
     canEdit: boolean;
+    collapsedFolders: ReadonlySet<string>;
+    ontogglefolder: (folderId: string) => void;
+    onexpandfolder: (folderId: string) => void;
     onopen: (noteId: string, mode: OpenMode) => void;
     onopenfolder?: (folderId: string) => void;
     oncreatenote: (parentId: string | null) => void;
@@ -41,13 +49,17 @@
     onpickicon: (item: TreeItem, current: string | null, at: { x: number; y: number }) => void;
     onmove: (item: TreeItem, parentId: string | null) => void;
     ondelete: (item: TreeItem) => void;
+    onsplitnote?: (noteId: string, edge: SplitEdge) => void;
+    ondragnote?: (noteId: string | undefined) => void;
     top?: Snippet;
   } = $props();
+
+  const noteMime = "application/x-jukpo-note";
 
   const noteSort = createNoteSortPreference();
   const sort = $derived(noteSort.current);
   const sortLabel = $derived(noteSortOptions.find((option) => option.value === sort)?.label ?? "Name (A to Z)");
-  const collapsed = new SvelteSet<string>();
+  const collapsed = $derived(collapsedFolders);
   let pickedFolderId = $state<string | null>(null);
   let naming = $state<{ parentId: string | null; name: string } | undefined>(undefined);
 
@@ -80,8 +92,11 @@
   );
 
   function toggleCollapsed(folderId: string): void {
-    if (collapsed.has(folderId)) collapsed.delete(folderId);
-    else collapsed.add(folderId);
+    ontogglefolder(folderId);
+  }
+
+  function expandFolder(folderId: string): void {
+    onexpandfolder(folderId);
   }
 
   function clearExpandTimer(): void {
@@ -102,7 +117,7 @@
   function reveal(folderId: string | null): void {
     if (folderId === null) return;
     for (const id of ancestorsOf(folders, folderId)) {
-      collapsed.delete(id);
+      expandFolder(id);
     }
   }
 
@@ -159,6 +174,14 @@
     const actions: MenuAction[] = [
       { label: "Open in new tab", icon: "new-tab", run: () => onopen(note.id, "new-tab") },
     ];
+    if (onsplitnote !== undefined) {
+      actions.push(
+        { label: "Split right", icon: "split", run: () => onsplitnote(note.id, "right") },
+        { label: "Split left", icon: "split", run: () => onsplitnote(note.id, "left") },
+        { label: "Split down", icon: "split", run: () => onsplitnote(note.id, "bottom") },
+        { label: "Split up", icon: "split", run: () => onsplitnote(note.id, "top") },
+      );
+    }
     if (canEdit) {
       actions.push(
         {
@@ -183,7 +206,7 @@
   }
 
   function canDropInto(parentId: string | null): boolean {
-    if (dragging === undefined) return false;
+    if (!canEdit || dragging === undefined) return false;
     if (currentParentOf(dragging) === parentId) return false;
     if (dragging.kind === "folder" && parentId !== null && isDescendant(folders, parentId, dragging.id)) {
       return false;
@@ -191,13 +214,15 @@
     return true;
   }
 
-  function handleDragStart(event: DragEvent, item: TreeItem, label: string): void {
-    if (!canEdit) return;
+  function handleDragStart(event: DragEvent, item: TreeItem): void {
+    if (!canEdit && item.kind !== "note") return;
     dragging = item;
     menu = undefined;
+    if (item.kind === "note") ondragnote?.(item.id);
     if (event.dataTransfer) {
       event.dataTransfer.effectAllowed = "move";
-      event.dataTransfer.setData("text/plain", label);
+      if (item.kind === "note") event.dataTransfer.setData(noteMime, item.id);
+      else event.dataTransfer.setData("application/x-jukpo-folder", item.id);
     }
   }
 
@@ -210,7 +235,7 @@
       if (hoverFolderId !== undefined && collapsed.has(hoverFolderId)) {
         expandingFolderId = hoverFolderId;
         expandTimer = window.setTimeout(() => {
-          collapsed.delete(hoverFolderId);
+          expandFolder(hoverFolderId);
           clearExpandTimer();
         }, 550);
       }
@@ -234,12 +259,14 @@
     }
     dragging = undefined;
     dropTarget = undefined;
+    ondragnote?.(undefined);
     clearExpandTimer();
   }
 
   function handleDragEnd(): void {
     dragging = undefined;
     dropTarget = undefined;
+    ondragnote?.(undefined);
     clearExpandTimer();
   }
 
@@ -426,13 +453,13 @@
               class:drop-target={dropTarget === folder.id}
               aria-current={openFolderId === folder.id ? "page" : undefined}
               draggable={canEdit}
-              ondragstart={(event) => handleDragStart(event, { kind: "folder", id: folder.id }, folder.name)}
+              ondragstart={(event) => handleDragStart(event, { kind: "folder", id: folder.id })}
               ondragend={handleDragEnd}
               onclick={() => {
                 if (onopenfolder === undefined) {
                   toggleCollapsed(folder.id);
                 } else {
-                  collapsed.delete(folder.id);
+                  expandFolder(folder.id);
                   onopenfolder(folder.id);
                 }
                 pickedFolderId = folder.id;
@@ -490,8 +517,8 @@
             class="row note"
             class:open={note.id === openNoteId}
             aria-current={note.id === openNoteId ? "page" : undefined}
-            draggable={canEdit}
-            ondragstart={(event) => handleDragStart(event, { kind: "note", id: note.id }, title)}
+            draggable={true}
+            ondragstart={(event) => handleDragStart(event, { kind: "note", id: note.id })}
             ondragend={handleDragEnd}
             onclick={(event) => {
               pickedFolderId = null;

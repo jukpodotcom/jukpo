@@ -6,6 +6,17 @@
   import { createConnectionAlerts } from "../connection-alerts.svelte";
   import { createOpenNotes } from "../open-notes";
   import { createSpaceSearch } from "../space-search";
+  import {
+    canSplitPane,
+    computeLayoutGeometry,
+    dropZoneAt,
+    SPLIT_DEFAULT_RATIO,
+    SPLIT_MAX_RATIO,
+    SPLIT_MIN_RATIO,
+    type DividerRect,
+    type DropZone,
+    type PaneId,
+  } from "../split-layout";
   import type { OpenMode } from "../tabs";
   import { ancestorsOf, noteDisplayTitle } from "../tree";
   import { createWorkspaceController } from "../workspace.svelte";
@@ -20,7 +31,7 @@
   import Sidebar from "./Sidebar.svelte";
   import SpaceOverview from "./SpaceOverview.svelte";
   import SpaceRail from "./SpaceRail.svelte";
-  import TabBar from "./TabBar.svelte";
+  import TabBar, { type DraggedTab } from "./TabBar.svelte";
   import Tooltip from "./Tooltip.svelte";
 
   let {
@@ -57,11 +68,137 @@
   let tasksVersion = $state(0);
   let homeVersion = $state(0);
   let searchPanel = $state<SearchPanel>();
-  let noteEditor = $state<NoteEditor>();
+  let paneEditors = $state<Partial<Record<PaneId, NoteEditor>>>({});
+  let draggingTab = $state<DraggedTab | undefined>(undefined);
+  let draggingNoteId = $state<string | undefined>(undefined);
+  let dropPreview = $state<{ paneId: PaneId; zone: DropZone } | undefined>(undefined);
+  let splitHost = $state<HTMLDivElement | null>(null);
+  let stopSplitResize: (() => void) | undefined;
   let navSeq = 0;
 
+  const tabMime = "application/x-jukpo-tab";
+  const noteMime = "application/x-jukpo-note";
   const mac = document.documentElement.dataset.platform === "mac";
   const modKey = mac ? "⌘" : "Ctrl+";
+
+  const dropLabels: Record<DropZone, string> = {
+    left: "Split left",
+    right: "Split right",
+    top: "Split up",
+    bottom: "Split down",
+    center: "Open here",
+  };
+
+  function activeEditor(): NoteEditor | undefined {
+    return paneEditors[workspace.tabs.activePaneId];
+  }
+
+  function clearDragState(): void {
+    draggingTab = undefined;
+    draggingNoteId = undefined;
+    dropPreview = undefined;
+  }
+
+  $effect(() => () => {
+    stopSplitResize?.();
+    stopSplitResize = undefined;
+  });
+
+  function startSplitResize(event: PointerEvent, divider: DividerRect): void {
+    const host = splitHost;
+    if (event.button !== 0 || host === null) return;
+    event.preventDefault();
+    stopSplitResize?.();
+    const onMove = (moveEvent: PointerEvent) => {
+      const rect = host.getBoundingClientRect();
+      if (divider.direction === "row") {
+        const containerLeft = rect.left + (rect.width * divider.container.left) / 100;
+        const containerWidth = (rect.width * divider.container.width) / 100;
+        if (containerWidth <= 0) return;
+        workspace.tabs.setSplitRatio(divider.splitId, (moveEvent.clientX - containerLeft) / containerWidth);
+      } else {
+        const containerTop = rect.top + (rect.height * divider.container.top) / 100;
+        const containerHeight = (rect.height * divider.container.height) / 100;
+        if (containerHeight <= 0) return;
+        workspace.tabs.setSplitRatio(divider.splitId, (moveEvent.clientY - containerTop) / containerHeight);
+      }
+    };
+    const stop = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+      stopSplitResize = undefined;
+    };
+    stopSplitResize = stop;
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+  }
+
+  function handlePaneDragOver(event: DragEvent & { currentTarget: HTMLElement }, paneId: PaneId): void {
+    const types = event.dataTransfer?.types;
+    const isTab = types?.includes(tabMime) && draggingTab !== undefined;
+    const isNote = types?.includes(noteMime) && draggingNoteId !== undefined;
+    if (!isTab && !isNote) return;
+    let zone = dropZoneAt(event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY);
+    if (zone !== "center" && !canSplitPane(workspace.tabs.layout, paneId)) {
+      zone = "center";
+    }
+    if (isTab && draggingTab?.paneId === paneId && zone === "center") {
+      if (dropPreview?.paneId === paneId) dropPreview = undefined;
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+    if (dropPreview?.paneId !== paneId || dropPreview.zone !== zone) {
+      dropPreview = { paneId, zone };
+    }
+  }
+
+  function handlePaneDrop(event: DragEvent & { currentTarget: HTMLElement }, paneId: PaneId, tabCount: number): void {
+    const types = event.dataTransfer?.types;
+    const isTab = types?.includes(tabMime) && draggingTab !== undefined;
+    const isNote = types?.includes(noteMime) && draggingNoteId !== undefined;
+    if (!isTab && !isNote) return;
+    let zone = dropZoneAt(event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY);
+    if (zone !== "center" && !canSplitPane(workspace.tabs.layout, paneId)) {
+      zone = "center";
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const tab = draggingTab;
+    const noteId = draggingNoteId;
+    clearDragState();
+    setOverview(undefined);
+    if (isTab && tab !== undefined) {
+      if (zone === "center") {
+        if (tab.paneId !== paneId) workspace.tabs.moveAcross(tab.paneId, tab.index, paneId, tabCount);
+      } else {
+        workspace.tabs.splitWithTab(tab.paneId, tab.index, paneId, zone);
+      }
+    } else if (isNote && noteId !== undefined) {
+      if (zone === "center") {
+        workspace.tabs.open(noteId, "current", paneId);
+      } else {
+        workspace.tabs.splitWithNote(noteId, paneId, zone);
+      }
+    }
+  }
+
+  function toggleSplitAndFocus(): void {
+    const wasSplit = workspace.tabs.isSplit;
+    const survivingPane = document.getElementById(`split-pane-${workspace.tabs.activePaneId}`);
+    const keepFocus =
+      wasSplit &&
+      !showOverview &&
+      document.activeElement instanceof HTMLElement &&
+      survivingPane?.contains(document.activeElement) === true &&
+      document.activeElement.closest(".note-sheet") !== null;
+    setOverview(undefined);
+    workspace.tabs.toggleSplit();
+    if (!keepFocus) void tick().then(() => activeEditor()?.focusBody());
+  }
 
   const activeSpaceId = $derived(workspace.active?.space.id);
   const connectionAlerts = createConnectionAlerts(
@@ -188,7 +325,7 @@
     const created = await workspace.items.createNote(parentId, title);
     overview = undefined;
     if (created !== undefined && title !== undefined) {
-      void tick().then(() => noteEditor?.focusBody());
+      void tick().then(() => activeEditor()?.focusBody());
     }
   }
 
@@ -228,6 +365,11 @@
       setOverview(undefined);
       searchFolderId = undefined;
       showSearch = true;
+      return;
+    }
+    if (plainMod && event.key === "\\" && workspace.active !== undefined && workspace.items.notes.length > 0) {
+      event.preventDefault();
+      toggleSplitAndFocus();
       return;
     }
     const inText =
@@ -367,6 +509,9 @@
         openNoteId={showOverview ? undefined : workspace.tabs.openNoteId}
         openFolderId={activeOverviewFolder?.id}
         overviewOpen={overview?.kind === "space" || overview?.kind === "folder"}
+        collapsedFolders={workspace.folders.collapsed}
+        ontogglefolder={(folderId) => workspace.folders.toggleCollapsed(folderId)}
+        onexpandfolder={(folderId) => workspace.folders.expand(folderId)}
         onresize={(px) => workspace.sidebar.resize(px)}
         onhide={() => (workspace.sidebar.open = false)}
         onoverview={() => setOverview({ kind: "space" })}
@@ -383,6 +528,16 @@
         onpickicon={(item, current, at) => (iconTarget = { item, current, at })}
         onmove={(item, parentId) => void workspace.items.move(item, parentId)}
         ondelete={(item) => void workspace.items.remove(item)}
+        onsplitnote={canSplitPane(workspace.tabs.layout, workspace.tabs.activePaneId)
+          ? (noteId, edge) => {
+              setOverview(undefined);
+              workspace.tabs.splitWithNote(noteId, workspace.tabs.activePaneId, edge);
+            }
+          : undefined}
+        ondragnote={(noteId) => {
+          draggingNoteId = noteId;
+          if (noteId === undefined) dropPreview = undefined;
+        }}
         oneditspace={() => (lookTarget = { accountId: active.entry.accountId, space: active.space })}
         onaccounts={() => (showAccounts = true)}
         onsearch={() => {
@@ -399,59 +554,22 @@
       {@const active = workspace.active}
       {@const canEdit = active.space.role === "owner" || active.space.role === "editor"}
       {@const hasNotes = workspace.items.notes.length > 0}
-      <div class="top window-drag">
-        {#if !workspace.sidebar.open}
-          <button
-            type="button"
-            class="show"
-            aria-label="Show sidebar"
-            {@attach tooltip({ label: "Show sidebar", keys: `${modKey}B`, side: "bottom" })}
-            onclick={() => (workspace.sidebar.open = true)}
-          >
-            <Icon name="sidebar" />
-          </button>
-        {/if}
-        {#if hasNotes}
-          <TabBar
-            tabs={workspace.tabs.strip}
-            {noteInfo}
-            inactive={showOverview}
-            onselect={(index) => {
-              setOverview(undefined);
-              workspace.tabs.select(index);
-            }}
-            onclose={(index) => {
-              if (index === workspace.tabs.strip.active) setOverview(undefined);
-              else cancelPendingNavigation();
-              workspace.tabs.close(index);
-            }}
-            oncloseothers={(index) => {
-              setOverview(undefined);
-              workspace.tabs.closeOthers(index);
-            }}
-            onadd={() => {
-              setOverview(undefined);
-              workspace.tabs.add();
-            }}
-            onmove={(fromIndex, toGap) => workspace.tabs.move(fromIndex, toGap)}
-          />
-        {/if}
-      </div>
+      {@const splitOpen = hasNotes && workspace.tabs.isSplit && !showOverview}
 
-      <div
-        class="sheet"
-        class:joined={hasNotes && workspace.sidebar.open && !showOverview && workspace.tabs.strip.active === 0}
-      >
-        {@render alertBanner()}
-
-        <nav class="crumb-row" aria-label="Page path">
+      {#snippet paneContent(paneId: PaneId, paneLabel: string)}
+        {@const paneNote = workspace.tabs.openNoteFor(paneId)}
+        {@const isActivePane = workspace.tabs.activePaneId === paneId}
+        <nav class="crumb-row" aria-label={splitOpen ? `Page path (${paneLabel})` : "Page path"}>
           <div class="history">
             <button
               type="button"
               aria-label="Back"
               {@attach tooltip({ label: "Back", keys: `${modKey}[`, side: "bottom" })}
-              disabled={!workspace.history.canBack && !(showOverview && workspace.tabs.openNote !== undefined)}
-              onclick={stepBack}
+              disabled={!workspace.history.canBackFor(paneId)}
+              onclick={() => {
+                setOverview(undefined);
+                workspace.history.back(paneId);
+              }}
             >
               <Icon name="note" icon="chevron-left" />
             </button>
@@ -459,16 +577,389 @@
               type="button"
               aria-label="Forward"
               {@attach tooltip({ label: "Forward", keys: `${modKey}]`, side: "bottom" })}
-              disabled={!workspace.history.canForward}
+              disabled={!workspace.history.canForwardFor(paneId)}
               onclick={() => {
                 setOverview(undefined);
-                workspace.history.forward();
+                workspace.history.forward(paneId);
               }}
             >
               <Icon name="note" icon="chevron-right" />
             </button>
           </div>
-          {#if showOverview}
+          {#if paneNote !== undefined}
+            <button
+              type="button"
+              class="crumb crumb-btn"
+              aria-label="Open {active.space.name} overview"
+              onclick={() => setOverview({ kind: "space" })}
+            >
+              {active.space.name}
+            </button>
+            {#each breadcrumbFor(paneNote.parentId) as crumb (crumb.id)}
+              <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" /></span>
+              <button
+                type="button"
+                class="crumb crumb-btn"
+                aria-label="Open {crumb.name} overview"
+                onclick={() => setOverview({ kind: "folder", folderId: crumb.id })}
+              >
+                {crumb.name}
+              </button>
+            {/each}
+            <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" /></span>
+            <span class="crumb current">{noteDisplayTitle(paneNote.title)}</span>
+          {/if}
+        </nav>
+
+        {#if paneNote !== undefined}
+          <div class="note-surface">
+            <article class="note-sheet">
+              {#key `${active.entry.accountId}:${active.space.id}:${paneNote.id}`}
+                <NoteEditor
+                  bind:this={paneEditors[paneId]}
+                  active={isActivePane && !showOverview}
+                  {covered}
+                  notes={openNotes}
+                  {bridge}
+                  accountId={active.entry.accountId}
+                  spaceId={active.space.id}
+                  noteId={paneNote.id}
+                  spaceNotes={workspace.items.notes}
+                  spaceFolders={workspace.items.folders}
+                  {canEdit}
+                  ontitle={(noteId, title) => workspace.items.showLiveTitle(noteId, title, `pane-${paneId}`)}
+                  onerror={(error) => workspace.reportError(error)}
+                  onopen={(noteId, mode) => workspace.tabs.open(noteId, mode, paneId)}
+                  oncreatepage={async () => (await workspace.items.addNote(paneNote.parentId))?.id}
+                >
+                  {#snippet leading()}
+                    {#if canEdit}
+                      <button
+                        type="button"
+                        class="note-icon-btn"
+                        aria-label="Change page icon"
+                        {@attach tooltip("Change icon")}
+                        onclick={(event) => {
+                          const { left, bottom } = event.currentTarget.getBoundingClientRect();
+                          iconTarget = {
+                            item: { kind: "note", id: paneNote.id },
+                            current: paneNote.icon,
+                            at: { x: left, y: bottom + 6 },
+                          };
+                        }}
+                      >
+                        <Icon name="note" icon={paneNote.icon} />
+                      </button>
+                    {:else}
+                      <span class="note-icon-static" aria-hidden="true">
+                        <Icon name="note" icon={paneNote.icon} />
+                      </span>
+                    {/if}
+                  {/snippet}
+                </NoteEditor>
+              {/key}
+            </article>
+          </div>
+        {:else}
+          <div class="nothing">
+            {#if !hasNotes}
+              <p>Nothing in {active.space.name} yet.</p>
+              {#if canEdit}
+                <button type="button" class="new-note-btn" onclick={() => void workspace.items.createNote(null)}>
+                  <Icon name="compose" />
+                  <span>New page</span>
+                </button>
+              {/if}
+            {:else}
+              <p>Pick a page from the sidebar, or start a new one.</p>
+              {#if canEdit}
+                <button
+                  type="button"
+                  class="new-note-btn"
+                  onclick={() => {
+                    workspace.tabs.focusPane(paneId);
+                    void workspace.items.createNote(null);
+                  }}
+                >
+                  <Icon name="compose" />
+                  <span>New page</span>
+                </button>
+              {/if}
+            {/if}
+          </div>
+        {/if}
+      {/snippet}
+
+      {#if !showOverview}
+        {@const layout = workspace.tabs.layout}
+        {@const geometry = computeLayoutGeometry(layout.root)}
+        {@const visiblePanes = hasNotes
+          ? geometry.panes
+          : geometry.panes
+              .filter((entry) => entry.pane.id === layout.activePaneId)
+              .map((entry) => ({
+                ...entry,
+                rect: { left: 0, top: 0, width: 100, height: 100 },
+                isTopLeft: true,
+                isTopRight: true,
+              }))}
+        <div class="split-panes" bind:this={splitHost}>
+          {#each visiblePanes as { pane, rect, isTopLeft, isTopRight }, paneIndex (pane.id)}
+            {@const paneStrip = pane.strip}
+            {@const isActivePane = !splitOpen || layout.activePaneId === pane.id}
+            {@const paneLabel = `pane ${paneIndex + 1}`}
+            {@const activeDrop = dropPreview?.paneId === pane.id ? dropPreview.zone : undefined}
+            <div
+              id="split-pane-{pane.id}"
+              class="pane-col"
+              class:active-pane={isActivePane}
+              class:pad-left={splitOpen && rect.left > 0.01}
+              class:pad-right={splitOpen && rect.left + rect.width < 99.99}
+              class:pad-top={splitOpen && rect.top > 0.01}
+              class:pad-bottom={splitOpen && rect.top + rect.height < 99.99}
+              role={splitOpen ? "region" : undefined}
+              aria-label={splitOpen ? `Pane ${paneIndex + 1}` : undefined}
+              data-pane={splitOpen ? `pane-${paneIndex + 1}` : undefined}
+              style:left="{rect.left}%"
+              style:top="{rect.top}%"
+              style:width="{rect.width}%"
+              style:height="{rect.height}%"
+              onpointerdown={() => {
+                if (splitOpen) workspace.tabs.focusPane(pane.id);
+              }}
+              onfocusin={() => {
+                if (splitOpen) workspace.tabs.focusPane(pane.id);
+              }}
+            >
+              <div class="top window-drag">
+                {#if isTopLeft && !workspace.sidebar.open}
+                  <button
+                    type="button"
+                    class="show"
+                    aria-label="Show sidebar"
+                    {@attach tooltip({ label: "Show sidebar", keys: `${modKey}B`, side: "bottom" })}
+                    onclick={() => (workspace.sidebar.open = true)}
+                  >
+                    <Icon name="sidebar" />
+                  </button>
+                {/if}
+                {#if hasNotes}
+                  <TabBar
+                    paneId={pane.id}
+                    {paneLabel}
+                    tabs={paneStrip}
+                    {noteInfo}
+                    activePane={isActivePane}
+                    split={splitOpen}
+                    {draggingTab}
+                    {draggingNoteId}
+                    ondragtab={(tab) => {
+                      draggingTab = tab;
+                      if (tab === undefined) dropPreview = undefined;
+                    }}
+                    onselect={(index) => {
+                      setOverview(undefined);
+                      workspace.tabs.select(index, pane.id);
+                    }}
+                    onclose={(index) => {
+                      cancelPendingNavigation();
+                      workspace.tabs.close(index, pane.id);
+                    }}
+                    oncloseothers={(index) => {
+                      setOverview(undefined);
+                      workspace.tabs.closeOthers(index, pane.id);
+                    }}
+                    onadd={() => {
+                      setOverview(undefined);
+                      workspace.tabs.add(pane.id);
+                    }}
+                    onmove={(fromIndex, toGap) => workspace.tabs.move(fromIndex, toGap, pane.id)}
+                    onmoveacross={splitOpen
+                      ? (fromPaneId, fromIndex, toGap) =>
+                          workspace.tabs.moveAcross(fromPaneId, fromIndex, pane.id, toGap)
+                      : undefined}
+                    ondropnote={(noteId, toGap) => {
+                      clearDragState();
+                      setOverview(undefined);
+                      workspace.tabs.insertNote(noteId, pane.id, toGap);
+                    }}
+                    onsplit={canSplitPane(layout, pane.id)
+                      ? (index, edge) => workspace.tabs.splitWithTab(pane.id, index, pane.id, edge)
+                      : undefined}
+                    ontogglesplit={!splitOpen || isTopRight ? toggleSplitAndFocus : undefined}
+                  />
+                {/if}
+              </div>
+              <div
+                class="sheet"
+                class:joined={hasNotes && paneStrip.active === 0 && (!isTopLeft || workspace.sidebar.open)}
+                role="presentation"
+                ondragovercapture={(event) => handlePaneDragOver(event, pane.id)}
+                ondragleave={(event) => {
+                  const into = event.relatedTarget;
+                  if (!(into instanceof Node && event.currentTarget.contains(into))) {
+                    if (dropPreview?.paneId === pane.id) dropPreview = undefined;
+                  }
+                }}
+                ondropcapture={(event) => handlePaneDrop(event, pane.id, paneStrip.tabs.length)}
+              >
+                {#if isTopLeft}{@render alertBanner()}{/if}
+                {@render paneContent(pane.id, paneLabel)}
+                {#if activeDrop !== undefined}
+                  <div class="split-drop-preview zone-{activeDrop}" aria-hidden="true">
+                    <span>
+                      {activeDrop === "center" && draggingTab !== undefined ? "Move here" : dropLabels[activeDrop]}
+                    </span>
+                  </div>
+                {/if}
+              </div>
+            </div>
+          {/each}
+          {#each splitOpen ? geometry.dividers : [] as div (div.splitId)}
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+            <div
+              class="split-divider {div.direction}"
+              role="separator"
+              aria-label={div.direction === "row" ? "Resize split view" : "Resize vertical split"}
+              aria-controls="split-pane-{div.firstPaneId}"
+              aria-orientation={div.direction === "row" ? "vertical" : "horizontal"}
+              aria-valuenow={Math.round(div.ratio * 100)}
+              aria-valuemin={Math.round(SPLIT_MIN_RATIO * 100)}
+              aria-valuemax={Math.round(SPLIT_MAX_RATIO * 100)}
+              tabindex="0"
+              style:left={div.direction === "row" ? `calc(${div.rect.left}% - 4px)` : `${div.rect.left}%`}
+              style:top={div.direction === "column" ? `calc(${div.rect.top}% - 4px)` : `${div.rect.top}%`}
+              style:width={div.direction === "row" ? "8px" : `${div.rect.width}%`}
+              style:height={div.direction === "column" ? "8px" : `${div.rect.height}%`}
+              onpointerdown={(event) => startSplitResize(event, div)}
+              onkeydown={(event) => {
+                const decKey = div.direction === "row" ? "ArrowLeft" : "ArrowUp";
+                const incKey = div.direction === "row" ? "ArrowRight" : "ArrowDown";
+                if (event.key === decKey) {
+                  event.preventDefault();
+                  workspace.tabs.setSplitRatio(div.splitId, div.ratio - 0.05);
+                } else if (event.key === incKey) {
+                  event.preventDefault();
+                  workspace.tabs.setSplitRatio(div.splitId, div.ratio + 0.05);
+                } else if (event.key === "Home") {
+                  event.preventDefault();
+                  workspace.tabs.setSplitRatio(div.splitId, SPLIT_MIN_RATIO);
+                } else if (event.key === "End") {
+                  event.preventDefault();
+                  workspace.tabs.setSplitRatio(div.splitId, SPLIT_MAX_RATIO);
+                }
+              }}
+              ondblclick={() => workspace.tabs.setSplitRatio(div.splitId, SPLIT_DEFAULT_RATIO)}
+            ></div>
+          {/each}
+        </div>
+      {:else}
+        {@const overviewPaneId = workspace.tabs.activePaneId}
+        <div class="top window-drag">
+          {#if !workspace.sidebar.open}
+            <button
+              type="button"
+              class="show"
+              aria-label="Show sidebar"
+              {@attach tooltip({ label: "Show sidebar", keys: `${modKey}B`, side: "bottom" })}
+              onclick={() => (workspace.sidebar.open = true)}
+            >
+              <Icon name="sidebar" />
+            </button>
+          {/if}
+          {#if hasNotes}
+            <TabBar
+              paneId={overviewPaneId}
+              tabs={workspace.tabs.strip}
+              {noteInfo}
+              inactive={true}
+              split={workspace.tabs.isSplit}
+              {draggingTab}
+              {draggingNoteId}
+              ondragtab={(tab) => {
+                draggingTab = tab;
+                if (tab === undefined) dropPreview = undefined;
+              }}
+              onselect={(index) => {
+                setOverview(undefined);
+                workspace.tabs.select(index, overviewPaneId);
+              }}
+              onclose={(index) => {
+                if (index === workspace.tabs.strip.active) setOverview(undefined);
+                else cancelPendingNavigation();
+                workspace.tabs.close(index, overviewPaneId);
+              }}
+              oncloseothers={(index) => {
+                setOverview(undefined);
+                workspace.tabs.closeOthers(index, overviewPaneId);
+              }}
+              onadd={() => {
+                setOverview(undefined);
+                workspace.tabs.add(overviewPaneId);
+              }}
+              onmove={(fromIndex, toGap) => workspace.tabs.move(fromIndex, toGap, overviewPaneId)}
+              ondropnote={(noteId, toGap) => {
+                clearDragState();
+                setOverview(undefined);
+                workspace.tabs.insertNote(noteId, overviewPaneId, toGap);
+              }}
+              onsplit={canSplitPane(workspace.tabs.layout, overviewPaneId)
+                ? (index, edge) => {
+                    setOverview(undefined);
+                    workspace.tabs.splitWithTab(overviewPaneId, index, overviewPaneId, edge);
+                  }
+                : undefined}
+              ontogglesplit={toggleSplitAndFocus}
+            />
+          {/if}
+        </div>
+
+        {@const overviewDrop = dropPreview?.paneId === overviewPaneId ? dropPreview.zone : undefined}
+        <div
+          class="sheet"
+          role="presentation"
+          ondragovercapture={(event) => handlePaneDragOver(event, overviewPaneId)}
+          ondragleave={(event) => {
+            const into = event.relatedTarget;
+            if (!(into instanceof Node && event.currentTarget.contains(into))) {
+              if (dropPreview?.paneId === overviewPaneId) dropPreview = undefined;
+            }
+          }}
+          ondropcapture={(event) => handlePaneDrop(event, overviewPaneId, workspace.tabs.strip.tabs.length)}
+        >
+          {@render alertBanner()}
+          {#if overviewDrop !== undefined}
+            <div class="split-drop-preview zone-{overviewDrop}" aria-hidden="true">
+              <span>
+                {overviewDrop === "center" && draggingTab !== undefined ? "Move here" : dropLabels[overviewDrop]}
+              </span>
+            </div>
+          {/if}
+
+          <nav class="crumb-row" aria-label="Page path">
+            <div class="history">
+              <button
+                type="button"
+                aria-label="Back"
+                {@attach tooltip({ label: "Back", keys: `${modKey}[`, side: "bottom" })}
+                disabled={!workspace.history.canBack && !(showOverview && workspace.tabs.openNote !== undefined)}
+                onclick={stepBack}
+              >
+                <Icon name="note" icon="chevron-left" />
+              </button>
+              <button
+                type="button"
+                aria-label="Forward"
+                {@attach tooltip({ label: "Forward", keys: `${modKey}]`, side: "bottom" })}
+                disabled={!workspace.history.canForward}
+                onclick={() => {
+                  setOverview(undefined);
+                  workspace.history.forward();
+                }}
+              >
+                <Icon name="note" icon="chevron-right" />
+              </button>
+            </div>
             {#if overview?.kind === "home"}
               <span class="crumb current">Home</span>
             {:else if activeOverviewFolder !== undefined}
@@ -496,33 +987,8 @@
             {:else}
               <span class="crumb current">{active.space.name}</span>
             {/if}
-          {:else if workspace.tabs.openNote !== undefined}
-            {@const note = workspace.tabs.openNote}
-            <button
-              type="button"
-              class="crumb crumb-btn"
-              aria-label="Open {active.space.name} overview"
-              onclick={() => setOverview({ kind: "space" })}
-            >
-              {active.space.name}
-            </button>
-            {#each breadcrumbFor(note.parentId) as crumb (crumb.id)}
-              <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" /></span>
-              <button
-                type="button"
-                class="crumb crumb-btn"
-                aria-label="Open {crumb.name} overview"
-                onclick={() => setOverview({ kind: "folder", folderId: crumb.id })}
-              >
-                {crumb.name}
-              </button>
-            {/each}
-            <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" /></span>
-            <span class="crumb current">{noteDisplayTitle(note.title)}</span>
-          {/if}
-        </nav>
+          </nav>
 
-        {#if showOverview}
           <div class="note-surface">
             <div class="note-sheet">
               {#if overview?.kind === "home"}
@@ -559,77 +1025,8 @@
               {/if}
             </div>
           </div>
-        {:else if workspace.tabs.openNote !== undefined}
-          {@const note = workspace.tabs.openNote}
-          <div class="note-surface">
-            <article class="note-sheet">
-              {#key `${active.entry.accountId}:${active.space.id}:${note.id}`}
-                <NoteEditor
-                  bind:this={noteEditor}
-                  {covered}
-                  notes={openNotes}
-                  {bridge}
-                  accountId={active.entry.accountId}
-                  spaceId={active.space.id}
-                  noteId={note.id}
-                  spaceNotes={workspace.items.notes}
-                  spaceFolders={workspace.items.folders}
-                  {canEdit}
-                  ontitle={(noteId, title) => workspace.items.showLiveTitle(noteId, title)}
-                  onerror={(error) => workspace.reportError(error)}
-                  onopen={(noteId, mode) => workspace.tabs.open(noteId, mode)}
-                  oncreatepage={async () => (await workspace.items.addNote(note.parentId))?.id}
-                >
-                  {#snippet leading()}
-                    {#if canEdit}
-                      <button
-                        type="button"
-                        class="note-icon-btn"
-                        aria-label="Change page icon"
-                        {@attach tooltip("Change icon")}
-                        onclick={(event) => {
-                          const { left, bottom } = event.currentTarget.getBoundingClientRect();
-                          iconTarget = {
-                            item: { kind: "note", id: note.id },
-                            current: note.icon,
-                            at: { x: left, y: bottom + 6 },
-                          };
-                        }}
-                      >
-                        <Icon name="note" icon={note.icon} />
-                      </button>
-                    {:else}
-                      <span class="note-icon-static" aria-hidden="true">
-                        <Icon name="note" icon={note.icon} />
-                      </span>
-                    {/if}
-                  {/snippet}
-                </NoteEditor>
-              {/key}
-            </article>
-          </div>
-        {:else}
-          <div class="nothing">
-            {#if !hasNotes}
-              <p>Nothing in {active.space.name} yet.</p>
-              {#if canEdit}
-                <button type="button" class="new-note-btn" onclick={() => void workspace.items.createNote(null)}>
-                  <Icon name="compose" />
-                  <span>New page</span>
-                </button>
-              {/if}
-            {:else}
-              <p>Pick a page from the sidebar, or start a new one.</p>
-              {#if canEdit}
-                <button type="button" class="new-note-btn" onclick={() => void workspace.items.createNote(null)}>
-                  <Icon name="compose" />
-                  <span>New page</span>
-                </button>
-              {/if}
-            {/if}
-          </div>
-        {/if}
-      </div>
+        </div>
+      {/if}
     {:else if overview?.kind === "home"}
       <div class="top window-drag"></div>
       <div class="sheet">
@@ -668,7 +1065,7 @@
       searchFolderId = undefined;
       setOverview(undefined);
       workspace.tabs.open(noteId, mode);
-      void tick().then(() => noteEditor?.focusBody());
+      void tick().then(() => activeEditor()?.focusBody());
     }}
     onclose={() => {
       showSearch = false;
@@ -788,6 +1185,113 @@
     border-top-left-radius: 0;
   }
 
+  .split-panes {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .pane-col {
+    position: absolute;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .pane-col.pad-left {
+    padding-left: 4px;
+  }
+
+  .pane-col.pad-right {
+    padding-right: 4px;
+  }
+
+  .pane-col.pad-top {
+    padding-top: 4px;
+  }
+
+  .pane-col.pad-bottom {
+    padding-bottom: 4px;
+  }
+
+  .split-divider {
+    position: absolute;
+    z-index: 3;
+    outline: none;
+  }
+
+  .split-divider.row {
+    cursor: col-resize;
+  }
+
+  .split-divider.column {
+    cursor: row-resize;
+  }
+
+  .split-divider::after {
+    content: "";
+    position: absolute;
+    background: transparent;
+    border-radius: 2px;
+    transition: background 120ms ease;
+  }
+
+  .split-divider.row::after {
+    top: var(--tab-row);
+    bottom: 8px;
+    left: 3px;
+    width: 2px;
+  }
+
+  .split-divider.column::after {
+    right: 8px;
+    left: 8px;
+    top: 3px;
+    height: 2px;
+  }
+
+  .split-divider:hover::after,
+  .split-divider:focus-visible::after {
+    background: var(--accent);
+  }
+
+  .split-drop-preview {
+    position: absolute;
+    z-index: 5;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent-text);
+    background: color-mix(in srgb, var(--accent-tint) 75%, transparent);
+    border: 2px dashed var(--accent);
+    border-radius: 10px;
+  }
+
+  .split-drop-preview.zone-left {
+    inset: 10px 50% 10px 10px;
+  }
+
+  .split-drop-preview.zone-right {
+    inset: 10px 10px 10px 50%;
+  }
+
+  .split-drop-preview.zone-top {
+    inset: 10px 10px 50% 10px;
+  }
+
+  .split-drop-preview.zone-bottom {
+    inset: 50% 10px 10px 10px;
+  }
+
+  .split-drop-preview.zone-center {
+    inset: 10px;
+  }
+
   .floating-alert {
     position: absolute;
     inset: 12px 16px auto;
@@ -835,6 +1339,12 @@
   @container sheet (max-width: 560px) {
     .note-surface {
       padding-inline: 56px 20px;
+    }
+  }
+
+  @container sheet (max-width: 420px) {
+    .note-surface {
+      padding-inline: 28px 14px;
     }
   }
 
