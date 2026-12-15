@@ -206,6 +206,8 @@
         if (after !== undefined && after !== before) {
           navSeq++;
           searchTarget = undefined;
+          showTrash = false;
+          undoToast.clear();
           pane = { kind: "contents", folderId: null };
         }
       },
@@ -310,9 +312,14 @@
   }
 
   async function deleteWithUndo(item: TreeItem, label: string): Promise<void> {
+    const deletedFolderParent = item.kind === "folder" ? parentOf(item) : null;
+    const epoch = undoToast.capture();
     const deleted = await workspace.items.remove(item);
     if (!deleted) return;
-    undoToast.show(item, label);
+    if (item.kind === "folder" && pane.kind === "contents" && pane.folderId === item.id) {
+      pane = { kind: "contents", folderId: deletedFolderParent };
+    }
+    undoToast.show(item, label, epoch);
   }
 
   function showItemOptions(active: ActiveSpace, item: TreeItem, name: string, icon: string | null): void {
@@ -350,7 +357,11 @@
   }
 </script>
 
-<div class="mobile" style:--keyboard-inset="{keyboardInset}px">
+<div
+  class="mobile"
+  style:--keyboard-inset="{keyboardInset}px"
+  style:--toast-clearance={undoToast.current !== undefined ? "68px" : "0px"}
+>
   {#if view.kind === "spaces"}
     <MobileSpaces
       catalog={catalog.entries}

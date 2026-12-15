@@ -114,9 +114,10 @@
       item.kind === "folder"
         ? (workspace.items.folders.find((f) => f.id === item.id)?.name ?? "Folder")
         : noteDisplayTitle(workspace.items.notes.find((n) => n.id === item.id)?.title ?? "");
+    const epoch = undoToast.capture();
     const deleted = await workspace.items.remove(item);
     if (!deleted) return;
-    undoToast.show(item, label);
+    undoToast.show(item, label, epoch);
   }
 
   function startSplitResize(event: PointerEvent, divider: DividerRect): void {

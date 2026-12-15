@@ -381,7 +381,8 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 0 max(16px, env(safe-area-inset-right)) 24px max(16px, env(safe-area-inset-left));
+    padding: 0 max(16px, env(safe-area-inset-right)) calc(24px + var(--toast-clearance, 0px))
+      max(16px, env(safe-area-inset-left));
   }
 
   .crumbs {

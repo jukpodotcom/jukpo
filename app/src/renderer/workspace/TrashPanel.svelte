@@ -39,6 +39,15 @@
     dialogEl?.focus();
   });
 
+  $effect(() => {
+    if (items.length === 0) {
+      confirmEmpty = false;
+      confirmItemId = undefined;
+    } else if (confirmItemId !== undefined && !items.some((entry) => entry.item.id === confirmItemId)) {
+      confirmItemId = undefined;
+    }
+  });
+
   function close(): void {
     onclose();
     void tick().then(() => scheduleFocusReturn(previous));
@@ -89,52 +98,60 @@
   async function runRestore(item: TreeItem): Promise<void> {
     if (busy) return;
     const index = items.findIndex((entry) => entry.item.id === item.id);
+    let restored = false;
     busy = true;
     errorMessage = undefined;
     confirmItemId = undefined;
     confirmEmpty = false;
     try {
-      const ok = await onrestore(item);
-      if (ok) void tick().then(() => focusAfterRowRemoval(index));
+      restored = await onrestore(item);
     } catch (err: unknown) {
       errorMessage = err instanceof Error ? err.message : String(err);
     } finally {
       busy = false;
+      void tick().then(() => {
+        if (restored) focusAfterRowRemoval(index);
+        else focusRowAction(item.id, "restore");
+      });
     }
   }
 
   async function runErase(item: TreeItem): Promise<void> {
     if (busy) return;
     const index = items.findIndex((entry) => entry.item.id === item.id);
+    let erased = false;
     busy = true;
     errorMessage = undefined;
     try {
-      const ok = await onerase(item);
-      if (ok) {
-        confirmItemId = undefined;
-        void tick().then(() => focusAfterRowRemoval(index));
-      }
+      erased = await onerase(item);
+      if (erased) confirmItemId = undefined;
     } catch (err: unknown) {
       errorMessage = err instanceof Error ? err.message : String(err);
     } finally {
       busy = false;
+      void tick().then(() => {
+        if (erased) focusAfterRowRemoval(index);
+        else focusRowAction(item.id, "erase-cancel");
+      });
     }
   }
 
   async function runEmpty(): Promise<void> {
     if (busy) return;
+    let emptied = false;
     busy = true;
     errorMessage = undefined;
     try {
-      const ok = await onempty();
-      if (ok) {
-        confirmEmpty = false;
-        void tick().then(() => dialogEl?.focus());
-      }
+      emptied = await onempty();
+      if (emptied) confirmEmpty = false;
     } catch (err: unknown) {
       errorMessage = err instanceof Error ? err.message : String(err);
     } finally {
       busy = false;
+      void tick().then(() => {
+        if (emptied) dialogEl?.focus();
+        else focusTarget('[data-action="empty-cancel"]');
+      });
     }
   }
 
