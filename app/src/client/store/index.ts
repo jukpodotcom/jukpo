@@ -54,6 +54,7 @@ export type {
 export type { FoldersStore, StoredFolder } from "./folders";
 export type { KnownUser, KnownUsersStore, PinKnownUserInput, PinResult } from "./known-users";
 export type { MembershipStore, StoredMembershipEntry } from "./membership";
+export type { StoredNoteProperty } from "./note-properties";
 export type { NotesStore, StoredNote, StoredNoteSummary } from "./notes";
 export type { TrashErasure } from "./tree-projection";
 export { MAX_OUTBOX_COALESCE_BYTES, type OutboxItem, type OutboxKind, type OutboxStore } from "./outbox";

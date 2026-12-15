@@ -1,5 +1,5 @@
-// The only writer of `note_links` and `note_attachments` from a Note's body, so the migration that first fills them
-// and every later save agree on what a Note references. A Note's link to itself is not a reference.
+// The only writer of `note_links` and `note_attachments` from a Note (body and `page` properties), so migrations
+// and every save agree on what a Note references. A Note's link to itself is not a reference.
 import type { NoteDoc } from "@jukpo/core/note-doc";
 import type { SqlConnection } from "../ports";
 
@@ -25,7 +25,7 @@ export type ReferenceChanges = {
   attachmentsAdded: boolean;
 };
 
-/** Makes the Note's stored references match `doc`'s body. */
+/** Makes the Note's stored references match `doc` (body and `page` properties). */
 export async function storeNoteReferencesTx(
   tx: SqlConnection,
   spaceId: string,

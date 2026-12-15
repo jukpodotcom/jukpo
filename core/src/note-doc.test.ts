@@ -1,7 +1,18 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import { attachmentBlockTypes, emptyNoteState, NoteDoc, noteLinkTypes, type BlockJson } from "./note-doc";
+import {
+  attachmentBlockTypes,
+  convertPropertyValue,
+  defaultPropertyValue,
+  emptyNoteState,
+  isPropertyType,
+  normalizePropertyKey,
+  NoteDoc,
+  noteLinkTypes,
+  propertyTypes,
+  type BlockJson,
+} from "./note-doc";
 
 const [trip, packing, journal] = [
   "0b9a3c1e-5f4d-4e2a-9c7b-1d2e3f4a5b6c",
@@ -382,5 +393,161 @@ describe("NoteDoc searchText", () => {
 
   it("is empty for an empty body", () => {
     expect(searchTextOf([])).toBe("");
+  });
+});
+
+describe("NoteDoc properties", () => {
+  it("stores, normalizes, renames, and deletes all 7 property types and includes page links in linkedNotes", () => {
+    const doc = new NoteDoc(emptyNoteState);
+    try {
+      expect(doc.properties).toEqual([]);
+      expect(normalizePropertyKey("  status  ")).toBe("status");
+      expect(normalizePropertyKey("bad:key")).toBeUndefined();
+      expect(normalizePropertyKey("   ")).toBeUndefined();
+
+      for (const type of propertyTypes) {
+        expect(defaultPropertyValue(type).type).toBe(type);
+      }
+
+      expect(doc.setProperty("status", { type: "text", value: "In progress" })).toBe(true);
+      expect(doc.setProperty("priority", { type: "number", value: 2 })).toBe(true);
+      expect(doc.setProperty("done", { type: "checkbox", value: true })).toBe(true);
+      expect(doc.setProperty("due", { type: "date", value: "2026-12-20" })).toBe(true);
+      expect(doc.setProperty("authors", { type: "list", value: [" Ada ", "", "Grace"] })).toBe(true);
+      expect(doc.setProperty("tags", { type: "tags", value: ["#Fieldwork", "fieldwork", " #Alpine "] })).toBe(true);
+      expect(doc.setProperty("related", { type: "page", value: trip })).toBe(true);
+
+      // Setting identical value is a no-op.
+      expect(doc.setProperty("status", { type: "text", value: "In progress" })).toBe(false);
+      expect(doc.setProperty("bad:key", { type: "text", value: "x" })).toBe(false);
+
+      const reloaded = new NoteDoc(doc.state);
+      try {
+        expect(reloaded.properties).toEqual([
+          { key: "authors", type: "list", value: ["Ada", "Grace"] },
+          { key: "done", type: "checkbox", value: true },
+          { key: "due", type: "date", value: "2026-12-20" },
+          { key: "priority", type: "number", value: 2 },
+          { key: "related", type: "page", value: trip },
+          { key: "status", type: "text", value: "In progress" },
+          { key: "tags", type: "tags", value: ["Fieldwork", "Alpine"] },
+        ]);
+        expect(reloaded.linkedNotes).toEqual(new Set([trip]));
+      } finally {
+        reloaded.destroy();
+      }
+
+      // Rename succeeds and refuses collisions.
+      expect(doc.renameProperty("status", "state")).toBe(true);
+      expect(doc.renameProperty("state", "done")).toBe(false);
+      expect(doc.getProperty("STATE")).toEqual({ key: "state", type: "text", value: "In progress" });
+
+      // Delete removes case-insensitively.
+      expect(doc.deleteProperty("RELATED")).toBe(true);
+      expect(doc.deleteProperty("missing")).toBe(false);
+      expect(doc.linkedNotes).toEqual(new Set());
+    } finally {
+      doc.destroy();
+    }
+  });
+
+  it("merges concurrent edits to different property keys across two Devices without conflict", () => {
+    const base = new NoteDoc(emptyNoteState);
+    base.setProperty("status", { type: "text", value: "Draft" });
+    const a = new NoteDoc(base.state);
+    const b = new NoteDoc(base.state);
+    const fromA: Uint8Array[] = [];
+    const fromB: Uint8Array[] = [];
+    a.onEdit((u) => fromA.push(u));
+    b.onEdit((u) => fromB.push(u));
+
+    a.setProperty("tags", { type: "tags", value: ["fieldwork", "urgent"] });
+    b.setProperty("due", { type: "date", value: "2026-12-31" });
+    b.setProperty("priority", { type: "number", value: 1 });
+
+    for (const u of fromB) a.apply(u);
+    for (const u of fromA) b.apply(u);
+
+    expect(a.properties).toEqual(b.properties);
+    expect(a.properties).toEqual([
+      { key: "due", type: "date", value: "2026-12-31" },
+      { key: "priority", type: "number", value: 1 },
+      { key: "status", type: "text", value: "Draft" },
+      { key: "tags", type: "tags", value: ["fieldwork", "urgent"] },
+    ]);
+
+    base.destroy();
+    a.destroy();
+    b.destroy();
+  });
+
+  it("keeps the visible value when renaming a case-colliding property and ignores malformed aliases", () => {
+    const a = new NoteDoc(emptyNoteState);
+    const b = new NoteDoc(emptyNoteState);
+    a.setProperty("Status", { type: "text", value: "upper" });
+    b.setProperty("status", { type: "text", value: "lower" });
+    const aState = a.state;
+    a.apply(b.state);
+    b.apply(aState);
+
+    const visible = a.getProperty("status");
+    expect(visible).toEqual(b.getProperty("status"));
+    expect(visible?.value).toBe("lower");
+    expect(a.renameProperty(visible?.key ?? "status", "stage")).toBe(true);
+    expect(a.getProperty("stage")).toEqual({ key: "stage", type: "text", value: "lower" });
+
+    const wire = new Y.Doc();
+    const map = wire.getMap("properties");
+    map.set("A", { type: "number", value: "corrupt" });
+    map.set("a", { type: "text", value: "valid" });
+    const c = new NoteDoc(Y.encodeStateAsUpdate(wire));
+    expect(c.getProperty("a")).toEqual({ key: "a", type: "text", value: "valid" });
+    expect(c.renameProperty("a", "b")).toBe(true);
+    expect(c.getProperty("b")).toEqual({ key: "b", type: "text", value: "valid" });
+
+    a.destroy();
+    b.destroy();
+    c.destroy();
+    wire.destroy();
+  });
+
+  it("rejects impossible calendar dates", () => {
+    const doc = new NoteDoc(emptyNoteState);
+    try {
+      doc.setProperty("bad", { type: "date", value: "2026-02-31" });
+      doc.setProperty("worse", { type: "date", value: "2026-99-99" });
+      doc.setProperty("leap", { type: "date", value: "2024-02-29" });
+      expect(doc.getProperty("bad")).toEqual({ key: "bad", type: "date", value: null });
+      expect(doc.getProperty("worse")).toEqual({ key: "worse", type: "date", value: null });
+      expect(doc.getProperty("leap")).toEqual({ key: "leap", type: "date", value: "2024-02-29" });
+    } finally {
+      doc.destroy();
+    }
+  });
+
+  it("converts compatible values across property types and validates type names", () => {
+    expect(propertyTypes.every((t) => isPropertyType(t))).toBe(true);
+    expect(isPropertyType("unknown")).toBe(false);
+
+    expect(convertPropertyValue({ type: "text", value: " 42.5 " }, "number")).toEqual({ type: "number", value: 42.5 });
+    expect(convertPropertyValue({ type: "text", value: "nope" }, "number")).toEqual({ type: "number", value: null });
+    expect(convertPropertyValue({ type: "number", value: 7 }, "text")).toEqual({ type: "text", value: "7" });
+    expect(convertPropertyValue({ type: "text", value: "yes" }, "checkbox")).toEqual({ type: "checkbox", value: true });
+    expect(convertPropertyValue({ type: "text", value: "2026-02-31" }, "date")).toEqual({ type: "date", value: null });
+    expect(convertPropertyValue({ type: "text", value: "2026-05-01" }, "date")).toEqual({
+      type: "date",
+      value: "2026-05-01",
+    });
+    expect(convertPropertyValue({ type: "text", value: "#alpha, beta, ALPHA" }, "tags")).toEqual({
+      type: "tags",
+      value: ["alpha", "beta"],
+    });
+    expect(convertPropertyValue({ type: "list", value: ["Ada", "Grace"] }, "text")).toEqual({
+      type: "text",
+      value: "Ada, Grace",
+    });
+    expect(
+      convertPropertyValue({ type: "page", value: trip }, "text", (id) => (id === trip ? "Trip" : undefined)),
+    ).toEqual({ type: "text", value: "Trip" });
   });
 });

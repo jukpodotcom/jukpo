@@ -1,5 +1,6 @@
 // Typed Bridge contract shared by Desktop (Electron IPC), Mobile (Capacitor in-process), and Renderer UI.
 import { hasExactKeys } from "@jukpo/core";
+import type { PropertyType } from "@jukpo/core/note-doc";
 import { isServerOrigin } from "./server-address";
 import { isNullableItemIcon, isSpaceColor, type SpaceColor, type SpaceLook } from "./space-look";
 import type { WorkspaceEvent } from "./workspace-events";
@@ -227,6 +228,11 @@ export type TrashItem = {
   noteCount: number;
 };
 
+export type PropertyKeySuggestion = {
+  key: string;
+  type: PropertyType;
+};
+
 export type WorkspaceBridge = {
   catalog(): Promise<AccountCatalog[]>;
   createSpace(accountId: string, name: string, look?: Partial<SpaceLook>): Promise<SpaceSummary>;
@@ -256,6 +262,8 @@ export type WorkspaceBridge = {
   deleteItem(accountId: string, spaceId: string, item: TreeItem): Promise<void>;
   /** Top-level trashed Pages and Folders in the Space, most recently deleted first. */
   listTrash(spaceId: string): Promise<TrashItem[]>;
+  /** Distinct property keys used across live Pages in the Space, ordered by usage frequency. */
+  listPropertyKeys(spaceId: string): Promise<PropertyKeySuggestion[]>;
   restoreItem(accountId: string, spaceId: string, item: TreeItem): Promise<void>;
   /** Permanently erases a trashed Page or Folder after Server confirmation (N8). */
   eraseItem(accountId: string, spaceId: string, item: TreeItem): Promise<void>;

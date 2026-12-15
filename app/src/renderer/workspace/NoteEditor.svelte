@@ -10,6 +10,7 @@
   import { Collaboration } from "@tiptap/extension-collaboration";
   import { Placeholder } from "@tiptap/extension-placeholder";
   import type { SuggestionOptions, SuggestionProps } from "@tiptap/suggestion";
+  import type { NoteProperty, PropertyValue } from "@jukpo/core/note-doc";
   import type { Bridge, FolderSummary, NoteSummary } from "../../bridge";
   import { textBlocks } from "../editor/blocks";
   import "../editor/editor-styles.css";
@@ -32,6 +33,7 @@
   import MediaLinkDialog from "./MediaLinkDialog.svelte";
   import MobileTableBar from "./MobileTableBar.svelte";
   import NoteLinkSheet from "./NoteLinkSheet.svelte";
+  import PagePropertiesBar from "./PagePropertiesBar.svelte";
   import SuggestionPopup, { type PopupAnchor, type PopupItem } from "./SuggestionPopup.svelte";
   import TableMenu from "./TableMenu.svelte";
   import WebLinkSheet from "./WebLinkSheet.svelte";
@@ -323,6 +325,14 @@
   const isEmbed = $derived(layout === "embed");
   const editable = $derived(canEdit && !isEmbed);
 
+  type PropertyActions = {
+    set: (key: string, value: PropertyValue) => void;
+    rename: (oldKey: string, newKey: string) => boolean;
+    remove: (key: string) => void;
+  };
+  let noteProperties = $state.raw<NoteProperty[]>([]);
+  let propertyActions = $state.raw<PropertyActions | undefined>(undefined);
+
   onMount(() => {
     const openedId = noteId;
     const embedded = layout === "embed";
@@ -337,6 +347,22 @@
         }
         const { doc } = handle;
         let stopTitle: (() => void) | undefined;
+        let stopProperties: (() => void) | undefined;
+        if (!embedded) {
+          noteProperties = doc.properties;
+          stopProperties = doc.onUpdate(() => {
+            if (!closed) noteProperties = doc.properties;
+          });
+          propertyActions = {
+            set: (key, value) => {
+              doc.setProperty(key, value);
+            },
+            rename: (oldKey, newKey) => doc.renameProperty(oldKey, newKey),
+            remove: (key) => {
+              doc.deleteProperty(key);
+            },
+          };
+        }
         if (!embedded && titleField !== undefined) {
           const field = titleField;
           field.value = doc.title;
@@ -432,6 +458,7 @@
         }
         close = () => {
           created.destroy();
+          stopProperties?.();
           stopTitle?.();
           handle.release();
         };
@@ -442,6 +469,8 @@
       closed = true;
       editor = undefined;
       setTitle = undefined;
+      propertyActions = undefined;
+      noteProperties = [];
       answered(undefined);
       close?.();
     };
@@ -651,6 +680,20 @@
           onkeydown={handleTitleKeydown}
         />
       </div>
+      {#if propertyActions !== undefined}
+        <PagePropertiesBar
+          layout={layout === "mobile" ? "mobile" : "desktop"}
+          properties={noteProperties}
+          {spaceNotes}
+          selfNoteId={noteId}
+          canEdit={editable}
+          listKeys={() => bridge.workspace.listPropertyKeys(spaceId)}
+          onset={propertyActions.set}
+          onrename={propertyActions.rename}
+          ondelete={propertyActions.remove}
+          {onopen}
+        />
+      {/if}
     {/if}
 
     <div class="body" bind:this={bodyHost}></div>
@@ -950,12 +993,15 @@
   }
 
   .note-heading {
-    position: relative;
-    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
   }
 
   .title {
-    width: 100%;
+    flex: 1;
+    min-width: 0;
     padding: 0;
     font: inherit;
     font-size: 22px;
@@ -969,17 +1015,8 @@
   }
 
   .mobile .note-heading {
-    display: flex;
-    align-items: center;
     gap: 10px;
     margin-bottom: 12px;
-  }
-
-  .mobile .title {
-    flex: 1;
-    min-width: 0;
-    font-size: 22px;
-    line-height: 1.25;
   }
 
   .title::placeholder {

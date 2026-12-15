@@ -1531,19 +1531,16 @@
 
   .note-icon-btn,
   .note-icon-static {
-    position: absolute;
-    right: calc(100% + 8px);
-    top: 50%;
-    transform: translateY(-50%);
     display: grid;
     place-items: center;
-    width: 30px;
-    height: 30px;
+    width: 28px;
+    height: 28px;
+    margin-left: -3px;
     padding: 0;
     color: var(--tx-3);
     background: transparent;
     border: none;
-    border-radius: 7px;
+    border-radius: 6px;
     flex: none;
   }
 

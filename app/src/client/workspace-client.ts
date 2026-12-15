@@ -8,6 +8,7 @@ import type {
   NewAttachment,
   NoteSnapshot,
   NoteSummary,
+  PropertyKeySuggestion,
   RecentPage,
   RecentPageFilter,
   SearchResult,
@@ -530,6 +531,13 @@ export function createWorkspaceClient({
       const items = await store.notes.listTrash(spaceId);
       await requireSpaceAccess(spaceId);
       return items;
+    },
+
+    async listPropertyKeys(spaceId: string): Promise<PropertyKeySuggestion[]> {
+      await requireSpaceAccess(spaceId);
+      const keys = await store.notes.propertyKeys(spaceId);
+      await requireSpaceAccess(spaceId);
+      return keys;
     },
 
     async restoreItem(accountId: string, spaceId: string, item: TreeItem): Promise<void> {

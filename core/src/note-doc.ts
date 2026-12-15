@@ -1,4 +1,4 @@
-// A Note's Yjs document holding its title and Block body; hides the Yjs layout so the editor, store, and sync agree.
+// A Note's Yjs document holding its title, Block body, and structured properties; hides the Yjs layout from callers.
 import * as Y from "yjs";
 
 /** Encoded state of a Note with no title and no Blocks. */
@@ -33,6 +33,115 @@ export type NoteTask = {
   text: string;
   checked: boolean;
 };
+
+/** Supported Obsidian-compatible Page property types stored in `Y.Map("properties")`. */
+export const propertyTypes = ["text", "number", "checkbox", "date", "list", "tags", "page"] as const;
+export type PropertyType = (typeof propertyTypes)[number];
+
+/** Typed value of one Page property. */
+export type PropertyValue =
+  | { type: "text"; value: string }
+  | { type: "number"; value: number | null }
+  | { type: "checkbox"; value: boolean }
+  | { type: "date"; value: string | null }
+  | { type: "list"; value: string[] }
+  | { type: "tags"; value: string[] }
+  | { type: "page"; value: string | null };
+
+/** One structured property on a Page. */
+export type NoteProperty = { key: string } & PropertyValue;
+
+/** Returns true when `value` is one of the supported Page property types. */
+export function isPropertyType(value: string): value is PropertyType {
+  return propertyTypes.some((candidate) => candidate === value);
+}
+
+/** Default empty value for a newly added property of `type`. */
+export function defaultPropertyValue(type: PropertyType): PropertyValue {
+  switch (type) {
+    case "text":
+      return { type: "text", value: "" };
+    case "number":
+      return { type: "number", value: null };
+    case "checkbox":
+      return { type: "checkbox", value: false };
+    case "date":
+      return { type: "date", value: null };
+    case "list":
+      return { type: "list", value: [] };
+    case "tags":
+      return { type: "tags", value: [] };
+    case "page":
+      return { type: "page", value: null };
+  }
+}
+
+/** Converts a property value to `target`, preserving compatible data and falling back to the empty default. */
+export function convertPropertyValue(
+  current: PropertyValue,
+  target: PropertyType,
+  resolvePageTitle?: (noteId: string) => string | undefined,
+): PropertyValue {
+  if (current.type === target) return sanitizePropertyValue(current);
+  switch (target) {
+    case "text":
+      if (current.type === "number")
+        return { type: "text", value: current.value === null ? "" : String(current.value) };
+      if (current.type === "checkbox") return { type: "text", value: current.value ? "true" : "false" };
+      if (current.type === "date") return { type: "text", value: current.value ?? "" };
+      if (current.type === "list" || current.type === "tags") {
+        return { type: "text", value: current.value.join(", ") };
+      }
+      return { type: "text", value: current.value === null ? "" : (resolvePageTitle?.(current.value) ?? "") };
+    case "number":
+      if (current.type === "text") {
+        const trimmed = current.value.trim();
+        const parsed = trimmed.length > 0 ? Number(trimmed) : Number.NaN;
+        return { type: "number", value: Number.isFinite(parsed) ? parsed : null };
+      }
+      if (current.type === "checkbox") return { type: "number", value: current.value ? 1 : 0 };
+      return defaultPropertyValue("number");
+    case "checkbox":
+      if (current.type === "text") {
+        const lower = current.value.trim().toLowerCase();
+        return { type: "checkbox", value: lower === "true" || lower === "yes" || lower === "1" };
+      }
+      if (current.type === "number") return { type: "checkbox", value: current.value !== null && current.value !== 0 };
+      return defaultPropertyValue("checkbox");
+    case "date":
+      if (current.type === "text") return sanitizePropertyValue({ type: "date", value: current.value.trim() || null });
+      return defaultPropertyValue("date");
+    case "list":
+    case "tags":
+      if (current.type === "list" || current.type === "tags") {
+        return sanitizePropertyValue({ type: target, value: current.value });
+      }
+      if (current.type === "text") {
+        const parts = current.value
+          .split(",")
+          .map((part) => part.trim())
+          .filter((part) => part.length > 0);
+        return sanitizePropertyValue({ type: target, value: parts });
+      }
+      if (current.type === "number" && current.value !== null) {
+        return sanitizePropertyValue({ type: target, value: [String(current.value)] });
+      }
+      if (current.type === "date" && current.value !== null) {
+        return sanitizePropertyValue({ type: target, value: [current.value] });
+      }
+      return defaultPropertyValue(target);
+    case "page":
+      return defaultPropertyValue("page");
+  }
+}
+
+/** Validates and trims a property key for YAML frontmatter compatibility; returns undefined if invalid. */
+export function normalizePropertyKey(raw: string): string | undefined {
+  const key = raw.trim().normalize("NFC");
+  if (key.length === 0 || key.length > 120) return undefined;
+  if (/[\r\n\t:]/.test(key)) return undefined;
+  return key;
+}
 
 const mergedOrigin = Symbol("merged");
 const overlappingMarkSuffix = /--[a-zA-Z0-9+/=]{8}$/;
@@ -85,9 +194,100 @@ export class NoteDoc {
     });
   }
 
-  /** Distinct Note IDs referenced by link Blocks or mentions inside this Note. */
+  /** Distinct Note IDs referenced by link Blocks, mentions, or `page` properties inside this Note. */
   get linkedNotes(): Set<string> {
-    return new Set(referencedIds(this.body, linkNames, "note"));
+    const ids = new Set(referencedIds(this.body, linkNames, "note"));
+    for (const prop of this.properties) {
+      if (prop.type === "page" && prop.value !== null) ids.add(prop.value);
+    }
+    return ids;
+  }
+
+  /** All valid structured properties on this Page, sorted deterministically by key. */
+  get properties(): NoteProperty[] {
+    const map = this.#propertiesMap();
+    const byLower = new Map<string, NoteProperty>();
+    const rawKeys = [...map.keys()].sort(compareCodeUnits);
+    for (const rawKey of rawKeys) {
+      const key = normalizePropertyKey(rawKey);
+      if (key === undefined) continue;
+      const parsed = parsePropertyValue(map.get(rawKey));
+      if (parsed === undefined) continue;
+      byLower.set(key.toLowerCase(), { key, ...parsed });
+    }
+    return [...byLower.values()].sort((a, b) => compareCodeUnits(a.key.toLowerCase(), b.key.toLowerCase()));
+  }
+
+  /** Returns one property by case-insensitive key, or undefined if absent. */
+  getProperty(key: string): NoteProperty | undefined {
+    const normalized = normalizePropertyKey(key);
+    if (normalized === undefined) return undefined;
+    const lower = normalized.toLowerCase();
+    return this.properties.find((prop) => prop.key.toLowerCase() === lower);
+  }
+
+  /**
+   * Sets a property value under `key` (matching existing keys case-insensitively to prevent duplicates).
+   * Returns true if the document changed; returns false on invalid keys or identical values.
+   */
+  setProperty(key: string, value: PropertyValue): boolean {
+    const normalized = normalizePropertyKey(key);
+    if (normalized === undefined) return false;
+    const sanitized = sanitizePropertyValue(value);
+    const map = this.#propertiesMap();
+    const existingKeys = findMatchingKeys(map, normalized);
+    const currentKey = existingKeys[0];
+    if (
+      existingKeys.length === 1 &&
+      currentKey === normalized &&
+      propertyValuesEqual(parsePropertyValue(map.get(currentKey)), sanitized)
+    ) {
+      return false;
+    }
+    this.#doc.transact(() => {
+      for (const oldKey of existingKeys) {
+        if (oldKey !== normalized) map.delete(oldKey);
+      }
+      map.set(normalized, sanitized);
+    });
+    return true;
+  }
+
+  /**
+   * Renames an existing property from `oldKey` to `newKey` in one transaction.
+   * Refuses if `oldKey` does not exist or `newKey` collides with a different property.
+   */
+  renameProperty(oldKey: string, newKey: string): boolean {
+    const from = normalizePropertyKey(oldKey);
+    const to = normalizePropertyKey(newKey);
+    if (from === undefined || to === undefined) return false;
+    const map = this.#propertiesMap();
+    const resolved = resolveMatchingProperty(map, from);
+    if (resolved === undefined) return false;
+    if (resolved.winningKey === to && resolved.keys.length === 1) return false;
+    if (from.toLowerCase() !== to.toLowerCase() && resolveMatchingProperty(map, to) !== undefined) {
+      return false;
+    }
+    const staleTargetKeys = from.toLowerCase() === to.toLowerCase() ? [] : findMatchingKeys(map, to);
+    this.#doc.transact(() => {
+      for (const k of resolved.keys) map.delete(k);
+      for (const k of staleTargetKeys) map.delete(k);
+      map.set(to, resolved.value);
+    });
+    return true;
+  }
+
+  /** Removes a property by case-insensitive key. Returns true if a property was removed. */
+  deleteProperty(key: string): boolean {
+    const normalized = normalizePropertyKey(key);
+    if (normalized === undefined) return false;
+    const map = this.#propertiesMap();
+    const matches = findMatchingKeys(map, normalized);
+    if (matches.length === 0) return false;
+    this.#doc.transact(() => {
+      for (const k of matches) map.delete(k);
+    });
+    return true;
   }
 
   /**
@@ -183,6 +383,10 @@ export class NoteDoc {
 
   #titleText(): Y.Text {
     return this.#doc.getText("title");
+  }
+
+  #propertiesMap(): Y.Map<unknown> {
+    return this.#doc.getMap("properties");
   }
 }
 
@@ -328,3 +532,132 @@ function changedRange(before: string, after: string): [number, number] {
 
 const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff;
 const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff;
+
+const isoDatePattern = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function isValidIsoDate(value: string): boolean {
+  const match = isoDatePattern.exec(value);
+  if (match === null) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+function compareCodeUnits(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function findMatchingKeys(map: Y.Map<unknown>, normalized: string): string[] {
+  const lower = normalized.toLowerCase();
+  const matches: string[] = [];
+  for (const existing of map.keys()) {
+    const clean = normalizePropertyKey(existing);
+    if (clean !== undefined && clean.toLowerCase() === lower) matches.push(existing);
+  }
+  return matches.sort(compareCodeUnits);
+}
+
+function resolveMatchingProperty(
+  map: Y.Map<unknown>,
+  normalized: string,
+): { keys: string[]; winningKey: string; value: PropertyValue } | undefined {
+  const keys = findMatchingKeys(map, normalized);
+  let winningKey: string | undefined;
+  let value: PropertyValue | undefined;
+  for (const rawKey of keys) {
+    const parsed = parsePropertyValue(map.get(rawKey));
+    if (parsed !== undefined) {
+      winningKey = rawKey;
+      value = parsed;
+    }
+  }
+  if (winningKey === undefined || value === undefined) return undefined;
+  return { keys, winningKey, value };
+}
+
+function sanitizeTags(raw: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    const clean = item.trim().replace(/^#+/, "").normalize("NFC");
+    if (clean.length === 0) continue;
+    const lower = clean.toLowerCase();
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+    out.push(clean);
+  }
+  return out;
+}
+
+function sanitizeList(raw: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const item of raw) {
+    const clean = item.trim().normalize("NFC");
+    if (clean.length > 0) out.push(clean);
+  }
+  return out;
+}
+
+function sanitizePropertyValue(input: PropertyValue): PropertyValue {
+  switch (input.type) {
+    case "text":
+      return { type: "text", value: input.value.normalize("NFC") };
+    case "number":
+      return { type: "number", value: input.value !== null && Number.isFinite(input.value) ? input.value : null };
+    case "checkbox":
+      return { type: "checkbox", value: input.value };
+    case "date":
+      return { type: "date", value: input.value !== null && isValidIsoDate(input.value) ? input.value : null };
+    case "list":
+      return { type: "list", value: sanitizeList(input.value) };
+    case "tags":
+      return { type: "tags", value: sanitizeTags(input.value) };
+    case "page":
+      return { type: "page", value: input.value !== null && input.value.trim().length > 0 ? input.value.trim() : null };
+  }
+}
+
+function parsePropertyValue(raw: unknown): PropertyValue | undefined {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return undefined;
+  const type = Reflect.get(raw, "type");
+  const value = Reflect.get(raw, "value");
+  switch (type) {
+    case "text":
+      return typeof value === "string" ? { type: "text", value: value.normalize("NFC") } : undefined;
+    case "number":
+      return value === null || (typeof value === "number" && Number.isFinite(value))
+        ? { type: "number", value }
+        : undefined;
+    case "checkbox":
+      return typeof value === "boolean" ? { type: "checkbox", value } : undefined;
+    case "date":
+      return value === null || (typeof value === "string" && isValidIsoDate(value))
+        ? { type: "date", value }
+        : undefined;
+    case "list":
+      return Array.isArray(value) && value.every((v): v is string => typeof v === "string")
+        ? { type: "list", value: sanitizeList(value) }
+        : undefined;
+    case "tags":
+      return Array.isArray(value) && value.every((v): v is string => typeof v === "string")
+        ? { type: "tags", value: sanitizeTags(value) }
+        : undefined;
+    case "page":
+      return value === null || (typeof value === "string" && value.trim().length > 0)
+        ? { type: "page", value: value === null ? null : value.trim() }
+        : undefined;
+    default:
+      return undefined;
+  }
+}
+
+function propertyValuesEqual(a: PropertyValue | undefined, b: PropertyValue): boolean {
+  if (a === undefined || a.type !== b.type) return false;
+  if ((a.type === "list" && b.type === "list") || (a.type === "tags" && b.type === "tags")) {
+    return a.value.length === b.value.length && a.value.every((v, i) => v === b.value[i]);
+  }
+  return a.value === b.value;
+}

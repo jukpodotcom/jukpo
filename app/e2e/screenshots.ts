@@ -308,6 +308,24 @@ test.describe("Auth screenshots", () => {
       await captureThemes(page, dir, "18-trash");
       await page.keyboard.press("Escape");
 
+      await page.keyboard.press("ControlOrMeta+\\");
+      await sidebarNav.getByRole("button", { name: "Lichen field guide", exact: true }).click();
+      await page.getByRole("button", { name: "Add property" }).click();
+      await page.getByLabel("New property name").fill("status");
+      await page.getByLabel("New property type").selectOption("text");
+      await page.getByRole("button", { name: "Add", exact: true }).click();
+      const desktopProps = page.getByRole("region", { name: "Page properties" });
+      await desktopProps.getByLabel("status", { exact: true }).fill("In review");
+      await page.getByRole("button", { name: "Add property" }).click();
+      await page.getByLabel("New property name").fill("tags");
+      await page.getByLabel("New property type").selectOption("tags");
+      await page.getByRole("button", { name: "Add", exact: true }).click();
+      await desktopProps.getByLabel("Add to tags").fill("fieldwork");
+      await desktopProps.getByLabel("Add to tags").press("Enter");
+      await desktopProps.getByLabel("Add to tags").fill("botany");
+      await desktopProps.getByLabel("Add to tags").press("Enter");
+      await captureThemes(page, dir, "19-properties");
+
       expect(app.errors).toEqual([]);
     } finally {
       await app.close();
@@ -654,6 +672,24 @@ test.describe("Auth screenshots", () => {
           await page.getByRole("button", { name: "Accounts" }).click();
           await expect(page.getByRole("dialog", { name: "Accounts" })).toBeVisible();
           await captureThemes(page, dir, "08-accounts");
+          await page.getByRole("button", { name: "Close" }).click();
+
+          await page.getByRole("button", { name: /^Personal/ }).click();
+          await page.getByRole("button", { name: /^Fieldwork/ }).click();
+          await page.getByRole("button", { name: "Ridge survey", exact: true }).click();
+          await page.getByRole("button", { name: "Add property" }).click();
+          await page.getByLabel("New property name").fill("status");
+          await page.getByLabel("New property type").selectOption("text");
+          await page.getByRole("button", { name: "Add", exact: true }).click();
+          const mobileProps = page.getByRole("region", { name: "Page properties" });
+          await mobileProps.getByLabel("status", { exact: true }).fill("Active");
+          await page.getByRole("button", { name: "Add property" }).click();
+          await page.getByLabel("New property name").fill("tags");
+          await page.getByLabel("New property type").selectOption("tags");
+          await page.getByRole("button", { name: "Add", exact: true }).click();
+          await mobileProps.getByLabel("Add to tags").fill("fieldwork");
+          await mobileProps.getByLabel("Add to tags").press("Enter");
+          await captureThemes(page, dir, "13-properties");
           expect(errors).toEqual([]);
         } finally {
           await context.close();
