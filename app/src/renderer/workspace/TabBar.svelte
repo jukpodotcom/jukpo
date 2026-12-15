@@ -233,7 +233,7 @@
       type="button"
       class="split-btn"
       class:active={split}
-      aria-label={split ? "Close split view" : "Split view"}
+      aria-label="Split view"
       aria-pressed={split}
       {@attach tooltip({ label: split ? "Close split view" : "Split view", keys: splitKeys, side: "bottom" })}
       onclick={ontogglesplit}

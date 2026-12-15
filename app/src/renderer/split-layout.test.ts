@@ -44,12 +44,17 @@ describe("split-layout", () => {
     layout = openInPane(layout, "n3", "new-tab", rightId);
     expect(tabNotes(stripFor(layout, rightId))).toEqual(["n2", "n3"]);
 
-    // Merging with right active keeps rightId as the surviving pane ID.
+    // Merging deduplicates repeated Pages (so Cmd/Ctrl+\ on then off never duplicates tabs) and keeps active pane ID.
     const mergedRight = toggleSplit(layout);
     expect(isSplit(mergedRight)).toBe(false);
     expect(mergedRight.activePaneId).toBe(rightId);
-    expect(tabNotes(activeStrip(mergedRight))).toEqual(["n1", "n2", "n2", "n3"]);
+    expect(tabNotes(activeStrip(mergedRight))).toEqual(["n1", "n2", "n3"]);
     expect(activeNoteId(activeStrip(mergedRight))).toBe("n3");
+
+    // Merging with a duplicate Page active focuses the surviving copy.
+    const toggledRoundTrip = toggleSplit(toggleSplit(openInPane(singlePaneLayout(), "n1")));
+    expect(tabNotes(activeStrip(toggledRoundTrip))).toEqual(["n1"]);
+    expect(activeNoteId(activeStrip(toggledRoundTrip))).toBe("n1");
 
     // Merging with left active keeps initialId as the surviving pane ID.
     const mergedLeft = toggleSplit(focusPane(layout, initialId));

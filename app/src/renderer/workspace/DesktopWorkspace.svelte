@@ -528,10 +528,12 @@
         onpickicon={(item, current, at) => (iconTarget = { item, current, at })}
         onmove={(item, parentId) => void workspace.items.move(item, parentId)}
         ondelete={(item) => void workspace.items.remove(item)}
-        onsplitnote={(noteId, edge) => {
-          setOverview(undefined);
-          workspace.tabs.splitWithNote(noteId, workspace.tabs.activePaneId, edge);
-        }}
+        onsplitnote={canSplitPane(workspace.tabs.layout, workspace.tabs.activePaneId)
+          ? (noteId, edge) => {
+              setOverview(undefined);
+              workspace.tabs.splitWithNote(noteId, workspace.tabs.activePaneId, edge);
+            }
+          : undefined}
         ondragnote={(noteId) => {
           draggingNoteId = noteId;
           if (noteId === undefined) dropPreview = undefined;
@@ -691,8 +693,18 @@
       {#if !showOverview}
         {@const layout = workspace.tabs.layout}
         {@const geometry = computeLayoutGeometry(layout.root)}
+        {@const visiblePanes = hasNotes
+          ? geometry.panes
+          : geometry.panes
+              .filter((entry) => entry.pane.id === layout.activePaneId)
+              .map((entry) => ({
+                ...entry,
+                rect: { left: 0, top: 0, width: 100, height: 100 },
+                isTopLeft: true,
+                isTopRight: true,
+              }))}
         <div class="split-panes" bind:this={splitHost}>
-          {#each geometry.panes as { pane, rect, isTopLeft, isTopRight }, paneIndex (pane.id)}
+          {#each visiblePanes as { pane, rect, isTopLeft, isTopRight }, paneIndex (pane.id)}
             {@const paneStrip = pane.strip}
             {@const isActivePane = !splitOpen || layout.activePaneId === pane.id}
             {@const paneLabel = `pane ${paneIndex + 1}`}
@@ -771,7 +783,9 @@
                       setOverview(undefined);
                       workspace.tabs.insertNote(noteId, pane.id, toGap);
                     }}
-                    onsplit={(index, edge) => workspace.tabs.splitWithTab(pane.id, index, pane.id, edge)}
+                    onsplit={canSplitPane(layout, pane.id)
+                      ? (index, edge) => workspace.tabs.splitWithTab(pane.id, index, pane.id, edge)
+                      : undefined}
                     ontogglesplit={!splitOpen || isTopRight ? toggleSplitAndFocus : undefined}
                   />
                 {/if}
@@ -801,7 +815,7 @@
               </div>
             </div>
           {/each}
-          {#each geometry.dividers as div (div.splitId)}
+          {#each splitOpen ? geometry.dividers : [] as div (div.splitId)}
             <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
             <div
               class="split-divider {div.direction}"
@@ -889,10 +903,12 @@
                 setOverview(undefined);
                 workspace.tabs.insertNote(noteId, overviewPaneId, toGap);
               }}
-              onsplit={(index, edge) => {
-                setOverview(undefined);
-                workspace.tabs.splitWithTab(overviewPaneId, index, overviewPaneId, edge);
-              }}
+              onsplit={canSplitPane(workspace.tabs.layout, overviewPaneId)
+                ? (index, edge) => {
+                    setOverview(undefined);
+                    workspace.tabs.splitWithTab(overviewPaneId, index, overviewPaneId, edge);
+                  }
+                : undefined}
               ontogglesplit={toggleSplitAndFocus}
             />
           {/if}

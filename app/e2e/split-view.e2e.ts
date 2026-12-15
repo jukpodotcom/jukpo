@@ -61,6 +61,16 @@ test.describe("Desktop split view and persisted layout (S3.6)", () => {
         await page.keyboard.type(" live sync");
         await expect(pane1.locator(".ProseMirror")).toContainText("Shared body live sync");
 
+        // Closing split with Cmd/Ctrl+\ deduplicates the copied Alpha tab and preserves title focus.
+        await pane2.getByLabel("Page title").click();
+        await page.keyboard.press("ControlOrMeta+\\");
+        await expect(pane2).toHaveCount(0);
+        await expect(page.getByRole("tab")).toHaveCount(1);
+        await expect(page.getByLabel("Page title")).toBeFocused();
+        await page.keyboard.press("ControlOrMeta+\\");
+        await expect(pane1).toBeVisible();
+        await expect(pane2).toBeVisible();
+
         // Cmd/Ctrl+F opens Find only in the active (second) pane.
         await page.keyboard.press("ControlOrMeta+f");
         await expect(pane2.getByRole("textbox", { name: "Find in page" })).toBeVisible();

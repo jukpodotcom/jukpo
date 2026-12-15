@@ -255,8 +255,8 @@ export function splitPane(layout: SpaceLayout, targetPaneId: PaneId, edge: Split
 
 /** Toggles split view: splits a single pane right, or merges all split panes into the active pane. */
 export function toggleSplit(layout: SpaceLayout): SpaceLayout {
-  if (!isSplit(layout)) {
-    const currentNoteId = activeNoteId(activeStrip(layout));
+  if (layout.root.kind === "pane") {
+    const currentNoteId = activeNoteId(layout.root.strip);
     const rightStrip: TabStrip =
       currentNoteId === undefined ? emptyTabs() : { tabs: [pushHistory(emptyHistory(), currentNoteId)], active: 0 };
     return splitPane(layout, layout.activePaneId, "right", rightStrip);
@@ -264,12 +264,25 @@ export function toggleSplit(layout: SpaceLayout): SpaceLayout {
 
   const panes = allPanes(layout.root);
   const merged: NavHistory[] = [];
+  const seenNoteIndex = new Map<string, number>();
   let activeIndex = 0;
   for (const pane of panes) {
-    if (pane.id === layout.activePaneId) {
-      activeIndex = merged.length + pane.strip.active;
+    for (let i = 0; i < pane.strip.tabs.length; i++) {
+      const tab = pane.strip.tabs[i];
+      if (tab === undefined) continue;
+      const isActiveTab = pane.id === layout.activePaneId && i === pane.strip.active;
+      const noteId = tabNoteId(tab);
+      if (noteId !== null) {
+        const existingIndex = seenNoteIndex.get(noteId);
+        if (existingIndex !== undefined) {
+          if (isActiveTab) activeIndex = existingIndex;
+          continue;
+        }
+        seenNoteIndex.set(noteId, merged.length);
+      }
+      if (isActiveTab) activeIndex = merged.length;
+      merged.push(tab);
     }
-    merged.push(...pane.strip.tabs);
   }
   return singlePaneLayout({ tabs: merged, active: activeIndex }, layout.activePaneId);
 }
@@ -428,11 +441,9 @@ function pruneNode(node: LayoutNode, validNoteIds: ReadonlySet<string>): LayoutN
 }
 
 export function pruneLayoutNotes(layout: SpaceLayout, validNoteIds: ReadonlySet<string>): SpaceLayout {
-  if (!isSplit(layout)) {
-    const pane = layout.root;
-    if (pane.kind !== "pane") return layout;
-    const nextStrip = pruneMissingNotes(pane.strip, validNoteIds);
-    return nextStrip === pane.strip ? layout : { ...layout, root: { ...pane, strip: nextStrip } };
+  if (layout.root.kind === "pane") {
+    const nextStrip = pruneMissingNotes(layout.root.strip, validNoteIds);
+    return nextStrip === layout.root.strip ? layout : { ...layout, root: { ...layout.root, strip: nextStrip } };
   }
   const nextRoot = pruneNode(layout.root, validNoteIds);
   if (nextRoot === undefined) {

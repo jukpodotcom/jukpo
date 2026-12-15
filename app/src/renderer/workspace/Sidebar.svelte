@@ -64,7 +64,7 @@
     onpickicon: (item: TreeItem, current: string | null, at: { x: number; y: number }) => void;
     onmove: (item: TreeItem, parentId: string | null) => void;
     ondelete: (item: TreeItem) => void;
-    onsplitnote: (noteId: string, edge: SplitEdge) => void;
+    onsplitnote?: (noteId: string, edge: SplitEdge) => void;
     ondragnote: (noteId: string | undefined) => void;
     oneditspace: () => void;
     onaccounts: () => void;
