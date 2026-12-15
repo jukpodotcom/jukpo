@@ -1,4 +1,4 @@
-// A Note's Yjs document holding its title and Block body; hides the Yjs layout so the editor, store, and sync agree.
+// A Note's Yjs document holding its title, Block body, and structured properties; hides the Yjs layout from callers.
 import * as Y from "yjs";
 
 /** Encoded state of a Note with no title and no Blocks. */
@@ -33,6 +33,51 @@ export type NoteTask = {
   text: string;
   checked: boolean;
 };
+
+/** Supported Obsidian-compatible Page property types stored in `Y.Map("properties")`. */
+export const propertyTypes = ["text", "number", "checkbox", "date", "list", "tags", "page"] as const;
+export type PropertyType = (typeof propertyTypes)[number];
+
+/** Typed value of one Page property. */
+export type PropertyValue =
+  | { type: "text"; value: string }
+  | { type: "number"; value: number | null }
+  | { type: "checkbox"; value: boolean }
+  | { type: "date"; value: string | null }
+  | { type: "list"; value: string[] }
+  | { type: "tags"; value: string[] }
+  | { type: "page"; value: string | null };
+
+/** One structured property on a Page. */
+export type NoteProperty = { key: string } & PropertyValue;
+
+/** Default empty value for a newly added property of `type`. */
+export function defaultPropertyValue(type: PropertyType): PropertyValue {
+  switch (type) {
+    case "text":
+      return { type: "text", value: "" };
+    case "number":
+      return { type: "number", value: null };
+    case "checkbox":
+      return { type: "checkbox", value: false };
+    case "date":
+      return { type: "date", value: null };
+    case "list":
+      return { type: "list", value: [] };
+    case "tags":
+      return { type: "tags", value: [] };
+    case "page":
+      return { type: "page", value: null };
+  }
+}
+
+/** Validates and trims a property key for YAML frontmatter compatibility; returns undefined if invalid. */
+export function normalizePropertyKey(raw: string): string | undefined {
+  const key = raw.trim().normalize("NFC");
+  if (key.length === 0 || key.length > 120) return undefined;
+  if (/[\r\n\t:]/.test(key)) return undefined;
+  return key;
+}
 
 const mergedOrigin = Symbol("merged");
 const overlappingMarkSuffix = /--[a-zA-Z0-9+/=]{8}$/;
@@ -85,9 +130,102 @@ export class NoteDoc {
     });
   }
 
-  /** Distinct Note IDs referenced by link Blocks or mentions inside this Note. */
+  /** Distinct Note IDs referenced by link Blocks, mentions, or `page` properties inside this Note. */
   get linkedNotes(): Set<string> {
-    return new Set(referencedIds(this.body, linkNames, "note"));
+    const ids = new Set(referencedIds(this.body, linkNames, "note"));
+    for (const prop of this.properties) {
+      if (prop.type === "page" && prop.value !== null) ids.add(prop.value);
+    }
+    return ids;
+  }
+
+  /** All valid structured properties on this Page, sorted deterministically by key. */
+  get properties(): NoteProperty[] {
+    const map = this.#propertiesMap();
+    const byLower = new Map<string, NoteProperty>();
+    const rawKeys = [...map.keys()].sort((a, b) => a.localeCompare(b));
+    for (const rawKey of rawKeys) {
+      const key = normalizePropertyKey(rawKey);
+      if (key === undefined) continue;
+      const parsed = parsePropertyValue(map.get(rawKey));
+      if (parsed === undefined) continue;
+      byLower.set(key.toLowerCase(), { key, ...parsed });
+    }
+    return [...byLower.values()].sort((a, b) => a.key.toLowerCase().localeCompare(b.key.toLowerCase()));
+  }
+
+  /** Returns one property by case-insensitive key, or undefined if absent. */
+  getProperty(key: string): NoteProperty | undefined {
+    const normalized = normalizePropertyKey(key);
+    if (normalized === undefined) return undefined;
+    const lower = normalized.toLowerCase();
+    return this.properties.find((prop) => prop.key.toLowerCase() === lower);
+  }
+
+  /**
+   * Sets a property value under `key` (matching existing keys case-insensitively to prevent duplicates).
+   * Returns true if the document changed; returns false on invalid keys or identical values.
+   */
+  setProperty(key: string, value: PropertyValue): boolean {
+    const normalized = normalizePropertyKey(key);
+    if (normalized === undefined) return false;
+    const sanitized = sanitizePropertyValue(value);
+    const map = this.#propertiesMap();
+    const existingKeys = findMatchingKeys(map, normalized);
+    const currentKey = existingKeys[0];
+    if (
+      existingKeys.length === 1 &&
+      currentKey === normalized &&
+      propertyValuesEqual(parsePropertyValue(map.get(currentKey)), sanitized)
+    ) {
+      return false;
+    }
+    this.#doc.transact(() => {
+      for (const oldKey of existingKeys) {
+        if (oldKey !== normalized) map.delete(oldKey);
+      }
+      map.set(normalized, sanitized);
+    });
+    return true;
+  }
+
+  /**
+   * Renames an existing property from `oldKey` to `newKey` in one transaction.
+   * Refuses if `oldKey` does not exist or `newKey` collides with a different property.
+   */
+  renameProperty(oldKey: string, newKey: string): boolean {
+    const from = normalizePropertyKey(oldKey);
+    const to = normalizePropertyKey(newKey);
+    if (from === undefined || to === undefined) return false;
+    const map = this.#propertiesMap();
+    const fromMatches = findMatchingKeys(map, from);
+    if (fromMatches.length === 0) return false;
+    const sourceKey = fromMatches[0];
+    if (sourceKey === undefined) return false;
+    const current = parsePropertyValue(map.get(sourceKey));
+    if (current === undefined) return false;
+    if (sourceKey === to && fromMatches.length === 1) return false;
+    if (from.toLowerCase() !== to.toLowerCase() && findMatchingKeys(map, to).length > 0) {
+      return false;
+    }
+    this.#doc.transact(() => {
+      for (const k of fromMatches) map.delete(k);
+      map.set(to, current);
+    });
+    return true;
+  }
+
+  /** Removes a property by case-insensitive key. Returns true if a property was removed. */
+  deleteProperty(key: string): boolean {
+    const normalized = normalizePropertyKey(key);
+    if (normalized === undefined) return false;
+    const map = this.#propertiesMap();
+    const matches = findMatchingKeys(map, normalized);
+    if (matches.length === 0) return false;
+    this.#doc.transact(() => {
+      for (const k of matches) map.delete(k);
+    });
+    return true;
   }
 
   /**
@@ -183,6 +321,10 @@ export class NoteDoc {
 
   #titleText(): Y.Text {
     return this.#doc.getText("title");
+  }
+
+  #propertiesMap(): Y.Map<unknown> {
+    return this.#doc.getMap("properties");
   }
 }
 
@@ -328,3 +470,102 @@ function changedRange(before: string, after: string): [number, number] {
 
 const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff;
 const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff;
+
+const isoDatePattern = /^\d{4}-\d{2}-\d{2}$/;
+
+function findMatchingKeys(map: Y.Map<unknown>, normalized: string): string[] {
+  const lower = normalized.toLowerCase();
+  const matches: string[] = [];
+  for (const existing of map.keys()) {
+    const clean = normalizePropertyKey(existing);
+    if (clean !== undefined && clean.toLowerCase() === lower) matches.push(existing);
+  }
+  return matches.sort((a, b) => a.localeCompare(b));
+}
+
+function sanitizeTags(raw: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    const clean = item.trim().replace(/^#+/, "").normalize("NFC");
+    if (clean.length === 0) continue;
+    const lower = clean.toLowerCase();
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+    out.push(clean);
+  }
+  return out;
+}
+
+function sanitizeList(raw: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const item of raw) {
+    const clean = item.trim().normalize("NFC");
+    if (clean.length > 0) out.push(clean);
+  }
+  return out;
+}
+
+function sanitizePropertyValue(input: PropertyValue): PropertyValue {
+  switch (input.type) {
+    case "text":
+      return { type: "text", value: input.value.normalize("NFC") };
+    case "number":
+      return { type: "number", value: input.value !== null && Number.isFinite(input.value) ? input.value : null };
+    case "checkbox":
+      return { type: "checkbox", value: Boolean(input.value) };
+    case "date":
+      return { type: "date", value: input.value !== null && isoDatePattern.test(input.value) ? input.value : null };
+    case "list":
+      return { type: "list", value: sanitizeList(input.value) };
+    case "tags":
+      return { type: "tags", value: sanitizeTags(input.value) };
+    case "page":
+      return { type: "page", value: input.value !== null && input.value.trim().length > 0 ? input.value.trim() : null };
+  }
+}
+
+function parsePropertyValue(raw: unknown): PropertyValue | undefined {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return undefined;
+  const type = Reflect.get(raw, "type");
+  const value = Reflect.get(raw, "value");
+  switch (type) {
+    case "text":
+      return typeof value === "string" ? { type: "text", value: value.normalize("NFC") } : undefined;
+    case "number":
+      return value === null || (typeof value === "number" && Number.isFinite(value))
+        ? { type: "number", value }
+        : undefined;
+    case "checkbox":
+      return typeof value === "boolean" ? { type: "checkbox", value } : undefined;
+    case "date":
+      return value === null || (typeof value === "string" && isoDatePattern.test(value))
+        ? { type: "date", value }
+        : undefined;
+    case "list":
+      return Array.isArray(value) && value.every((v): v is string => typeof v === "string")
+        ? { type: "list", value: sanitizeList(value) }
+        : undefined;
+    case "tags":
+      return Array.isArray(value) && value.every((v): v is string => typeof v === "string")
+        ? { type: "tags", value: sanitizeTags(value) }
+        : undefined;
+    case "page":
+      return value === null || (typeof value === "string" && value.trim().length > 0)
+        ? { type: "page", value: value === null ? null : value.trim() }
+        : undefined;
+    default:
+      return undefined;
+  }
+}
+
+function propertyValuesEqual(a: PropertyValue | undefined, b: PropertyValue): boolean {
+  if (a === undefined || a.type !== b.type) return false;
+  if (a.type === "list" && b.type === "list") {
+    return a.value.length === b.value.length && a.value.every((v, i) => v === b.value[i]);
+  }
+  if (a.type === "tags" && b.type === "tags") {
+    return a.value.length === b.value.length && a.value.every((v, i) => v === b.value[i]);
+  }
+  return a.value === b.value;
+}

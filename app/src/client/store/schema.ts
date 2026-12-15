@@ -3,10 +3,11 @@ import { NoteDoc } from "@jukpo/core/note-doc";
 import { SpaceTree, type NoteStates } from "@jukpo/core/space-tree";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 import { indexNoteReferencesTx } from "./note-references";
+import { indexAllNotePropertiesTx } from "./note-properties";
 import { indexAllNoteTasksTx } from "./note-tasks";
 import { createSearchIndexTx } from "./search";
 
-export const STORE_SCHEMA_VERSION = 7;
+export const STORE_SCHEMA_VERSION = 8;
 
 const v1Statements: readonly string[] = [
   `create table if not exists accounts (
@@ -209,6 +210,24 @@ const v7Statements: readonly string[] = [
   ) strict`,
 ];
 
+// Materialized Page properties synced inside each Note write transaction for fast offline queries and Bases.
+const v8Statements: readonly string[] = [
+  `create table if not exists note_properties (
+    space_id text not null,
+    note_id text not null,
+    key text not null,
+    type text not null check (type in ('text', 'number', 'checkbox', 'date', 'list', 'tags', 'page')),
+    text_value text,
+    number_value real,
+    bool_value integer,
+    json_value text,
+    primary key (space_id, note_id, key),
+    foreign key (space_id, note_id) references notes (space_id, id) on delete cascade
+  ) strict`,
+
+  `create index if not exists note_properties_space_key_idx on note_properties (space_id, key, type)`,
+];
+
 const migrations: readonly (readonly string[])[] = [
   v1Statements,
   v2Statements,
@@ -217,6 +236,7 @@ const migrations: readonly (readonly string[])[] = [
   v5Statements,
   v6Statements,
   v7Statements,
+  v8Statements,
 ];
 
 export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
@@ -259,6 +279,7 @@ export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
       );
     }
     if (version < 7) await backfillTrashItemsTx(tx);
+    if (version < 8) await indexAllNotePropertiesTx(tx);
     await tx.execute(`pragma user_version = ${STORE_SCHEMA_VERSION}`);
   });
 }

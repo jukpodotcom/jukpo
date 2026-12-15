@@ -4,6 +4,12 @@ import { emptyNoteState, NoteDoc } from "@jukpo/core/note-doc";
 import type { RecentPage, RecentPageEditor, RecentPageFilter } from "../../bridge";
 import { normalizeSpaceColor } from "../../space-look";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
+import {
+  dropNotePropertiesTx,
+  listSpaceProperties,
+  storeNotePropertiesTx,
+  type StoredNoteProperty,
+} from "./note-properties";
 import { dropNoteReferencesTx, storeNoteReferencesTx, type ReferenceChanges } from "./note-references";
 import { dropNoteTasksTx, listSpaceTasks, reindexTaskLinksTx, storeNoteTasksTx, type StoredTask } from "./note-tasks";
 import { enqueueChangeTx } from "./outbox";
@@ -55,6 +61,8 @@ export type NotesStore = {
   linkedFrom(spaceId: string, noteId: string): Promise<StoredNoteSummary[]>;
   /** To-do items across all non-deleted, non-erased Pages in the Space. */
   tasks(spaceId: string): Promise<StoredTask[]>;
+  /** Projected structured properties across all non-deleted, non-erased Pages in the Space. */
+  properties(spaceId: string): Promise<StoredNoteProperty[]>;
   /** Most recently updated Pages across all Spaces held by `accountIds`, deduplicated per Page. */
   recentAcrossSpaces(accountIds: readonly string[], limit: number, filter?: RecentPageFilter): Promise<RecentPage[]>;
   saveLocalUpdate(
@@ -179,6 +187,10 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
 
     async tasks(spaceId) {
       return listSpaceTasks(driver, spaceId);
+    },
+
+    async properties(spaceId) {
+      return listSpaceProperties(driver, spaceId);
     },
 
     async recentAcrossSpaces(accountIds, limit, filter = "all") {
@@ -327,6 +339,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
           );
           references = await storeNoteReferencesTx(tx, spaceId, noteId, doc);
           await storeNoteTasksTx(tx, spaceId, noteId, doc);
+          await storeNotePropertiesTx(tx, spaceId, noteId, doc);
           if (doc.title !== stringCol(noteRow, "title")) {
             await reindexTaskLinksTx(tx, spaceId, [noteId]);
           }
@@ -405,6 +418,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
             if (changed) {
               await storeNoteReferencesTx(tx, spaceId, noteId, doc);
               await storeNoteTasksTx(tx, spaceId, noteId, doc);
+              await storeNotePropertiesTx(tx, spaceId, noteId, doc);
               if (!existing || title !== stringCol(existing, "title")) {
                 await reindexTaskLinksTx(tx, spaceId, [noteId]);
               }
@@ -504,6 +518,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
         );
         await dropNoteReferencesTx(tx, spaceId, noteId);
         await dropNoteTasksTx(tx, spaceId, noteId);
+        await dropNotePropertiesTx(tx, spaceId, noteId);
         await forgetPageTx(tx, spaceId, noteId);
       });
     },
