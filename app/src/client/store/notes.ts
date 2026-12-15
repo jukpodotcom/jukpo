@@ -189,6 +189,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
             : "";
       const params: (string | number)[] = [
         ...accountIds,
+        ...accountIds,
         ...(filter === "all" ? [] : accountIds),
         ...accountIds,
         limit,
@@ -216,15 +217,27 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
              n.icon,
              n.updated_at,
              n.last_edited_by,
-             (
-               select asp.account_id
-               from account_spaces asp
-               join accounts acc on acc.id = asp.account_id
-               where asp.space_id = n.space_id
-                 and asp.removed_at is null
-                 and asp.account_id in (${placeholders})
-               order by (n.last_edited_by = acc.user_id) desc, asp.account_id asc
-               limit 1
+             coalesce(
+               (
+                 select asp.account_id
+                 from account_spaces asp
+                 join accounts acc on acc.id = asp.account_id
+                 where asp.space_id = n.space_id
+                   and asp.removed_at is null
+                   and asp.account_id in (${placeholders})
+                   and acc.user_id = n.last_edited_by
+                 order by asp.account_id asc
+                 limit 1
+               ),
+               (
+                 select asp.account_id
+                 from account_spaces asp
+                 where asp.space_id = n.space_id
+                   and asp.removed_at is null
+                   and asp.account_id in (${placeholders})
+                 order by asp.account_id asc
+                 limit 1
+               )
              ) as account_id
            from notes n
            where n.deleted_at is null

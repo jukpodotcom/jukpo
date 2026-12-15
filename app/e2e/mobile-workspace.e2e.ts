@@ -180,6 +180,19 @@ test.describe("Mobile workspace navigation shell", () => {
       await page.getByRole("button", { name: "Back to Spaces" }).click();
       await expect(research).toContainText("RX");
 
+      // Recent pages on Spaces filters by last editor and jumps straight to a Page in another Space.
+      const recentSection = page.getByRole("region", { name: "Recent pages" });
+      await expect(recentSection.getByRole("button", { name: /Untitled/ })).toContainText("Personal");
+      await recentSection.getByRole("tab", { name: "Edited by others" }).click();
+      await expect(recentSection.getByText("No pages edited by others yet.")).toBeVisible();
+      await recentSection.getByRole("tab", { name: "Edited by me" }).click();
+      await recentSection.getByRole("button", { name: /Untitled/ }).click();
+      await expect(page.getByLabel("Page title")).toHaveValue("");
+      await expect(page.getByRole("button", { name: "Back to Personal" })).toBeVisible();
+      await page.getByRole("button", { name: "Back to Personal" }).click();
+      await page.getByRole("button", { name: "Back to Spaces" }).click();
+      await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
+
       // Long-press drag Research above Personal and verify order persists across reload.
       await longPressDrag(page, research, personal, 0.2);
       const spaceNames = page.locator("section.group ul.list li.row .name");
