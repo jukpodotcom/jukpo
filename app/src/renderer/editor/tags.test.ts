@@ -12,8 +12,11 @@ describe("matchTags", () => {
     ]);
   });
 
-  it("omits the create item on exact case-insensitive matches or invalid numeric-only tags", () => {
-    expect(matchTags("TODO", ["todo"])).toEqual([{ tag: "todo", label: "#todo", section: "Tags", icon: "tag" }]);
+  it("omits create on exact matches, skips spaced tags, and rejects numeric-only tags", () => {
+    expect(matchTags("TODO", ["todo", "to do"])).toEqual([
+      { tag: "todo", label: "#todo", section: "Tags", icon: "tag" },
+    ]);
+    expect(matchTags("to", ["to do"])).toEqual([{ tag: "to", label: "Create #to", section: "New tag", icon: "plus" }]);
     expect(matchTags("123", ["todo"])).toEqual([]);
   });
 });

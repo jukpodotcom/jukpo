@@ -1,6 +1,6 @@
 // Materialized Page tag index (`note_tags`) combining `tags` properties and inline `#tags`, synced inside each Note
 // write transaction so Space-wide tag autocomplete and Bases `file.tags` queries stay fast offline.
-import { NoteDoc } from "@jukpo/core/note-doc";
+import { foldTag, NoteDoc } from "@jukpo/core/note-doc";
 import type { SqlConnection, SqlDriver } from "../ports";
 import { bytesCol, numberCol, stringCol } from "./schema";
 
@@ -61,7 +61,7 @@ export async function listSpaceTags(driver: SqlDriver, spaceId: string): Promise
   for (const row of rows) {
     const tag = stringCol(row, "tag");
     const uses = numberCol(row, "uses");
-    const lower = tag.toLowerCase();
+    const lower = foldTag(tag);
     let bucket = buckets.get(lower);
     if (bucket === undefined) {
       bucket = { total: 0, spellings: new Map() };

@@ -145,8 +145,21 @@ export type InlineTagMatch = {
   end: number;
 };
 
-const inlineTagPattern = /(^|[\s([{])#([\p{L}\p{N}_/-]+)/gu;
-const hasTagLetter = /[\p{L}_]/u;
+const inlineTagPattern = /(^|[\s([{])#((?:[\p{L}\p{M}\p{N}\p{Extended_Pictographic}_/-]|\u200d|\ufe0f)+)/gu;
+const hasTagContent = /[\p{L}\p{Extended_Pictographic}_]/u;
+
+/** Case-folds and NFC-normalizes a tag for case-insensitive comparison across Unicode scripts (e.g. `σ`/`ς`/`Σ`). */
+export function foldTag(tag: string): string {
+  return tag.normalize("NFC").toUpperCase().toLowerCase();
+}
+
+/** Returns true when `raw` (without leading `#`) is a valid single inline `#tag` token. */
+export function isValidInlineTag(raw: string): boolean {
+  const clean = raw.normalize("NFC");
+  if (clean.length === 0) return false;
+  const matches = findInlineTags(`#${clean}`);
+  return matches.length === 1 && matches[0]?.start === 0 && matches[0].end === clean.length + 1;
+}
 
 /** Finds Obsidian-compatible inline `#tags` in `text`, ignoring numeric-only tokens like `#123`. */
 export function findInlineTags(text: string): InlineTagMatch[] {
@@ -156,10 +169,10 @@ export function findInlineTags(text: string): InlineTagMatch[] {
   while ((match = inlineTagPattern.exec(text)) !== null) {
     const prefix = match[1] ?? "";
     const rawTag = match[2] ?? "";
-    const clean = rawTag.replace(/\/+$/, "").normalize("NFC");
-    if (clean.length === 0 || clean.startsWith("/") || !hasTagLetter.test(clean)) continue;
+    const rawClean = rawTag.replace(/\/+$/, "");
+    if (rawClean.length === 0 || rawClean.startsWith("/") || !hasTagContent.test(rawClean)) continue;
     const start = match.index + prefix.length;
-    matches.push({ tag: clean, start, end: start + 1 + clean.length });
+    matches.push({ tag: rawClean.normalize("NFC"), start, end: start + 1 + rawClean.length });
   }
   return matches;
 }
@@ -245,9 +258,9 @@ export class NoteDoc {
     const seen = new Set<string>();
     const out: string[] = [];
     const add = (tag: string) => {
-      const lower = tag.toLowerCase();
-      if (seen.has(lower)) return;
-      seen.add(lower);
+      const folded = foldTag(tag);
+      if (seen.has(folded)) return;
+      seen.add(folded);
       out.push(tag);
     };
     for (const prop of this.properties) {
@@ -451,32 +464,24 @@ function collectInlineTags(node: Y.XmlFragment | Y.XmlElement, seen: Set<string>
     if (child instanceof Y.XmlText) {
       const delta: { insert: unknown; attributes?: Record<string, unknown> }[] = child.toDelta();
       let plainRun = "";
-      const flush = () => {
-        if (plainRun.length === 0) return;
-        for (const match of findInlineTags(plainRun)) {
-          const lower = match.tag.toLowerCase();
-          if (seen.has(lower)) continue;
-          seen.add(lower);
-          out.push(match.tag);
-        }
-        plainRun = "";
-      };
       for (const { insert, attributes = {} } of delta) {
         if (typeof insert !== "string") {
-          flush();
+          plainRun += "\ufffc";
           continue;
         }
         const excluded = Object.keys(attributes).some((name) => {
           const mark = name.replace(overlappingMarkSuffix, "");
           return mark === "code" || mark === "link";
         });
-        if (excluded) {
-          flush();
-        } else {
-          plainRun += insert;
-        }
+        // Sentinel preserves non-boundary adjacency so text immediately after inline code/link does not match `^`.
+        plainRun += excluded ? "\ufffc" : insert;
       }
-      flush();
+      for (const match of findInlineTags(plainRun)) {
+        const folded = foldTag(match.tag);
+        if (seen.has(folded)) continue;
+        seen.add(folded);
+        out.push(match.tag);
+      }
     } else if (child instanceof Y.XmlElement && child.nodeName !== "codeBlock") {
       collectInlineTags(child, seen, out);
     }
@@ -677,9 +682,9 @@ function sanitizeTags(raw: readonly string[]): string[] {
   for (const item of raw) {
     const clean = item.trim().replace(/^#+/, "").normalize("NFC");
     if (clean.length === 0) continue;
-    const lower = clean.toLowerCase();
-    if (seen.has(lower)) continue;
-    seen.add(lower);
+    const folded = foldTag(clean);
+    if (seen.has(folded)) continue;
+    seen.add(folded);
     out.push(clean);
   }
   return out;

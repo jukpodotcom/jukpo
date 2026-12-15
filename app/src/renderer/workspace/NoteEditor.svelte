@@ -349,11 +349,19 @@
       .catch(() => {});
   });
 
+  function docPropertyTags(properties: readonly NoteProperty[]): string[] {
+    const out: string[] = [];
+    for (const prop of properties) {
+      if (prop.type === "tags") out.push(...prop.value);
+    }
+    return out;
+  }
+
   function mergeTagLists(primary: readonly string[], secondary: readonly string[]): string[] {
     const out: string[] = [];
     for (const tag of [...primary, ...secondary]) {
-      const lower = tag.toLowerCase();
-      if (!out.some((existing) => existing.toLowerCase() === lower)) out.push(tag);
+      const lower = tag.normalize("NFC").toUpperCase().toLowerCase();
+      if (!out.some((existing) => existing.normalize("NFC").toUpperCase().toLowerCase() === lower)) out.push(tag);
     }
     return out;
   }
@@ -441,7 +449,12 @@
               render: suggestionRender("Link page"),
             }),
             InlineTags.configure({
-              tags: () => mergeTagLists(spaceTags, doc.allTags),
+              tags: () => mergeTagLists(spaceTags, docPropertyTags(doc.properties)),
+              loadTags: async () => {
+                const loaded = await bridge.workspace.listTags(spaceId);
+                spaceTags = loaded;
+                return mergeTagLists(loaded, docPropertyTags(doc.properties));
+              },
               render: suggestionRender("Tag"),
             }),
             Placeholder.configure({

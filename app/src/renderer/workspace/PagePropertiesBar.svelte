@@ -4,6 +4,7 @@
   import {
     convertPropertyValue,
     defaultPropertyValue,
+    foldTag,
     normalizePropertyKey,
     propertyTypes,
     type NoteProperty,
@@ -272,15 +273,15 @@
   }
 
   function matchingTagsFor(prop: Extract<NoteProperty, { type: "tags" }>): string[] {
-    const query = (chipDrafts[prop.key] ?? "").trim().replace(/^#+/, "").toLowerCase();
+    const query = foldTag((chipDrafts[prop.key] ?? "").trim().replace(/^#+/, ""));
     const prefix: string[] = [];
     const contains: string[] = [];
     for (const tag of spaceTags) {
-      const lower = tag.toLowerCase();
-      if (prop.value.some((existing) => existing.toLowerCase() === lower)) continue;
-      if (query.length === 0 || lower.startsWith(query)) {
+      const folded = foldTag(tag);
+      if (prop.value.some((existing) => foldTag(existing) === folded)) continue;
+      if (query.length === 0 || folded.startsWith(query)) {
         prefix.push(tag);
-      } else if (lower.includes(query)) {
+      } else if (folded.includes(query)) {
         contains.push(tag);
       }
     }
@@ -290,6 +291,7 @@
   function pickTagSuggestion(prop: Extract<NoteProperty, { type: "tags" }>, tag: string): void {
     onset(prop.key, { type: "tags", value: [...prop.value, tag] });
     chipDrafts[prop.key] = "";
+    focusRowControl(prop.key, ".chip-input");
   }
 
   function removeChip(prop: Extract<NoteProperty, { type: "list" | "tags" }>, index: number): void {
@@ -417,7 +419,15 @@
                       }}
                     />
                   {:else if prop.type === "list" || prop.type === "tags"}
-                    <div class="prop-chips">
+                    <div
+                      class="prop-chips"
+                      onfocusout={(event) => {
+                        const next = event.relatedTarget;
+                        if (next instanceof Node && event.currentTarget.contains(next)) return;
+                        addChip(prop);
+                        if (focusedTagKey === prop.key) focusedTagKey = undefined;
+                      }}
+                    >
                       {#each prop.value as item, idx (`${item}:${idx}`)}
                         <span class="prop-chip" class:tag={prop.type === "tags"}>
                           <span>{prop.type === "tags" ? `#${item}` : item}</span>
@@ -458,10 +468,6 @@
                             ) {
                               removeChip(prop, prop.value.length - 1);
                             }
-                          }}
-                          onblur={() => {
-                            addChip(prop);
-                            if (focusedTagKey === prop.key) focusedTagKey = undefined;
                           }}
                         />
                       {:else if prop.value.length === 0}

@@ -94,24 +94,26 @@ test.describe("Page properties", () => {
         await expect(props.getByLabel("status", { exact: true })).toBeVisible();
         await expect(props.getByLabel("status", { exact: true })).toBeFocused();
 
-        // Typing #fi in the body opens the inline Tag menu; picking it inserts a highlighted #fieldwork tag.
+        // Typing #fi in the body opens the inline Tag menu with Space tags plus "Create #fi".
         const body = page.getByRole("textbox", { name: "Page body" });
         await body.click();
         await page.keyboard.type("# Heading");
         await expect(body.locator("h1")).toContainText("Heading");
         await page.keyboard.press("Enter");
-        await page.keyboard.type("Track #fi");
+        await page.keyboard.type("Track (#fi");
         const tagMenu = page.getByRole("listbox", { name: "Tag" });
         await expect(tagMenu).toBeVisible();
+        await expect(tagMenu.getByRole("option", { name: "Create #fi" })).toBeVisible();
         await tagMenu.getByRole("option", { name: "#fieldwork" }).click();
         await expect(body.locator(".inline-tag", { hasText: "#fieldwork" })).toBeVisible();
 
-        // Adding a tags property on Reference also suggests existing Space tags.
+        // Adding a tags property on Reference suggests existing Space tags and supports keyboard Tab selection.
         await page.getByRole("button", { name: "Add property" }).click();
         await page.getByLabel("Property suggestions").getByRole("button", { name: /^tags/ }).click();
         await props.getByLabel("Add to tags").focus();
         await expect(props.getByLabel("Tag suggestions")).toContainText("#fieldwork");
-        await props.getByLabel("Tag suggestions").getByRole("button", { name: "#fieldwork" }).click();
+        await page.keyboard.press("Tab");
+        await page.keyboard.press("Enter");
         await expect(props).toContainText("#fieldwork");
 
         // Return to Field report, rename status -> stage, remove priority, and toggle collapse.
