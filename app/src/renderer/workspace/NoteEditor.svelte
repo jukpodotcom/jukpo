@@ -50,6 +50,7 @@
     onopen,
     oncreatepage,
     layout = "desktop",
+    active = true,
     covered = false,
     header,
     leading,
@@ -71,6 +72,8 @@
     /** Creates an empty Note beside this one, for a page Block, without opening it. */
     oncreatepage?: () => Promise<string | undefined>;
     layout?: "desktop" | "mobile" | "embed";
+    /** True when this editor is in the active pane and should receive window shortcuts like Cmd/Ctrl+F. */
+    active?: boolean;
     /** True while a dialog, such as search, covers the Note; menus open in it give way. */
     covered?: boolean;
     /** Scrolls with the title, above it. */
@@ -517,7 +520,7 @@
   }
 
   function handleWindowKeydown(event: KeyboardEvent): void {
-    if (isEmbed || editor === undefined) return;
+    if (!active || isEmbed || editor === undefined) return;
     const mod = event.metaKey || event.ctrlKey;
     if (!mod || event.altKey || event.shiftKey || event.key.toLowerCase() !== "f") return;
     // A dialog, such as the image link one, keeps its own keys; the bar would open unseen behind it.
@@ -768,6 +771,15 @@
     padding: 3px 4px;
     background: var(--bg-2);
     border-radius: 8px;
+  }
+
+  @container sheet (max-width: 420px) {
+    .toolbar {
+      flex-wrap: nowrap;
+      max-width: 100%;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
   }
 
   .divider {

@@ -1,36 +1,62 @@
-<!-- Curved browser-style tab strip above the floating paper sheet, with drag-to-reorder and context menu. -->
+<!-- Browser-style tab strip with drag-to-reorder, cross-pane drag transfers, split toggle, and context menu. -->
 <script lang="ts">
+  import type { PaneSide } from "../split-layout";
   import { tabNoteId, type TabStrip } from "../tabs";
   import { tooltip } from "../tooltip.svelte";
   import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
 
+  export type DraggedTab = { readonly side: PaneSide; readonly index: number };
+
   let {
     tabs,
     noteInfo,
+    pane = "left",
     inactive = false,
+    activePane = true,
+    split = false,
+    draggingTab,
     onselect,
     onclose,
     oncloseothers,
     onadd,
     onmove,
+    onmoveacross,
+    onsplit,
+    ontogglesplit,
+    ondragtab,
   }: {
     tabs: TabStrip;
     noteInfo: (noteId: string) => { title: string; icon: string | null };
+    pane?: PaneSide;
     inactive?: boolean;
+    activePane?: boolean;
+    split?: boolean;
+    draggingTab?: DraggedTab;
     onselect: (index: number) => void;
     onclose: (index: number) => void;
     oncloseothers: (index: number) => void;
     onadd: () => void;
     onmove: (fromIndex: number, toGap: number) => void;
+    onmoveacross?: (fromSide: PaneSide, fromIndex: number, toGap: number) => void;
+    onsplit?: (index: number) => void;
+    ontogglesplit?: () => void;
+    ondragtab?: (tab: DraggedTab | undefined) => void;
   } = $props();
 
   const tabMime = "application/x-jukpo-tab";
-  const newTabKeys = document.documentElement.dataset.platform === "mac" ? "⌘T" : "Ctrl+T";
+  const mac = document.documentElement.dataset.platform === "mac";
+  const newTabKeys = mac ? "⌘T" : "Ctrl+T";
+  const splitKeys = mac ? "⌘\\" : "Ctrl+\\";
 
-  let dragging = $state<number | undefined>(undefined);
+  let localDragging = $state<number | undefined>(undefined);
   let dropGap = $state<number | undefined>(undefined);
   let menu = $state<{ index: number; label: string; at: { x: number; y: number } } | undefined>(undefined);
+
+  function currentDrag(): DraggedTab | undefined {
+    if (draggingTab !== undefined) return draggingTab;
+    return localDragging !== undefined ? { side: pane, index: localDragging } : undefined;
+  }
 
   function gapAt(container: HTMLElement, x: number): number {
     const items = [...container.querySelectorAll(".tab")];
@@ -42,25 +68,40 @@
   }
 
   function handleDragOver(event: DragEvent & { currentTarget: HTMLElement }): void {
-    if (!event.dataTransfer?.types.includes(tabMime)) return;
+    const drag = currentDrag();
+    if (!event.dataTransfer?.types.includes(tabMime) || drag === undefined) return;
+    if (drag.side !== pane && onmoveacross === undefined) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
     const gap = gapAt(event.currentTarget, event.clientX);
-    dropGap = dragging !== undefined && (gap === dragging || gap === dragging + 1) ? undefined : gap;
+    dropGap = drag.side === pane && (gap === drag.index || gap === drag.index + 1) ? undefined : gap;
   }
 
   function handleDrop(event: DragEvent & { currentTarget: HTMLElement }): void {
-    if (!event.dataTransfer?.types.includes(tabMime) || dragging === undefined) return;
+    const drag = currentDrag();
+    if (!event.dataTransfer?.types.includes(tabMime) || drag === undefined) return;
     event.preventDefault();
     const gap = gapAt(event.currentTarget, event.clientX);
-    const from = dragging;
-    dragging = undefined;
+    localDragging = undefined;
     dropGap = undefined;
-    onmove(from, gap);
+    ondragtab?.(undefined);
+    if (drag.side === pane) {
+      onmove(drag.index, gap);
+    } else {
+      onmoveacross?.(drag.side, drag.index, gap);
+    }
   }
 
   function tabMenuActions(index: number): MenuAction[] {
-    const actions: MenuAction[] = [{ label: "Close tab", icon: "close", run: () => onclose(index) }];
+    const actions: MenuAction[] = [];
+    if (onsplit !== undefined) {
+      actions.push({
+        label: split ? "Move to other pane" : "Split right",
+        icon: "split",
+        run: () => onsplit(index),
+      });
+    }
+    actions.push({ label: "Close tab", icon: "close", run: () => onclose(index) });
     if (tabs.tabs.length > 1) {
       actions.push({ label: "Close other tabs", icon: "close", run: () => oncloseothers(index) });
     }
@@ -70,6 +111,7 @@
 
 <div
   class="bar"
+  class:inactive-pane={!activePane}
   role="presentation"
   ondragover={handleDragOver}
   ondragleave={(event) => {
@@ -81,7 +123,7 @@
   <div
     class="tabs"
     role="tablist"
-    aria-label="Open pages"
+    aria-label={split ? `Open pages (${pane} pane)` : "Open pages"}
     onwheel={(event) => {
       if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
         event.currentTarget.scrollLeft += event.deltaY;
@@ -100,13 +142,15 @@
         draggable="true"
         ondragstart={(event) => {
           menu = undefined;
-          dragging = index;
-          event.dataTransfer?.setData(tabMime, label);
+          localDragging = index;
+          ondragtab?.({ side: pane, index });
+          event.dataTransfer?.setData(tabMime, JSON.stringify({ side: pane, index }));
           if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
         }}
         ondragend={() => {
-          dragging = undefined;
+          localDragging = undefined;
           dropGap = undefined;
+          ondragtab?.(undefined);
         }}
         oncontextmenu={(event) => {
           event.preventDefault();
@@ -151,6 +195,20 @@
   >
     <Icon name="plus" />
   </button>
+
+  {#if ontogglesplit !== undefined}
+    <button
+      type="button"
+      class="split-btn"
+      class:active={split}
+      aria-label={split ? "Close split view" : "Split view"}
+      aria-pressed={split}
+      {@attach tooltip({ label: split ? "Close split view" : "Split view", keys: splitKeys, side: "bottom" })}
+      onclick={ontogglesplit}
+    >
+      <Icon name="split" />
+    </button>
+  {/if}
 </div>
 
 {#if menu !== undefined}
@@ -193,7 +251,7 @@
     flex: 0 1 180px;
     align-items: center;
     width: 180px;
-    min-width: 120px;
+    min-width: 100px;
     height: 26px;
     margin-bottom: 4px;
     padding-right: 6px;
@@ -214,6 +272,10 @@
     color: var(--tx);
     background: var(--bg);
     border-radius: 8px 8px 0 0;
+  }
+
+  .bar.inactive-pane .tab.active {
+    color: var(--tx-3);
   }
 
   .tab.active::before,
@@ -249,15 +311,13 @@
     flex: 1;
     min-width: 0;
     height: 100%;
-    padding: 0 4px 0 14px;
-    font-size: 13px;
+    padding: 0 4px 0 10px;
+    font-size: 12px;
+    font-weight: 500;
     color: inherit;
     text-align: left;
-    background: none;
-  }
-
-  .tab-btn :global(svg) {
-    color: var(--tx-4);
+    background: transparent;
+    border-radius: 7px;
   }
 
   .tab-label {
@@ -268,44 +328,56 @@
 
   .close {
     display: grid;
+    flex: none;
     place-items: center;
-    padding: 3px;
+    width: 18px;
+    height: 18px;
+    padding: 0;
     color: var(--tx-4);
-    background: none;
-    border-radius: 5px;
-    visibility: hidden;
+    background: transparent;
+    border-radius: 4px;
+    opacity: 0;
   }
 
   .tab:hover .close,
   .tab.active .close,
   .close:focus-visible {
-    visibility: visible;
+    opacity: 1;
   }
 
   .close:hover {
     color: var(--tx);
-    background: var(--bg-3);
+    background: color-mix(in srgb, var(--tx) 10%, transparent);
   }
 
-  .close :global(svg) {
-    width: 13px;
-    height: 13px;
-  }
-
-  .add {
+  .add,
+  .split-btn {
     display: grid;
     flex: none;
     place-items: center;
-    margin-bottom: 2px;
-    padding: 5px;
+    width: 24px;
+    height: 24px;
+    margin: 0 0 5px 4px;
+    padding: 0;
     color: var(--tx-3);
-    background: none;
+    background: transparent;
     border-radius: 6px;
   }
 
-  .add:hover {
+  .split-btn {
+    margin-left: auto;
+    margin-right: 4px;
+  }
+
+  .add:hover,
+  .split-btn:hover {
     color: var(--tx);
     background: var(--bg-3);
+  }
+
+  .split-btn.active {
+    color: var(--accent-text);
+    background: var(--accent-tint);
   }
 
   .drop {
@@ -316,7 +388,7 @@
     z-index: 2;
     width: 2px;
     background: var(--accent);
-    border-radius: 1px;
+    border-radius: 2px;
     pointer-events: none;
   }
 

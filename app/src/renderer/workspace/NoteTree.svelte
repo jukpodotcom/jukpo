@@ -17,6 +17,9 @@
     openFolderId,
     overviewOpen = false,
     canEdit,
+    collapsedFolders,
+    ontogglefolder,
+    onexpandfolder,
     onopen,
     onopenfolder,
     oncreatenote,
@@ -33,6 +36,9 @@
     openFolderId?: string;
     overviewOpen?: boolean;
     canEdit: boolean;
+    collapsedFolders?: ReadonlySet<string>;
+    ontogglefolder?: (folderId: string) => void;
+    onexpandfolder?: (folderId: string) => void;
     onopen: (noteId: string, mode: OpenMode) => void;
     onopenfolder?: (folderId: string) => void;
     oncreatenote: (parentId: string | null) => void;
@@ -47,7 +53,8 @@
   const noteSort = createNoteSortPreference();
   const sort = $derived(noteSort.current);
   const sortLabel = $derived(noteSortOptions.find((option) => option.value === sort)?.label ?? "Name (A to Z)");
-  const collapsed = new SvelteSet<string>();
+  const localCollapsed = new SvelteSet<string>();
+  const collapsed = $derived(collapsedFolders ?? localCollapsed);
   let pickedFolderId = $state<string | null>(null);
   let naming = $state<{ parentId: string | null; name: string } | undefined>(undefined);
 
@@ -80,8 +87,18 @@
   );
 
   function toggleCollapsed(folderId: string): void {
-    if (collapsed.has(folderId)) collapsed.delete(folderId);
-    else collapsed.add(folderId);
+    if (ontogglefolder !== undefined) {
+      ontogglefolder(folderId);
+    } else if (localCollapsed.has(folderId)) {
+      localCollapsed.delete(folderId);
+    } else {
+      localCollapsed.add(folderId);
+    }
+  }
+
+  function expandFolder(folderId: string): void {
+    if (onexpandfolder !== undefined) onexpandfolder(folderId);
+    else localCollapsed.delete(folderId);
   }
 
   function clearExpandTimer(): void {
@@ -102,7 +119,7 @@
   function reveal(folderId: string | null): void {
     if (folderId === null) return;
     for (const id of ancestorsOf(folders, folderId)) {
-      collapsed.delete(id);
+      expandFolder(id);
     }
   }
 
@@ -210,7 +227,7 @@
       if (hoverFolderId !== undefined && collapsed.has(hoverFolderId)) {
         expandingFolderId = hoverFolderId;
         expandTimer = window.setTimeout(() => {
-          collapsed.delete(hoverFolderId);
+          expandFolder(hoverFolderId);
           clearExpandTimer();
         }, 550);
       }
@@ -432,7 +449,7 @@
                 if (onopenfolder === undefined) {
                   toggleCollapsed(folder.id);
                 } else {
-                  collapsed.delete(folder.id);
+                  expandFolder(folder.id);
                   onopenfolder(folder.id);
                 }
                 pickedFolderId = folder.id;

@@ -295,6 +295,12 @@ test.describe("Auth screenshots", () => {
       await captureThemes(page, dir, "16-add-menu");
       await page.keyboard.press("Escape");
 
+      await page.keyboard.press("ControlOrMeta+\\");
+      await expect(page.locator('[data-pane="right"]')).toBeVisible();
+      await sidebarNav.getByRole("button", { name: "README", exact: true }).click();
+      await expect(page.locator('[data-pane="right"]').getByLabel("Page title")).toHaveValue("README");
+      await captureThemes(page, dir, "17-split-view");
+
       expect(app.errors).toEqual([]);
     } finally {
       await app.close();

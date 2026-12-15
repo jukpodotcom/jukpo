@@ -20,6 +20,9 @@
     openNoteId,
     openFolderId,
     overviewOpen = false,
+    collapsedFolders,
+    ontogglefolder,
+    onexpandfolder,
     onresize,
     onhide,
     onoverview,
@@ -44,6 +47,9 @@
     openNoteId: string | undefined;
     openFolderId?: string;
     overviewOpen?: boolean;
+    collapsedFolders?: ReadonlySet<string>;
+    ontogglefolder?: (folderId: string) => void;
+    onexpandfolder?: (folderId: string) => void;
     onresize: (width: number) => void;
     onhide: () => void;
     onoverview: () => void;
@@ -142,6 +148,9 @@
       {openFolderId}
       {overviewOpen}
       {canEdit}
+      {collapsedFolders}
+      {ontogglefolder}
+      {onexpandfolder}
       {onopen}
       {onopenfolder}
       {oncreatenote}
