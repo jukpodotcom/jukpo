@@ -1,14 +1,13 @@
 <!-- Space and Folder overview pseudo-page: identity header, search trigger, README card, interactive task rollup, and directory. -->
 <script lang="ts">
-  import { onDestroy } from "svelte";
-  import { SvelteSet } from "svelte/reactivity";
-  import type { Account, Bridge, FolderSummary, NoteSummary, SpaceSummary, SpaceTask } from "../../bridge";
+  import type { Account, Bridge, FolderSummary, NoteSummary, SpaceSummary } from "../../bridge";
   import { formatEdited, roleLabels } from "../format";
   import type { OpenNotes } from "../open-notes";
   import { openModeForEvent, type OpenMode } from "../tabs";
   import { ancestorsOf, findReadme, noteDisplayTitle } from "../tree";
   import Icon from "./Icon.svelte";
-  import NoteEditor from "./NoteEditor.svelte";
+  import OverviewReadmeCard from "./OverviewReadmeCard.svelte";
+  import OverviewTasksSection from "./OverviewTasksSection.svelte";
   import SpaceTile from "./SpaceTile.svelte";
 
   let {
@@ -49,55 +48,15 @@
     onerror: (error: unknown) => void;
   } = $props();
 
-  const README_CLAMP_PX = 320;
-  const OPEN_TASK_LIMIT = 8;
-
   let now = $state(Date.now());
-  let spaceTasks = $state.raw<readonly SpaceTask[]>([]);
-  let showCompleted = $state(false);
-  let showAllOpen = $state(false);
-  let readmeBodyEl = $state<HTMLDivElement | undefined>(undefined);
-  let readmeExpanded = $state(false);
-  let readmeOverflows = $state(false);
   let creatingFolder = $state(false);
   let newFolderName = $state("");
-  const togglingKeys = new SvelteSet<string>();
-  let tasksLoadSeq = 0;
-  let unmounted = false;
-
-  onDestroy(() => {
-    unmounted = true;
-    tasksLoadSeq++;
-  });
 
   $effect(() => {
     void space.id;
     void folder?.id;
-    showCompleted = false;
-    showAllOpen = false;
-    readmeExpanded = false;
     creatingFolder = false;
     newFolderName = "";
-  });
-
-  $effect(() => {
-    void readme?.id;
-    readmeExpanded = false;
-  });
-
-  $effect(() => {
-    const el = readmeBodyEl;
-    if (el == null) {
-      readmeOverflows = false;
-      return;
-    }
-    const measure = () => {
-      readmeOverflows = el.scrollHeight > README_CLAMP_PX;
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
   });
 
   $effect(() => {
@@ -107,33 +66,14 @@
     return () => window.clearInterval(timer);
   });
 
-  $effect(() => {
-    const targetSpaceId = space.id;
-    void tasksVersion;
-    const seq = ++tasksLoadSeq;
-    void openNotes
-      .flushAll()
-      .catch(() => undefined)
-      .then(() => bridge.workspace.listTasks(targetSpaceId))
-      .then((loaded) => {
-        if (!unmounted && seq === tasksLoadSeq && targetSpaceId === space.id) spaceTasks = loaded;
-      })
-      .catch((error: unknown) => {
-        if (!unmounted && seq === tasksLoadSeq && targetSpaceId === space.id) onerror(error);
-      });
-    return () => {
-      tasksLoadSeq++;
-    };
-  });
-
   const parentId = $derived(folder?.id ?? null);
+  const scopeKey = $derived(`${space.id}:${folder?.id ?? ""}`);
   const scopedNotes = $derived(
     folder === undefined
       ? notes
       : notes.filter((note) => note.parentId !== null && ancestorsOf(folders, note.parentId).includes(folder.id)),
   );
   const scopedNoteIds = $derived(new Set(scopedNotes.map((note) => note.id)));
-  const noteById = $derived(new Map(notes.map((note) => [note.id, note])));
   const folderById = $derived(new Map(folders.map((item) => [item.id, item])));
 
   const readme = $derived(findReadme(notes, parentId));
@@ -153,12 +93,6 @@
           .length,
   );
 
-  const scopedTasks = $derived(spaceTasks.filter((task) => scopedNoteIds.has(task.noteId)));
-  const openTasks = $derived(scopedTasks.filter((task) => !task.checked));
-  const doneTasks = $derived(scopedTasks.filter((task) => task.checked));
-  const shownOpenTasks = $derived(showAllOpen ? openTasks : openTasks.slice(0, OPEN_TASK_LIMIT));
-  const hiddenOpenCount = $derived(openTasks.length - shownOpenTasks.length);
-  const visibleTasks = $derived(showCompleted ? [...shownOpenTasks, ...doneTasks] : shownOpenTasks);
   const showRecent = $derived(
     recentNotes.length > 0 && (scopedNotes.length > directNotes.length || scopedNotes.length > 6),
   );
@@ -176,55 +110,6 @@
     newFolderName = "";
     if (trimmed.length === 0) return;
     await oncreatefolder(parentId, trimmed);
-  }
-
-  function taskKey(task: Pick<SpaceTask, "noteId" | "index">): string {
-    return `${task.noteId}:${task.index}`;
-  }
-
-  async function toggleTask(task: SpaceTask): Promise<void> {
-    if (!canEdit) return;
-    const key = taskKey(task);
-    if (togglingKeys.has(key)) return;
-    const targetSpaceId = space.id;
-    tasksLoadSeq++;
-    const nextChecked = !task.checked;
-    togglingKeys.add(key);
-    spaceTasks = spaceTasks.map((item) => (taskKey(item) === key ? { ...item, checked: nextChecked } : item));
-    const titleOf = (noteId: string): string | undefined => {
-      const target = noteById.get(noteId);
-      return target === undefined ? undefined : noteDisplayTitle(target.title);
-    };
-    let persisted = false;
-    try {
-      const handle = await openNotes.acquire(accountId, targetSpaceId, task.noteId);
-      let changed = false;
-      if (handle !== undefined) {
-        try {
-          changed = handle.doc.setTaskChecked(task.index, nextChecked, { expectedText: task.text, titleOf });
-        } finally {
-          handle.release();
-        }
-        if (changed) {
-          await openNotes.flushAll();
-          persisted = true;
-        }
-      }
-      if (!unmounted && targetSpaceId === space.id) {
-        const refreshSeq = ++tasksLoadSeq;
-        const refreshed = await bridge.workspace.listTasks(targetSpaceId);
-        if (!unmounted && refreshSeq === tasksLoadSeq && targetSpaceId === space.id) spaceTasks = refreshed;
-      }
-    } catch (error: unknown) {
-      if (!unmounted && targetSpaceId === space.id) {
-        if (!persisted) {
-          spaceTasks = spaceTasks.map((item) => (taskKey(item) === key ? { ...item, checked: task.checked } : item));
-        }
-        onerror(error);
-      }
-    } finally {
-      togglingKeys.delete(key);
-    }
   }
 
   function folderPath(noteParentId: string | null): string | undefined {
@@ -280,19 +165,17 @@
           <Icon name="compose" />
           <span>New page</span>
         </button>
-        {#if folder !== undefined}
-          <button
-            type="button"
-            class="action"
-            onclick={() => {
-              creatingFolder = true;
-              newFolderName = "";
-            }}
-          >
-            <Icon name="folder-plus" />
-            <span>New folder</span>
-          </button>
-        {/if}
+        <button
+          type="button"
+          class="action"
+          onclick={() => {
+            creatingFolder = true;
+            newFolderName = "";
+          }}
+        >
+          <Icon name="folder-plus" />
+          <span>New folder</span>
+        </button>
         {#if readme === undefined}
           <button type="button" class="action" onclick={() => oncreatenote(parentId, "README")}>
             <Icon name="plus" />
@@ -321,7 +204,7 @@
       <input
         use:focusInput
         type="text"
-        aria-label="New subfolder name"
+        aria-label={folder === undefined ? "New folder name" : "New subfolder name"}
         placeholder="Folder name…"
         bind:value={newFolderName}
         onkeydown={(event) => {
@@ -353,109 +236,35 @@
     </div>
   {:else}
     {#if readme !== undefined}
-      <section class="readme-box" aria-label={readme.title.trim()}>
-        <div class="readme-header">
-          <span class="readme-label">
-            <Icon name="note" icon={readme.icon} />
-            <span>{readme.title.trim()}</span>
-          </span>
-          <button
-            type="button"
-            class="readme-open"
-            onclick={(event) => openFromClick(event, readme.id)}
-            onauxclick={(event) => openFromClick(event, readme.id)}
-          >
-            {canEdit ? "Edit" : "Open"}
-          </button>
-        </div>
-        <div
-          class="readme-body"
-          class:clamped={readmeOverflows && !readmeExpanded}
-          bind:this={readmeBodyEl}
-          onfocusin={(event) => {
-            if (!readmeOverflows || readmeExpanded || readmeBodyEl === undefined) return;
-            if (!(event.target instanceof Element)) return;
-            if (event.target.getBoundingClientRect().bottom > readmeBodyEl.getBoundingClientRect().bottom) {
-              readmeExpanded = true;
-            }
-          }}
-        >
-          {#key `${accountId}:${space.id}:${readme.id}`}
-            <NoteEditor
-              layout="embed"
-              notes={openNotes}
-              {bridge}
-              {accountId}
-              spaceId={space.id}
-              noteId={readme.id}
-              spaceNotes={notes}
-              spaceFolders={folders}
-              canEdit={false}
-              {onerror}
-              {onopen}
-            />
-          {/key}
-        </div>
-        {#if readmeOverflows}
-          <button type="button" class="readme-toggle" onclick={() => (readmeExpanded = !readmeExpanded)}>
-            {readmeExpanded ? "Show less" : "Show more"}
-          </button>
-        {/if}
-      </section>
+      <OverviewReadmeCard
+        {accountId}
+        spaceId={space.id}
+        {readme}
+        {notes}
+        {folders}
+        {openNotes}
+        {bridge}
+        {canEdit}
+        layout="desktop"
+        {onopen}
+        {onerror}
+      />
     {/if}
 
-    {#if scopedTasks.length > 0}
-      <section class="block" aria-labelledby="overview-tasks-heading">
-        <div class="section-head">
-          <div class="section-title">
-            <h2 id="overview-tasks-heading">Tasks</h2>
-            <span class="section-count">{openTasks.length} open</span>
-          </div>
-          {#if doneTasks.length > 0}
-            <button type="button" class="section-toggle" onclick={() => (showCompleted = !showCompleted)}>
-              {showCompleted ? "Hide completed" : `Show ${doneTasks.length} completed`}
-            </button>
-          {/if}
-        </div>
-        {#if visibleTasks.length === 0}
-          <p class="tasks-done">All tasks completed.</p>
-        {:else}
-          <ul class="task-list">
-            {#each visibleTasks as task (`${task.noteId}:${task.index}`)}
-              {@const source = noteById.get(task.noteId)}
-              {@const key = taskKey(task)}
-              {@const label = task.text || "Untitled task"}
-              <li class="task-row" class:checked={task.checked}>
-                <input
-                  type="checkbox"
-                  class="task-check"
-                  checked={task.checked}
-                  disabled={!canEdit || togglingKeys.has(key)}
-                  aria-label={label}
-                  onchange={() => void toggleTask(task)}
-                />
-                <button
-                  type="button"
-                  class="task-link"
-                  onclick={(event) => openFromClick(event, task.noteId)}
-                  onauxclick={(event) => openFromClick(event, task.noteId)}
-                >
-                  <span class="task-text">{label}</span>
-                  {#if source !== undefined}
-                    <span class="task-source">{noteDisplayTitle(source.title)}</span>
-                  {/if}
-                </button>
-              </li>
-            {/each}
-          </ul>
-          {#if hiddenOpenCount > 0 || (showAllOpen && openTasks.length > OPEN_TASK_LIMIT)}
-            <button type="button" class="list-more" onclick={() => (showAllOpen = !showAllOpen)}>
-              {showAllOpen ? "Show fewer open tasks" : `Show all ${openTasks.length} open tasks`}
-            </button>
-          {/if}
-        {/if}
-      </section>
-    {/if}
+    <OverviewTasksSection
+      {accountId}
+      spaceId={space.id}
+      {scopeKey}
+      {scopedNoteIds}
+      {notes}
+      {openNotes}
+      {bridge}
+      {canEdit}
+      {tasksVersion}
+      layout="desktop"
+      {onopen}
+      {onerror}
+    />
 
     {#if showRecent}
       <section class="block" aria-labelledby="overview-recent-heading">
@@ -659,84 +468,6 @@
     white-space: nowrap;
   }
 
-  .readme-box {
-    overflow: hidden;
-    background: var(--bg-2);
-    border-radius: 8px;
-  }
-
-  .readme-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 5px 8px 5px 12px;
-    background: color-mix(in srgb, var(--tx) 4%, var(--bg-2));
-    user-select: none;
-  }
-
-  .readme-label {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-    font-family: var(--mono);
-    font-size: 11.5px;
-    font-weight: 500;
-    color: var(--tx-3);
-  }
-
-  .readme-label :global(svg) {
-    width: 13px;
-    height: 13px;
-    flex: none;
-  }
-
-  .readme-open {
-    display: inline-flex;
-    align-items: center;
-    height: 22px;
-    padding: 0 7px;
-    font-size: 11px;
-    font-weight: 500;
-    color: var(--tx-3);
-    background: transparent;
-    border-radius: 5px;
-  }
-
-  .readme-open:hover {
-    color: var(--tx);
-    background: var(--bg-3);
-  }
-
-  .readme-body {
-    padding: 12px 14px;
-  }
-
-  .readme-body.clamped {
-    max-height: 320px;
-    overflow: clip;
-    mask-image: linear-gradient(to bottom, #000 72%, transparent);
-  }
-
-  .readme-toggle {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: 28px;
-    font-size: 11.5px;
-    font-weight: 500;
-    color: var(--tx-3);
-    background: color-mix(in srgb, var(--tx) 3%, var(--bg-2));
-    border-radius: 0;
-  }
-
-  .readme-toggle:hover {
-    color: var(--tx);
-    background: color-mix(in srgb, var(--tx) 6%, var(--bg-2));
-  }
-
   .new-folder-bar {
     display: flex;
     align-items: center;
@@ -758,57 +489,10 @@
     outline: none;
   }
 
-  .list-more {
-    align-self: flex-start;
-    padding: 4px 8px;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--tx-3);
-    background: transparent;
-    border-radius: 6px;
-  }
-
-  .list-more:hover {
-    color: var(--tx);
-    background: var(--bg-2);
-  }
-
   .block {
     display: flex;
     flex-direction: column;
     gap: 6px;
-  }
-
-  .section-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .section-title {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-  }
-
-  .section-count {
-    font-size: 11.5px;
-    color: var(--tx-4);
-  }
-
-  .section-toggle {
-    padding: 2px 7px;
-    font-size: 11.5px;
-    font-weight: 500;
-    color: var(--tx-3);
-    background: transparent;
-    border-radius: 5px;
-  }
-
-  .section-toggle:hover {
-    color: var(--tx);
-    background: var(--bg-2);
   }
 
   h2 {
@@ -817,88 +501,6 @@
     font-weight: 600;
     letter-spacing: 0.02em;
     color: var(--tx-4);
-  }
-
-  .tasks-done {
-    margin: 0;
-    padding: 7px 10px;
-    font-size: 12.5px;
-    color: var(--tx-4);
-    background: var(--bg-2);
-    border-radius: 7px;
-  }
-
-  .task-list {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .task-row {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    padding: 5px 8px;
-    border-radius: 7px;
-  }
-
-  .task-row:hover {
-    background: var(--bg-2);
-  }
-
-  .task-check {
-    flex: none;
-    width: 14px;
-    height: 14px;
-    margin: 0;
-    accent-color: var(--accent);
-    cursor: pointer;
-  }
-
-  .task-check:disabled {
-    cursor: default;
-  }
-
-  .task-link {
-    display: flex;
-    flex: 1;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 10px;
-    min-width: 0;
-    padding: 0;
-    font-size: 13px;
-    color: var(--tx);
-    text-align: left;
-    background: none;
-  }
-
-  .task-text {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .task-row.checked .task-text {
-    color: var(--tx-4);
-    text-decoration: line-through;
-  }
-
-  .task-source {
-    flex: none;
-    max-width: 40%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 11.5px;
-    color: var(--tx-4);
-  }
-
-  .task-row:hover .task-source {
-    color: var(--tx-3);
   }
 
   .page-list {
