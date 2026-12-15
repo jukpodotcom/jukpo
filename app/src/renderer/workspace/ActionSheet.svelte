@@ -1,7 +1,7 @@
 <!-- Touch bottom sheet of actions or choices (Space, Folder, Page, Sort, or New), kept clear of the home indicator. -->
 <script lang="ts">
   import { tick } from "svelte";
-  import { returnFocus } from "../focus-return";
+  import { returnFocus, scheduleFocusReturn } from "../focus-return";
   import type { MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
 
@@ -28,9 +28,7 @@
 
   function cancel(): void {
     onclose();
-    void tick().then(() => {
-      requestAnimationFrame(() => returnFocus(previous));
-    });
+    void tick().then(() => scheduleFocusReturn(previous));
   }
 
   function choose(action: MenuAction): void {
