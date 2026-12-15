@@ -1,4 +1,4 @@
-<!-- Collapsible Page properties editor bar for Desktop and Mobile, bound to a NoteDoc's Y.Map("properties"). -->
+<!-- Compact Obsidian-style Page properties bar for Desktop and Mobile, bound to NoteDoc's Y.Map("properties"). -->
 <script lang="ts">
   import { tick } from "svelte";
   import {
@@ -9,10 +9,12 @@
     type PropertyType,
     type PropertyValue,
   } from "@jukpo/core/note-doc";
-  import type { NoteSummary } from "../../bridge";
+  import type { NoteSummary, PropertyKeySuggestion } from "../../bridge";
   import type { OpenMode } from "../tabs";
   import { noteDisplayTitle } from "../tree";
-  import Icon from "./Icon.svelte";
+  import ActionSheet from "./ActionSheet.svelte";
+  import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
+  import Icon, { type UiIconName } from "./Icon.svelte";
 
   let {
     layout,
@@ -20,6 +22,7 @@
     spaceNotes,
     selfNoteId,
     canEdit,
+    listKeys,
     onset,
     onrename,
     ondelete,
@@ -30,6 +33,7 @@
     spaceNotes: readonly NoteSummary[];
     selfNoteId: string;
     canEdit: boolean;
+    listKeys?: () => Promise<PropertyKeySuggestion[]>;
     onset: (key: string, value: PropertyValue) => void;
     onrename: (oldKey: string, newKey: string) => boolean;
     ondelete: (key: string) => void;
@@ -46,6 +50,16 @@
     page: "Page link",
   };
 
+  const typeIcons: Record<PropertyType, UiIconName> = {
+    text: "prop-text",
+    number: "prop-number",
+    checkbox: "prop-checkbox",
+    date: "prop-date",
+    list: "prop-list",
+    tags: "prop-tags",
+    page: "link",
+  };
+
   const panelId = $props.id();
   let expanded = $state(true);
   let adding = $state(false);
@@ -54,6 +68,25 @@
   let addError = $state<string | undefined>(undefined);
   let newKeyInput = $state<HTMLInputElement | null>(null);
   let chipDrafts = $state<Record<string, string>>({});
+  let spaceSuggestions = $state.raw<PropertyKeySuggestion[]>([]);
+  let suggestionSeq = 0;
+  let menuTarget = $state.raw<{ prop: NoteProperty; at: { x: number; y: number } } | undefined>(undefined);
+
+  const builtInSuggestions: readonly PropertyKeySuggestion[] = [{ key: "tags", type: "tags" }];
+
+  const filteredSuggestions = $derived.by((): PropertyKeySuggestion[] => {
+    const query = newKey.trim().toLowerCase();
+    const combined: PropertyKeySuggestion[] = [];
+    for (const item of [...spaceSuggestions, ...builtInSuggestions]) {
+      const lower = item.key.toLowerCase();
+      if (properties.some((prop) => prop.key.toLowerCase() === lower)) continue;
+      if (combined.some((entry) => entry.key.toLowerCase() === lower)) continue;
+      if (query.length > 0 && !lower.includes(query)) continue;
+      combined.push(item);
+      if (combined.length >= 6) break;
+    }
+    return combined;
+  });
 
   const linkablePages = $derived(
     spaceNotes
@@ -64,17 +97,28 @@
 
   const pageTitleById = $derived(new Map(linkablePages.map((page) => [page.id, page.title])));
 
-  function isPropertyType(value: string): value is PropertyType {
-    return propertyTypes.some((candidate) => candidate === value);
-  }
-
   function openAdd(): void {
     expanded = true;
     adding = true;
     newKey = "";
     newType = "text";
     addError = undefined;
+    if (listKeys !== undefined) {
+      const seq = ++suggestionSeq;
+      void listKeys()
+        .then((keys) => {
+          if (seq === suggestionSeq) spaceSuggestions = keys;
+        })
+        .catch(() => {});
+    }
     void tick().then(() => newKeyInput?.focus());
+  }
+
+  function applySuggestion(suggestion: PropertyKeySuggestion): void {
+    onset(suggestion.key, defaultPropertyValue(suggestion.type));
+    adding = false;
+    newKey = "";
+    addError = undefined;
   }
 
   function cancelAdd(): void {
@@ -101,8 +145,7 @@
   }
 
   function handleRename(oldKey: string, input: HTMLInputElement): void {
-    const raw = input.value;
-    const normalized = normalizePropertyKey(raw);
+    const normalized = normalizePropertyKey(input.value);
     if (normalized === undefined || normalized === oldKey) {
       input.value = oldKey;
       return;
@@ -112,9 +155,28 @@
     }
   }
 
-  function handleTypeChange(key: string, next: string): void {
-    if (!isPropertyType(next)) return;
-    onset(key, defaultPropertyValue(next));
+  function openPropMenu(prop: NoteProperty, trigger: HTMLElement): void {
+    const rect = trigger.getBoundingClientRect();
+    menuTarget = { prop, at: { x: rect.left, y: rect.bottom + 4 } };
+  }
+
+  function menuActionsFor(prop: NoteProperty): MenuAction[] {
+    const typeItems: MenuAction[] = propertyTypes.map((option) => ({
+      label: typeLabels[option],
+      icon: typeIcons[option],
+      checked: prop.type === option,
+      run: () => {
+        if (option !== prop.type) onset(prop.key, defaultPropertyValue(option));
+      },
+    }));
+    typeItems.push({
+      label: "Remove property",
+      icon: "trash",
+      destructive: true,
+      dividerBefore: true,
+      run: () => ondelete(prop.key),
+    });
+    return typeItems;
   }
 
   function addChip(prop: Extract<NoteProperty, { type: "list" | "tags" }>): void {
@@ -136,46 +198,33 @@
 
 {#if properties.length > 0 || adding}
   <section class="properties" class:mobile={layout === "mobile"} aria-label="Page properties">
-    <div class="prop-header">
-      <button
-        type="button"
-        class="prop-toggle"
-        aria-expanded={expanded}
-        aria-controls={panelId}
-        onclick={() => (expanded = !expanded)}
-      >
-        <span class="prop-chevron" class:open={expanded} aria-hidden="true"><Icon name="chevron" /></span>
-        <span>Properties</span>
-        {#if properties.length > 0}
-          <span class="prop-count">{properties.length}</span>
-        {/if}
-      </button>
-      {#if canEdit && !adding}
-        <button type="button" class="prop-add-inline" onclick={openAdd}>
-          <Icon name="plus" />
-          <span>Add property</span>
-        </button>
-      {/if}
-    </div>
+    <button
+      type="button"
+      class="prop-toggle"
+      aria-expanded={expanded}
+      aria-controls={panelId}
+      onclick={() => (expanded = !expanded)}
+    >
+      <span class="prop-chevron" class:open={expanded} aria-hidden="true"><Icon name="chevron" /></span>
+      <span>Properties{properties.length > 0 ? ` (${properties.length})` : ""}</span>
+    </button>
 
     {#if expanded}
-      <div id={panelId} class="prop-body">
+      <div id={panelId} class="prop-panel">
         {#if properties.length > 0}
           <div class="prop-list" role="list">
             {#each properties as prop (prop.key)}
               <div class="prop-row" role="listitem">
                 <div class="prop-key-col">
                   {#if canEdit}
-                    <select
-                      class="prop-type"
-                      aria-label="Type for {prop.key}"
-                      value={prop.type}
-                      onchange={(event) => handleTypeChange(prop.key, event.currentTarget.value)}
+                    <button
+                      type="button"
+                      class="prop-type-btn"
+                      aria-label="Options for property {prop.key}"
+                      onclick={(event) => openPropMenu(prop, event.currentTarget)}
                     >
-                      {#each propertyTypes as option (option)}
-                        <option value={option}>{typeLabels[option]}</option>
-                      {/each}
-                    </select>
+                      <Icon name={typeIcons[prop.type]} />
+                    </button>
                     <input
                       type="text"
                       class="prop-key-input"
@@ -193,18 +242,8 @@
                       }}
                     />
                   {:else}
-                    <span class="prop-type-static">{typeLabels[prop.type]}</span>
+                    <span class="prop-type-icon" aria-hidden="true"><Icon name={typeIcons[prop.type]} /></span>
                     <span class="prop-key-static">{prop.key}</span>
-                  {/if}
-                  {#if canEdit && layout === "mobile"}
-                    <button
-                      type="button"
-                      class="prop-remove"
-                      aria-label="Remove property {prop.key}"
-                      onclick={() => ondelete(prop.key)}
-                    >
-                      <Icon name="close" />
-                    </button>
                   {/if}
                 </div>
 
@@ -214,7 +253,7 @@
                       type="text"
                       class="prop-input"
                       aria-label={prop.key}
-                      placeholder={canEdit ? "Empty" : ""}
+                      placeholder={canEdit ? "Value" : ""}
                       readonly={!canEdit}
                       value={prop.value}
                       oninput={(event) => onset(prop.key, { type: "text", value: event.currentTarget.value })}
@@ -225,7 +264,7 @@
                       step="any"
                       class="prop-input"
                       aria-label={prop.key}
-                      placeholder={canEdit ? "Empty" : ""}
+                      placeholder={canEdit ? "Value" : ""}
                       readonly={!canEdit}
                       value={prop.value ?? ""}
                       oninput={(event) => {
@@ -247,7 +286,6 @@
                         checked={prop.value}
                         onchange={(event) => onset(prop.key, { type: "checkbox", value: event.currentTarget.checked })}
                       />
-                      <span>{prop.value ? "Checked" : "Unchecked"}</span>
                     </label>
                   {:else if prop.type === "date"}
                     <input
@@ -345,17 +383,6 @@
                     </div>
                   {/if}
                 </div>
-
-                {#if canEdit && layout === "desktop"}
-                  <button
-                    type="button"
-                    class="prop-remove"
-                    aria-label="Remove property {prop.key}"
-                    onclick={() => ondelete(prop.key)}
-                  >
-                    <Icon name="close" />
-                  </button>
-                {/if}
               </div>
             {/each}
           </div>
@@ -391,7 +418,22 @@
             {#if addError !== undefined}
               <p class="add-error" role="alert">{addError}</p>
             {/if}
+            {#if filteredSuggestions.length > 0}
+              <div class="suggestions" aria-label="Property suggestions">
+                {#each filteredSuggestions as suggestion (suggestion.key)}
+                  <button type="button" class="suggestion-chip" onclick={() => applySuggestion(suggestion)}>
+                    <span class="suggestion-icon" aria-hidden="true"><Icon name={typeIcons[suggestion.type]} /></span>
+                    <span>{suggestion.key}</span>
+                  </button>
+                {/each}
+              </div>
+            {/if}
           </form>
+        {:else if canEdit}
+          <button type="button" class="prop-add-row" onclick={openAdd}>
+            <Icon name="plus" />
+            <span>Add property</span>
+          </button>
         {/if}
       </div>
     {/if}
@@ -405,65 +447,85 @@
   </div>
 {/if}
 
+{#if menuTarget !== undefined}
+  {@const target = menuTarget}
+  {#if layout === "mobile"}
+    <ActionSheet
+      label={target.prop.key}
+      actions={menuActionsFor(target.prop)}
+      onclose={() => (menuTarget = undefined)}
+    />
+  {:else}
+    <ContextMenu
+      label="Options for {target.prop.key}"
+      at={target.at}
+      actions={menuActionsFor(target.prop)}
+      onclose={() => (menuTarget = undefined)}
+    />
+  {/if}
+{/if}
+
 <style>
   .prop-empty-trigger {
-    margin: -6px 0 14px;
+    margin: -8px 0 12px;
   }
 
-  .prop-add-quiet {
+  .prop-add-quiet,
+  .prop-add-row {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 4px 8px;
-    margin-left: -8px;
-    font-size: 12.5px;
+    gap: 6px;
+    padding: 3px 6px;
+    font-size: 12px;
     font-weight: 500;
     color: var(--tx-4);
     background: transparent;
-    border-radius: 6px;
+    border-radius: 5px;
   }
 
-  .prop-add-quiet:hover {
+  .prop-add-quiet {
+    margin-left: -6px;
+  }
+
+  .prop-add-row {
+    align-self: flex-start;
+    margin-top: 2px;
+    margin-left: -2px;
+  }
+
+  .prop-add-quiet:hover,
+  .prop-add-row:hover {
     color: var(--tx-2);
-    background: var(--bg-2);
+    background: var(--bg-3);
   }
 
-  .prop-add-quiet :global(svg) {
-    width: 13px;
-    height: 13px;
+  .prop-add-quiet :global(svg),
+  .prop-add-row :global(svg) {
+    width: 12px;
+    height: 12px;
   }
 
   .properties {
-    container-type: inline-size;
-    margin: 0 0 18px;
-    padding: 8px 10px;
-    background: var(--bg-2);
-    border-radius: 10px;
-  }
-
-  .prop-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
+    margin: -4px 0 14px;
   }
 
   .prop-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 3px 6px;
-    margin-left: -6px;
-    font-size: 12px;
+    gap: 5px;
+    padding: 2px 4px;
+    margin: 0 0 4px -4px;
+    font-size: 11px;
     font-weight: 600;
-    color: var(--tx-3);
+    letter-spacing: 0.02em;
+    color: var(--tx-4);
     background: transparent;
-    border-radius: 6px;
+    border-radius: 5px;
   }
 
   .prop-toggle:hover {
     color: var(--tx-2);
-    background: var(--bg-3);
+    background: var(--bg-2);
   }
 
   .prop-chevron {
@@ -476,93 +538,75 @@
   }
 
   .prop-chevron :global(svg) {
-    width: 12px;
-    height: 12px;
+    width: 11px;
+    height: 11px;
   }
 
-  .prop-count {
-    padding: 0 6px;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--tx-3);
-    background: var(--bg-3);
-    border-radius: 999px;
-  }
-
-  .prop-add-inline {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 3px 8px;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--tx-3);
-    background: transparent;
-    border-radius: 6px;
-  }
-
-  .prop-add-inline:hover {
-    color: var(--tx);
-    background: var(--bg-3);
-  }
-
-  .prop-add-inline :global(svg) {
-    width: 12px;
-    height: 12px;
-  }
-
-  .prop-body {
+  .prop-panel {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    margin-top: 6px;
+    gap: 2px;
+    padding: 6px 8px;
+    background: var(--bg-2);
+    border-radius: 8px;
   }
 
   .prop-list {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 1px;
   }
 
   .prop-row {
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 30px;
+    min-height: 26px;
   }
 
   .prop-key-col {
     display: flex;
     align-items: center;
-    gap: 6px;
-    width: clamp(140px, 38%, 210px);
+    gap: 4px;
+    width: clamp(100px, 34%, 170px);
     flex: none;
     min-width: 0;
   }
 
-  .prop-type {
+  .prop-type-btn,
+  .prop-type-icon {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
     flex: none;
-    width: 78px;
-    height: 26px;
-    padding: 0 4px;
-    font-size: 11.5px;
-    color: var(--tx-3);
+    color: var(--tx-4);
+    background: transparent;
+    border-radius: 4px;
+  }
+
+  .prop-type-btn:hover {
+    color: var(--tx-2);
     background: var(--bg-3);
-    border: none;
-    border-radius: 5px;
+  }
+
+  .prop-type-btn :global(svg),
+  .prop-type-icon :global(svg) {
+    width: 13px;
+    height: 13px;
   }
 
   .prop-key-input {
     flex: 1;
     min-width: 0;
-    height: 26px;
-    padding: 0 6px;
+    height: 24px;
+    padding: 0 4px;
     font-size: 12.5px;
     font-weight: 500;
-    color: var(--tx-2);
+    color: var(--tx-3);
     background: transparent;
     border: none;
-    border-radius: 5px;
+    border-radius: 4px;
   }
 
   .prop-key-input:hover,
@@ -572,21 +616,13 @@
     outline: none;
   }
 
-  .prop-type-static {
-    flex: none;
-    padding: 2px 6px;
-    font-size: 11px;
-    color: var(--tx-3);
-    background: var(--bg-3);
-    border-radius: 5px;
-  }
-
   .prop-key-static {
     flex: 1;
     min-width: 0;
+    padding: 0 4px;
     font-size: 12.5px;
     font-weight: 500;
-    color: var(--tx-2);
+    color: var(--tx-3);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -602,13 +638,17 @@
   .prop-input {
     width: 100%;
     min-width: 0;
-    height: 28px;
-    padding: 0 8px;
-    font-size: 13px;
+    height: 24px;
+    padding: 0 6px;
+    font-size: 12.5px;
     color: var(--tx);
     background: transparent;
     border: none;
-    border-radius: 6px;
+    border-radius: 5px;
+  }
+
+  .prop-input::placeholder {
+    color: var(--tx-4);
   }
 
   .prop-input:hover:not(:read-only),
@@ -625,16 +665,13 @@
   .prop-check {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
     padding: 0 6px;
-    font-size: 13px;
-    color: var(--tx-2);
     cursor: pointer;
   }
 
   .prop-check input {
-    width: 15px;
-    height: 15px;
+    width: 14px;
+    height: 14px;
     accent-color: var(--accent);
   }
 
@@ -642,19 +679,19 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     width: 100%;
     min-width: 0;
-    padding: 2px 4px;
+    padding: 1px 4px;
   }
 
   .prop-chip {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 3px;
     max-width: 100%;
-    padding: 2px 8px;
-    font-size: 12px;
+    padding: 1px 7px;
+    font-size: 11.5px;
     font-weight: 500;
     color: var(--tx-2);
     background: var(--bg-3);
@@ -669,9 +706,9 @@
   .chip-remove {
     display: inline-grid;
     place-items: center;
-    width: 16px;
-    height: 16px;
-    margin-right: -4px;
+    width: 14px;
+    height: 14px;
+    margin-right: -3px;
     padding: 0;
     color: inherit;
     background: transparent;
@@ -685,47 +722,51 @@
   }
 
   .chip-remove :global(svg) {
-    width: 10px;
-    height: 10px;
+    width: 9px;
+    height: 9px;
   }
 
   .chip-input {
     flex: 1;
-    min-width: 84px;
-    height: 24px;
+    min-width: 64px;
+    height: 22px;
     padding: 0 4px;
-    font-size: 12.5px;
+    font-size: 12px;
     color: var(--tx);
     background: transparent;
     border: none;
     outline: none;
   }
 
+  .chip-input::placeholder {
+    color: var(--tx-4);
+  }
+
   .prop-page {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     width: 100%;
   }
 
   .prop-select {
     flex: 1;
-    min-width: 120px;
+    min-width: 90px;
     background: var(--bg-3);
   }
 
   .prop-page-link {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     max-width: 100%;
-    padding: 3px 8px;
-    font-size: 12.5px;
+    padding: 2px 7px;
+    font-size: 12px;
     font-weight: 500;
     color: var(--accent-text);
     background: var(--accent-tint);
-    border-radius: 6px;
+    border-radius: 5px;
   }
 
   .prop-page-link span {
@@ -735,36 +776,15 @@
   }
 
   .prop-page-link :global(svg) {
-    width: 13px;
-    height: 13px;
+    width: 12px;
+    height: 12px;
     flex: none;
   }
 
   .prop-empty {
     padding: 0 6px;
-    font-size: 12.5px;
+    font-size: 12px;
     color: var(--tx-4);
-  }
-
-  .prop-remove {
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    flex: none;
-    color: var(--tx-4);
-    background: transparent;
-    border-radius: 5px;
-  }
-
-  .prop-remove:hover {
-    color: var(--tx);
-    background: var(--bg-3);
-  }
-
-  .prop-remove :global(svg) {
-    width: 13px;
-    height: 13px;
   }
 
   .add-form {
@@ -772,45 +792,46 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
+    margin-top: 4px;
     padding-top: 6px;
     border-top: 1px solid var(--bg-3);
   }
 
   .add-key {
     flex: 1;
-    min-width: 120px;
-    height: 30px;
+    min-width: 110px;
+    height: 26px;
     padding: 0 8px;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--tx);
     background: var(--bg-3);
     border: none;
-    border-radius: 6px;
+    border-radius: 5px;
   }
 
   .add-type {
-    height: 30px;
-    padding: 0 8px;
-    font-size: 12.5px;
+    height: 26px;
+    padding: 0 6px;
+    font-size: 12px;
     color: var(--tx-2);
     background: var(--bg-3);
     border: none;
-    border-radius: 6px;
+    border-radius: 5px;
   }
 
   .add-actions {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
   }
 
   .add-submit,
   .add-cancel {
-    height: 30px;
-    padding: 0 10px;
-    font-size: 12.5px;
+    height: 26px;
+    padding: 0 9px;
+    font-size: 12px;
     font-weight: 500;
-    border-radius: 6px;
+    border-radius: 5px;
   }
 
   .add-submit {
@@ -819,96 +840,75 @@
   }
 
   .add-cancel {
-    color: var(--tx-2);
+    color: var(--tx-3);
     background: var(--bg-3);
   }
 
   .add-error {
     flex-basis: 100%;
     margin: 0;
-    font-size: 12px;
+    font-size: 11.5px;
     color: var(--ember-text);
   }
 
-  @container (max-width: 380px) {
-    .prop-list {
-      gap: 8px;
-    }
+  .suggestions {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
 
-    .prop-row {
-      flex-wrap: wrap;
-      gap: 4px 6px;
-      padding-bottom: 6px;
-      border-bottom: 1px solid var(--bg-3);
-    }
+  .suggestion-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    font-size: 11.5px;
+    color: var(--tx-2);
+    background: var(--bg-3);
+    border-radius: 999px;
+  }
 
-    .prop-row:last-child {
-      padding-bottom: 0;
-      border-bottom: none;
-    }
+  .suggestion-chip:hover {
+    color: var(--tx);
+    background: var(--bg-4);
+  }
 
-    .prop-key-col {
-      width: auto;
-      flex: 1 1 0;
-    }
+  .suggestion-icon {
+    display: inline-flex;
+    color: var(--tx-4);
+  }
 
-    .prop-val-col {
-      order: 3;
-      flex-basis: 100%;
-    }
+  .suggestion-icon :global(svg) {
+    width: 11px;
+    height: 11px;
   }
 
   .prop-empty-trigger.mobile .prop-add-quiet {
-    min-height: 36px;
-    font-size: 13.5px;
-  }
-
-  .properties.mobile {
-    padding: 10px 12px;
-  }
-
-  .properties.mobile .prop-list {
-    gap: 10px;
+    min-height: 32px;
+    font-size: 12.5px;
   }
 
   .properties.mobile .prop-row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid var(--bg-3);
+    min-height: 32px;
   }
 
-  .properties.mobile .prop-row:last-child {
-    padding-bottom: 0;
-    border-bottom: none;
+  .properties.mobile .prop-type-btn {
+    width: 28px;
+    height: 28px;
   }
 
-  .properties.mobile .prop-key-col {
-    width: 100%;
-  }
-
-  .properties.mobile .prop-type,
-  .properties.mobile .prop-key-input {
-    height: 34px;
+  .properties.mobile .prop-key-input,
+  .properties.mobile .prop-input {
+    height: 30px;
     font-size: 13.5px;
   }
 
-  .properties.mobile .prop-input,
   .properties.mobile .add-key,
   .properties.mobile .add-type,
   .properties.mobile .add-submit,
   .properties.mobile .add-cancel {
-    height: 38px;
-    font-size: 14px;
-  }
-
-  .properties.mobile .prop-input {
-    background: var(--bg-3);
-  }
-
-  .properties.mobile .prop-remove {
-    width: 34px;
     height: 34px;
+    font-size: 13px;
   }
 </style>

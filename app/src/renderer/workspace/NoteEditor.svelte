@@ -687,6 +687,7 @@
           {spaceNotes}
           selfNoteId={noteId}
           canEdit={editable}
+          listKeys={() => bridge.workspace.listPropertyKeys(spaceId)}
           onset={propertyActions.set}
           onrename={propertyActions.rename}
           ondelete={propertyActions.remove}

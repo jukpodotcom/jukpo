@@ -1,6 +1,7 @@
 // Materialized Page property index (`note_properties`) synced inside each Note write transaction, writing only
 // changed keys so offline Space-wide property queries stay fast without decoding every NoteDoc.
-import { NoteDoc, type NoteProperty, type PropertyValue } from "@jukpo/core/note-doc";
+import { NoteDoc, type NoteProperty, type PropertyType, type PropertyValue } from "@jukpo/core/note-doc";
+import type { PropertyKeySuggestion } from "../../bridge";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 import { bytesCol, nullableNumberCol, nullableStringCol, stringCol } from "./schema";
 
@@ -193,6 +194,43 @@ export async function listSpaceProperties(driver: SqlDriver, spaceId: string): P
   for (const row of rows) {
     const decoded = decodeStoredRow(row);
     if (decoded !== undefined) out.push(decoded);
+  }
+  return out;
+}
+
+function isPropertyType(value: string): value is PropertyType {
+  return (
+    value === "text" ||
+    value === "number" ||
+    value === "checkbox" ||
+    value === "date" ||
+    value === "list" ||
+    value === "tags" ||
+    value === "page"
+  );
+}
+
+/** Lists distinct property keys used across live Pages in a Space, with each key's most common type. */
+export async function listSpacePropertyKeys(driver: SqlDriver, spaceId: string): Promise<PropertyKeySuggestion[]> {
+  const rows = await driver.query(
+    `select p.key as key, p.type as type, count(*) as uses
+     from note_properties p
+     join notes n on n.space_id = p.space_id and n.id = p.note_id
+     where p.space_id = ? and n.deleted_at is null and n.erased = 0
+     group by p.key collate nocase, p.type
+     order by uses desc, p.key collate nocase asc`,
+    [spaceId],
+  );
+  const seen = new Set<string>();
+  const out: PropertyKeySuggestion[] = [];
+  for (const row of rows) {
+    const key = stringCol(row, "key");
+    const type = stringCol(row, "type");
+    if (!isPropertyType(type)) continue;
+    const lower = key.toLowerCase();
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+    out.push({ key, type });
   }
   return out;
 }

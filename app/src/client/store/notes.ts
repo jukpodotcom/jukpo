@@ -1,12 +1,13 @@
 // CRDT-primary Note persistence, SQL projections, remote merges, and atomic outbox queueing.
 // Every write that changes a Note's body also replaces its materialized links, Attachment references, tasks, and search entry.
 import { emptyNoteState, NoteDoc } from "@jukpo/core/note-doc";
-import type { RecentPage, RecentPageEditor, RecentPageFilter } from "../../bridge";
+import type { PropertyKeySuggestion, RecentPage, RecentPageEditor, RecentPageFilter } from "../../bridge";
 import { normalizeSpaceColor } from "../../space-look";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 import {
   dropNotePropertiesTx,
   listSpaceProperties,
+  listSpacePropertyKeys,
   storeNotePropertiesTx,
   type StoredNoteProperty,
 } from "./note-properties";
@@ -63,6 +64,8 @@ export type NotesStore = {
   tasks(spaceId: string): Promise<StoredTask[]>;
   /** Projected structured properties across all non-deleted, non-erased Pages in the Space. */
   properties(spaceId: string): Promise<StoredNoteProperty[]>;
+  /** Distinct property keys used across live Pages in the Space, with each key's most common type. */
+  propertyKeys(spaceId: string): Promise<PropertyKeySuggestion[]>;
   /** Most recently updated Pages across all Spaces held by `accountIds`, deduplicated per Page. */
   recentAcrossSpaces(accountIds: readonly string[], limit: number, filter?: RecentPageFilter): Promise<RecentPage[]>;
   saveLocalUpdate(
@@ -191,6 +194,10 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
 
     async properties(spaceId) {
       return listSpaceProperties(driver, spaceId);
+    },
+
+    async propertyKeys(spaceId) {
+      return listSpacePropertyKeys(driver, spaceId);
     },
 
     async recentAcrossSpaces(accountIds, limit, filter = "all") {

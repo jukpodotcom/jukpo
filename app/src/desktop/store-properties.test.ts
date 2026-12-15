@@ -74,6 +74,17 @@ describe("note_properties SQLite projection", () => {
       // Page-link property is also indexed in backlinks (`note_links`).
       expect((await store.notes.linkedFrom(spaceId, target.id)).map((n) => n.id)).toEqual([page.id]);
 
+      // Space-wide property key suggestions return distinct keys and their types.
+      expect(await store.notes.propertyKeys(spaceId)).toEqual([
+        { key: "due", type: "date" },
+        { key: "owners", type: "list" },
+        { key: "ready", type: "checkbox" },
+        { key: "related", type: "page" },
+        { key: "score", type: "number" },
+        { key: "status", type: "text" },
+        { key: "tags", type: "tags" },
+      ]);
+
       // Updating one key and deleting another updates only those keys.
       const loaded = await store.notes.get(spaceId, page.id);
       const delta2 = editNote(loaded?.state ?? emptyNoteState, (doc) => {

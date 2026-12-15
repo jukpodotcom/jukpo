@@ -83,6 +83,13 @@ test.describe("Page properties", () => {
         await expect(page.getByLabel("Page title")).toHaveValue("Reference");
         await expect(page.getByRole("region", { name: "Linked from" })).toContainText("Field report");
 
+        // On Reference, Add property suggests keys already used in this Space (e.g. status, tags).
+        await page.getByRole("button", { name: "Add property" }).click();
+        const suggestions = page.getByLabel("Property suggestions");
+        await expect(suggestions).toContainText("status");
+        await suggestions.getByRole("button", { name: /^status/ }).click();
+        await expect(props.getByLabel("status", { exact: true })).toBeVisible();
+
         // Return to Field report, rename status -> stage, remove priority, and toggle collapse.
         await sidebar.getByRole("button", { name: "Field report", exact: true }).click();
         await expect(props).toBeVisible();
@@ -91,7 +98,8 @@ test.describe("Page properties", () => {
         await keyInput.press("Enter");
         await expect(props.getByLabel("stage", { exact: true })).toHaveValue("Draft");
 
-        await props.getByRole("button", { name: "Remove property priority" }).click();
+        await props.getByRole("button", { name: "Options for property priority" }).click();
+        await page.getByRole("menuitem", { name: "Remove property" }).click();
         await expect(props.getByLabel("priority", { exact: true })).toHaveCount(0);
 
         await props.getByRole("button", { name: /^Properties/ }).click();
