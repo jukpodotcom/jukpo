@@ -17,7 +17,14 @@ import {
   type UserKeys,
 } from "@jukpo/core";
 import { ATTACHMENT_HEADERS, sealAttachment } from "@jukpo/core/attachment";
-import { applyEntry, entryToWire, openKeys, parseNumberedEntry, writeOpenEntry } from "@jukpo/core/membership";
+import {
+  applyEntry,
+  entryToWire,
+  openKeys,
+  parseNumberedEntry,
+  writeEntry,
+  writeOpenEntry,
+} from "@jukpo/core/membership";
 import {
   nameDocument,
   openRecord,
@@ -224,6 +231,23 @@ describe("spaces and listing", () => {
       body: { entry: { ...badSigEntry, signature: encodeBase64(randomBytes(64)) } },
     });
     expect(tamperedSig.status).toBe(400);
+
+    // Only an opening entry can create a Space; a later change signed by its would-be Owner is refused.
+    const opening = await writeOpenEntry(otherSpace, alex);
+    const alexKeys = { signing: alex.keys.signing.publicKey, encryption: alex.keys.encryption.publicKey };
+    const opened = await applyEntry(otherSpace, undefined, opening.entry, (id) =>
+      id === alex.id ? alexKeys : undefined,
+    );
+    if (!opened.ok) throw new Error(opened.reason);
+    const rekey = await writeEntry(opened.membership, { type: "rekey" }, alex.keys, opening.key);
+    const laterChange = await server.request(`/spaces/${otherSpace}`, {
+      method: "PUT",
+      token: alex.token,
+      body: { entry: entryToWire(rekey.entry) },
+    });
+    expect(laterChange.status).toBe(400);
+    expect(parseRefusal(await laterChange.json())?.error).toBe("bad-request");
+    expect((await sql`select 1 from spaces where id = ${otherSpace}`).length).toBe(0);
 
     expect((await server.request("/spaces/not-a-uuid", { method: "PUT", token: alex.token, body: {} })).status).toBe(
       400,
