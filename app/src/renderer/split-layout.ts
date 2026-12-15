@@ -1,7 +1,6 @@
 // Pure two-pane split layout state machine built over TabStrip: enforces single/split invariants and tab transfers.
 import { emptyHistory, pushHistory, type NavHistory } from "./nav-history";
 import {
-  activeHistory,
   activeNoteId,
   addEmptyTab,
   closeOtherTabs,
@@ -21,10 +20,17 @@ export type PaneSide = "left" | "right";
 
 export type SpaceLayout = {
   readonly left: TabStrip;
+  readonly leftId: number;
   readonly right: TabStrip | undefined;
+  readonly rightId: number | undefined;
   readonly activePane: PaneSide;
   readonly splitRatio: number;
 };
+
+let nextPaneId = 1;
+function mintPaneId(): number {
+  return nextPaneId++;
+}
 
 export const SPLIT_MIN_RATIO = 0.25;
 export const SPLIT_DEFAULT_RATIO = 0.5;
@@ -35,8 +41,19 @@ export function clampSplitRatio(ratio: number): number {
   return Math.max(SPLIT_MIN_RATIO, Math.min(SPLIT_MAX_RATIO, Math.round(ratio * 1000) / 1000));
 }
 
-export function singlePaneLayout(left: TabStrip = emptyTabs(), splitRatio = SPLIT_DEFAULT_RATIO): SpaceLayout {
-  return { left, right: undefined, activePane: "left", splitRatio: clampSplitRatio(splitRatio) };
+export function singlePaneLayout(
+  left: TabStrip = emptyTabs(),
+  splitRatio = SPLIT_DEFAULT_RATIO,
+  leftId: number = mintPaneId(),
+): SpaceLayout {
+  return {
+    left,
+    leftId,
+    right: undefined,
+    rightId: undefined,
+    activePane: "left",
+    splitRatio: clampSplitRatio(splitRatio),
+  };
 }
 
 export function isSplit(layout: SpaceLayout): boolean {
@@ -78,36 +95,14 @@ export function toggleSplit(layout: SpaceLayout): SpaceLayout {
     const currentNoteId = activeNoteId(layout.left);
     const rightStrip: TabStrip =
       currentNoteId === undefined ? emptyTabs() : { tabs: [pushHistory(emptyHistory(), currentNoteId)], active: 0 };
-    return { ...layout, right: rightStrip, activePane: "right" };
+    return { ...layout, right: rightStrip, rightId: mintPaneId(), activePane: "right" };
   }
 
-  // Merge right tabs into left, skipping blanks when left already has tabs and keeping the active tab selected.
-  const activeTab = activeHistory(activeStrip(layout));
-  const activeId = tabNoteId(activeTab);
-  const merged: NavHistory[] = [...layout.left.tabs];
-  const seenNotes = new Set<string>();
-  for (const tab of merged) {
-    const id = tabNoteId(tab);
-    if (id !== null) seenNotes.add(id);
-  }
-  for (const tab of layout.right.tabs) {
-    const id = tabNoteId(tab);
-    if (id === null) continue;
-    if (seenNotes.has(id)) continue;
-    seenNotes.add(id);
-    merged.push(tab);
-  }
-  // Remove leading blank tab if merging brought in real Notes.
-  const cleaned = merged.length > 1 ? merged.filter((tab) => tabNoteId(tab) !== null) : merged;
-  const finalTabs = cleaned.length > 0 ? cleaned : [emptyHistory()];
-  const activeIndex =
-    activeId !== null
-      ? Math.max(
-          0,
-          finalTabs.findIndex((tab) => tabNoteId(tab) === activeId),
-        )
-      : Math.min(layout.left.active, finalTabs.length - 1);
-  return singlePaneLayout({ tabs: finalTabs, active: activeIndex }, layout.splitRatio);
+  // Merge all right tabs onto left without dropping blank or duplicate tabs, preserving the active tab.
+  const merged: NavHistory[] = [...layout.left.tabs, ...layout.right.tabs];
+  const activeIndex = layout.activePane === "left" ? layout.left.active : layout.left.tabs.length + layout.right.active;
+  const survivingId = layout.activePane === "right" && layout.rightId !== undefined ? layout.rightId : layout.leftId;
+  return singlePaneLayout({ tabs: merged, active: activeIndex }, layout.splitRatio, survivingId);
 }
 
 /** Splits by moving a tab to `targetSide` (duplicating if it is the only tab in a single pane). */
@@ -124,13 +119,34 @@ export function splitWithTab(
   if (layout.right === undefined) {
     if (source.tabs.length === 1) {
       const copy: TabStrip = { tabs: [tab], active: 0 };
-      return { left: source, right: copy, activePane: targetSide, splitRatio: layout.splitRatio };
+      return {
+        left: source,
+        leftId: layout.leftId,
+        right: copy,
+        rightId: mintPaneId(),
+        activePane: targetSide,
+        splitRatio: layout.splitRatio,
+      };
     }
     const remaining = closeTab(source, fromIndex);
     const moved: TabStrip = { tabs: [tab], active: 0 };
     return targetSide === "right"
-      ? { left: remaining, right: moved, activePane: "right", splitRatio: layout.splitRatio }
-      : { left: moved, right: remaining, activePane: "left", splitRatio: layout.splitRatio };
+      ? {
+          left: remaining,
+          leftId: layout.leftId,
+          right: moved,
+          rightId: mintPaneId(),
+          activePane: "right",
+          splitRatio: layout.splitRatio,
+        }
+      : {
+          left: moved,
+          leftId: mintPaneId(),
+          right: remaining,
+          rightId: layout.leftId,
+          activePane: "left",
+          splitRatio: layout.splitRatio,
+        };
   }
 
   if (fromSide === targetSide) return layout;
@@ -161,13 +177,28 @@ export function moveTabAcrossPanes(
   const nextDest: TabStrip = { tabs: nextDestTabs, active: insertAt };
 
   if (source.tabs.length <= 1) {
-    return singlePaneLayout(nextDest, layout.splitRatio);
+    const survivingId = toSide === "right" && layout.rightId !== undefined ? layout.rightId : layout.leftId;
+    return singlePaneLayout(nextDest, layout.splitRatio, survivingId);
   }
 
   const nextSource = closeTab(source, fromIndex);
   return toSide === "right"
-    ? { left: nextSource, right: nextDest, activePane: "right", splitRatio: layout.splitRatio }
-    : { left: nextDest, right: nextSource, activePane: "left", splitRatio: layout.splitRatio };
+    ? {
+        left: nextSource,
+        leftId: layout.leftId,
+        right: nextDest,
+        rightId: layout.rightId ?? mintPaneId(),
+        activePane: "right",
+        splitRatio: layout.splitRatio,
+      }
+    : {
+        left: nextDest,
+        leftId: layout.leftId,
+        right: nextSource,
+        rightId: layout.rightId ?? mintPaneId(),
+        activePane: "left",
+        splitRatio: layout.splitRatio,
+      };
 }
 
 export function openInPane(
@@ -198,7 +229,8 @@ export function closeTabInPane(layout: SpaceLayout, side: PaneSide, index: numbe
   if (index < 0 || index >= source.tabs.length) return layout;
   if (source.tabs.length === 1) {
     const surviving = side === "right" ? layout.left : layout.right;
-    return singlePaneLayout(surviving, layout.splitRatio);
+    const survivingId = side === "right" ? layout.leftId : (layout.rightId ?? layout.leftId);
+    return singlePaneLayout(surviving, layout.splitRatio, survivingId);
   }
   return updatePaneStrip(layout, side, (strip) => closeTab(strip, index));
 }
@@ -217,9 +249,30 @@ export function stepHistoryInPane(
   return { ...updatePaneStrip(layout, target, (strip) => stepTabHistory(strip, step)), activePane: target };
 }
 
+function pruneSplitPane(strip: TabStrip, validNoteIds: ReadonlySet<string>): TabStrip | undefined {
+  const hadLiveNote = strip.tabs.some((tab) => tabNoteId(tab) !== null);
+  const pruned = pruneMissingNotes(strip, validNoteIds);
+  const emptiedByPrune =
+    hadLiveNote && pruned.tabs.length === 1 && tabNoteId(pruned.tabs[0] ?? emptyHistory()) === null;
+  return emptiedByPrune ? undefined : pruned;
+}
+
 export function pruneLayoutNotes(layout: SpaceLayout, validNoteIds: ReadonlySet<string>): SpaceLayout {
-  const nextLeft = pruneMissingNotes(layout.left, validNoteIds);
-  const nextRight = layout.right === undefined ? undefined : pruneMissingNotes(layout.right, validNoteIds);
+  if (layout.right === undefined) {
+    const nextLeft = pruneMissingNotes(layout.left, validNoteIds);
+    return nextLeft === layout.left ? layout : { ...layout, left: nextLeft };
+  }
+  const nextLeft = pruneSplitPane(layout.left, validNoteIds);
+  const nextRight = pruneSplitPane(layout.right, validNoteIds);
+  if (nextLeft === undefined && nextRight === undefined) {
+    return singlePaneLayout(emptyTabs(), layout.splitRatio, layout.leftId);
+  }
+  if (nextRight === undefined && nextLeft !== undefined) {
+    return singlePaneLayout(nextLeft, layout.splitRatio, layout.leftId);
+  }
+  if (nextLeft === undefined && nextRight !== undefined) {
+    return singlePaneLayout(nextRight, layout.splitRatio, layout.rightId ?? layout.leftId);
+  }
   if (nextLeft === layout.left && nextRight === layout.right) return layout;
-  return { ...layout, left: nextLeft, right: nextRight };
+  return { ...layout, left: nextLeft ?? layout.left, right: nextRight };
 }

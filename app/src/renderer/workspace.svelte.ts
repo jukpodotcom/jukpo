@@ -79,8 +79,16 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
   const collapsedFoldersBySpace = new SvelteMap<string, SvelteSet<string>>(
     Object.entries(initialPersisted.collapsedFolders).map(([id, ids]) => [id, new SvelteSet(ids)]),
   );
-  const liveTitles = new SvelteMap<string, string>();
+  const liveTitles = new SvelteMap<string, SvelteMap<string, string>>();
   let spaceLoadVersion = 0;
+
+  function latestLiveTitle(noteId: string): string | undefined {
+    const holders = liveTitles.get(noteId);
+    if (holders === undefined || holders.size === 0) return undefined;
+    let latest: string | undefined;
+    for (const value of holders.values()) latest = value;
+    return latest;
+  }
 
   function persistWorkspaceLayout(): void {
     const spaces: Record<string, PersistedSpaceLayout> = {};
@@ -100,7 +108,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
 
   const shownNotes = $derived(
     notes.map((note) => {
-      const live = liveTitles.get(note.id);
+      const live = latestLiveTitle(note.id);
       return live === undefined || live === note.title ? note : { ...note, title: live };
     }),
   );
@@ -362,10 +370,23 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     get notes() {
       return shownNotes;
     },
-    /** Shows an open Note's live title everywhere at once; null returns to the stored title once its editor closes. */
-    showLiveTitle(noteId: string, title: string | null): void {
-      if (title === null) liveTitles.delete(noteId);
-      else liveTitles.set(noteId, title);
+    /** Shows an open Note's live title everywhere; null clears only `holder`'s claim when its editor closes. */
+    showLiveTitle(noteId: string, title: string | null, holder = "default"): void {
+      if (title === null) {
+        const holders = liveTitles.get(noteId);
+        if (holders === undefined) return;
+        holders.delete(holder);
+        if (holders.size === 0) liveTitles.delete(noteId);
+        return;
+      }
+      let holders = liveTitles.get(noteId);
+      if (holders === undefined) {
+        holders = new SvelteMap<string, string>();
+        liveTitles.set(noteId, holders);
+      }
+      // Re-insert so the most recently edited holder wins if two editors show the same Note.
+      holders.delete(holder);
+      holders.set(holder, title);
     },
     async createFolder(parentId: string | null, name: string): Promise<FolderSummary | undefined> {
       if (active === undefined) return undefined;

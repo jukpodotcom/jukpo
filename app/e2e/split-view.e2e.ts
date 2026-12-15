@@ -47,17 +47,16 @@ test.describe("Desktop split view and persisted layout (S3.6)", () => {
         await page.locator(".ProseMirror").click();
         await page.keyboard.type("Shared body");
 
-        // Open split view via Cmd/Ctrl+\ while typing in the editor.
+        // Open split view via Cmd/Ctrl+\ while typing; focus stays in the active editor and syncs live.
         await page.keyboard.press("ControlOrMeta+\\");
         const leftPane = page.locator('[data-pane="left"]');
         const rightPane = page.locator('[data-pane="right"]');
         await expect(leftPane).toBeVisible();
         await expect(rightPane).toBeVisible();
 
-        // Both panes show Alpha sharing one live NoteDoc: typing on the right updates the left live.
+        // Both panes show Alpha sharing one live NoteDoc: typing right away updates both sides live.
         await expect(leftPane.getByLabel("Page title")).toHaveValue("Alpha");
         await expect(rightPane.getByLabel("Page title")).toHaveValue("Alpha");
-        await rightPane.locator(".ProseMirror").click();
         await page.keyboard.press("End");
         await page.keyboard.type(" live sync");
         await expect(leftPane.locator(".ProseMirror")).toContainText("Shared body live sync");

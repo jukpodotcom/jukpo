@@ -1,6 +1,12 @@
 // Serialization and safe localStorage persistence for Desktop workspace layout (active Space, tabs, split, folders).
 import { emptyHistory, pushHistory } from "./nav-history";
-import { clampSplitRatio, SPLIT_DEFAULT_RATIO, type PaneSide, type SpaceLayout } from "./split-layout";
+import {
+  clampSplitRatio,
+  singlePaneLayout,
+  SPLIT_DEFAULT_RATIO,
+  type PaneSide,
+  type SpaceLayout,
+} from "./split-layout";
 import { emptyTabs, tabNoteId, type TabStrip } from "./tabs";
 
 const storageKey = "jukpo.workspace-layout.v1";
@@ -49,9 +55,12 @@ export function serializeSpaceLayout(layout: SpaceLayout): PersistedSpaceLayout 
 
 export function deserializeSpaceLayout(raw: PersistedSpaceLayout): SpaceLayout {
   const left = deserializeStrip(raw.left);
-  const right = raw.right !== undefined ? deserializeStrip(raw.right) : undefined;
-  const activePane: PaneSide = right !== undefined && raw.activePane === "right" ? "right" : "left";
-  return { left, right, activePane, splitRatio: clampSplitRatio(raw.splitRatio) };
+  const base = singlePaneLayout(left, raw.splitRatio);
+  if (raw.right === undefined) return base;
+  const right = deserializeStrip(raw.right);
+  const rightBase = singlePaneLayout(right, raw.splitRatio);
+  const activePane: PaneSide = raw.activePane === "right" ? "right" : "left";
+  return { ...base, right, rightId: rightBase.leftId, activePane };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

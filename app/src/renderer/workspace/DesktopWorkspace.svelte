@@ -271,6 +271,7 @@
       event.preventDefault();
       setOverview(undefined);
       workspace.tabs.toggleSplit();
+      void tick().then(() => activeEditor()?.focusBody());
       return;
     }
     const inText =
@@ -505,7 +506,7 @@
         {#if paneNote !== undefined}
           <div class="note-surface">
             <article class="note-sheet">
-              {#key `${side}:${active.entry.accountId}:${active.space.id}:${paneNote.id}`}
+              {#key `${active.entry.accountId}:${active.space.id}:${paneNote.id}`}
                 <NoteEditor
                   bind:this={paneEditors[side]}
                   active={isActivePane && !showOverview}
@@ -518,7 +519,7 @@
                   spaceNotes={workspace.items.notes}
                   spaceFolders={workspace.items.folders}
                   {canEdit}
-                  ontitle={(noteId, title) => workspace.items.showLiveTitle(noteId, title)}
+                  ontitle={(noteId, title) => workspace.items.showLiveTitle(noteId, title, side)}
                   onerror={(error) => workspace.reportError(error)}
                   onopen={(noteId, mode) => workspace.tabs.open(noteId, mode, side)}
                   oncreatepage={async () => (await workspace.items.addNote(paneNote.parentId))?.id}
@@ -581,20 +582,34 @@
         {/if}
       {/snippet}
 
-      {#if splitOpen}
+      {#if !showOverview}
+        {@const visiblePanes = splitOpen
+          ? [
+              { side: "left" as const, id: workspace.tabs.layout.leftId },
+              { side: "right" as const, id: workspace.tabs.layout.rightId ?? -1 },
+            ]
+          : [{ side: "left" as const, id: workspace.tabs.layout.leftId }]}
         <div class="split-panes" bind:this={splitHost}>
-          {#each ["left", "right"] as const as side (side)}
+          {#each visiblePanes as { side, id } (id)}
             {@const paneStrip = stripFor(workspace.tabs.layout, side)}
-            {@const isActivePane = workspace.tabs.activePane === side}
+            {@const isActivePane = !splitOpen || workspace.tabs.activePane === side}
             <div
               class="pane-col"
               class:active-pane={isActivePane}
-              role="region"
-              aria-label={side === "left" ? "Left pane" : "Right pane"}
-              data-pane={side}
-              style:flex={side === "left" ? `0 0 calc(${workspace.tabs.layout.splitRatio * 100}% - 4px)` : "1 1 0"}
-              onpointerdown={() => workspace.tabs.focusPane(side)}
-              onfocusin={() => workspace.tabs.focusPane(side)}
+              role={splitOpen ? "region" : undefined}
+              aria-label={splitOpen ? (side === "left" ? "Left pane" : "Right pane") : undefined}
+              data-pane={splitOpen ? side : undefined}
+              style:flex={splitOpen
+                ? side === "left"
+                  ? `0 0 calc(${workspace.tabs.layout.splitRatio * 100}% - 4px)`
+                  : "1 1 0"
+                : "1 1 0"}
+              onpointerdown={() => {
+                if (splitOpen) workspace.tabs.focusPane(side);
+              }}
+              onfocusin={() => {
+                if (splitOpen) workspace.tabs.focusPane(side);
+              }}
             >
               <div class="top window-drag">
                 {#if side === "left" && !workspace.sidebar.open}
@@ -608,43 +623,87 @@
                     <Icon name="sidebar" />
                   </button>
                 {/if}
-                <TabBar
-                  pane={side}
-                  tabs={paneStrip}
-                  {noteInfo}
-                  activePane={isActivePane}
-                  split={true}
-                  {draggingTab}
-                  ondragtab={(tab) => (draggingTab = tab)}
-                  onselect={(index) => {
-                    setOverview(undefined);
-                    workspace.tabs.select(index, side);
-                  }}
-                  onclose={(index) => {
-                    cancelPendingNavigation();
-                    workspace.tabs.close(index, side);
-                  }}
-                  oncloseothers={(index) => {
-                    setOverview(undefined);
-                    workspace.tabs.closeOthers(index, side);
-                  }}
-                  onadd={() => {
-                    setOverview(undefined);
-                    workspace.tabs.add(side);
-                  }}
-                  onmove={(fromIndex, toGap) => workspace.tabs.move(fromIndex, toGap, side)}
-                  onmoveacross={(fromSide, fromIndex, toGap) =>
-                    workspace.tabs.moveAcross(fromSide, fromIndex, side, toGap)}
-                  onsplit={(index) => workspace.tabs.splitWithTab(side, index, side === "left" ? "right" : "left")}
-                  ontogglesplit={side === "right" ? () => workspace.tabs.toggleSplit() : undefined}
-                />
+                {#if hasNotes}
+                  <TabBar
+                    pane={side}
+                    tabs={paneStrip}
+                    {noteInfo}
+                    activePane={isActivePane}
+                    split={splitOpen}
+                    {draggingTab}
+                    ondragtab={(tab) => {
+                      draggingTab = tab;
+                      if (tab === undefined) splitDropHover = false;
+                    }}
+                    onselect={(index) => {
+                      setOverview(undefined);
+                      workspace.tabs.select(index, side);
+                    }}
+                    onclose={(index) => {
+                      cancelPendingNavigation();
+                      workspace.tabs.close(index, side);
+                    }}
+                    oncloseothers={(index) => {
+                      setOverview(undefined);
+                      workspace.tabs.closeOthers(index, side);
+                    }}
+                    onadd={() => {
+                      setOverview(undefined);
+                      workspace.tabs.add(side);
+                    }}
+                    onmove={(fromIndex, toGap) => workspace.tabs.move(fromIndex, toGap, side)}
+                    onmoveacross={splitOpen
+                      ? (fromSide, fromIndex, toGap) => workspace.tabs.moveAcross(fromSide, fromIndex, side, toGap)
+                      : undefined}
+                    onsplit={(index) => workspace.tabs.splitWithTab(side, index, side === "left" ? "right" : "left")}
+                    ontogglesplit={!splitOpen || side === "right"
+                      ? () => {
+                          setOverview(undefined);
+                          workspace.tabs.toggleSplit();
+                          void tick().then(() => activeEditor()?.focusBody());
+                        }
+                      : undefined}
+                  />
+                {/if}
               </div>
-              <div class="sheet" class:joined={paneStrip.active === 0 && (side === "right" || workspace.sidebar.open)}>
+              <div
+                class="sheet"
+                class:joined={hasNotes && paneStrip.active === 0 && (side === "right" || workspace.sidebar.open)}
+              >
                 {#if side === "left"}{@render alertBanner()}{/if}
                 {@render paneContent(side)}
+                {#if !splitOpen && draggingTab !== undefined && hasNotes}
+                  <div
+                    class="split-drop-zone"
+                    class:hover={splitDropHover}
+                    role="region"
+                    aria-label="Drop to split right"
+                    ondragover={(event) => {
+                      if (!event.dataTransfer?.types.includes(tabMime)) return;
+                      event.preventDefault();
+                      event.dataTransfer.dropEffect = "move";
+                      splitDropHover = true;
+                    }}
+                    ondragleave={(event) => {
+                      const into = event.relatedTarget;
+                      if (!(into instanceof Node && event.currentTarget.contains(into))) splitDropHover = false;
+                    }}
+                    ondrop={(event) => {
+                      if (!event.dataTransfer?.types.includes(tabMime) || draggingTab === undefined) return;
+                      event.preventDefault();
+                      const { side: fromSide, index } = draggingTab;
+                      draggingTab = undefined;
+                      splitDropHover = false;
+                      setOverview(undefined);
+                      workspace.tabs.splitWithTab(fromSide, index, "right");
+                    }}
+                  >
+                    <span>Split right</span>
+                  </div>
+                {/if}
               </div>
             </div>
-            {#if side === "left"}
+            {#if splitOpen && side === "left"}
               <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
               <div
                 class="split-divider"
@@ -674,6 +733,7 @@
           {/each}
         </div>
       {:else}
+        {@const overviewPane = workspace.tabs.activePane}
         <div class="top window-drag">
           {#if !workspace.sidebar.open}
             <button
@@ -688,10 +748,10 @@
           {/if}
           {#if hasNotes}
             <TabBar
-              pane="left"
+              pane={overviewPane}
               tabs={workspace.tabs.strip}
               {noteInfo}
-              inactive={showOverview}
+              inactive={true}
               split={workspace.tabs.isSplit}
               {draggingTab}
               ondragtab={(tab) => {
@@ -700,163 +760,127 @@
               }}
               onselect={(index) => {
                 setOverview(undefined);
-                workspace.tabs.select(index);
+                workspace.tabs.select(index, overviewPane);
               }}
               onclose={(index) => {
                 if (index === workspace.tabs.strip.active) setOverview(undefined);
                 else cancelPendingNavigation();
-                workspace.tabs.close(index);
+                workspace.tabs.close(index, overviewPane);
               }}
               oncloseothers={(index) => {
                 setOverview(undefined);
-                workspace.tabs.closeOthers(index);
+                workspace.tabs.closeOthers(index, overviewPane);
               }}
               onadd={() => {
                 setOverview(undefined);
-                workspace.tabs.add();
+                workspace.tabs.add(overviewPane);
               }}
-              onmove={(fromIndex, toGap) => workspace.tabs.move(fromIndex, toGap)}
+              onmove={(fromIndex, toGap) => workspace.tabs.move(fromIndex, toGap, overviewPane)}
               onsplit={(index) => {
                 setOverview(undefined);
-                workspace.tabs.splitWithTab("left", index, "right");
+                workspace.tabs.splitWithTab(overviewPane, index, overviewPane === "left" ? "right" : "left");
               }}
               ontogglesplit={() => {
                 setOverview(undefined);
                 workspace.tabs.toggleSplit();
+                void tick().then(() => activeEditor()?.focusBody());
               }}
             />
           {/if}
         </div>
 
-        <div
-          class="sheet"
-          class:joined={hasNotes && workspace.sidebar.open && !showOverview && workspace.tabs.strip.active === 0}
-        >
+        <div class="sheet">
           {@render alertBanner()}
 
-          {#if showOverview}
-            <nav class="crumb-row" aria-label="Page path">
-              <div class="history">
-                <button
-                  type="button"
-                  aria-label="Back"
-                  {@attach tooltip({ label: "Back", keys: `${modKey}[`, side: "bottom" })}
-                  disabled={!workspace.history.canBack && !(showOverview && workspace.tabs.openNote !== undefined)}
-                  onclick={stepBack}
-                >
-                  <Icon name="note" icon="chevron-left" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Forward"
-                  {@attach tooltip({ label: "Forward", keys: `${modKey}]`, side: "bottom" })}
-                  disabled={!workspace.history.canForward}
-                  onclick={() => {
-                    setOverview(undefined);
-                    workspace.history.forward();
-                  }}
-                >
-                  <Icon name="note" icon="chevron-right" />
-                </button>
-              </div>
-              {#if overview?.kind === "home"}
-                <span class="crumb current">Home</span>
-              {:else if activeOverviewFolder !== undefined}
+          <nav class="crumb-row" aria-label="Page path">
+            <div class="history">
+              <button
+                type="button"
+                aria-label="Back"
+                {@attach tooltip({ label: "Back", keys: `${modKey}[`, side: "bottom" })}
+                disabled={!workspace.history.canBack && !(showOverview && workspace.tabs.openNote !== undefined)}
+                onclick={stepBack}
+              >
+                <Icon name="note" icon="chevron-left" />
+              </button>
+              <button
+                type="button"
+                aria-label="Forward"
+                {@attach tooltip({ label: "Forward", keys: `${modKey}]`, side: "bottom" })}
+                disabled={!workspace.history.canForward}
+                onclick={() => {
+                  setOverview(undefined);
+                  workspace.history.forward();
+                }}
+              >
+                <Icon name="note" icon="chevron-right" />
+              </button>
+            </div>
+            {#if overview?.kind === "home"}
+              <span class="crumb current">Home</span>
+            {:else if activeOverviewFolder !== undefined}
+              <button
+                type="button"
+                class="crumb crumb-btn"
+                aria-label="Open {active.space.name} overview"
+                onclick={() => setOverview({ kind: "space" })}
+              >
+                {active.space.name}
+              </button>
+              {#each breadcrumbFor(activeOverviewFolder.parentId) as crumb (crumb.id)}
+                <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" /></span>
                 <button
                   type="button"
                   class="crumb crumb-btn"
-                  aria-label="Open {active.space.name} overview"
-                  onclick={() => setOverview({ kind: "space" })}
+                  aria-label="Open {crumb.name} overview"
+                  onclick={() => setOverview({ kind: "folder", folderId: crumb.id })}
                 >
-                  {active.space.name}
+                  {crumb.name}
                 </button>
-                {#each breadcrumbFor(activeOverviewFolder.parentId) as crumb (crumb.id)}
-                  <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" /></span>
-                  <button
-                    type="button"
-                    class="crumb crumb-btn"
-                    aria-label="Open {crumb.name} overview"
-                    onclick={() => setOverview({ kind: "folder", folderId: crumb.id })}
-                  >
-                    {crumb.name}
-                  </button>
-                {/each}
-                <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" /></span>
-                <span class="crumb current">{activeOverviewFolder.name}</span>
+              {/each}
+              <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" /></span>
+              <span class="crumb current">{activeOverviewFolder.name}</span>
+            {:else}
+              <span class="crumb current">{active.space.name}</span>
+            {/if}
+          </nav>
+
+          <div class="note-surface">
+            <div class="note-sheet">
+              {#if overview?.kind === "home"}
+                {@render homeOverview()}
               {:else}
-                <span class="crumb current">{active.space.name}</span>
+                <SpaceOverview
+                  accountId={active.entry.accountId}
+                  account={active.entry.account}
+                  space={active.space}
+                  folder={activeOverviewFolder}
+                  folders={workspace.items.folders}
+                  notes={workspace.items.notes}
+                  {openNotes}
+                  {bridge}
+                  {canEdit}
+                  {tasksVersion}
+                  onopen={(noteId, mode) => {
+                    setOverview(undefined);
+                    workspace.tabs.open(noteId, mode);
+                  }}
+                  onopenfolder={(folderId) => setOverview({ kind: "folder", folderId })}
+                  oncreatenote={(parentId, title) => {
+                    void createNoteAndShow(parentId, title);
+                  }}
+                  oncreatefolder={(parentId, name) => workspace.items.createFolder(parentId, name)}
+                  onsearch={() => {
+                    searchFolderId = activeOverviewFolder?.id;
+                    setOverview(undefined);
+                    showSearch = true;
+                  }}
+                  oneditspace={() => (lookTarget = { accountId: active.entry.accountId, space: active.space })}
+                  onerror={(error) => workspace.reportError(error)}
+                />
               {/if}
-            </nav>
-
-            <div class="note-surface">
-              <div class="note-sheet">
-                {#if overview?.kind === "home"}
-                  {@render homeOverview()}
-                {:else}
-                  <SpaceOverview
-                    accountId={active.entry.accountId}
-                    account={active.entry.account}
-                    space={active.space}
-                    folder={activeOverviewFolder}
-                    folders={workspace.items.folders}
-                    notes={workspace.items.notes}
-                    {openNotes}
-                    {bridge}
-                    {canEdit}
-                    {tasksVersion}
-                    onopen={(noteId, mode) => {
-                      setOverview(undefined);
-                      workspace.tabs.open(noteId, mode);
-                    }}
-                    onopenfolder={(folderId) => setOverview({ kind: "folder", folderId })}
-                    oncreatenote={(parentId, title) => {
-                      void createNoteAndShow(parentId, title);
-                    }}
-                    oncreatefolder={(parentId, name) => workspace.items.createFolder(parentId, name)}
-                    onsearch={() => {
-                      searchFolderId = activeOverviewFolder?.id;
-                      setOverview(undefined);
-                      showSearch = true;
-                    }}
-                    oneditspace={() => (lookTarget = { accountId: active.entry.accountId, space: active.space })}
-                    onerror={(error) => workspace.reportError(error)}
-                  />
-                {/if}
-              </div>
             </div>
-          {:else}
-            {@render paneContent("left")}
-          {/if}
-
-          {#if draggingTab !== undefined && !workspace.tabs.isSplit && hasNotes}
-            <div
-              class="split-drop-zone"
-              class:hover={splitDropHover}
-              role="region"
-              aria-label="Drop to split right"
-              ondragover={(event) => {
-                if (!event.dataTransfer?.types.includes(tabMime)) return;
-                event.preventDefault();
-                event.dataTransfer.dropEffect = "move";
-                splitDropHover = true;
-              }}
-              ondragleave={(event) => {
-                const into = event.relatedTarget;
-                if (!(into instanceof Node && event.currentTarget.contains(into))) splitDropHover = false;
-              }}
-              ondrop={(event) => {
-                if (!event.dataTransfer?.types.includes(tabMime) || draggingTab === undefined) return;
-                event.preventDefault();
-                const { side, index } = draggingTab;
-                draggingTab = undefined;
-                splitDropHover = false;
-                setOverview(undefined);
-                workspace.tabs.splitWithTab(side, index, "right");
-              }}
-            >
-              <span>Split right</span>
-            </div>
-          {/if}
+          </div>
         </div>
       {/if}
     {:else if overview?.kind === "home"}

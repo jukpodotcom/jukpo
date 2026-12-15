@@ -40,8 +40,15 @@ describe("split-layout", () => {
     layout = toggleSplit(layout);
     expect(isSplit(layout)).toBe(false);
     expect(layout.activePane).toBe("left");
-    expect(tabNotes(layout.left)).toEqual(["n1", "n2", "n3"]);
+    expect(tabNotes(layout.left)).toEqual(["n1", "n2", "n2", "n3"]);
     expect(activeNoteId(layout.left)).toBe("n3");
+
+    // Merging preserves deliberately opened blank tabs too.
+    let withBlank = splitWithTab(openInPane(openInPane(singlePaneLayout(), "n1"), "n2", "new-tab"), "left", 1, "right");
+    withBlank = addTabInPane(withBlank, "right");
+    withBlank = toggleSplit(withBlank);
+    expect(tabNotes(withBlank.left)).toEqual(["n1", "n2", null]);
+    expect(activeNoteId(withBlank.left)).toBeUndefined();
   });
 
   it("splits with a dragged tab, duplicating if only one tab exists and moving otherwise", () => {
@@ -100,15 +107,16 @@ describe("split-layout", () => {
     expect(resized.splitRatio).toBe(0.625);
   });
 
-  it("prunes deleted notes across both panes and handles per-pane tab actions", () => {
+  it("prunes deleted notes across both panes and collapses a pane emptied by deletion", () => {
     let layout = toggleSplit(openInPane(openInPane(singlePaneLayout(), "n1"), "n2", "new-tab"));
     layout = addTabInPane(layout, "right");
     layout = selectInPane(layout, "left", 0);
     layout = closeOtherTabsInPane(layout, "left", 0);
     expect(tabNotes(layout.left)).toEqual(["n1"]);
 
+    // Left pane had only n1 (deleted), so split collapses to right's surviving tabs [n2, null].
     const pruned = pruneLayoutNotes(layout, new Set(["n2"]));
-    expect(tabNotes(pruned.left)).toEqual([null]);
-    expect(tabNotes(stripFor(pruned, "right"))).toEqual(["n2", null]);
+    expect(isSplit(pruned)).toBe(false);
+    expect(tabNotes(pruned.left)).toEqual(["n2", null]);
   });
 });
