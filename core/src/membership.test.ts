@@ -421,18 +421,19 @@ describe("openKeys", () => {
     expect(await openKeys(spaceId, chain.log, sam)).toEqual(chain.keys);
   });
 
-  it("opens nothing from a wrap addressed to someone else or signed by anyone but the entry's signer", async () => {
+  it("refuses a wrap addressed to someone else, for another key, or signed by anyone but the signer", async () => {
     const chain = await opened();
     const entry = await write(chain, grant(sam, "reader"));
     const name = { space: spaceId, number: 1 };
     const wraps = [
       await wrapSpaceKey(currentKey(chain), name, kim.keys.encryption.publicKey, alex.keys.signing),
       await wrapSpaceKey(currentKey(chain), name, sam.keys.encryption.publicKey, kim.keys.signing),
+      await wrapSpaceKey(currentKey(chain), { ...name, number: 2 }, sam.keys.encryption.publicKey, alex.keys.signing),
+      new Uint8Array(wrappedSpaceKeyLength),
     ];
     for (const wrap of wraps) {
       const key = { ...keyBody(entry.key), wrapped: { [sam.id]: encodeBase64(wrap) } };
-      const step = verified(await applyEntry(spaceId, head(chain), await resign(entry, { key }), knownKeys));
-      expect(await openKeys(spaceId, [...chain.log, step], sam)).toEqual(new Map());
+      expect(await verdict(chain, await resign(entry, { key }))).toBe("not-allowed");
     }
     expect(await openKeys(spaceId, (await append(chain, grant(sam, "reader"))).log, sam)).toEqual(chain.keys);
   });
@@ -566,6 +567,15 @@ describe("wire format", () => {
     expect(await reread({ key: { ...key, previous: encodeBase64(Uint8Array.of(1)) } })).toBeUndefined();
     expect(await reread({ format: 2 })).toBeUndefined();
     expect(await reread({ change: { type: "open", owner: { ...userJson(alex), username: "BAD" } } })).toBeUndefined();
+  });
+
+  it("writes the canonical encoding whatever order or extra fields a caller's change has", async () => {
+    const { id, username, signing, encryption } = userOf(sam);
+    const member = { encryption, signing, username, id, role: "editor" };
+    const extra = { role: "reader", member, type: "grant", note: "ignored" } as const;
+    const chain = await append(await opened(), extra);
+    const roleFirst = await append(chain, { role: "editor", user: sam.id, type: "role" });
+    expect(head(roleFirst).members).toEqual([{ ...userOf(sam), role: "editor" }]);
   });
 
   it("parses only the canonical encoding, so one entry has exactly one hash", async () => {

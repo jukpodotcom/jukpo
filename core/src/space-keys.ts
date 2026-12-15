@@ -46,6 +46,23 @@ export async function wrapSpaceKey(
   return concat(Uint8Array.of(wrapFormat), signature, sealed);
 }
 
+/** Whether `wrapped` is a Space key wrap for `name` and recipient `to`, signed by `by`; needs no private key. */
+export async function isSpaceKeyWrap(
+  wrapped: Uint8Array,
+  name: KeyName,
+  to: EncryptionPublicKey,
+  by: SigningPublicKey,
+): Promise<boolean> {
+  await sodium.ready;
+  const signature = wrapped.subarray(1, 1 + sodium.crypto_sign_BYTES);
+  const sealed = wrapped.subarray(1 + sodium.crypto_sign_BYTES);
+  const encoded = encodeKeyName(name);
+  if (wrapped[0] !== wrapFormat || signature.length !== sodium.crypto_sign_BYTES || encoded === undefined) {
+    return false;
+  }
+  return sodium.crypto_sign_verify_detached(signature, spaceKeySigned(encoded, to, sealed), by);
+}
+
 /** Opens a wrapped Space key only when signed by `by` for `keys.encryption.publicKey` and `name`. */
 export async function unwrapSpaceKey(
   wrapped: Uint8Array,
@@ -53,16 +70,9 @@ export async function unwrapSpaceKey(
   keys: UserKeys,
   by: SigningPublicKey,
 ): Promise<SpaceKey | undefined> {
-  await sodium.ready;
-  const signature = wrapped.subarray(1, 1 + sodium.crypto_sign_BYTES);
-  const sealed = wrapped.subarray(1 + sodium.crypto_sign_BYTES);
-  const encoded = encodeKeyName(name);
-  if (wrapped[0] !== wrapFormat || signature.length !== sodium.crypto_sign_BYTES || encoded === undefined) {
-    return undefined;
-  }
-  const signed = spaceKeySigned(encoded, keys.encryption.publicKey, sealed);
-  if (!sodium.crypto_sign_verify_detached(signature, signed, by)) return undefined;
+  if (!(await isSpaceKeyWrap(wrapped, name, keys.encryption.publicKey, by))) return undefined;
   try {
+    const sealed = wrapped.subarray(1 + sodium.crypto_sign_BYTES);
     const key = sodium.crypto_box_seal_open(sealed, keys.encryption.publicKey, keys.encryption.privateKey);
     const parsed = parseSpaceKey(key);
     if (parsed === undefined) sodium.memzero(key);

@@ -46,7 +46,7 @@ export async function verifyAndAppendMembership(
   const stored = await store.membership.list(spaceId);
   const existingNumbers = new Set(stored.map((item) => item.number));
   // Storage replays by number, so an entry numbered below one already held could never be replayed.
-  let lastNumber = Math.max(0, ...existingNumbers);
+  let lastNumber = stored.at(-1)?.number ?? 0;
 
   let membership: Membership | undefined;
   for (const item of stored) {

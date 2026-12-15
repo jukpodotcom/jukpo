@@ -5,6 +5,7 @@ import { concat, decodeBase64, decodeUtf8, encodeBase64, encodeUtf8 } from "./by
 import { hasExactKeys, isPlainObject, isUsername, isUuid } from "./protocol";
 import {
   isKeyNumber,
+  isSpaceKeyWrap,
   newSpaceKey,
   openPreviousKey,
   sealPreviousKey,
@@ -185,9 +186,8 @@ export async function applyEntry(
   if (!sodium.crypto_sign_verify_detached(entry.signature, signedPayload(entry.bytes), signer.signing)) {
     return { ok: false, reason: "bad-signature" };
   }
-  if (next === undefined || !carriesKey(entry.key, next) || !isSuccessor(entry.successor, next.members)) {
-    return { ok: false, reason: "not-allowed" };
-  }
+  if (next === undefined || !isSuccessor(entry.successor, next.members)) return { ok: false, reason: "not-allowed" };
+  if (!(await carriesKey(space, entry.key, next, signer))) return { ok: false, reason: "not-allowed" };
 
   const { owner, members, key, rekeyOwed } = next;
   return {
@@ -217,7 +217,8 @@ export async function openKeys(
     const key = mine && (await unwrapSpaceKey(mine, { space, number }, me.keys, signer.signing));
     if (key) keys.set(number, key);
   }
-  for (let number = Math.max(0, ...keys.keys()) - 1; number >= 1; number--) {
+  const newest = [...keys.keys()].reduce((top, number) => Math.max(top, number), 0);
+  for (let number = newest - 1; number >= 1; number--) {
     const under = keys.get(number + 1);
     const seal = sealed.get(number);
     if (keys.has(number) || under === undefined || seal === undefined) continue;
@@ -395,15 +396,18 @@ function isSuccessor(successor: string | null, members: readonly Member[]): bool
   return successor === null ? members.length === 0 : members.some((member) => member.id === successor);
 }
 
-function carriesKey(key: EntryKey | null, next: Next): boolean {
+/** Whether `key` matches what `next` must carry, with every recipient's wrap signed by `signer` for them. */
+async function carriesKey(space: string, key: EntryKey | null, next: Next, signer: MemberUser): Promise<boolean> {
   if (next.carries === null || key === null) return next.carries === key;
   const { recipients, sealed } = next.carries;
-  return (
-    key.number === next.key &&
-    (key.previous === null) === (sealed === null) &&
-    key.wrapped.size === recipients.length &&
-    recipients.every((user) => key.wrapped.has(user.id))
-  );
+  const name = { space, number: next.key };
+  if (key.number !== next.key || (key.previous === null) !== (sealed === null)) return false;
+  if (key.wrapped.size !== recipients.length) return false;
+  for (const user of recipients) {
+    const wrap = key.wrapped.get(user.id);
+    if (wrap === undefined || !(await isSpaceKeyWrap(wrap, name, user.encryption, signer.signing))) return false;
+  }
+  return true;
 }
 
 function isPinned(user: MemberUser, knownKeys: KnownKeys): boolean {
@@ -466,10 +470,23 @@ function entryToJson({ space, previous, change, successor, key }: MembershipEntr
   };
 }
 
+/** Writes each change's fields in the order `parseChange` builds them, so honest bytes are always canonical. */
 function changeToJson(change: MembershipChange): object {
-  if (change.type === "open") return { ...change, owner: userToJson(change.owner) };
-  if (change.type === "grant") return { ...change, member: userToJson(change.member) };
-  return change;
+  switch (change.type) {
+    case "open":
+      return { type: change.type, owner: userToJson(change.owner) };
+    case "grant":
+      return { type: change.type, member: userToJson(change.member), role: change.role };
+    case "role":
+      return { type: change.type, user: change.user, role: change.role };
+    case "remove":
+      return { type: change.type, user: change.user };
+    case "hand-over":
+      return { type: change.type, to: change.to };
+    case "rekey":
+    case "take-over":
+      return { type: change.type };
+  }
 }
 
 function userToJson({ id, username, signing, encryption }: MemberUser): object {
