@@ -111,10 +111,10 @@ export async function loadSpaceKeys(
 
 /**
  * Keys a Device trusts while replaying one Space: an opening Owner against Server-wide pins, and a granted User against
- * this Space's earlier grants and the Device's own User. A grant is vouched for only by its Space's Owner, so grants
- * never become pins and no other Space's pins can change whether this Space replays.
+ * the keys this Space named them with before and the Device's own User. A grant is vouched for only by its Space's
+ * Owner, so grants never become pins and no other Space's pins can change whether this Space replays.
  */
-type Trust = { pinned: ReadonlyMap<string, KnownUserKeys>; own: string; granted: Map<string, KnownUserKeys> };
+type Trust = { pinned: ReadonlyMap<string, KnownUserKeys>; own: string; named: Map<string, KnownUserKeys> };
 
 async function applyTrusted(
   spaceId: string,
@@ -124,12 +124,12 @@ async function applyTrusted(
 ): Promise<AppliedMembership> {
   const { newcomer, change } = entry;
   const lookup = (userId: string): KnownUserKeys | undefined => {
-    const vouched = change.type === "grant" && userId !== trust.own ? trust.granted : trust.pinned;
+    const vouched = change.type === "grant" && userId !== trust.own ? trust.named : trust.pinned;
     return vouched.get(userId) ?? (userId === newcomer?.id ? newcomer : undefined);
   };
   const applied = await applyEntry(spaceId, membership, entry, lookup);
-  if (applied.ok && change.type === "grant") {
-    trust.granted.set(change.member.id, { signing: change.member.signing, encryption: change.member.encryption });
+  if (applied.ok && newcomer) {
+    trust.named.set(newcomer.id, { signing: newcomer.signing, encryption: newcomer.encryption });
   }
   return applied;
 }
@@ -162,5 +162,5 @@ async function trustFor(store: Store, account: SyncAccountContext): Promise<Trus
     signing: account.keys.signing.publicKey,
     encryption: account.keys.encryption.publicKey,
   });
-  return { pinned, own: account.userId, granted: new Map() };
+  return { pinned, own: account.userId, named: new Map() };
 }

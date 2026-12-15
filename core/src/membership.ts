@@ -36,7 +36,7 @@ export type MemberUser = {
 /** A Member other than the Owner; the Owner is stored apart so a Space has exactly one. */
 export type Member = MemberUser & { role: MemberRole };
 
-/** Expected public keys for a User ID, supplied by the Server's user table or the App's TOFU store. */
+/** Expected public keys for a User ID, supplied by the Server's user table or the trust a Device holds for a Space. */
 export type KnownUserKeys = {
   signing: SigningPublicKey;
   encryption: EncryptionPublicKey;
@@ -75,7 +75,7 @@ const verifiedBrand = Symbol("verifiedMembershipEntry");
 /** Parsed membership entry whose fields match its raw bytes, before signature and policy verification. */
 export type UnverifiedMembershipEntry = MembershipEntry & {
   readonly [unverifiedBrand]: true;
-  /** The User this entry adds to the Space (an opening Owner or a granted Member), whose keys must be pinned. */
+  /** The User this entry adds (its opening Owner or a granted Member), whose keys `knownKeys` must confirm. */
   newcomer: MemberUser | null;
   bytes: Uint8Array;
   signature: Uint8Array;
@@ -296,8 +296,8 @@ function ruleOf(membership: Membership, change: Exclude<MembershipChange, { type
   const { owner, members, successor } = membership;
   const find = (id: string | null) => members.find((member) => member.id === id);
   const without = (id: string) => members.filter((member) => member.id !== id);
-  const crown = (heir: Member | undefined): Roster | undefined =>
-    heir === undefined ? undefined : { owner: userOf(heir), members: without(heir.id) };
+  const promote = (newOwner: Member | undefined): Roster | undefined =>
+    newOwner === undefined ? undefined : { owner: userOf(newOwner), members: without(newOwner.id) };
   switch (change.type) {
     case "grant": {
       const fresh = change.member.id !== owner.id && find(change.member.id) === undefined;
@@ -319,12 +319,12 @@ function ruleOf(membership: Membership, change: Exclude<MembershipChange, { type
       return { signer: owner, roster, key: "rotate" };
     }
     case "hand-over":
-      return { signer: owner, roster: crown(find(change.to)), key: "keep" };
+      return { signer: owner, roster: promote(find(change.to)), key: "keep" };
     case "rekey":
       return { signer: owner, roster: { owner, members }, key: "rotate" };
     case "take-over": {
-      const heir = find(successor);
-      return { signer: heir && userOf(heir), roster: crown(heir), key: "rotate" };
+      const newOwner = find(successor);
+      return { signer: newOwner && userOf(newOwner), roster: promote(newOwner), key: "rotate" };
     }
   }
 }

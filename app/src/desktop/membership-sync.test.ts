@@ -25,32 +25,38 @@ function memberOf({ id, username, keys }: User) {
   return { id, username, signing: keys.signing.publicKey, encryption: keys.encryption.publicKey };
 }
 
-/** Alex's honest log: open, grant Sam as Editor, grant Kim as Reader, remove Kim. */
-async function ownerLog(spaceId: string, alex: User, sam: User, kim: User): Promise<UnverifiedMembershipEntry[]> {
-  const known = new Map([alex, sam, kim].map((u) => [u.id, memberOf(u)]));
-  const open = await writeOpenEntry(spaceId, alex);
-  const entries = [open.entry];
+type Step = { by: User; change: Exclude<MembershipChange, { type: "open" }> };
+
+/** A log `opener` opens, then each step signed by its `by`, trusting every newcomer's own keys. */
+async function logOf(spaceId: string, opener: User, steps: Step[]): Promise<UnverifiedMembershipEntry[]> {
+  const open = await writeOpenEntry(spaceId, opener);
+  const entries: UnverifiedMembershipEntry[] = [];
   let key: SpaceKey = open.key;
   let membership: Membership | undefined;
   const apply = async (entry: UnverifiedMembershipEntry) => {
-    const applied = await applyEntry(spaceId, membership, entry, (id) => known.get(id));
+    const trusted = (id: string) => (id === entry.newcomer?.id ? entry.newcomer : undefined);
+    const applied = await applyEntry(spaceId, membership, entry, trusted);
     if (!applied.ok) throw new Error(applied.reason);
     membership = applied.membership;
+    entries.push(entry);
   };
   await apply(open.entry);
-  const changes: Exclude<MembershipChange, { type: "open" }>[] = [
-    { type: "grant", member: memberOf(sam), role: "editor" },
-    { type: "grant", member: memberOf(kim), role: "reader" },
-    { type: "remove", user: kim.id },
-  ];
-  for (const change of changes) {
+  for (const { by, change } of steps) {
     if (!membership) throw new Error("Expected an open Space");
-    const written = await writeEntry(membership, change, alex.keys, key);
+    const written = await writeEntry(membership, change, by.keys, key);
     key = written.key;
-    entries.push(written.entry);
     await apply(written.entry);
   }
   return entries;
+}
+
+/** Alex's honest log: open, grant Sam as Editor, grant Kim as Reader, remove Kim. */
+function ownerLog(spaceId: string, alex: User, sam: User, kim: User): Promise<UnverifiedMembershipEntry[]> {
+  return logOf(spaceId, alex, [
+    { by: alex, change: { type: "grant", member: memberOf(sam), role: "editor" } },
+    { by: alex, change: { type: "grant", member: memberOf(kim), role: "reader" } },
+    { by: alex, change: { type: "remove", user: kim.id } },
+  ]);
 }
 
 async function deviceOf(member: User, spaceId: string) {
@@ -154,5 +160,31 @@ describe("membership sync on a Device", () => {
 
     expect(await verifyAndAppendMembership(store, account, spaceId, numbered([open, grant], [1, 2]))).toBe(false);
     expect(await store.membership.list(spaceId)).toEqual([]);
+  });
+
+  it("refuses re-granting a User this Space already named under other keys, even its opening Owner", async () => {
+    const [alex, sam, kim] = [await user("alex"), await user("sam"), await user("kim")];
+    const forged = async (who: User) => memberOf({ ...who, keys: await newUserKeys() });
+    const regrantKim = await logOf(randomUUID(), alex, [
+      { by: alex, change: { type: "grant", member: memberOf(kim), role: "reader" } },
+      { by: alex, change: { type: "remove", user: kim.id } },
+      { by: alex, change: { type: "grant", member: await forged(kim), role: "reader" } },
+    ]);
+    const regrantOpener = await logOf(randomUUID(), alex, [
+      { by: alex, change: { type: "grant", member: memberOf(sam), role: "editor" } },
+      { by: alex, change: { type: "hand-over", to: sam.id } },
+      { by: sam, change: { type: "rekey" } },
+      { by: sam, change: { type: "grant", member: await forged(alex), role: "editor" } },
+    ]);
+
+    for (const entries of [regrantKim, regrantOpener]) {
+      const spaceId = entries[0]?.space ?? "";
+      const { store, account } = await deviceOf(sam, spaceId);
+      const numbers = entries.map((_, index) => index + 1);
+      expect(await verifyAndAppendMembership(store, account, spaceId, numbered(entries, numbers))).toBe(false);
+      expect(await store.membership.list(spaceId)).toEqual([]);
+      const honest = numbered(entries.slice(0, -1), numbers.slice(0, -1));
+      expect(await verifyAndAppendMembership(store, account, spaceId, honest)).toBe(true);
+    }
   });
 });
