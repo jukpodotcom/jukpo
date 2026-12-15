@@ -21,6 +21,7 @@
   import { NoteLinks } from "../editor/note-links";
   import { sanitizePastedHtml } from "../editor/sanitize";
   import { SlashMenu } from "../editor/slash-menu";
+  import { InlineTags } from "../editor/tags";
   import type { OpenNotes } from "../open-notes";
   import type { OpenMode } from "../tabs";
   import { tooltip } from "../tooltip.svelte";
@@ -332,6 +333,30 @@
   };
   let noteProperties = $state.raw<NoteProperty[]>([]);
   let propertyActions = $state.raw<PropertyActions | undefined>(undefined);
+  let spaceTags = $state.raw<string[]>([]);
+  let tagLoadSeq = 0;
+
+  $effect(() => {
+    void spaceNotes;
+    const currentSpace = spaceId;
+    if (isEmbed) return;
+    const seq = ++tagLoadSeq;
+    void bridge.workspace
+      .listTags(currentSpace)
+      .then((tags) => {
+        if (seq === tagLoadSeq) spaceTags = tags;
+      })
+      .catch(() => {});
+  });
+
+  function mergeTagLists(primary: readonly string[], secondary: readonly string[]): string[] {
+    const out: string[] = [];
+    for (const tag of [...primary, ...secondary]) {
+      const lower = tag.toLowerCase();
+      if (!out.some((existing) => existing.toLowerCase() === lower)) out.push(tag);
+    }
+    return out;
+  }
 
   onMount(() => {
     const openedId = noteId;
@@ -414,6 +439,10 @@
             MentionMenu.configure({
               sources: () => ({ notes: spaceNotes, self: openedId }),
               render: suggestionRender("Link page"),
+            }),
+            InlineTags.configure({
+              tags: () => mergeTagLists(spaceTags, doc.allTags),
+              render: suggestionRender("Tag"),
             }),
             Placeholder.configure({
               placeholder: initialEditable
@@ -688,6 +717,7 @@
           selfNoteId={noteId}
           canEdit={editable}
           listKeys={() => bridge.workspace.listPropertyKeys(spaceId)}
+          listTags={() => bridge.workspace.listTags(spaceId)}
           onset={propertyActions.set}
           onrename={propertyActions.rename}
           ondelete={propertyActions.remove}

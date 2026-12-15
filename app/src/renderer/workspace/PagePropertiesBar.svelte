@@ -24,6 +24,7 @@
     selfNoteId,
     canEdit,
     listKeys,
+    listTags,
     onset,
     onrename,
     ondelete,
@@ -35,6 +36,7 @@
     selfNoteId: string;
     canEdit: boolean;
     listKeys?: () => Promise<PropertyKeySuggestion[]>;
+    listTags?: () => Promise<string[]>;
     onset: (key: string, value: PropertyValue) => void;
     onrename: (oldKey: string, newKey: string) => boolean;
     ondelete: (key: string) => void;
@@ -74,6 +76,9 @@
   let numberDrafts = $state<Record<string, string>>({});
   let spaceSuggestions = $state.raw<PropertyKeySuggestion[]>([]);
   let suggestionSeq = 0;
+  let spaceTags = $state.raw<string[]>([]);
+  let tagSeq = 0;
+  let focusedTagKey = $state<string | undefined>(undefined);
   let menuTarget = $state.raw<{ key: string; at: { x: number; y: number }; trigger: HTMLElement } | undefined>(
     undefined,
   );
@@ -256,6 +261,37 @@
     chipDrafts[prop.key] = "";
   }
 
+  function loadSpaceTags(): void {
+    if (listTags === undefined) return;
+    const seq = ++tagSeq;
+    void listTags()
+      .then((tags) => {
+        if (seq === tagSeq) spaceTags = tags;
+      })
+      .catch(() => {});
+  }
+
+  function matchingTagsFor(prop: Extract<NoteProperty, { type: "tags" }>): string[] {
+    const query = (chipDrafts[prop.key] ?? "").trim().replace(/^#+/, "").toLowerCase();
+    const prefix: string[] = [];
+    const contains: string[] = [];
+    for (const tag of spaceTags) {
+      const lower = tag.toLowerCase();
+      if (prop.value.some((existing) => existing.toLowerCase() === lower)) continue;
+      if (query.length === 0 || lower.startsWith(query)) {
+        prefix.push(tag);
+      } else if (lower.includes(query)) {
+        contains.push(tag);
+      }
+    }
+    return [...prefix, ...contains].slice(0, 6);
+  }
+
+  function pickTagSuggestion(prop: Extract<NoteProperty, { type: "tags" }>, tag: string): void {
+    onset(prop.key, { type: "tags", value: [...prop.value, tag] });
+    chipDrafts[prop.key] = "";
+  }
+
   function removeChip(prop: Extract<NoteProperty, { type: "list" | "tags" }>, index: number): void {
     onset(prop.key, { type: prop.type, value: prop.value.filter((_, i) => i !== index) });
   }
@@ -404,6 +440,12 @@
                           aria-label="Add to {prop.key}"
                           placeholder={prop.value.length === 0 ? (prop.type === "tags" ? "Add tag…" : "Add item…") : ""}
                           value={chipDrafts[prop.key] ?? ""}
+                          onfocus={() => {
+                            if (prop.type === "tags") {
+                              focusedTagKey = prop.key;
+                              loadSpaceTags();
+                            }
+                          }}
                           oninput={(event) => (chipDrafts[prop.key] = event.currentTarget.value)}
                           onkeydown={(event) => {
                             if (event.key === "Enter" || (prop.type === "tags" && event.key === ",")) {
@@ -417,10 +459,30 @@
                               removeChip(prop, prop.value.length - 1);
                             }
                           }}
-                          onblur={() => addChip(prop)}
+                          onblur={() => {
+                            addChip(prop);
+                            if (focusedTagKey === prop.key) focusedTagKey = undefined;
+                          }}
                         />
                       {:else if prop.value.length === 0}
                         <span class="prop-empty">Empty</span>
+                      {/if}
+                      {#if canEdit && prop.type === "tags" && focusedTagKey === prop.key}
+                        {@const tagChoices = matchingTagsFor(prop)}
+                        {#if tagChoices.length > 0}
+                          <div class="tag-suggestions" role="group" aria-label="Tag suggestions">
+                            {#each tagChoices as tag (tag)}
+                              <button
+                                type="button"
+                                class="suggestion-chip"
+                                onpointerdown={(event) => event.preventDefault()}
+                                onclick={() => pickTagSuggestion(prop, tag)}
+                              >
+                                #{tag}
+                              </button>
+                            {/each}
+                          </div>
+                        {/if}
                       {/if}
                     </div>
                   {:else if prop.type === "page"}
@@ -947,11 +1009,16 @@
     color: var(--ember-text);
   }
 
-  .suggestions {
+  .suggestions,
+  .tag-suggestions {
     flex-basis: 100%;
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
+  }
+
+  .tag-suggestions {
+    padding-top: 2px;
   }
 
   .suggestion-chip {
@@ -1030,7 +1097,7 @@
     min-width: 44px;
     min-height: 44px;
     justify-content: center;
-    margin-left: -10px;
+    margin-left: -12px;
   }
 
   .properties.mobile .prop-check input {
@@ -1044,7 +1111,8 @@
     font-size: 16px;
   }
 
-  .properties.mobile .prop-page-link {
+  .properties.mobile .prop-page-link,
+  .properties.mobile .suggestion-chip {
     min-height: 36px;
     padding: 6px 10px;
     font-size: 14px;

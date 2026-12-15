@@ -264,6 +264,7 @@ export type WorkspaceBridge = {
   listTrash(spaceId: string): Promise<TrashItem[]>;
   /** Distinct property keys used across live Pages in the Space, ordered by usage frequency. */
   listPropertyKeys(spaceId: string): Promise<PropertyKeySuggestion[]>;
+  listTags(spaceId: string): Promise<string[]>;
   restoreItem(accountId: string, spaceId: string, item: TreeItem): Promise<void>;
   /** Permanently erases a trashed Page or Folder after Server confirmation (N8). */
   eraseItem(accountId: string, spaceId: string, item: TreeItem): Promise<void>;

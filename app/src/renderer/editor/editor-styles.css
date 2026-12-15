@@ -418,6 +418,14 @@
   border-top: 1px solid var(--bg-4);
 }
 
+.ProseMirror .inline-tag {
+  padding: 0 4px;
+  font-weight: 500;
+  color: var(--accent-text);
+  background: var(--accent-tint);
+  border-radius: 4px;
+}
+
 /* On a touch screen every control inside a Block is at least a fingertip wide. */
 @media (pointer: coarse) {
   .ProseMirror .callout-icon {

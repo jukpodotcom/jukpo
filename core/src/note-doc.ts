@@ -135,6 +135,35 @@ export function convertPropertyValue(
   }
 }
 
+/** One inline `#tag` occurrence found inside plain text. */
+export type InlineTagMatch = {
+  /** Normalized tag name without the leading `#`. */
+  tag: string;
+  /** Start offset of the `#` character in the input string. */
+  start: number;
+  /** End offset (exclusive) of the tag in the input string. */
+  end: number;
+};
+
+const inlineTagPattern = /(^|[\s([{])#([\p{L}\p{N}_/-]+)/gu;
+const hasTagLetter = /[\p{L}_]/u;
+
+/** Finds Obsidian-compatible inline `#tags` in `text`, ignoring numeric-only tokens like `#123`. */
+export function findInlineTags(text: string): InlineTagMatch[] {
+  const matches: InlineTagMatch[] = [];
+  inlineTagPattern.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = inlineTagPattern.exec(text)) !== null) {
+    const prefix = match[1] ?? "";
+    const rawTag = match[2] ?? "";
+    const clean = rawTag.replace(/\/+$/, "").normalize("NFC");
+    if (clean.length === 0 || clean.startsWith("/") || !hasTagLetter.test(clean)) continue;
+    const start = match.index + prefix.length;
+    matches.push({ tag: clean, start, end: start + 1 + clean.length });
+  }
+  return matches;
+}
+
 /** Validates and trims a property key for YAML frontmatter compatibility; returns undefined if invalid. */
 export function normalizePropertyKey(raw: string): string | undefined {
   const key = raw.trim().normalize("NFC");
@@ -201,6 +230,33 @@ export class NoteDoc {
       if (prop.type === "page" && prop.value !== null) ids.add(prop.value);
     }
     return ids;
+  }
+
+  /** Distinct inline `#tags` written in the body outside code blocks, inline code, and links. */
+  get inlineTags(): string[] {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    collectInlineTags(this.body, seen, out);
+    return out;
+  }
+
+  /** Combined distinct tags from `tags` properties and inline `#tags`, deduplicated case-insensitively. */
+  get allTags(): string[] {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    const add = (tag: string) => {
+      const lower = tag.toLowerCase();
+      if (seen.has(lower)) return;
+      seen.add(lower);
+      out.push(tag);
+    };
+    for (const prop of this.properties) {
+      if (prop.type === "tags") {
+        for (const tag of prop.value) add(tag);
+      }
+    }
+    for (const tag of this.inlineTags) add(tag);
+    return out;
   }
 
   /** All valid structured properties on this Page, sorted deterministically by key. */
@@ -387,6 +443,43 @@ export class NoteDoc {
 
   #propertiesMap(): Y.Map<unknown> {
     return this.#doc.getMap("properties");
+  }
+}
+
+function collectInlineTags(node: Y.XmlFragment | Y.XmlElement, seen: Set<string>, out: string[]): void {
+  for (const child of node.toArray()) {
+    if (child instanceof Y.XmlText) {
+      const delta: { insert: unknown; attributes?: Record<string, unknown> }[] = child.toDelta();
+      let plainRun = "";
+      const flush = () => {
+        if (plainRun.length === 0) return;
+        for (const match of findInlineTags(plainRun)) {
+          const lower = match.tag.toLowerCase();
+          if (seen.has(lower)) continue;
+          seen.add(lower);
+          out.push(match.tag);
+        }
+        plainRun = "";
+      };
+      for (const { insert, attributes = {} } of delta) {
+        if (typeof insert !== "string") {
+          flush();
+          continue;
+        }
+        const excluded = Object.keys(attributes).some((name) => {
+          const mark = name.replace(overlappingMarkSuffix, "");
+          return mark === "code" || mark === "link";
+        });
+        if (excluded) {
+          flush();
+        } else {
+          plainRun += insert;
+        }
+      }
+      flush();
+    } else if (child instanceof Y.XmlElement && child.nodeName !== "codeBlock") {
+      collectInlineTags(child, seen, out);
+    }
   }
 }
 

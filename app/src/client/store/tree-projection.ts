@@ -3,6 +3,7 @@ import { treeDocument } from "@jukpo/core/record";
 import { SpaceTree, type NoteStates, type TreeEdit, type TreeItem, type TreeView } from "@jukpo/core/space-tree";
 import type { SqlConnection } from "../ports";
 import { dropNotePropertiesTx } from "./note-properties";
+import { dropNoteTagsTx } from "./note-tags";
 import { dropNoteReferencesTx } from "./note-references";
 import { enqueueChangeTx } from "./outbox";
 import { reindexTaskLinksTx } from "./note-tasks";
@@ -279,6 +280,7 @@ export async function projectTreeViewTx(
     );
     await dropNoteReferencesTx(tx, spaceId, erasedId);
     await dropNotePropertiesTx(tx, spaceId, erasedId);
+    await dropNoteTagsTx(tx, spaceId, erasedId);
     await tx.execute(`delete from note_tasks where space_id = ? and note_id = ?`, [spaceId, erasedId]);
     await tx.execute(`delete from outbox where space_id = ? and document = ?`, [spaceId, erasedId]);
     await forgetPageTx(tx, spaceId, erasedId);

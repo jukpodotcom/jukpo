@@ -6,6 +6,7 @@ import {
   convertPropertyValue,
   defaultPropertyValue,
   emptyNoteState,
+  findInlineTags,
   isPropertyType,
   normalizePropertyKey,
   NoteDoc,
@@ -549,5 +550,34 @@ describe("NoteDoc properties", () => {
     expect(
       convertPropertyValue({ type: "page", value: trip }, "text", (id) => (id === trip ? "Trip" : undefined)),
     ).toEqual({ type: "text", value: "Trip" });
+  });
+
+  it("extracts Obsidian-style inline #tags while ignoring code, links, and numbers", () => {
+    expect(findInlineTags("Check #todo and (#2026/q1) not #123 or foo#bar or # heading")).toEqual([
+      { tag: "todo", start: 6, end: 11 },
+      { tag: "2026/q1", start: 17, end: 25 },
+    ]);
+
+    const doc = new NoteDoc(emptyNoteState);
+    try {
+      doc.setProperty("tags", { type: "tags", value: ["Fieldwork", "urgent"] });
+      doc.blocks = [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "Track #todo and #fieldwork and " },
+            { type: "text", text: "#inline-code", marks: [{ type: "code" }] },
+            { type: "text", text: " and " },
+            { type: "text", text: "#linked", marks: [{ type: "link", attrs: { href: "https://example.com#linked" } }] },
+            { type: "text", text: " plus #2026/q1." },
+          ],
+        },
+        { type: "codeBlock", content: [{ type: "text", text: "#in-code-block" }] },
+      ];
+      expect(doc.inlineTags).toEqual(["todo", "fieldwork", "2026/q1"]);
+      expect(doc.allTags).toEqual(["Fieldwork", "urgent", "todo", "2026/q1"]);
+    } finally {
+      doc.destroy();
+    }
   });
 });

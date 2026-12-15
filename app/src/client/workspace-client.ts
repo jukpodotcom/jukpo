@@ -540,6 +540,13 @@ export function createWorkspaceClient({
       return keys;
     },
 
+    async listTags(spaceId: string): Promise<string[]> {
+      await requireSpaceAccess(spaceId);
+      const tags = await store.notes.tags(spaceId);
+      await requireSpaceAccess(spaceId);
+      return tags;
+    },
+
     async restoreItem(accountId: string, spaceId: string, item: TreeItem): Promise<void> {
       await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
       const changed =
