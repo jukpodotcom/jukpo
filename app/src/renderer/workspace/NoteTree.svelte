@@ -3,6 +3,7 @@
   import type { Snippet } from "svelte";
   import type { FolderSummary, NoteSummary, TreeItem } from "../../bridge";
   import { createNoteSortPreference } from "../note-sort-preference.svelte";
+  import type { SplitEdge } from "../split-layout";
   import { openModeForEvent, type OpenMode } from "../tabs";
   import { ancestorsOf, buildTree, isDescendant, noteDisplayTitle, noteSortOptions, type TreeNode } from "../tree";
   import { tooltip } from "../tooltip.svelte";
@@ -27,6 +28,8 @@
     onpickicon,
     onmove,
     ondelete,
+    onsplitnote,
+    ondragnote,
     top,
   }: {
     folders: readonly FolderSummary[];
@@ -46,8 +49,12 @@
     onpickicon: (item: TreeItem, current: string | null, at: { x: number; y: number }) => void;
     onmove: (item: TreeItem, parentId: string | null) => void;
     ondelete: (item: TreeItem) => void;
+    onsplitnote?: (noteId: string, edge: SplitEdge) => void;
+    ondragnote?: (noteId: string | undefined) => void;
     top?: Snippet;
   } = $props();
+
+  const noteMime = "application/x-jukpo-note";
 
   const noteSort = createNoteSortPreference();
   const sort = $derived(noteSort.current);
@@ -167,6 +174,14 @@
     const actions: MenuAction[] = [
       { label: "Open in new tab", icon: "new-tab", run: () => onopen(note.id, "new-tab") },
     ];
+    if (onsplitnote !== undefined) {
+      actions.push(
+        { label: "Split right", icon: "split", run: () => onsplitnote(note.id, "right") },
+        { label: "Split left", icon: "split", run: () => onsplitnote(note.id, "left") },
+        { label: "Split down", icon: "split", run: () => onsplitnote(note.id, "bottom") },
+        { label: "Split up", icon: "split", run: () => onsplitnote(note.id, "top") },
+      );
+    }
     if (canEdit) {
       actions.push(
         {
@@ -191,7 +206,7 @@
   }
 
   function canDropInto(parentId: string | null): boolean {
-    if (dragging === undefined) return false;
+    if (!canEdit || dragging === undefined) return false;
     if (currentParentOf(dragging) === parentId) return false;
     if (dragging.kind === "folder" && parentId !== null && isDescendant(folders, parentId, dragging.id)) {
       return false;
@@ -200,12 +215,14 @@
   }
 
   function handleDragStart(event: DragEvent, item: TreeItem, label: string): void {
-    if (!canEdit) return;
+    if (!canEdit && item.kind !== "note") return;
     dragging = item;
     menu = undefined;
+    if (item.kind === "note") ondragnote?.(item.id);
     if (event.dataTransfer) {
       event.dataTransfer.effectAllowed = "move";
       event.dataTransfer.setData("text/plain", label);
+      if (item.kind === "note") event.dataTransfer.setData(noteMime, item.id);
     }
   }
 
@@ -242,12 +259,14 @@
     }
     dragging = undefined;
     dropTarget = undefined;
+    ondragnote?.(undefined);
     clearExpandTimer();
   }
 
   function handleDragEnd(): void {
     dragging = undefined;
     dropTarget = undefined;
+    ondragnote?.(undefined);
     clearExpandTimer();
   }
 
@@ -498,7 +517,7 @@
             class="row note"
             class:open={note.id === openNoteId}
             aria-current={note.id === openNoteId ? "page" : undefined}
-            draggable={canEdit}
+            draggable={true}
             ondragstart={(event) => handleDragStart(event, { kind: "note", id: note.id }, title)}
             ondragend={handleDragEnd}
             onclick={(event) => {

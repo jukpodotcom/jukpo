@@ -2,6 +2,7 @@
 <script lang="ts">
   import type { Account, ConnectionState, FolderSummary, NoteSummary, SpaceSummary, TreeItem } from "../../bridge";
   import { describeConnection, roleLabels } from "../format";
+  import type { SplitEdge } from "../split-layout";
   import type { OpenMode } from "../tabs";
   import { SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "../workspace.svelte";
   import { tooltip } from "../tooltip.svelte";
@@ -34,6 +35,8 @@
     onpickicon,
     onmove,
     ondelete,
+    onsplitnote,
+    ondragnote,
     oneditspace,
     onaccounts,
     onsearch,
@@ -61,6 +64,8 @@
     onpickicon: (item: TreeItem, current: string | null, at: { x: number; y: number }) => void;
     onmove: (item: TreeItem, parentId: string | null) => void;
     ondelete: (item: TreeItem) => void;
+    onsplitnote: (noteId: string, edge: SplitEdge) => void;
+    ondragnote: (noteId: string | undefined) => void;
     oneditspace: () => void;
     onaccounts: () => void;
     onsearch: () => void;
@@ -159,6 +164,8 @@
       {onpickicon}
       {onmove}
       {ondelete}
+      {onsplitnote}
+      {ondragnote}
     >
       {#snippet top()}
         <button

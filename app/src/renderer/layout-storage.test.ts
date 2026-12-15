@@ -5,15 +5,24 @@ import {
   serializeSpaceLayout,
   type PersistedWorkspaceLayout,
 } from "./layout-storage";
-import { openInPane, setSplitRatio, singlePaneLayout, toggleSplit } from "./split-layout";
+import {
+  allPanes,
+  openInPane,
+  setSplitRatio,
+  singlePaneLayout,
+  splitWithNote,
+  stripFor,
+  toggleSplit,
+} from "./split-layout";
 import { activeNoteId, tabNotes } from "./tabs";
 
 describe("layout-storage", () => {
-  it("round-trips a split Space layout and collapsed folders", () => {
+  it("round-trips a nested split Space layout, active pane, ratios, and collapsed folders", () => {
     let layout = openInPane(openInPane(singlePaneLayout(), "n1"), "n2", "new-tab");
     layout = toggleSplit(layout);
-    layout = openInPane(layout, "n3", "new-tab", "right");
-    layout = setSplitRatio(layout, 0.6);
+    const rootSplitId = layout.root.kind === "split" ? layout.root.id : -1;
+    layout = setSplitRatio(layout, rootSplitId, 0.6);
+    layout = splitWithNote(layout, "n3", layout.activePaneId, "bottom");
 
     const payload: PersistedWorkspaceLayout = {
       activeSpace: { accountId: "a1", spaceId: "s1" },
@@ -29,14 +38,13 @@ describe("layout-storage", () => {
     expect(spaceLayout).toBeDefined();
     if (spaceLayout === undefined) return;
     const restored = deserializeSpaceLayout(spaceLayout);
-    expect(tabNotes(restored.left.strip)).toEqual(["n1", "n2"]);
-    expect(activeNoteId(restored.left.strip)).toBe("n2");
-    expect(restored.right).toBeDefined();
-    if (restored.right === undefined) return;
-    expect(tabNotes(restored.right.strip)).toEqual(["n2", "n3"]);
-    expect(activeNoteId(restored.right.strip)).toBe("n3");
-    expect(restored.activePane).toBe("right");
-    expect(restored.splitRatio).toBe(0.6);
+    const panes = allPanes(restored.root);
+    expect(panes).toHaveLength(3);
+    expect(tabNotes(panes[0]?.strip ?? stripFor(restored, restored.activePaneId))).toEqual(["n1", "n2"]);
+    expect(tabNotes(panes[1]?.strip ?? stripFor(restored, restored.activePaneId))).toEqual(["n2"]);
+    expect(tabNotes(panes[2]?.strip ?? stripFor(restored, restored.activePaneId))).toEqual(["n3"]);
+    expect(activeNoteId(stripFor(restored, restored.activePaneId))).toBe("n3");
+    expect(restored.root.kind === "split" && restored.root.ratio).toBe(0.6);
   });
 
   it("recovers safely from malformed JSON and out-of-range fields", () => {
@@ -47,7 +55,16 @@ describe("layout-storage", () => {
       JSON.stringify({
         activeSpace: { accountId: "", spaceId: "s1" },
         spaces: {
-          s1: { left: { tabs: ["n1", 42, ""], active: 99 }, activePane: "right", splitRatio: 9 },
+          s1: {
+            root: {
+              kind: "split",
+              direction: "row",
+              ratio: 9,
+              first: { kind: "pane", strip: { tabs: ["n1", 42, ""], active: 99 } },
+              second: { kind: "pane", strip: { tabs: [], active: -1 } },
+            },
+            activePath: [1, "bad"],
+          },
           bad: "nope",
         },
         collapsedFolders: { s1: ["f1", 123, ""], empty: [] },
@@ -56,9 +73,14 @@ describe("layout-storage", () => {
     expect(parsed.activeSpace).toBeUndefined();
     expect(Object.keys(parsed.spaces)).toEqual(["s1"]);
     expect(parsed.spaces.s1).toEqual({
-      left: { tabs: ["n1"], active: 0 },
-      activePane: "left",
-      splitRatio: 0.75,
+      root: {
+        kind: "split",
+        direction: "row",
+        ratio: 0.75,
+        first: { kind: "pane", strip: { tabs: ["n1"], active: 0 } },
+        second: { kind: "pane", strip: { tabs: [null], active: 0 } },
+      },
+      activePath: [1],
     });
     expect(parsed.collapsedFolders).toEqual({ s1: ["f1"] });
   });

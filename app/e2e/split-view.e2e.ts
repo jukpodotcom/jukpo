@@ -21,7 +21,9 @@ async function setUpAdmin(page: Page, server: RunningServer): Promise<void> {
 }
 
 test.describe("Desktop split view and persisted layout (S3.6)", () => {
-  test("splits with Cmd/Ctrl+\\, shares a live NoteDoc, resizes, drags tabs, and persists", async ({ startServer }) => {
+  test("splits in 4 directions, drags from sidebar, shares a live NoteDoc, resizes, and persists", async ({
+    startServer,
+  }) => {
     const server = await startServer();
     const device = await launchApp();
 
@@ -32,7 +34,7 @@ test.describe("Desktop split view and persisted layout (S3.6)", () => {
 
         const sidebar = page.getByRole("navigation", { name: "Space sidebar" });
 
-        // Create a folder with one Page and a second Page at the root.
+        // Create a folder and three Pages inside it.
         await sidebar.getByRole("button", { name: "New", exact: true }).click();
         await page.getByRole("menuitem", { name: "New folder" }).click();
         await page.getByLabel("Folder name").fill("Research");
@@ -47,32 +49,52 @@ test.describe("Desktop split view and persisted layout (S3.6)", () => {
 
         // Open split view via Cmd/Ctrl+\ while typing; focus stays in the active editor and syncs live.
         await page.keyboard.press("ControlOrMeta+\\");
-        const leftPane = page.locator('[data-pane="left"]');
-        const rightPane = page.locator('[data-pane="right"]');
-        await expect(leftPane).toBeVisible();
-        await expect(rightPane).toBeVisible();
+        const pane1 = page.locator('[data-pane="pane-1"]');
+        const pane2 = page.locator('[data-pane="pane-2"]');
+        await expect(pane1).toBeVisible();
+        await expect(pane2).toBeVisible();
 
         // Both panes show Alpha sharing one live NoteDoc: typing right away updates both sides live.
-        await expect(leftPane.getByLabel("Page title")).toHaveValue("Alpha");
-        await expect(rightPane.getByLabel("Page title")).toHaveValue("Alpha");
+        await expect(pane1.getByLabel("Page title")).toHaveValue("Alpha");
+        await expect(pane2.getByLabel("Page title")).toHaveValue("Alpha");
         await page.keyboard.press("End");
         await page.keyboard.type(" live sync");
-        await expect(leftPane.locator(".ProseMirror")).toContainText("Shared body live sync");
+        await expect(pane1.locator(".ProseMirror")).toContainText("Shared body live sync");
 
-        // Cmd/Ctrl+F opens Find only in the active (right) pane.
+        // Cmd/Ctrl+F opens Find only in the active (second) pane.
         await page.keyboard.press("ControlOrMeta+f");
-        await expect(rightPane.getByRole("textbox", { name: "Find in page" })).toBeVisible();
-        await expect(leftPane.getByRole("textbox", { name: "Find in page" })).toHaveCount(0);
+        await expect(pane2.getByRole("textbox", { name: "Find in page" })).toBeVisible();
+        await expect(pane1.getByRole("textbox", { name: "Find in page" })).toHaveCount(0);
         await page.keyboard.press("Escape");
 
-        // Create a second Page in the right pane so the two panes show different Pages.
+        // Create Beta in pane 2 and Gamma in a nested bottom split via sidebar drag-to-split.
         await sidebar.getByRole("button", { name: "New", exact: true }).click();
         await page.getByRole("menuitem", { name: "New page" }).click();
-        await rightPane.getByLabel("Page title").fill("Beta");
-        await expect(leftPane.getByLabel("Page title")).toHaveValue("Alpha");
-        await expect(rightPane.getByLabel("Page title")).toHaveValue("Beta");
+        await pane2.getByLabel("Page title").fill("Beta");
+        await expect(pane1.getByLabel("Page title")).toHaveValue("Alpha");
+        await expect(pane2.getByLabel("Page title")).toHaveValue("Beta");
 
-        // Resize the split divider with keyboard and pointer.
+        await sidebar.getByRole("button", { name: "New", exact: true }).click();
+        await page.getByRole("menuitem", { name: "New page" }).click();
+        await pane2.getByLabel("Page title").fill("Gamma");
+        // Switch pane 2 back to Beta, then drag Gamma from the sidebar onto the bottom edge of pane 2.
+        await sidebar.getByRole("button", { name: "Beta", exact: true }).click();
+        await expect(pane2.getByLabel("Page title")).toHaveValue("Beta");
+
+        const gammaRow = sidebar.getByRole("button", { name: "Gamma", exact: true });
+        const pane2Sheet = pane2.locator(".sheet");
+        const sheetBox = await pane2Sheet.boundingBox();
+        expect(sheetBox).not.toBeNull();
+        if (sheetBox !== null) {
+          await gammaRow.dragTo(pane2Sheet, {
+            targetPosition: { x: Math.round(sheetBox.width / 2), y: Math.round(sheetBox.height * 0.9) },
+          });
+        }
+        const pane3 = page.locator('[data-pane="pane-3"]');
+        await expect(pane3).toBeVisible();
+        await expect(pane3.getByLabel("Page title")).toHaveValue("Gamma");
+
+        // Resize the vertical split divider with keyboard.
         const divider = page.getByRole("separator", { name: "Resize split view" });
         await expect(divider).toHaveAttribute("aria-valuenow", "50");
         await divider.focus();
@@ -81,26 +103,37 @@ test.describe("Desktop split view and persisted layout (S3.6)", () => {
         await page.keyboard.press("ArrowRight");
         await expect(divider).toHaveAttribute("aria-valuenow", "60");
 
-        // Collapse the Research folder in the sidebar so we can verify its state persists too.
+        // Close Gamma's pane, collapse Research folder, and verify tab context menu 4-way split options.
+        await pane3.getByRole("button", { name: "Close Gamma" }).click();
+        await expect(pane3).toHaveCount(0);
+
         const collapseBtn = sidebar.getByRole("button", { name: "Collapse Research" });
         await collapseBtn.click();
         await expect(sidebar.getByRole("button", { name: "Expand Research" })).toBeVisible();
 
-        // Close split via moving Beta from right pane to left pane, then drag Beta back to split right.
-        const betaTab = rightPane.getByRole("tab", { name: "Beta" });
-        const leftTabList = leftPane.getByRole("tablist");
-        await betaTab.dragTo(leftTabList);
-        await expect(rightPane).toHaveCount(0);
+        // Drag Beta from pane 2 to pane 1's tab bar to collapse split, then split Beta right via context menu.
+        const betaTab = pane2.getByRole("tab", { name: "Beta" });
+        const pane1TabList = pane1.getByRole("tablist");
+        await betaTab.dragTo(pane1TabList);
+        await expect(pane2).toHaveCount(0);
         await expect(page.getByRole("tab", { name: "Alpha" })).toBeVisible();
         await expect(page.getByRole("tab", { name: "Beta" })).toBeVisible();
 
-        // Split Beta back to the right via the tab context menu and set divider to 60% before restart.
         await page.getByRole("tab", { name: "Beta" }).click({ button: "right" });
+        await expect(page.getByRole("menuitem", { name: "Split left" })).toBeVisible();
+        await expect(page.getByRole("menuitem", { name: "Split down" })).toBeVisible();
+        await expect(page.getByRole("menuitem", { name: "Split up" })).toBeVisible();
         await page.getByRole("menuitem", { name: "Split right" }).click();
-        await expect(leftPane).toBeVisible();
-        await expect(rightPane).toBeVisible();
-        await expect(leftPane.getByLabel("Page title")).toHaveValue("Alpha");
-        await expect(rightPane.getByLabel("Page title")).toHaveValue("Beta");
+        await expect(pane1).toBeVisible();
+        await expect(pane2).toBeVisible();
+        await expect(pane1.getByLabel("Page title")).toHaveValue("Alpha");
+        await expect(pane2.getByLabel("Page title")).toHaveValue("Beta");
+
+        // Set divider to 60% before restart.
+        await divider.focus();
+        await page.keyboard.press("ArrowRight");
+        await page.keyboard.press("ArrowRight");
+        await expect(divider).toHaveAttribute("aria-valuenow", "60");
         expect(device.errors).toEqual([]);
       } finally {
         await device.close({ keepUserData: true });
@@ -110,25 +143,23 @@ test.describe("Desktop split view and persisted layout (S3.6)", () => {
       const reopened = await launchApp(device.userData);
       try {
         const { page } = reopened;
-        const leftPane = page.locator('[data-pane="left"]');
-        const rightPane = page.locator('[data-pane="right"]');
-        await expect(leftPane).toBeVisible();
-        await expect(rightPane).toBeVisible();
-        await expect(leftPane.getByLabel("Page title")).toHaveValue("Alpha");
-        await expect(rightPane.getByLabel("Page title")).toHaveValue("Beta");
-        await expect(leftPane.locator(".ProseMirror")).toContainText("Shared body live sync");
+        const pane1 = page.locator('[data-pane="pane-1"]');
+        const pane2 = page.locator('[data-pane="pane-2"]');
+        await expect(pane1).toBeVisible();
+        await expect(pane2).toBeVisible();
+        await expect(pane1.getByLabel("Page title")).toHaveValue("Alpha");
+        await expect(pane2.getByLabel("Page title")).toHaveValue("Beta");
+        await expect(pane1.locator(".ProseMirror")).toContainText("Shared body live sync");
         await expect(page.getByRole("separator", { name: "Resize split view" })).toHaveAttribute("aria-valuenow", "60");
-        await expect(
-          page.getByRole("navigation", { name: "Space sidebar" }).getByRole("button", { name: "Expand Research" }),
-        ).toBeVisible();
-
-        // Promoting the right pane to left after editing must release its live-title claim cleanly when closed.
         const sidebar = page.getByRole("navigation", { name: "Space sidebar" });
+        await expect(sidebar.getByRole("button", { name: "Expand Research" })).toBeVisible();
+
+        // Promoting pane 2 to single-pane after editing must release its live-title claim cleanly when closed.
         await sidebar.getByRole("button", { name: "Expand Research" }).click();
-        await rightPane.getByLabel("Page title").fill("Beta draft");
+        await pane2.getByLabel("Page title").fill("Beta draft");
         await expect(sidebar.getByRole("button", { name: "Beta draft", exact: true })).toBeVisible();
-        await leftPane.getByRole("button", { name: "Close Alpha" }).click();
-        await expect(rightPane).toHaveCount(0);
+        await pane1.getByRole("button", { name: "Close Alpha" }).click();
+        await expect(pane2).toHaveCount(0);
         await expect(page.getByLabel("Page title")).toHaveValue("Beta draft");
         await page.getByLabel("Page title").fill("Beta final");
         await expect(sidebar.getByRole("button", { name: "Beta final", exact: true })).toBeVisible();

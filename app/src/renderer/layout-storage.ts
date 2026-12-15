@@ -1,27 +1,39 @@
-// Serialization and safe localStorage persistence for Desktop workspace layout (active Space, tabs, split, folders).
+// Serialization and safe localStorage persistence for Desktop workspace layout (active Space, split tree, folders).
 import { emptyHistory, pushHistory } from "./nav-history";
 import {
   clampSplitRatio,
-  singlePaneLayout,
+  createPaneLeaf,
+  createSplitBranch,
+  paneIdAtPath,
+  pathToPane,
   SPLIT_DEFAULT_RATIO,
-  splitPaneLayout,
-  type PaneSide,
+  type LayoutNode,
   type SpaceLayout,
+  type SplitDirection,
 } from "./split-layout";
 import { emptyTabs, tabNoteId, type TabStrip } from "./tabs";
 
-const storageKey = "jukpo.workspace-layout.v1";
+const storageKey = "jukpo.workspace-layout.v2";
+const maxSplitDepth = 8;
 
 export type PersistedStrip = {
   readonly tabs: readonly (string | null)[];
   readonly active: number;
 };
 
+export type PersistedLayoutNode =
+  | { readonly kind: "pane"; readonly strip: PersistedStrip }
+  | {
+      readonly kind: "split";
+      readonly direction: SplitDirection;
+      readonly ratio: number;
+      readonly first: PersistedLayoutNode;
+      readonly second: PersistedLayoutNode;
+    };
+
 export type PersistedSpaceLayout = {
-  readonly left: PersistedStrip;
-  readonly right?: PersistedStrip;
-  readonly activePane: PaneSide;
-  readonly splitRatio: number;
+  readonly root: PersistedLayoutNode;
+  readonly activePath: readonly (0 | 1)[];
 };
 
 export type PersistedWorkspaceLayout = {
@@ -45,21 +57,36 @@ function deserializeStrip(raw: PersistedStrip): TabStrip {
   return { tabs, active };
 }
 
+function serializeNode(node: LayoutNode): PersistedLayoutNode {
+  if (node.kind === "pane") {
+    return { kind: "pane", strip: serializeStrip(node.strip) };
+  }
+  return {
+    kind: "split",
+    direction: node.direction,
+    ratio: node.ratio,
+    first: serializeNode(node.first),
+    second: serializeNode(node.second),
+  };
+}
+
+function deserializeNode(raw: PersistedLayoutNode): LayoutNode {
+  if (raw.kind === "pane") {
+    return createPaneLeaf(deserializeStrip(raw.strip));
+  }
+  return createSplitBranch(raw.direction, deserializeNode(raw.first), deserializeNode(raw.second), raw.ratio);
+}
+
 export function serializeSpaceLayout(layout: SpaceLayout): PersistedSpaceLayout {
   return {
-    left: serializeStrip(layout.left.strip),
-    ...(layout.right !== undefined ? { right: serializeStrip(layout.right.strip) } : {}),
-    activePane: layout.right !== undefined ? layout.activePane : "left",
-    splitRatio: layout.splitRatio,
+    root: serializeNode(layout.root),
+    activePath: pathToPane(layout.root, layout.activePaneId) ?? [],
   };
 }
 
 export function deserializeSpaceLayout(raw: PersistedSpaceLayout): SpaceLayout {
-  const left = deserializeStrip(raw.left);
-  if (raw.right === undefined) return singlePaneLayout(left, raw.splitRatio);
-  const right = deserializeStrip(raw.right);
-  const activePane: PaneSide = raw.activePane === "right" ? "right" : "left";
-  return splitPaneLayout(left, right, activePane, raw.splitRatio);
+  const root = deserializeNode(raw.root);
+  return { root, activePaneId: paneIdAtPath(root, raw.activePath) };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -78,14 +105,41 @@ function parseStrip(value: unknown): PersistedStrip | undefined {
   return { tabs, active: Math.max(0, Math.min(rawActive, tabs.length - 1)) };
 }
 
+function parseLayoutNode(value: unknown, depth: number): PersistedLayoutNode | undefined {
+  if (depth > maxSplitDepth || !isRecord(value)) return undefined;
+  if (value.kind === "pane") {
+    const strip = parseStrip(value.strip);
+    return strip === undefined ? undefined : { kind: "pane", strip };
+  }
+  if (value.kind === "split") {
+    const direction: SplitDirection | undefined =
+      value.direction === "row" || value.direction === "column" ? value.direction : undefined;
+    if (direction === undefined) return undefined;
+    const first = parseLayoutNode(value.first, depth + 1);
+    const second = parseLayoutNode(value.second, depth + 1);
+    if (first === undefined || second === undefined) return undefined;
+    const ratio = typeof value.ratio === "number" ? clampSplitRatio(value.ratio) : SPLIT_DEFAULT_RATIO;
+    return { kind: "split", direction, ratio, first, second };
+  }
+  return undefined;
+}
+
+function parseActivePath(value: unknown): readonly (0 | 1)[] {
+  if (!Array.isArray(value)) return [];
+  const path: (0 | 1)[] = [];
+  for (const step of value) {
+    if (step === 0 || step === 1) path.push(step);
+    else break;
+    if (path.length >= maxSplitDepth) break;
+  }
+  return path;
+}
+
 function parseSpaceLayout(value: unknown): PersistedSpaceLayout | undefined {
   if (!isRecord(value)) return undefined;
-  const left = parseStrip(value.left);
-  if (left === undefined) return undefined;
-  const right = value.right === undefined ? undefined : parseStrip(value.right);
-  const activePane: PaneSide = right !== undefined && value.activePane === "right" ? "right" : "left";
-  const splitRatio = typeof value.splitRatio === "number" ? clampSplitRatio(value.splitRatio) : SPLIT_DEFAULT_RATIO;
-  return { left, ...(right !== undefined ? { right } : {}), activePane, splitRatio };
+  const root = parseLayoutNode(value.root, 0);
+  if (root === undefined) return undefined;
+  return { root, activePath: parseActivePath(value.activePath) };
 }
 
 /** Parses persisted workspace layout JSON, dropping malformed entries instead of throwing. */

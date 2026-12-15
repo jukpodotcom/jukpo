@@ -1,50 +1,57 @@
 <!-- Browser-style tab strip with drag-to-reorder, cross-pane drag transfers, split toggle, and context menu. -->
 <script lang="ts">
-  import type { PaneSide } from "../split-layout";
+  import type { PaneId, SplitEdge } from "../split-layout";
   import { tabNoteId, type TabStrip } from "../tabs";
   import { tooltip } from "../tooltip.svelte";
   import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
 
-  export type DraggedTab = { readonly side: PaneSide; readonly index: number };
+  export type DraggedTab = { readonly paneId: PaneId; readonly index: number };
 
   let {
     tabs,
     noteInfo,
-    pane = "left",
+    paneId,
+    paneLabel,
     inactive = false,
     activePane = true,
     split = false,
     draggingTab,
+    draggingNoteId,
     onselect,
     onclose,
     oncloseothers,
     onadd,
     onmove,
     onmoveacross,
+    ondropnote,
     onsplit,
     ontogglesplit,
     ondragtab,
   }: {
     tabs: TabStrip;
     noteInfo: (noteId: string) => { title: string; icon: string | null };
-    pane?: PaneSide;
+    paneId: PaneId;
+    paneLabel?: string;
     inactive?: boolean;
     activePane?: boolean;
     split?: boolean;
     draggingTab: DraggedTab | undefined;
+    draggingNoteId: string | undefined;
     onselect: (index: number) => void;
     onclose: (index: number) => void;
     oncloseothers: (index: number) => void;
     onadd: () => void;
     onmove: (fromIndex: number, toGap: number) => void;
-    onmoveacross?: (fromSide: PaneSide, fromIndex: number, toGap: number) => void;
-    onsplit?: (index: number) => void;
+    onmoveacross?: (fromPaneId: PaneId, fromIndex: number, toGap: number) => void;
+    ondropnote: (noteId: string, toGap: number) => void;
+    onsplit?: (index: number, edge: SplitEdge) => void;
     ontogglesplit?: () => void;
     ondragtab: (tab: DraggedTab | undefined) => void;
   } = $props();
 
   const tabMime = "application/x-jukpo-tab";
+  const noteMime = "application/x-jukpo-note";
   const mac = document.documentElement.dataset.platform === "mac";
   const newTabKeys = mac ? "⌘T" : "Ctrl+T";
   const splitKeys = mac ? "⌘\\" : "Ctrl+\\";
@@ -62,37 +69,56 @@
   }
 
   function handleDragOver(event: DragEvent & { currentTarget: HTMLElement }): void {
-    const drag = draggingTab;
-    if (!event.dataTransfer?.types.includes(tabMime) || drag === undefined) return;
-    if (drag.side !== pane && onmoveacross === undefined) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = "move";
-    const gap = gapAt(event.currentTarget, event.clientX);
-    dropGap = drag.side === pane && (gap === drag.index || gap === drag.index + 1) ? undefined : gap;
+    const types = event.dataTransfer?.types;
+    if (types?.includes(tabMime) && draggingTab !== undefined) {
+      if (draggingTab.paneId !== paneId && onmoveacross === undefined) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+      const gap = gapAt(event.currentTarget, event.clientX);
+      dropGap =
+        draggingTab.paneId === paneId && (gap === draggingTab.index || gap === draggingTab.index + 1) ? undefined : gap;
+      return;
+    }
+    if (types?.includes(noteMime) && draggingNoteId !== undefined) {
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+      dropGap = gapAt(event.currentTarget, event.clientX);
+    }
   }
 
   function handleDrop(event: DragEvent & { currentTarget: HTMLElement }): void {
-    const drag = draggingTab;
-    if (!event.dataTransfer?.types.includes(tabMime) || drag === undefined) return;
-    event.preventDefault();
-    const gap = gapAt(event.currentTarget, event.clientX);
-    dropGap = undefined;
-    ondragtab(undefined);
-    if (drag.side === pane) {
-      onmove(drag.index, gap);
-    } else {
-      onmoveacross?.(drag.side, drag.index, gap);
+    const types = event.dataTransfer?.types;
+    if (types?.includes(tabMime) && draggingTab !== undefined) {
+      event.preventDefault();
+      const drag = draggingTab;
+      const gap = gapAt(event.currentTarget, event.clientX);
+      dropGap = undefined;
+      ondragtab(undefined);
+      if (drag.paneId === paneId) {
+        onmove(drag.index, gap);
+      } else {
+        onmoveacross?.(drag.paneId, drag.index, gap);
+      }
+      return;
+    }
+    if (types?.includes(noteMime) && draggingNoteId !== undefined) {
+      event.preventDefault();
+      const noteId = draggingNoteId;
+      const gap = gapAt(event.currentTarget, event.clientX);
+      dropGap = undefined;
+      ondropnote(noteId, gap);
     }
   }
 
   function tabMenuActions(index: number): MenuAction[] {
     const actions: MenuAction[] = [];
     if (onsplit !== undefined) {
-      actions.push({
-        label: split ? "Move to other pane" : "Split right",
-        icon: "split",
-        run: () => onsplit(index),
-      });
+      actions.push(
+        { label: "Split right", icon: "split", run: () => onsplit(index, "right") },
+        { label: "Split left", icon: "split", run: () => onsplit(index, "left") },
+        { label: "Split down", icon: "split", run: () => onsplit(index, "bottom") },
+        { label: "Split up", icon: "split", run: () => onsplit(index, "top") },
+      );
     }
     actions.push({ label: "Close tab", icon: "close", run: () => onclose(index) });
     if (tabs.tabs.length > 1) {
@@ -116,7 +142,7 @@
   <div
     class="tabs"
     role="tablist"
-    aria-label={split ? `Open pages (${pane} pane)` : "Open pages"}
+    aria-label={split && paneLabel !== undefined ? `Open pages (${paneLabel})` : "Open pages"}
     onwheel={(event) => {
       if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
         event.currentTarget.scrollLeft += event.deltaY;
@@ -135,7 +161,7 @@
         draggable="true"
         ondragstart={(event) => {
           menu = undefined;
-          ondragtab({ side: pane, index });
+          ondragtab({ paneId, index });
           event.dataTransfer?.setData(tabMime, label);
           if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
         }}

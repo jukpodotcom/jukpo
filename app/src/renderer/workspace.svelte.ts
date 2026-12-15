@@ -26,6 +26,7 @@ import {
   closeOtherTabsInPane,
   closeTabInPane,
   focusPane,
+  insertNoteInPane,
   isSplit,
   moveTabAcrossPanes,
   openInPane,
@@ -33,12 +34,15 @@ import {
   selectInPane,
   setSplitRatio,
   singlePaneLayout,
+  splitWithNote,
   splitWithTab,
   stepHistoryInPane,
   stripFor,
   toggleSplit,
-  type PaneSide,
+  type PaneId,
   type SpaceLayout,
+  type SplitEdge,
+  type SplitId,
 } from "./split-layout";
 import { activeHistory, activeNoteId, type OpenMode, type TabStrip } from "./tabs";
 
@@ -142,8 +146,8 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     updateLayout(active.space.id, updater);
   }
 
-  function openNoteFor(side: PaneSide): NoteSummary | undefined {
-    const id = activeNoteId(stripFor(currentLayout, side));
+  function openNoteFor(paneId: PaneId): NoteSummary | undefined {
+    const id = activeNoteId(stripFor(currentLayout, paneId));
     return id === undefined ? undefined : shownNotes.find((note) => note.id === id);
   }
 
@@ -225,8 +229,8 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     get isSplit(): boolean {
       return isSplit(currentLayout);
     },
-    get activePane(): PaneSide {
-      return currentLayout.activePane;
+    get activePaneId(): PaneId {
+      return currentLayout.activePaneId;
     },
     get strip(): TabStrip {
       return currentTabs;
@@ -238,40 +242,48 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
       return openNote;
     },
     openNoteFor,
-    focusPane(side: PaneSide): void {
-      updateActiveLayout((layout) => focusPane(layout, side));
+    focusPane(paneId: PaneId): void {
+      updateActiveLayout((layout) => focusPane(layout, paneId));
     },
     toggleSplit(): void {
       updateActiveLayout((layout) => toggleSplit(layout));
     },
-    setSplitRatio(ratio: number): void {
-      updateActiveLayout((layout) => setSplitRatio(layout, ratio));
+    setSplitRatio(splitId: SplitId, ratio: number): void {
+      updateActiveLayout((layout) => setSplitRatio(layout, splitId, ratio));
     },
-    splitWithTab(fromSide: PaneSide, fromIndex: number, targetSide: PaneSide): void {
-      updateActiveLayout((layout) => splitWithTab(layout, fromSide, fromIndex, targetSide));
+    splitWithTab(fromPaneId: PaneId, fromIndex: number, targetPaneId: PaneId, edge: SplitEdge): void {
+      updateActiveLayout((layout) => splitWithTab(layout, fromPaneId, fromIndex, targetPaneId, edge));
     },
-    moveAcross(fromSide: PaneSide, fromIndex: number, toSide: PaneSide, toGap: number): void {
-      updateActiveLayout((layout) => moveTabAcrossPanes(layout, fromSide, fromIndex, toSide, toGap));
+    splitWithNote(noteId: string, targetPaneId: PaneId, edge: SplitEdge): void {
+      if (!notes.some((note) => note.id === noteId)) return;
+      updateActiveLayout((layout) => splitWithNote(layout, noteId, targetPaneId, edge));
+    },
+    insertNote(noteId: string, targetPaneId: PaneId, toGap: number): void {
+      if (!notes.some((note) => note.id === noteId)) return;
+      updateActiveLayout((layout) => insertNoteInPane(layout, noteId, targetPaneId, toGap));
+    },
+    moveAcross(fromPaneId: PaneId, fromIndex: number, toPaneId: PaneId, toGap: number): void {
+      updateActiveLayout((layout) => moveTabAcrossPanes(layout, fromPaneId, fromIndex, toPaneId, toGap));
     },
     /** Opens a Note the active Space lists; any other ID, such as a Note deleted meanwhile, opens nothing. */
-    open(noteId: string, mode: OpenMode = "current", side?: PaneSide): void {
+    open(noteId: string, mode: OpenMode = "current", paneId?: PaneId): void {
       if (!notes.some((note) => note.id === noteId)) return;
-      updateActiveLayout((layout) => openInPane(layout, noteId, mode, side));
+      updateActiveLayout((layout) => openInPane(layout, noteId, mode, paneId));
     },
-    select(index: number, side: PaneSide = currentLayout.activePane): void {
-      updateActiveLayout((layout) => selectInPane(layout, side, index));
+    select(index: number, paneId: PaneId = currentLayout.activePaneId): void {
+      updateActiveLayout((layout) => selectInPane(layout, paneId, index));
     },
-    add(side: PaneSide = currentLayout.activePane): void {
-      updateActiveLayout((layout) => addTabInPane(layout, side));
+    add(paneId: PaneId = currentLayout.activePaneId): void {
+      updateActiveLayout((layout) => addTabInPane(layout, paneId));
     },
-    close(index: number, side: PaneSide = currentLayout.activePane): void {
-      updateActiveLayout((layout) => closeTabInPane(layout, side, index));
+    close(index: number, paneId: PaneId = currentLayout.activePaneId): void {
+      updateActiveLayout((layout) => closeTabInPane(layout, paneId, index));
     },
-    closeOthers(index: number, side: PaneSide = currentLayout.activePane): void {
-      updateActiveLayout((layout) => closeOtherTabsInPane(layout, side, index));
+    closeOthers(index: number, paneId: PaneId = currentLayout.activePaneId): void {
+      updateActiveLayout((layout) => closeOtherTabsInPane(layout, paneId, index));
     },
-    move(fromIndex: number, toGap: number, side: PaneSide = currentLayout.activePane): void {
-      updateActiveLayout((layout) => moveTabAcrossPanes(layout, side, fromIndex, side, toGap));
+    move(fromIndex: number, toGap: number, paneId: PaneId = currentLayout.activePaneId): void {
+      updateActiveLayout((layout) => moveTabAcrossPanes(layout, paneId, fromIndex, paneId, toGap));
     },
   };
 
@@ -282,17 +294,17 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     get canForward() {
       return canGoForward(currentHistory);
     },
-    canBackFor(side: PaneSide): boolean {
-      return canGoBack(activeHistory(stripFor(currentLayout, side)));
+    canBackFor(paneId: PaneId): boolean {
+      return canGoBack(activeHistory(stripFor(currentLayout, paneId)));
     },
-    canForwardFor(side: PaneSide): boolean {
-      return canGoForward(activeHistory(stripFor(currentLayout, side)));
+    canForwardFor(paneId: PaneId): boolean {
+      return canGoForward(activeHistory(stripFor(currentLayout, paneId)));
     },
-    back(side: PaneSide = currentLayout.activePane): void {
-      updateActiveLayout((layout) => stepHistoryInPane(layout, side, goBack));
+    back(paneId: PaneId = currentLayout.activePaneId): void {
+      updateActiveLayout((layout) => stepHistoryInPane(layout, paneId, goBack));
     },
-    forward(side: PaneSide = currentLayout.activePane): void {
-      updateActiveLayout((layout) => stepHistoryInPane(layout, side, goForward));
+    forward(paneId: PaneId = currentLayout.activePaneId): void {
+      updateActiveLayout((layout) => stepHistoryInPane(layout, paneId, goForward));
     },
   };
 
