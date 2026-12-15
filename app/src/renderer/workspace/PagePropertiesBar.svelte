@@ -1026,6 +1026,30 @@
     inset: -11px;
   }
 
+  .properties.mobile .prop-check {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+    margin-left: -10px;
+  }
+
+  .properties.mobile .prop-check input {
+    width: 18px;
+    height: 18px;
+  }
+
+  .properties.mobile .chip-input {
+    min-height: 36px;
+    height: 36px;
+    font-size: 16px;
+  }
+
+  .properties.mobile .prop-page-link {
+    min-height: 36px;
+    padding: 6px 10px;
+    font-size: 14px;
+  }
+
   .properties.mobile .prop-add-row {
     min-height: 44px;
     font-size: 13px;
@@ -1034,11 +1058,15 @@
   .properties.mobile .prop-key-input,
   .properties.mobile .prop-input {
     height: 36px;
-    font-size: 14px;
+    font-size: 16px;
   }
 
   .properties.mobile .add-key,
-  .properties.mobile .add-type,
+  .properties.mobile .add-type {
+    height: 44px;
+    font-size: 16px;
+  }
+
   .properties.mobile .add-submit,
   .properties.mobile .add-cancel {
     height: 44px;

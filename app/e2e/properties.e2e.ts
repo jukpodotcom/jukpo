@@ -92,6 +92,7 @@ test.describe("Page properties", () => {
         await expect(suggestions).toContainText("status");
         await suggestions.getByRole("button", { name: /^status/ }).click();
         await expect(props.getByLabel("status", { exact: true })).toBeVisible();
+        await expect(props.getByLabel("status", { exact: true })).toBeFocused();
 
         // Return to Field report, rename status -> stage, remove priority, and toggle collapse.
         await sidebar.getByRole("button", { name: "Field report", exact: true }).click();
