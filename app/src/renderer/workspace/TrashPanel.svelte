@@ -202,7 +202,9 @@
     <header>
       <div class="title-group">
         <h2>Trash</h2>
-        <span class="space-tag">{spaceName}</span>
+        {#if !(layout === "mobile" && confirmEmpty)}
+          <span class="space-tag">{spaceName}</span>
+        {/if}
       </div>
       <div class="header-actions">
         {#if canEdit && items.length > 0}
@@ -240,7 +242,7 @@
         {#each items as entry (`${entry.item.kind}:${entry.item.id}`)}
           {@const label = itemLabel(entry)}
           {@const confirming = confirmItemId === entry.item.id}
-          <li class="row" data-item-id={entry.item.id}>
+          <li class="row" class:confirming data-item-id={entry.item.id}>
             <div class="info">
               <span class="item-icon" aria-hidden="true">
                 <Icon name={entry.item.kind} icon={entry.icon} />
@@ -558,24 +560,30 @@
   }
 
   .dialog.mobile .row {
-    flex-wrap: wrap;
     gap: 10px;
-    padding: 12px;
+    padding: 10px 12px;
     background: var(--bg-2);
   }
 
+  .dialog.mobile .row.confirming {
+    flex-wrap: wrap;
+  }
+
+  .dialog.mobile .row.confirming .actions {
+    flex-basis: 100%;
+    justify-content: flex-end;
+  }
+
   .dialog.mobile .name {
-    font-size: 15px;
+    font-size: 14.5px;
   }
 
   .dialog.mobile .meta {
-    font-size: 12.5px;
+    font-size: 12px;
   }
 
   .dialog.mobile .actions {
-    flex-basis: 100%;
-    justify-content: flex-end;
-    gap: 8px;
+    gap: 6px;
   }
 
   .dialog.mobile .icon-close {
@@ -587,14 +595,8 @@
   .dialog.mobile .ghost,
   .dialog.mobile .danger-ghost,
   .dialog.mobile .danger-solid {
-    min-height: 40px;
-    padding: 0 14px;
-    font-size: 14px;
-  }
-
-  .dialog.mobile .actions .ghost,
-  .dialog.mobile .actions .danger-ghost,
-  .dialog.mobile .actions .danger-solid {
-    min-height: 44px;
+    min-height: 36px;
+    padding: 0 11px;
+    font-size: 13px;
   }
 </style>
