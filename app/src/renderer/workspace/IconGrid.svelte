@@ -11,13 +11,13 @@
     current,
     controlledTab,
     autofocus = true,
-    fill = false,
+    layout = "desktop",
     onchoose,
   }: {
     current: string | null;
     controlledTab?: PickerTab;
     autofocus?: boolean;
-    fill?: boolean;
+    layout?: "desktop" | "mobile";
     onchoose: (icon: string) => void;
   } = $props();
 
@@ -101,7 +101,7 @@
   }
 </script>
 
-<div class="grid-wrap" class:embedded={controlledTab !== undefined} class:fill>
+<div class="grid-wrap" class:embedded={controlledTab !== undefined} class:fill={layout === "mobile"}>
   {#if controlledTab === undefined}
     <div class="tabs" role="tablist" aria-label="Icon type">
       <button

@@ -255,7 +255,7 @@
       {bridge}
       {refreshVersion}
       layout="mobile"
-      onopenpage={(accountId, spaceId, noteId) => onopenrecent(accountId, spaceId, noteId)}
+      onopenpage={onopenrecent}
       {onerror}
     />
   {/if}

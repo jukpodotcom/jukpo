@@ -216,7 +216,7 @@
                 current={icon}
                 controlledTab={mode === "emoji" ? "emoji" : "lucide"}
                 autofocus={false}
-                fill={layout === "mobile"}
+                {layout}
                 onchoose={(picked) => (icon = picked)}
               />
             {/if}

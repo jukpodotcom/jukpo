@@ -1,6 +1,5 @@
 <!-- Cross-Space recent Pages list with last-editor filter tabs, shared by Desktop HomeOverview and MobileSpaces. -->
 <script lang="ts">
-  import { onDestroy } from "svelte";
   import type { AccountCatalog, Bridge, RecentPage, RecentPageFilter } from "../../bridge";
   import { formatEdited } from "../format";
   import type { OpenNotes } from "../open-notes";
@@ -37,18 +36,12 @@
   let now = $state(Date.now());
   let filter = $state<RecentPageFilter>("all");
   let showFilterSheet = $state(false);
-  let recent = $state.raw<readonly RecentPage[]>([]);
-  let loadedFilter = $state<RecentPageFilter | undefined>(undefined);
+  let result = $state.raw<{ filter: RecentPageFilter; pages: readonly RecentPage[] } | undefined>();
   let loadSeq = 0;
-  let unmounted = false;
 
   const filterLabel = $derived(filterOptions.find((option) => option.value === filter)?.label ?? "All");
-  const loaded = $derived(loadedFilter === filter);
-
-  onDestroy(() => {
-    unmounted = true;
-    loadSeq++;
-  });
+  const loaded = $derived(result?.filter === filter);
+  const recent = $derived(loaded && result ? result.pages : []);
 
   $effect(() => {
     const timer = window.setInterval(() => {
@@ -61,22 +54,18 @@
     void refreshVersion;
     void catalog;
     const activeFilter = filter;
-    if (loadedFilter !== activeFilter) {
-      recent = [];
-    }
     const seq = ++loadSeq;
     void openNotes
       .flushAll()
       .catch(() => undefined)
       .then(() => bridge.workspace.recentPages(40, activeFilter))
       .then((pages) => {
-        if (!unmounted && seq === loadSeq) {
-          recent = pages;
-          loadedFilter = activeFilter;
+        if (seq === loadSeq) {
+          result = { filter: activeFilter, pages };
         }
       })
       .catch((error: unknown) => {
-        if (!unmounted && seq === loadSeq) onerror(error);
+        if (seq === loadSeq) onerror(error);
       });
     return () => {
       loadSeq++;
@@ -84,7 +73,6 @@
   });
 
   function openRecentFromClick(event: MouseEvent, item: RecentPage): void {
-    if (loadedFilter !== filter) return;
     if (event.button !== 0 && event.button !== 1) return;
     if (event.button === 1) event.preventDefault();
     const mode = layout === "mobile" ? "current" : openModeForEvent(event);
@@ -243,9 +231,11 @@
 
   .empty-msg {
     margin: 0;
-    padding: 12px 0;
+    padding: 12px 10px;
     font-size: 12.5px;
     color: var(--tx-4);
+    background: var(--bg-2);
+    border-radius: 8px;
   }
 
   .page-list {
@@ -467,5 +457,7 @@
   .block.mobile .empty-msg {
     padding: 14px 4px;
     font-size: 14px;
+    background: none;
+    border-radius: 0;
   }
 </style>

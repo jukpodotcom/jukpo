@@ -173,6 +173,9 @@ test.describe("Mobile workspace navigation shell", () => {
       await page.getByRole("menuitem", { name: "Edit space…" }).click();
       const editDialog = page.getByRole("dialog", { name: "Edit Research" });
       await expect(editDialog).toBeVisible();
+      await editDialog.getByRole("tab", { name: "Icon" }).click();
+      const iconCellsBox = await editDialog.getByRole("listbox", { name: "Icons" }).boundingBox();
+      expect(iconCellsBox?.height ?? 0).toBeGreaterThan(200);
       await editDialog.getByRole("radio", { name: "Delft" }).click();
       await editDialog.getByRole("tab", { name: "Letter" }).click();
       await editDialog.getByLabel("Custom monogram").fill("rx");
@@ -186,6 +189,10 @@ test.describe("Mobile workspace navigation shell", () => {
       await recentSection.getByRole("button", { name: "Filter recent pages" }).click();
       await page.getByRole("menuitemradio", { name: "Edited by others" }).click();
       await expect(recentSection.getByText("No pages edited by others yet.")).toBeVisible();
+      await recentSection.getByRole("button", { name: "Filter recent pages" }).click();
+      await page.getByRole("menuitemradio", { name: "All" }).click();
+      await expect(recentSection.getByText("No recent pages yet.")).toHaveCount(0);
+      await expect(recentSection.getByRole("button", { name: /Untitled/ })).toBeVisible();
       await recentSection.getByRole("button", { name: "Filter recent pages" }).click();
       await page.getByRole("menuitemradio", { name: "Edited by me" }).click();
       await recentSection.getByRole("button", { name: /Untitled/ }).click();

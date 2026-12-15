@@ -217,6 +217,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
              n.icon,
              n.updated_at,
              n.last_edited_by,
+             -- Two WHERE-correlated subqueries instead of a correlated ORDER BY for sql.js WASM compatibility.
              coalesce(
                (
                  select asp.account_id
@@ -232,6 +233,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
                (
                  select asp.account_id
                  from account_spaces asp
+                 join accounts acc on acc.id = asp.account_id
                  where asp.space_id = n.space_id
                    and asp.removed_at is null
                    and asp.account_id in (${placeholders})
