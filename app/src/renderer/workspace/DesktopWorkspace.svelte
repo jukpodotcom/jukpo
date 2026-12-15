@@ -33,6 +33,7 @@
   import SpaceRail from "./SpaceRail.svelte";
   import TabBar, { type DraggedTab } from "./TabBar.svelte";
   import Tooltip from "./Tooltip.svelte";
+  import TrashPanel from "./TrashPanel.svelte";
 
   let {
     bridge,
@@ -63,8 +64,11 @@
   );
   let showAccounts = $state(false);
   let showSearch = $state(false);
+  let showTrash = $state(false);
   let searchFolderId = $state<string | undefined>(undefined);
   let overview = $state.raw<OverviewTarget | undefined>(undefined);
+  let undoToast = $state.raw<{ item: TreeItem; label: string } | undefined>(undefined);
+  let undoTimer: ReturnType<typeof setTimeout> | undefined;
   let tasksVersion = $state(0);
   let homeVersion = $state(0);
   let searchPanel = $state<SearchPanel>();
@@ -102,7 +106,31 @@
   $effect(() => () => {
     stopSplitResize?.();
     stopSplitResize = undefined;
+    if (undoTimer !== undefined) clearTimeout(undoTimer);
   });
+
+  function clearUndoToast(): void {
+    if (undoTimer !== undefined) {
+      clearTimeout(undoTimer);
+      undoTimer = undefined;
+    }
+    undoToast = undefined;
+  }
+
+  async function deleteWithUndo(item: TreeItem): Promise<void> {
+    const label =
+      item.kind === "folder"
+        ? (workspace.items.folders.find((f) => f.id === item.id)?.name ?? "Folder")
+        : noteDisplayTitle(workspace.items.notes.find((n) => n.id === item.id)?.title ?? "");
+    const deleted = await workspace.items.remove(item);
+    if (!deleted) return;
+    clearUndoToast();
+    undoToast = { item, label };
+    undoTimer = setTimeout(() => {
+      undoToast = undefined;
+      undoTimer = undefined;
+    }, 6_000);
+  }
 
   function startSplitResize(event: PointerEvent, divider: DividerRect): void {
     const host = splitHost;
@@ -206,7 +234,9 @@
     () => (workspace.active !== undefined ? [workspace.active.entry] : []),
   );
   const connectionAlert = $derived(connectionAlerts.current);
-  const covered = $derived(showAccounts || showSearch || lookTarget !== undefined || iconTarget !== undefined);
+  const covered = $derived(
+    showAccounts || showSearch || showTrash || lookTarget !== undefined || iconTarget !== undefined,
+  );
   const activeOverviewFolder = $derived.by(() => {
     if (overview?.kind !== "folder") return undefined;
     const targetId = overview.folderId;
@@ -219,7 +249,9 @@
   $effect(() => {
     void activeSpaceId;
     showSearch = false;
+    showTrash = false;
     searchFolderId = undefined;
+    clearUndoToast();
     if (untrack(() => overview?.kind) !== "home") {
       overview = undefined;
     }
@@ -527,7 +559,12 @@
         onrenamefolder={(folderId, name) => void workspace.items.renameFolder(folderId, name)}
         onpickicon={(item, current, at) => (iconTarget = { item, current, at })}
         onmove={(item, parentId) => void workspace.items.move(item, parentId)}
-        ondelete={(item) => void workspace.items.remove(item)}
+        ondelete={(item) => void deleteWithUndo(item)}
+        trashCount={workspace.items.trash.length}
+        ontrash={() => {
+          clearUndoToast();
+          showTrash = true;
+        }}
         onsplitnote={canSplitPane(workspace.tabs.layout, workspace.tabs.activePaneId)
           ? (noteId, edge) => {
               setOverview(undefined);
@@ -1100,6 +1137,40 @@
   />
 {/if}
 
+{#if showTrash && workspace.active !== undefined}
+  {@const active = workspace.active}
+  <TrashPanel
+    spaceName={active.space.name}
+    items={workspace.items.trash}
+    canEdit={active.space.role === "owner" || active.space.role === "editor"}
+    onrestore={(item) => workspace.items.restore(item)}
+    onerase={(item) => workspace.items.erase(item)}
+    onempty={() => workspace.items.emptyTrash()}
+    onclose={() => (showTrash = false)}
+  />
+{/if}
+
+{#if undoToast !== undefined}
+  {@const toast = undoToast}
+  <div class="undo-toast" role="status" aria-live="polite">
+    <span>Moved "{toast.label}" to Trash</span>
+    <button
+      type="button"
+      class="undo-btn"
+      onclick={() => {
+        const { item } = toast;
+        clearUndoToast();
+        void workspace.items.restore(item).catch((err: unknown) => workspace.reportError(err));
+      }}
+    >
+      Undo
+    </button>
+    <button type="button" class="undo-close" aria-label="Dismiss" onclick={clearUndoToast}>
+      <Icon name="close" />
+    </button>
+  </div>
+{/if}
+
 {#if showAccounts}
   <AccountsDialog
     {bridge}
@@ -1317,6 +1388,52 @@
   }
 
   .floating-alert.offline-alert .inline-action:hover {
+    background: var(--bg-4);
+  }
+
+  .undo-toast {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    z-index: 40;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px 8px 14px;
+    font-size: 13px;
+    color: var(--tx);
+    background: var(--bg-3);
+    border: 1px solid var(--bg-4);
+    border-radius: 10px;
+    box-shadow: var(--dialog-shadow);
+  }
+
+  .undo-btn {
+    padding: 4px 10px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--accent-text);
+    background: var(--accent-tint);
+    border-radius: 6px;
+  }
+
+  .undo-btn:hover {
+    filter: brightness(1.05);
+  }
+
+  .undo-close {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    color: var(--tx-3);
+    background: none;
+    border-radius: 6px;
+  }
+
+  .undo-close:hover {
+    color: var(--tx);
     background: var(--bg-4);
   }
 

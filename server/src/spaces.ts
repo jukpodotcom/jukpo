@@ -7,6 +7,7 @@ import {
   parseEncryptionKey,
   parseSigningKey,
   type AttachmentUploadAnswer,
+  type EraseAnswer,
   type PageAnswer,
   type PersonalAnswer,
   type RecordsAnswer,
@@ -29,6 +30,7 @@ import {
   nameDocument,
   pageItemToWire,
   parseRecord,
+  treeDocument,
   type AttachmentStub,
   type PageItem,
   type SealedRecord,
@@ -36,6 +38,7 @@ import {
 import { Hono, type Context } from "hono";
 import postgres, { type ISql, type Sql } from "postgres";
 import { sessionOf, type SignedIn } from "./accounts";
+import type { AttachmentVolume } from "./attachment-volume";
 import { announceSpace } from "./events";
 import { requireServerInfo } from "./server-state";
 import { refuse } from "./wire";
@@ -87,7 +90,7 @@ class Refused extends Error {
   }
 }
 
-export function spaceRoutes(sql: Sql, now: () => Date): Hono {
+export function spaceRoutes(sql: Sql, volume: AttachmentVolume, now: () => Date): Hono {
   const routes = new Hono();
 
   routes.get("/spaces", async (c) => {
@@ -191,6 +194,55 @@ export function spaceRoutes(sql: Sql, now: () => Date): Hono {
         throw error;
       });
     if (typeof answer === "string") return refuse(c, answer);
+    return c.json(answer);
+  });
+
+  routes.post("/spaces/:id/erase", async (c) => {
+    const space = c.req.param("id");
+    const sender = await requireSignedIn(sql, c, now());
+    if (sender instanceof Response) return sender;
+    const json: unknown = await c.req.json().catch(() => undefined);
+    if (!isUuid(space) || !hasExactKeys(json, ["read", "tree", "notes", "attachments"])) {
+      return refuse(c, "bad-request");
+    }
+    const read: unknown = Reflect.get(json, "read");
+    const notes = parseUuidList(Reflect.get(json, "notes"));
+    const attachments = parseUuidList(Reflect.get(json, "attachments"));
+    if (
+      typeof read !== "number" ||
+      !Number.isSafeInteger(read) ||
+      read < 0 ||
+      notes === undefined ||
+      attachments === undefined
+    ) {
+      return refuse(c, "bad-request");
+    }
+    const tree = await parseSignedTreeRecord(Reflect.get(json, "tree"), space, sender, read);
+    if (!tree) return refuse(c, "bad-request");
+
+    const erased = await sql
+      .begin((tx) => eraseFromSpace(tx, space, sender.id, read, tree, notes, attachments, now()))
+      .catch((error: unknown) => {
+        if (isDuplicateRecordId(error)) return "bad-request" as const;
+        throw error;
+      });
+    if (typeof erased === "string") return refuse(c, erased);
+
+    if (erased.removedAttachments.length > 0) {
+      await withSpaceLock(sql, space, async (tx, lock) => {
+        const claimed = new Set(
+          (
+            await tx<{ attachment_id: string }[]>`
+              select attachment_id from attachments
+              where space_id = ${space} and attachment_id = any(${erased.removedAttachments}::uuid[])`
+          ).map((row) => row.attachment_id),
+        );
+        for (const attachmentId of erased.removedAttachments) {
+          if (!claimed.has(attachmentId)) await volume.remove(lock, attachmentId);
+        }
+      });
+    }
+    const answer: EraseAnswer = { number: erased.number };
     return c.json(answer);
   });
 
@@ -311,13 +363,109 @@ async function activeUserKeys(tx: ISql, user: MemberUser): Promise<KnownUserKeys
   return { signing, encryption };
 }
 
+async function parseSignedTreeRecord(
+  raw: unknown,
+  space: string,
+  sender: SignedIn,
+  read: number,
+): Promise<StoredRecord | undefined> {
+  const record = parseRecord(raw);
+  if (
+    !record ||
+    (record.kind !== "change" && record.kind !== "checkpoint") ||
+    record.space !== space ||
+    record.author !== sender.id ||
+    record.document !== treeDocument ||
+    record.read !== read
+  ) {
+    return undefined;
+  }
+  if (!(await isSignedBy(record, sender.signingKey))) return undefined;
+  return { ...record, kind: record.kind };
+}
+
+function parseUuidList(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const unique = new Set<string>();
+  for (const item of raw) {
+    if (!isUuid(item)) return undefined;
+    unique.add(item);
+  }
+  return [...unique];
+}
+
+async function eraseFromSpace(
+  tx: ISql,
+  space: string,
+  sender: string,
+  read: number,
+  tree: StoredRecord,
+  notes: readonly string[],
+  attachments: readonly string[],
+  at: Date,
+): Promise<{ number: number; removedAttachments: string[] } | "bad-request" | WriteRefusal | "old-key" | "outdated"> {
+  const log = await lockWritableLog(tx, space, sender);
+  if (typeof log === "string") return log;
+
+  const [held] = await tx<{ space_id: string; kind: string; document: string; number: string }[]>`
+    select space_id, kind, document, number
+    from records
+    where id = ${tree.id}`;
+  if (held) {
+    if (held.space_id !== space || held.kind !== tree.kind || held.document !== treeDocument) {
+      return "bad-request";
+    }
+    return { number: Number(held.number), removedAttachments: [] };
+  }
+
+  if (tree.key !== log.key) return "old-key";
+  if (read < log.latest) return "outdated";
+  if (read > log.latest) return "bad-request";
+
+  const number = log.latest + 1;
+  await tx`
+    insert into records (space_id, number, id, kind, document, key, author, read, sealed, signature, at)
+    values (
+      ${space}, ${number}, ${tree.id}, ${tree.kind}, ${tree.document},
+      ${tree.key}, ${tree.author}, ${tree.read}, ${tree.sealed}, ${tree.signature}, ${at}
+    )`;
+
+  if (tree.kind === "checkpoint") {
+    await tx`
+      delete from records
+      where space_id = ${space}
+        and document = ${treeDocument}
+        and kind in ('change', 'checkpoint')
+        and number <= ${tree.read}`;
+  }
+
+  if (notes.length > 0) {
+    const tombstones = notes.map((noteId) => ({ space_id: space, note_id: noteId, erased_at: at }));
+    await tx`insert into erased_notes ${tx(tombstones, ["space_id", "note_id", "erased_at"])} on conflict do nothing`;
+    await tx`delete from records where space_id = ${space} and document = any(${[...notes]}::text[])`;
+  }
+
+  let removedAttachments: string[] = [];
+  if (attachments.length > 0) {
+    const deleted = await tx<{ document: string }[]>`
+      delete from records
+      where space_id = ${space} and kind = 'attachment' and document = any(${[...attachments]}::text[])
+      returning document`;
+    removedAttachments = deleted.map((row) => row.document);
+  }
+
+  await tx`update spaces set latest = ${number} where id = ${space}`;
+  await announceSpace(tx, space);
+  return { number, removedAttachments };
+}
+
 async function numberRecords(
   tx: ISql,
   space: string,
   sender: string,
   records: readonly StoredRecord[],
   at: Date,
-): Promise<RecordsAnswer | "bad-request" | WriteRefusal | "old-key"> {
+): Promise<RecordsAnswer | "bad-request" | WriteRefusal | "old-key" | "erased"> {
   const log = await lockWritableLog(tx, space, sender);
   if (typeof log === "string") return log;
   if (records.length === 0) return { numbers: [], checkpoints: [] };
@@ -375,6 +523,15 @@ async function numberRecords(
 
   if (fresh.some((record) => record.key !== log.key)) return "old-key";
   if (fresh.some((record) => record.read >= record.number)) return "bad-request";
+
+  const noteDocs = [...new Set(fresh.map((record) => record.document).filter((doc) => isUuid(doc)))];
+  if (noteDocs.length > 0) {
+    const [tombstone] = await tx<{ note_id: string }[]>`
+      select note_id from erased_notes
+      where space_id = ${space} and note_id = any(${noteDocs}::uuid[])
+      limit 1`;
+    if (tombstone) return "erased";
+  }
 
   const columns = [
     "space_id",

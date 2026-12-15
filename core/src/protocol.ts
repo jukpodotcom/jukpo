@@ -119,6 +119,7 @@ export type PageAnswer = {
 };
 export type SpaceEvent = { space: string; latest: number; members?: true };
 export type AttachmentUploadAnswer = { number: number; at: number };
+export type EraseAnswer = { number: number };
 
 const protocolRefusalCodes = ["protocol-missing", "app-too-old", "server-too-old"] as const;
 
@@ -141,6 +142,8 @@ const refusalCodes = [
   "read-only",
   "old-key",
   "too-large",
+  "outdated",
+  "erased",
 ] as const;
 
 export type ProtocolRefusalCode = (typeof protocolRefusalCodes)[number];
@@ -291,6 +294,13 @@ export function parseAttachmentUploadAnswer(json: unknown): AttachmentUploadAnsw
   if (typeof number !== "number" || !Number.isSafeInteger(number) || number <= 0) return undefined;
   if (typeof at !== "number" || !Number.isSafeInteger(at) || at < 0) return undefined;
   return { number, at };
+}
+
+export function parseEraseAnswer(json: unknown): EraseAnswer | undefined {
+  if (!hasExactKeys(json, ["number"])) return undefined;
+  const number: unknown = Reflect.get(json, "number");
+  if (typeof number !== "number" || !Number.isSafeInteger(number) || number <= 0) return undefined;
+  return { number };
 }
 
 export function parseRefusal(json: unknown): Refusal | undefined {

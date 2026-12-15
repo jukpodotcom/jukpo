@@ -17,6 +17,7 @@ import type {
   SpaceRole,
   SpaceSummary,
   SpaceTask,
+  TrashItem,
   TreeItem,
   WorkspaceBridge,
   WorkspaceEvent,
@@ -522,6 +523,42 @@ export function createWorkspaceClient({
         emitEvent({ kind: "space-changed", spaceId });
         emitEvent({ kind: "catalog-changed" });
       }
+    },
+
+    async listTrash(spaceId: string): Promise<TrashItem[]> {
+      await requireSpaceAccess(spaceId);
+      const items = await store.notes.listTrash(spaceId);
+      await requireSpaceAccess(spaceId);
+      return items;
+    },
+
+    async restoreItem(accountId: string, spaceId: string, item: TreeItem): Promise<void> {
+      await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
+      const changed =
+        item.kind === "folder"
+          ? await store.folders.restore(accountId, spaceId, item.id)
+          : await store.notes.restore(accountId, spaceId, item.id);
+      if (changed) {
+        sync.notifyLocalEdit(accountId, spaceId);
+        emitEvent({ kind: "space-changed", spaceId });
+        emitEvent({ kind: "catalog-changed" });
+      }
+    },
+
+    async eraseItem(accountId: string, spaceId: string, item: TreeItem): Promise<void> {
+      await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
+      const result = await sync.eraseFromTrash(accountId, spaceId, { type: "erase", item });
+      if (!result.ok) throw new Error(result.message);
+      emitEvent({ kind: "space-changed", spaceId });
+      emitEvent({ kind: "catalog-changed" });
+    },
+
+    async emptyTrash(accountId: string, spaceId: string): Promise<void> {
+      await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
+      const result = await sync.eraseFromTrash(accountId, spaceId, { type: "emptyTrash" });
+      if (!result.ok) throw new Error(result.message);
+      emitEvent({ kind: "space-changed", spaceId });
+      emitEvent({ kind: "catalog-changed" });
     },
   };
 }

@@ -70,6 +70,10 @@ const bridge: Bridge = {
       invoke("workspace", "moveItem", accountId, spaceId, item, parentId),
     setItemIcon: (accountId, spaceId, item, icon) => invoke("workspace", "setItemIcon", accountId, spaceId, item, icon),
     deleteItem: (accountId, spaceId, item) => invoke("workspace", "deleteItem", accountId, spaceId, item),
+    listTrash: (spaceId) => invoke("workspace", "listTrash", spaceId),
+    restoreItem: (accountId, spaceId, item) => invoke("workspace", "restoreItem", accountId, spaceId, item),
+    eraseItem: (accountId, spaceId, item) => invoke("workspace", "eraseItem", accountId, spaceId, item),
+    emptyTrash: (accountId, spaceId) => invoke("workspace", "emptyTrash", accountId, spaceId),
   },
   attachments: {
     add: (accountId, spaceId, noteId, file) => invoke("attachments", "add", accountId, spaceId, noteId, file),

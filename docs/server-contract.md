@@ -86,6 +86,8 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **N4** The Server accepts offline edits on the next sync if the User still has write access (`N5`, `N12`).
 - **N5** Only the Owner and Editors can write (`POST /spaces/{id}/records`). The Server refuses writes from Readers with `read-only` and non-Members with `not-a-member`.
 - **N6** The Server keeps each Space's history and is the authority for record order.
+- **N8** Permanent erasure (`POST /spaces/{id}/erase`) takes `{ read, tree, notes, attachments }`. Only the Owner and Editors can erase (`read-only`, `not-a-member`). Under the Space row lock, the Server requires `tree` to be a signed `tree` record at the Space's current key (`old-key`) with `tree.read === read` and `read === latest` (refusing stale views with `outdated`), numbers `tree`, records each Page ID in `erased_notes`, deletes all `records` for those Pages and all `attachment` records (and stored bytes) for the listed unreferenced Attachments, and announces the Space update. Resending an already-numbered `tree` record ID returns its original number idempotently (`N16`).
+- **N10** Once a Page ID is recorded in `erased_notes`, the Server refuses any fresh record for that Page on `POST /spaces/{id}/records` with `erased` (`410`).
 - **N12** The Server refuses fresh records encrypted under a Space key other than the Space's current key with `old-key`.
 - **N14** Devices generate random UUID v4 IDs for Spaces, Pages, and records. Record IDs are globally unique across Spaces and kinds.
 - **N15** The Server numbers each Space's records `1`, `2`, `3`, and so on without gaps under a lock on the Space row (`FOR UPDATE OF spaces`), and serves pages in order after `after`.
@@ -104,6 +106,5 @@ Rules are added to this contract in the slice that implements and tests them, so
 
 ## Planned sections by slice
 
-- **Slice 3.** Trash and permanent erasure (`N8`, `N10`).
 - **Slice 4.** Full membership and roles (`M5` to `M19`, `M22`, `M23`), admins and deletion leases (`A`), deleted spaces (`D`), and refused edits (`N13`).
 - **Slice 5.** Version history (`N9`, `N11`) and backups and restore (`S13`, `S14`).

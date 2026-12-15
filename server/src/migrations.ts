@@ -137,4 +137,15 @@ export const migrations: readonly Migration[] = [
       );
     `,
   },
+  {
+    name: "0005_erased_notes",
+    sql: `
+      create table erased_notes (
+        space_id uuid not null references spaces (id) on delete cascade,
+        note_id uuid not null,
+        erased_at timestamptz not null,
+        primary key (space_id, note_id)
+      );
+    `,
+  },
 ];

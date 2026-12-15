@@ -1,16 +1,21 @@
 // Shared decomposed sync engine coordinating /events, debounced outbox pushing, paginated pulling, checkpoints,
 // bootstrap, and the separate Attachment file lane.
 import type { SpaceEvent } from "@jukpo/core";
-import type { ConnectionState } from "../../bridge";
+import { recordToWire, sealRecord, treeDocument } from "@jukpo/core/record";
+import type { ConnectionState, TreeItem } from "../../bridge";
 import type { AttachmentStore, HttpClient } from "../ports";
-import type { Store } from "../store";
+import type { AttachmentFile, Store } from "../store";
 import { bootstrapPersonalSpace, uploadLocalSpace } from "./bootstrap";
 import { createEventsFollower, type EventsFollower } from "./events-follower";
 import { createFileLane, type DownloadResult } from "./file-lane";
 import { createSyncHttp } from "./http";
-import type { SyncAccountContext } from "./keys";
+import { loadSpaceKeys, type SyncAccountContext } from "./keys";
 import { pullSpace } from "./puller";
 import { createOutboxPusher, type PushResult } from "./pusher";
+
+export type EraseResult =
+  | { ok: true; erasedNotes: string[]; removedFiles: AttachmentFile[] }
+  | { ok: false; reason: "offline" | "revived" | "refused"; message: string };
 
 export type SyncEngineOptions = {
   store: Store;
@@ -32,6 +37,12 @@ export type SyncEngine = {
   /** Queues the Space's pending Attachments that a Note shows for upload, without delaying Note sync. */
   notifyAttachmentAdded(accountId: string, spaceId: string): void;
   downloadAttachment(accountId: string, spaceId: string, attachmentId: string): Promise<DownloadResult>;
+  /** Permanently erases one trashed item or empties the Space's Trash after Server confirmation (N8). */
+  eraseFromTrash(
+    accountId: string,
+    spaceId: string,
+    edit: { type: "erase"; item: TreeItem } | { type: "emptyTrash" },
+  ): Promise<EraseResult>;
   stop(accountId: string): void;
   stopAll(): void;
 };
@@ -56,6 +67,9 @@ export function createSyncEngine({
   onError,
 }: SyncEngineOptions): SyncEngine {
   const http = createSyncHttp(fetch);
+  const removeAttachmentFiles = async (files: readonly AttachmentFile[]): Promise<void> => {
+    for (const file of files) await attachments.remove(file.spaceId, file.id);
+  };
   const laneCallbacks = {
     onSpaceUpdated: (accountId: string, spaceId: string) => {
       const current = accounts.get(accountId);
@@ -65,6 +79,7 @@ export function createSyncEngine({
       const current = accounts.get(accountId);
       if (current && !current.stopped) onNoteUpdated?.(accountId, spaceId, noteId, update);
     },
+    onAttachmentsRemoved: removeAttachmentFiles,
     onError: (accountId: string, _spaceId: string, error: unknown) => {
       const current = accounts.get(accountId);
       if (current && !current.stopped) onError?.(accountId, error);
@@ -96,6 +111,7 @@ export function createSyncEngine({
     onNoteUpdated: (noteId: string, update: Uint8Array) => {
       if (!entry.stopped) onNoteUpdated?.(entry.context.accountId, spaceId, noteId, update);
     },
+    onAttachmentsRemoved: removeAttachmentFiles,
   });
 
   async function syncAccount(entry: FollowedAccount): Promise<void> {
@@ -266,6 +282,109 @@ export function createSyncEngine({
       const entry = accounts.get(accountId);
       if (!entry || entry.stopped) return Promise.resolve({ ok: false, status: 0 });
       return fileLane.ensureDownloaded(entry.context, spaceId, attachmentId);
+    },
+
+    async eraseFromTrash(accountId, spaceId, edit) {
+      const entry = accounts.get(accountId);
+      if (!entry || entry.stopped) {
+        return { ok: false, reason: "offline", message: "Connect to the server to erase permanently." };
+      }
+      const account = entry.context;
+      const pullOptions = pullOptionsFor(entry, spaceId);
+      try {
+        const flushed = await pusher.flush(account, spaceId);
+        if (!flushed.ok) {
+          return {
+            ok: false,
+            reason: flushed.status === 0 ? "offline" : "refused",
+            message:
+              flushed.refusal === "read-only"
+                ? "You don't have permission to erase in this space."
+                : "Connect to the server to erase permanently.",
+          };
+        }
+        const initialPull = await pullSpace(store, http, account, spaceId, pullOptions);
+        if (!initialPull.ok) {
+          return {
+            ok: false,
+            reason: initialPull.status === 0 ? "offline" : "refused",
+            message: "Connect to the server to erase permanently.",
+          };
+        }
+        if (initialPull.applied > 0) laneCallbacks.onSpaceUpdated(accountId, spaceId);
+
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const plan = await store.notes.previewErase(spaceId, edit);
+          if (plan === undefined) {
+            return {
+              ok: false,
+              reason: "revived",
+              message:
+                edit.type === "emptyTrash"
+                  ? "Trash is already empty."
+                  : "That item is no longer in Trash (it may have been edited on another device).",
+            };
+          }
+          const keyState = await loadSpaceKeys(store, account, spaceId);
+          if (!keyState) {
+            return { ok: false, reason: "refused", message: "Could not unlock this space's key." };
+          }
+          const sealed = await sealRecord(
+            {
+              space: spaceId,
+              kind: "change",
+              document: treeDocument,
+              id: crypto.randomUUID(),
+              key: keyState.membership.key,
+              author: account.userId,
+              read: plan.readTo,
+            },
+            plan.delta,
+            keyState.currentKey,
+            account.keys.signing,
+          );
+          const res = await http.postErase(account.serverOrigin, account.token, spaceId, {
+            read: plan.readTo,
+            tree: recordToWire(sealed),
+            notes: plan.erasedNoteIds,
+            attachments: plan.unreferencedAttachmentIds,
+          });
+          if (!res.ok) {
+            if (res.refusal === "outdated" || res.refusal === "old-key") {
+              const pulled = await pullSpace(store, http, account, spaceId, pullOptions);
+              if (pulled.ok && pulled.applied > 0) laneCallbacks.onSpaceUpdated(accountId, spaceId);
+              if (!pulled.ok) {
+                return { ok: false, reason: "offline", message: "Connect to the server to erase permanently." };
+              }
+              continue;
+            }
+            return {
+              ok: false,
+              reason: res.status === 0 ? "offline" : "refused",
+              message:
+                res.refusal === "read-only"
+                  ? "You don't have permission to erase in this space."
+                  : "Could not erase permanently. Try again.",
+            };
+          }
+
+          await store.notes.applyRemoteTreeUpdate(spaceId, plan.delta, now(), account.userId);
+          if (res.data.number === plan.readTo + 1) {
+            await store.spaces.setReadTo(spaceId, res.data.number, account.accountId);
+          }
+          const removedFiles = await store.attachments.removeMany(spaceId, plan.unreferencedAttachmentIds);
+          await removeAttachmentFiles(removedFiles);
+          laneCallbacks.onSpaceUpdated(accountId, spaceId);
+          return { ok: true, erasedNotes: plan.erasedNoteIds, removedFiles };
+        }
+        return {
+          ok: false,
+          reason: "refused",
+          message: "This space kept changing while erasing. Try again.",
+        };
+      } catch {
+        return { ok: false, reason: "offline", message: "Connect to the server to erase permanently." };
+      }
     },
 
     stop(accountId) {

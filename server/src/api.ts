@@ -28,7 +28,7 @@ export type ApiOptions = {
 
 const defaultBodyLimit = 64 * 1024;
 const largeBodyLimit = 16 * 1024 * 1024;
-const largeBodyPaths = ["/spaces/:id/records", "/personal"];
+const largeBodyPaths = ["/spaces/:id/records", "/spaces/:id/erase", "/personal"];
 // Attachment uploads stream to disk and enforce ATTACHMENT_MAX_BYTES themselves.
 const streamedBodyPaths = ["/spaces/:id/attachments/:attachment"];
 const attachmentHeaders = Object.values(ATTACHMENT_HEADERS);
@@ -99,7 +99,7 @@ export function createApi({
   app.route("/", setupRoutes(sql, now, trustedProxies));
   app.route("/", accountRoutes(sql, now, trustedProxies));
   app.route("/", inviteRoutes(sql, now, trustedProxies));
-  app.route("/", spaceRoutes(sql, now));
+  app.route("/", spaceRoutes(sql, attachments, now));
   app.route("/", eventRoutes(sql, now, stopping, log));
   app.route("/", attachmentRoutes(sql, attachments, now));
 

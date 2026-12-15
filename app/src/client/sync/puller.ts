@@ -1,7 +1,7 @@
 // Paginated Space record puller: verifies membership & records before persisting or advancing readTo.
 import type { RefusalCode } from "@jukpo/core";
 import { nameDocument, openRecord, treeDocument } from "@jukpo/core/record";
-import type { Store } from "../store";
+import type { AttachmentFile, Store } from "../store";
 import type { SyncHttp } from "./http";
 import { loadSpaceKeys, verifyAndAppendMembership, type SyncAccountContext } from "./keys";
 
@@ -12,6 +12,8 @@ export type PullOptions = {
   shouldStop?: () => boolean;
   /** Receives each Note update right after it is merged into the store, so open editors can apply it live. */
   onNoteUpdated?: (noteId: string, update: Uint8Array) => void;
+  /** Called with Attachment files whose metadata rows were removed after remote Page erasures. */
+  onAttachmentsRemoved?: (files: readonly AttachmentFile[]) => Promise<void> | void;
 };
 
 export async function pullSpace(
@@ -19,7 +21,7 @@ export async function pullSpace(
   http: SyncHttp,
   account: SyncAccountContext,
   spaceId: string,
-  { shouldStop, onNoteUpdated }: PullOptions = {},
+  { shouldStop, onNoteUpdated, onAttachmentsRemoved }: PullOptions = {},
 ): Promise<PullResult> {
   if (shouldStop?.()) return { ok: false, status: 0 };
   const existingSpace = await store.spaces.get(spaceId);
@@ -79,12 +81,16 @@ export async function pullSpace(
       if (record.document === nameDocument) {
         await store.spaces.applyRemoteNameUpdate(spaceId, opened.content, record.at);
       } else if (record.document === treeDocument) {
-        await store.notes.applyRemoteTreeUpdate(
+        const { newlyErased } = await store.notes.applyRemoteTreeUpdate(
           spaceId,
           opened.content,
           record.at,
           record.kind === "change" ? record.author : undefined,
         );
+        if (newlyErased.length > 0) {
+          const removed = await store.attachments.removeUnreferenced(spaceId);
+          if (removed.length > 0) await onAttachmentsRemoved?.(removed);
+        }
       } else {
         await store.notes.applyRemoteNoteUpdate(
           spaceId,

@@ -8,6 +8,7 @@ import type {
   SpaceLook,
   SpaceLookChange,
   SpaceSummary,
+  TrashItem,
   TreeItem,
 } from "../bridge";
 import type { CatalogStore } from "./catalog.svelte";
@@ -77,6 +78,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
   let sidebarWidth = $state(readSidebarWidth());
   let folders = $state<FolderSummary[]>([]);
   let notes = $state<NoteSummary[]>([]);
+  let trash = $state.raw<TrashItem[]>([]);
   let actionError = $state<string | undefined>(undefined);
   const layoutsBySpace = new SvelteMap<string, SpaceLayout>(
     Object.entries(initialPersisted.spaces).map(([id, raw]) => [id, deserializeSpaceLayout(raw)]),
@@ -155,10 +157,14 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     if (selectedSpace?.spaceId !== spaceId) return;
     const version = ++spaceLoadVersion;
     try {
-      const contents = await bridge.workspace.loadSpace(spaceId);
+      const [contents, trashItems] = await Promise.all([
+        bridge.workspace.loadSpace(spaceId),
+        bridge.workspace.listTrash(spaceId),
+      ]);
       if (version !== spaceLoadVersion || selectedSpace?.spaceId !== spaceId) return;
       folders = contents.folders;
       notes = contents.notes;
+      trash = trashItems;
       const validIds = new SvelteSet(contents.notes.map((note) => note.id));
       updateLayout(spaceId, (layout) => pruneLayoutNotes(layout, validIds));
       const collapsedSet = collapsedFoldersBySpace.get(spaceId);
@@ -186,6 +192,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     if (switching) {
       folders = [];
       notes = [];
+      trash = [];
       persistWorkspaceLayout();
     }
     return loadSpaceContents(spaceId);
@@ -354,6 +361,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
         selectedSpace = undefined;
         folders = [];
         notes = [];
+        trash = [];
       }
     },
     async create(accountId: string, name: string, look?: Partial<SpaceLook>): Promise<void> {
@@ -375,6 +383,9 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     },
     get notes() {
       return shownNotes;
+    },
+    get trash(): readonly TrashItem[] {
+      return trash;
     },
     /** Shows an open Note's live title everywhere; null clears only `holder`'s claim when its editor closes. */
     showLiveTitle(noteId: string, title: string | null, holder = "default"): void {
@@ -427,12 +438,44 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
       await runAction(() => bridge.workspace.setItemIcon(entry.accountId, space.id, item, icon));
       await loadSpaceContents(space.id);
     },
-    async remove(item: TreeItem): Promise<void> {
-      if (active === undefined) return;
+    async remove(item: TreeItem): Promise<boolean> {
+      if (active === undefined) return false;
       const { entry, space } = active;
-      await runAction(() => bridge.workspace.deleteItem(entry.accountId, space.id, item));
+      const plain: TreeItem = { kind: item.kind, id: item.id };
+      const ok =
+        (await runAction(async () => {
+          await bridge.workspace.deleteItem(entry.accountId, space.id, plain);
+          return true;
+        })) ?? false;
       await loadSpaceContents(space.id);
       await catalog.refresh();
+      return ok;
+    },
+    async restore(item: TreeItem): Promise<boolean> {
+      if (active === undefined) return false;
+      const { entry, space } = active;
+      const plain: TreeItem = { kind: item.kind, id: item.id };
+      await bridge.workspace.restoreItem(entry.accountId, space.id, plain);
+      await loadSpaceContents(space.id);
+      await catalog.refresh();
+      return true;
+    },
+    async erase(item: TreeItem): Promise<boolean> {
+      if (active === undefined) return false;
+      const { entry, space } = active;
+      const plain: TreeItem = { kind: item.kind, id: item.id };
+      await bridge.workspace.eraseItem(entry.accountId, space.id, plain);
+      await loadSpaceContents(space.id);
+      await catalog.refresh();
+      return true;
+    },
+    async emptyTrash(): Promise<boolean> {
+      if (active === undefined) return false;
+      const { entry, space } = active;
+      await bridge.workspace.emptyTrash(entry.accountId, space.id);
+      await loadSpaceContents(space.id);
+      await catalog.refresh();
+      return true;
     },
   };
 

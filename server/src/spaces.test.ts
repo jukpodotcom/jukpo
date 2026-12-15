@@ -3,6 +3,7 @@ import {
   encodeBase64,
   newUserKeys,
   parseCreatedInviteAnswer,
+  parseEraseAnswer,
   parsePersonalAnswer,
   parseRecordsAnswer,
   parseRefusal,
@@ -13,6 +14,7 @@ import {
   type SpaceKey,
   type UserKeys,
 } from "@jukpo/core";
+import { ATTACHMENT_HEADERS, sealAttachment } from "@jukpo/core/attachment";
 import { applyEntry, entryToWire, openEntryKeys, parseNumberedEntry, writeOpenEntry } from "@jukpo/core/membership";
 import {
   nameDocument,
@@ -814,5 +816,144 @@ describe("checkpoints and wantedCheckpoints (N17)", () => {
     await sql`update users set disabled = true where id = ${sam.id}`;
     expect((await server.request("/spaces", { token: sam.token })).status).toBe(403);
     expect((await server.request(`/spaces/${space}/records?after=0`, { token: sam.token })).status).toBe(403);
+  });
+});
+
+describe("permanent erasure and tombstones (N8, N10)", () => {
+  test("erases Pages and unreferenced Attachments atomically and enforces outdated/erased", async ({ server, sql }) => {
+    const alex = await setupUser(server, "alex");
+    const sam = await joinUser(server, alex, "sam");
+    const { space, key } = await createSpace(server, alex);
+
+    const erasedNoteId = randomUUID();
+    const keptNoteId = randomUUID();
+    const r1 = await makeRecord(alex, space, key, { document: erasedNoteId, read: 1 });
+    const r2 = await makeRecord(alex, space, key, { document: keptNoteId, read: 1 });
+    expect(
+      (
+        await server.request(`/spaces/${space}/records`, {
+          method: "POST",
+          token: alex.token,
+          body: { records: [r1, r2] },
+        })
+      ).status,
+    ).toBe(200);
+
+    const uploadAttachment = async (attachmentId: string, read: number) => {
+      const recordId = randomUUID();
+      const sealed = await sealAttachment(
+        { space, document: attachmentId, id: recordId, key: 1, author: alex.id, read },
+        { name: "photo.png", mime: "image/png", data: new Uint8Array([1, 2, 3, 4]) },
+        key,
+        alex.keys.signing,
+      );
+      const res = await server.request(`/spaces/${space}/attachments/${attachmentId}`, {
+        method: "PUT",
+        token: alex.token,
+        headers: {
+          "Content-Type": "application/octet-stream",
+          [ATTACHMENT_HEADERS.recordId]: recordId,
+          [ATTACHMENT_HEADERS.key]: "1",
+          [ATTACHMENT_HEADERS.read]: String(read),
+          [ATTACHMENT_HEADERS.signature]: encodeBase64(sealed.signature),
+        },
+        rawBody: new Uint8Array(sealed.sealed),
+      });
+      expect(res.status).toBe(200);
+    };
+
+    const erasedAttId = randomUUID();
+    const keptAttId = randomUUID();
+    await uploadAttachment(erasedAttId, 3);
+    await uploadAttachment(keptAttId, 4);
+
+    // Non-member and Reader cannot erase (N8).
+    const samTree = await makeRecord(sam, space, key, { document: treeDocument, read: 5 });
+    const nonMemberRes = await server.request(`/spaces/${space}/erase`, {
+      method: "POST",
+      token: sam.token,
+      body: { read: 5, tree: samTree, notes: [erasedNoteId], attachments: [erasedAttId] },
+    });
+    expect(nonMemberRes.status).toBe(403);
+    expect(parseRefusal(await nonMemberRes.json())?.error).toBe("not-a-member");
+
+    await sql`insert into members (space_id, user_id, role) values (${space}, ${sam.id}, 'reader')`;
+    const readerRes = await server.request(`/spaces/${space}/erase`, {
+      method: "POST",
+      token: sam.token,
+      body: { read: 5, tree: samTree, notes: [erasedNoteId], attachments: [erasedAttId] },
+    });
+    expect(readerRes.status).toBe(403);
+    expect(parseRefusal(await readerRes.json())?.error).toBe("read-only");
+
+    // Stale read (< latest) is refused with 409 outdated (N8).
+    const staleTree = await makeRecord(alex, space, key, { document: treeDocument, read: 4 });
+    const outdatedRes = await server.request(`/spaces/${space}/erase`, {
+      method: "POST",
+      token: alex.token,
+      body: { read: 4, tree: staleTree, notes: [erasedNoteId], attachments: [erasedAttId] },
+    });
+    expect(outdatedRes.status).toBe(409);
+    expect(parseRefusal(await outdatedRes.json())?.error).toBe("outdated");
+
+    // Non-tree document is refused with 400 bad-request.
+    const wrongDoc = await makeRecord(alex, space, key, { document: erasedNoteId, read: 5 });
+    expect(
+      (
+        await server.request(`/spaces/${space}/erase`, {
+          method: "POST",
+          token: alex.token,
+          body: { read: 5, tree: wrongDoc, notes: [erasedNoteId], attachments: [] },
+        })
+      ).status,
+    ).toBe(400);
+
+    // Valid erase at latest === 5 numbers tree at 6, records tombstone, purges Page records & unreferenced Attachment.
+    const eraseTree = await makeRecord(alex, space, key, { document: treeDocument, read: 5 });
+    const eraseRes = await server.request(`/spaces/${space}/erase`, {
+      method: "POST",
+      token: alex.token,
+      body: { read: 5, tree: eraseTree, notes: [erasedNoteId], attachments: [erasedAttId] },
+    });
+    expect(eraseRes.status).toBe(200);
+    expect(parseEraseAnswer(await eraseRes.json())).toEqual({ number: 6 });
+
+    // Idempotent retry (N16) returns the original number 6.
+    const retryEraseRes = await server.request(`/spaces/${space}/erase`, {
+      method: "POST",
+      token: alex.token,
+      body: { read: 5, tree: eraseTree, notes: [erasedNoteId], attachments: [erasedAttId] },
+    });
+    expect(retryEraseRes.status).toBe(200);
+    expect(parseEraseAnswer(await retryEraseRes.json())).toEqual({ number: 6 });
+
+    // Erased Page records and unreferenced Attachment bytes are gone; kept Page and kept Attachment remain.
+    const remainingErased = await sql`select from records where space_id = ${space} and document = ${erasedNoteId}`;
+    expect(remainingErased).toHaveLength(0);
+    const remainingKept = await sql`select from records where space_id = ${space} and document = ${keptNoteId}`;
+    expect(remainingKept).toHaveLength(1);
+    expect((await server.request(`/spaces/${space}/attachments/${erasedAttId}`, { token: alex.token })).status).toBe(
+      404,
+    );
+    expect((await server.request(`/spaces/${space}/attachments/${keptAttId}`, { token: alex.token })).status).toBe(200);
+
+    // N10: fresh records targeting an erased Page are refused with 410 erased; other Pages still accept writes.
+    const lateEdit = await makeRecord(alex, space, key, { document: erasedNoteId, read: 6 });
+    const lateRes = await server.request(`/spaces/${space}/records`, {
+      method: "POST",
+      token: alex.token,
+      body: { records: [lateEdit] },
+    });
+    expect(lateRes.status).toBe(410);
+    expect(parseRefusal(await lateRes.json())?.error).toBe("erased");
+
+    const okEdit = await makeRecord(alex, space, key, { document: keptNoteId, read: 6 });
+    const okRes = await server.request(`/spaces/${space}/records`, {
+      method: "POST",
+      token: alex.token,
+      body: { records: [okEdit] },
+    });
+    expect(okRes.status).toBe(200);
+    expect(parseRecordsAnswer(await okRes.json())).toEqual({ numbers: [7], checkpoints: [] });
   });
 });
