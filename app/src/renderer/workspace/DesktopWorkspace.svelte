@@ -10,7 +10,7 @@
   import { canSplitPane, type PaneId } from "../split-layout";
   import { ancestorsOf, noteDisplayTitle } from "../tree";
   import { createWorkspaceController } from "../workspace.svelte";
-  import { tooltip } from "../tooltip.svelte";
+  import { modKeyLabel, tooltip } from "../tooltip.svelte";
   import AccountsDialog from "./AccountsDialog.svelte";
   import { desktopShortcut, type DesktopShortcut } from "./desktop-shortcuts";
   import DropPreview from "./DropPreview.svelte";
@@ -70,8 +70,9 @@
   let paneEditors = $state<Partial<Record<PaneId, NoteEditor>>>({});
   const nav = createOverviewNav(workspace);
   const drop = createPaneDrop(workspace.tabs, () => nav.close());
+  let splitPanes = $state<SplitPanes>();
 
-  const modKey = document.documentElement.dataset.platform === "mac" ? "⌘" : "Ctrl+";
+  const modKey = modKeyLabel();
 
   function activeEditor(): NoteEditor | undefined {
     return paneEditors[workspace.tabs.activePaneId];
@@ -94,12 +95,11 @@
 
   function toggleSplitAndFocus(): void {
     const wasSplit = workspace.tabs.isSplit;
-    const survivingPane = document.getElementById(`split-pane-${workspace.tabs.activePaneId}`);
     const keepFocus =
       wasSplit &&
       !nav.isOpen &&
       document.activeElement instanceof HTMLElement &&
-      survivingPane?.contains(document.activeElement) === true &&
+      splitPanes?.holdsFocus(workspace.tabs.activePaneId) === true &&
       document.activeElement.closest(".note-sheet") !== null;
     nav.close();
     workspace.tabs.toggleSplit();
@@ -489,11 +489,7 @@
               onmoveacross={split
                 ? (fromPaneId, fromIndex, toGap) => workspace.tabs.moveAcross(fromPaneId, fromIndex, pane.id, toGap)
                 : undefined}
-              ondropnote={(noteId, toGap) => {
-                drop.clear();
-                nav.close();
-                workspace.tabs.insertNote(noteId, pane.id, toGap);
-              }}
+              ondropnote={(noteId, toGap) => drop.landInStrip(noteId, pane.id, toGap)}
               onsplit={canSplitPane(workspace.tabs.layout, pane.id)
                 ? (index, edge) => workspace.tabs.splitWithTab(pane.id, index, pane.id, edge)
                 : undefined}
@@ -514,7 +510,7 @@
       {/snippet}
 
       {#if !nav.isOpen}
-        <SplitPanes tabs={workspace.tabs} hasPages={hasNotes} pane={splitPane} />
+        <SplitPanes bind:this={splitPanes} tabs={workspace.tabs} hasPages={hasNotes} pane={splitPane} />
       {:else}
         {@const overviewPaneId = workspace.tabs.activePaneId}
         <div class="top window-drag">
@@ -557,11 +553,7 @@
                 workspace.tabs.add(overviewPaneId);
               }}
               onmove={(fromIndex, toGap) => workspace.tabs.move(fromIndex, toGap, overviewPaneId)}
-              ondropnote={(noteId, toGap) => {
-                drop.clear();
-                nav.close();
-                workspace.tabs.insertNote(noteId, overviewPaneId, toGap);
-              }}
+              ondropnote={(noteId, toGap) => drop.landInStrip(noteId, overviewPaneId, toGap)}
               onsplit={canSplitPane(workspace.tabs.layout, overviewPaneId)
                 ? (index, edge) => {
                     nav.close();

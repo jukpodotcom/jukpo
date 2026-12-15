@@ -1,4 +1,4 @@
-<!-- The toast offering to undo the last move to Trash, for as long as the Undo toast state keeps it. -->
+<!-- Desktop's toast offering to undo the last move to Trash, for as long as the Undo toast state keeps it. -->
 <script lang="ts">
   import type { TreeItem } from "../../bridge";
   import type { createUndoToast } from "../undo-toast.svelte";

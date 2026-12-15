@@ -24,6 +24,7 @@
     SPLIT_MAX_RATIO,
     SPLIT_MIN_RATIO,
     type DividerRect,
+    type PaneId,
   } from "../split-layout";
   import type { WorkspaceController } from "../workspace.svelte";
 
@@ -38,6 +39,12 @@
   } = $props();
 
   let host = $state<HTMLDivElement | null>(null);
+
+  /** Whether focus is inside the pane's column. */
+  export function holdsFocus(paneId: PaneId): boolean {
+    const column = host?.querySelector(`#split-pane-${paneId}`);
+    return column?.contains(document.activeElement) === true;
+  }
   let stopResize: (() => void) | undefined;
 
   $effect(() => () => {

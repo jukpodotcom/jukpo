@@ -111,6 +111,12 @@ export function createPaneDrop(tabs: WorkspaceController["tabs"], onland: () => 
       if (noteId === undefined) hover = undefined;
     },
     clear,
+    /** Lands a sidebar Page dropped on a pane's Tab bar at `toGap`. */
+    landInStrip(noteId: string, paneId: PaneId, toGap: number): void {
+      clear();
+      onland();
+      tabs.insertNote(noteId, paneId, toGap);
+    },
     previewFor(paneId: PaneId): PaneDropPreview | undefined {
       if (hover?.paneId !== paneId) return undefined;
       const zone = hover.zone;

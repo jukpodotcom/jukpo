@@ -36,6 +36,10 @@ export function createOverviewNav(workspace: WorkspaceController) {
     current = next;
   }
 
+  function close(): void {
+    show(undefined);
+  }
+
   // Enters the Space unless it is already active, and reports whether this navigation is still the latest by then.
   async function reach(accountId: string, spaceId: string): Promise<boolean> {
     const mine = ++seq;
@@ -56,10 +60,8 @@ export function createOverviewNav(workspace: WorkspaceController) {
     get isOpen(): boolean {
       return current !== undefined;
     },
-    show,
-    close(): void {
-      show(undefined);
-    },
+    show: (next: OverviewTarget) => show(next),
+    close,
     /** Cancels a navigation still in flight without changing what shows. */
     cancelPending(): void {
       seq++;
@@ -86,7 +88,7 @@ export function createOverviewNav(workspace: WorkspaceController) {
     },
     /** Creates a Page and shows it, closing any overview opened while it was being made. */
     async createPage(parentId: string | null, title?: string): Promise<NoteSummary | undefined> {
-      show(undefined);
+      close();
       const created = await workspace.items.createNote(parentId, title);
       current = undefined;
       return created;

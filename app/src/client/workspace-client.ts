@@ -20,8 +20,8 @@ import type {
   SpaceTask,
   TrashItem,
   TreeItem,
-  WorkspaceEvent,
   WorkspaceBridge,
+  WorkspaceEvent,
 } from "../bridge";
 import { normalizeSpaceColor } from "../space-look";
 import type { AttachmentStore } from "./ports";

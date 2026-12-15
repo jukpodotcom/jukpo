@@ -12,7 +12,7 @@
 </script>
 
 <script lang="ts">
-  import { tooltip } from "../tooltip.svelte";
+  import { modKeyLabel, tooltip } from "../tooltip.svelte";
   import Icon from "./Icon.svelte";
 
   let {
@@ -28,7 +28,7 @@
     current?: string;
   } = $props();
 
-  const modKey = document.documentElement.dataset.platform === "mac" ? "⌘" : "Ctrl+";
+  const modKey = modKeyLabel();
 </script>
 
 <nav class="crumb-row" aria-label={label}>

@@ -1,5 +1,5 @@
 // Composes auth, SQLite store, sync engine, and workspace service into one platform-free client engine.
-import type { AccountsBridge, ServersBridge, WorkspaceEvent, WorkspaceBridge } from "../bridge";
+import type { AccountsBridge, ServersBridge, WorkspaceBridge, WorkspaceEvent } from "../bridge";
 import { createAuthClient } from "./auth-client";
 import type { AttachmentStore, HttpClient, SecretStore, SqlDriver } from "./ports";
 import { createSessionVault } from "./sessions";
