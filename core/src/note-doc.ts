@@ -168,16 +168,15 @@ export function isValidInlineTag(raw: string): boolean {
 export function rankTags(
   query: string,
   existingTags: readonly string[],
-  options?: { limit?: number; inlineOnly?: boolean; exclude?: readonly string[] },
+  options?: { limit?: number; exclude?: readonly string[] },
 ): string[] {
-  const foldedQuery = foldTag(query.replace(/^#+/, "").trim());
+  const foldedQuery = foldTag(query.trim().replace(/^#+/, ""));
   const excluded = new Set((options?.exclude ?? []).map(foldTag));
   const seen = new Set<string>();
   const prefix: string[] = [];
   const contains: string[] = [];
 
   for (const tag of existingTags) {
-    if (options?.inlineOnly === true && !isValidInlineTag(tag)) continue;
     const folded = foldTag(tag);
     if (excluded.has(folded) || seen.has(folded)) continue;
     seen.add(folded);

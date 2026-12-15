@@ -109,6 +109,13 @@ test.describe("Page properties", () => {
         await tagMenu.getByRole("option", { name: "#fieldwork" }).click();
         await expect(body.locator(".inline-tag", { hasText: "#fieldwork" })).toBeVisible();
 
+        // Inline tags written earlier on the same Page are also suggested later in that Page.
+        await page.keyboard.type(") #localonly ");
+        await page.keyboard.type("#loc");
+        await expect(tagMenu).toBeVisible();
+        await expect(tagMenu.getByRole("option", { name: "#localonly" })).toBeVisible();
+        await page.keyboard.press("Escape");
+
         // Adding a tags property on Reference suggests existing Space tags and supports keyboard Tab selection.
         await page.getByRole("button", { name: "Add property" }).click();
         await page.getByLabel("Property suggestions").getByRole("button", { name: /^tags/ }).click();

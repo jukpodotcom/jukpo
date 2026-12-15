@@ -20,10 +20,11 @@ const validPreceding = /^$|[\s([{]$/;
 
 /** Ranks existing Space tags matching `query` (prefix first, then substring) plus a create option for new tags. */
 export function matchTags(query: string, existingTags: readonly string[]): TagItem[] {
-  const clean = query.replace(/^#+/, "").trim().normalize("NFC");
+  const clean = query.trim().replace(/^#+/, "").normalize("NFC");
   const folded = foldTag(clean);
-  const ranked = rankTags(clean, existingTags, { limit: shownTags, inlineOnly: true });
-  const exact = existingTags.some((tag) => isValidInlineTag(tag) && foldTag(tag) === folded);
+  const valid = existingTags.filter(isValidInlineTag);
+  const ranked = rankTags(clean, valid, { limit: shownTags });
+  const exact = valid.some((tag) => foldTag(tag) === folded);
 
   const items: TagItem[] = ranked.map((tag) => ({
     tag,
@@ -39,8 +40,7 @@ export function matchTags(query: string, existingTags: readonly string[]): TagIt
   return items;
 }
 
-function buildTagDecorations(doc: ProseMirrorNode): DecorationSet {
-  const decorations: Decoration[] = [];
+function forEachInlineTag(doc: ProseMirrorNode, visit: (tag: string, from: number, to: number) => void): void {
   doc.descendants((node, pos) => {
     if (node.type.name === "codeBlock") return false;
     if (!node.isTextblock) return true;
@@ -67,12 +67,29 @@ function buildTagDecorations(doc: ProseMirrorNode): DecorationSet {
       const from = mapOffset(offsets, match.start);
       const to = mapOffset(offsets, match.end);
       if (from !== undefined && to !== undefined && to > from) {
-        decorations.push(Decoration.inline(from, to, { class: "inline-tag" }));
+        visit(match.tag, from, to);
       }
     }
     return false;
   });
+}
+
+function buildTagDecorations(doc: ProseMirrorNode): DecorationSet {
+  const decorations: Decoration[] = [];
+  forEachInlineTag(doc, (_tag, from, to) => {
+    decorations.push(Decoration.inline(from, to, { class: "inline-tag" }));
+  });
   return DecorationSet.create(doc, decorations);
+}
+
+function extractEditorTags(doc: ProseMirrorNode, excludeRange: { from: number; to: number }): string[] {
+  const out: string[] = [];
+  forEachInlineTag(doc, (tag, from, to) => {
+    // Skip the half-typed `#query` token overlapping the active suggestion range.
+    if (from < excludeRange.to && to > excludeRange.from) return;
+    out.push(tag);
+  });
+  return out;
 }
 
 function mapOffset(
@@ -163,15 +180,19 @@ export const InlineTags = Extension.create<TagMenuOptions>({
         if (editor.isActive("codeBlock") || editor.isActive("code") || editor.isActive("link")) return false;
         return matchTags(query, sessionTags ?? []).length > 0;
       },
-      items: async ({ query }) => {
+      items: async ({ query, editor }) => {
         if (sessionTags === undefined) {
           const activeSession = sessionId;
+          const cursor = editor.state.selection.from;
+          const excludeRange = { from: Math.max(0, cursor - query.length - 1), to: cursor };
+          const localInline = extractEditorTags(editor.state.doc, excludeRange);
           sessionPromise ??= loadTags()
             .then((loaded) => {
-              if (activeSession === sessionId) sessionTags = loaded;
-              return loaded;
+              const combined = [...loaded, ...localInline];
+              if (activeSession === sessionId) sessionTags = combined;
+              return combined;
             })
-            .catch(() => []);
+            .catch(() => localInline);
           const loaded = await sessionPromise;
           return matchTags(query, activeSession === sessionId ? loaded : []);
         }

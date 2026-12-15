@@ -49,19 +49,14 @@ export async function indexAllNoteTagsTx(tx: SqlConnection): Promise<void> {
 
 /** Lists distinct tags across live Pages in a Space (frontmatter + inline), ordered by total uses descending. */
 export async function listSpaceTags(driver: SqlDriver, spaceId: string, excludeNoteId?: string): Promise<string[]> {
+  const excluded = excludeNoteId ?? null;
   const rows = await driver.query(
-    excludeNoteId === undefined
-      ? `select t.tag as tag, count(*) as uses
-         from note_tags t
-         join notes n on n.space_id = t.space_id and n.id = t.note_id
-         where t.space_id = ? and n.deleted_at is null and n.erased = 0
-         group by t.tag`
-      : `select t.tag as tag, count(*) as uses
-         from note_tags t
-         join notes n on n.space_id = t.space_id and n.id = t.note_id
-         where t.space_id = ? and t.note_id != ? and n.deleted_at is null and n.erased = 0
-         group by t.tag`,
-    excludeNoteId === undefined ? [spaceId] : [spaceId, excludeNoteId],
+    `select t.tag as tag, count(*) as uses
+     from note_tags t
+     join notes n on n.space_id = t.space_id and n.id = t.note_id
+     where t.space_id = ? and (? is null or t.note_id != ?) and n.deleted_at is null and n.erased = 0
+     group by t.tag`,
+    [spaceId, excluded, excluded],
   );
   const buckets = new Map<string, { total: number; spellings: Map<string, number> }>();
   for (const row of rows) {

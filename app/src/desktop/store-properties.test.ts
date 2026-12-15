@@ -233,6 +233,7 @@ describe("note_tags SQLite projection", () => {
         }),
       );
       expect(await store.notes.tags(spaceId)).toEqual(["Fieldwork", "todo", "alpine"]);
+      expect(await store.notes.tags(spaceId, p1.id)).toEqual(["fieldwork", "todo"]);
       await store.close();
 
       // Simulate a v8 database without note_tags.
