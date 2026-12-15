@@ -67,10 +67,26 @@
   let newType = $state<PropertyType>("text");
   let addError = $state<string | undefined>(undefined);
   let newKeyInput = $state<HTMLInputElement | null>(null);
+  let addBtnEl = $state<HTMLButtonElement | null>(null);
+  let panelEl = $state<HTMLDivElement | null>(null);
   let chipDrafts = $state<Record<string, string>>({});
   let spaceSuggestions = $state.raw<PropertyKeySuggestion[]>([]);
   let suggestionSeq = 0;
-  let menuTarget = $state.raw<{ prop: NoteProperty; at: { x: number; y: number } } | undefined>(undefined);
+  let menuTarget = $state.raw<{ key: string; at: { x: number; y: number }; trigger: HTMLElement } | undefined>(
+    undefined,
+  );
+
+  const activeMenuProp = $derived(
+    menuTarget === undefined
+      ? undefined
+      : properties.find((prop) => prop.key.toLowerCase() === menuTarget?.key.toLowerCase()),
+  );
+
+  $effect(() => {
+    if (menuTarget !== undefined && (!canEdit || activeMenuProp === undefined)) {
+      menuTarget = undefined;
+    }
+  });
 
   const builtInSuggestions: readonly PropertyKeySuggestion[] = [{ key: "tags", type: "tags" }];
 
@@ -125,13 +141,18 @@
     adding = false;
     newKey = "";
     addError = undefined;
+    void tick().then(() => addBtnEl?.focus());
   }
 
   function submitAdd(event: SubmitEvent): void {
     event.preventDefault();
+    if (newKey.trim().length === 0) {
+      addError = "Enter a property name.";
+      return;
+    }
     const normalized = normalizePropertyKey(newKey);
     if (normalized === undefined) {
-      addError = "Enter a property name without colons.";
+      addError = "Property names cannot contain colons.";
       return;
     }
     if (properties.some((prop) => prop.key.toLowerCase() === normalized.toLowerCase())) {
@@ -144,20 +165,85 @@
     addError = undefined;
   }
 
-  function handleRename(oldKey: string, input: HTMLInputElement): void {
+  function handleRename(oldKey: string, event: FocusEvent & { currentTarget: HTMLInputElement }): void {
+    const input = event.currentTarget;
     const normalized = normalizePropertyKey(input.value);
     if (normalized === undefined || normalized === oldKey) {
       input.value = oldKey;
       return;
     }
+    const row = input.closest(".prop-row");
+    const movingToValue =
+      event.relatedTarget instanceof Node &&
+      row !== null &&
+      row.querySelector(".prop-val-col")?.contains(event.relatedTarget) === true;
     if (!onrename(oldKey, normalized)) {
       input.value = oldKey;
+      return;
+    }
+    if (movingToValue) {
+      const nextKey = normalized;
+      void tick().then(() => {
+        const nextRow = panelEl?.querySelector(`[data-prop-key="${CSS.escape(nextKey)}"]`);
+        const control = nextRow?.querySelector(".prop-val-col input, .prop-val-col select, .prop-val-col button");
+        if (control instanceof HTMLElement) control.focus();
+      });
+    }
+  }
+
+  function convertPropertyValue(current: NoteProperty, target: PropertyType): PropertyValue {
+    if (current.type === target) return current;
+    switch (target) {
+      case "text":
+        if (current.type === "number")
+          return { type: "text", value: current.value === null ? "" : String(current.value) };
+        if (current.type === "checkbox") return { type: "text", value: current.value ? "true" : "false" };
+        if (current.type === "date") return { type: "text", value: current.value ?? "" };
+        if (current.type === "list" || current.type === "tags") {
+          return { type: "text", value: current.value.join(", ") };
+        }
+        return { type: "text", value: current.value === null ? "" : (pageTitleById.get(current.value) ?? "") };
+      case "number":
+        if (current.type === "text") {
+          const trimmed = current.value.trim();
+          const parsed = trimmed.length > 0 ? Number(trimmed) : Number.NaN;
+          return { type: "number", value: Number.isFinite(parsed) ? parsed : null };
+        }
+        if (current.type === "checkbox") return { type: "number", value: current.value ? 1 : 0 };
+        return defaultPropertyValue("number");
+      case "checkbox":
+        if (current.type === "text") {
+          const lower = current.value.trim().toLowerCase();
+          return { type: "checkbox", value: lower === "true" || lower === "yes" || lower === "1" };
+        }
+        if (current.type === "number")
+          return { type: "checkbox", value: current.value !== null && current.value !== 0 };
+        return defaultPropertyValue("checkbox");
+      case "date":
+        if (current.type === "text") return { type: "date", value: current.value.trim() || null };
+        return defaultPropertyValue("date");
+      case "list":
+      case "tags":
+        if (current.type === "list" || current.type === "tags") return { type: target, value: [...current.value] };
+        if (current.type === "text") {
+          const parts = current.value
+            .split(",")
+            .map((part) => part.trim())
+            .filter((part) => part.length > 0);
+          return { type: target, value: parts };
+        }
+        if (current.type === "number" && current.value !== null)
+          return { type: target, value: [String(current.value)] };
+        if (current.type === "date" && current.value !== null) return { type: target, value: [current.value] };
+        return defaultPropertyValue(target);
+      case "page":
+        return defaultPropertyValue("page");
     }
   }
 
   function openPropMenu(prop: NoteProperty, trigger: HTMLElement): void {
     const rect = trigger.getBoundingClientRect();
-    menuTarget = { prop, at: { x: rect.left, y: rect.bottom + 4 } };
+    menuTarget = { key: prop.key, at: { x: rect.left, y: rect.bottom + 4 }, trigger };
   }
 
   function menuActionsFor(prop: NoteProperty): MenuAction[] {
@@ -166,7 +252,9 @@
       icon: typeIcons[option],
       checked: prop.type === option,
       run: () => {
-        if (option !== prop.type) onset(prop.key, defaultPropertyValue(option));
+        const live = properties.find((item) => item.key.toLowerCase() === prop.key.toLowerCase());
+        if (live === undefined || option === live.type) return;
+        onset(live.key, convertPropertyValue(live, option));
       },
     }));
     typeItems.push({
@@ -174,7 +262,10 @@
       icon: "trash",
       destructive: true,
       dividerBefore: true,
-      run: () => ondelete(prop.key),
+      run: () => {
+        const live = properties.find((item) => item.key.toLowerCase() === prop.key.toLowerCase());
+        if (live !== undefined) ondelete(live.key);
+      },
     });
     return typeItems;
   }
@@ -210,11 +301,11 @@
     </button>
 
     {#if expanded}
-      <div id={panelId} class="prop-panel">
+      <div id={panelId} class="prop-panel" bind:this={panelEl}>
         {#if properties.length > 0}
           <div class="prop-list" role="list">
             {#each properties as prop (prop.key)}
-              <div class="prop-row" role="listitem">
+              <div class="prop-row" role="listitem" data-prop-key={prop.key}>
                 <div class="prop-key-col">
                   {#if canEdit}
                     <button
@@ -230,7 +321,7 @@
                       class="prop-key-input"
                       aria-label="Property name {prop.key}"
                       value={prop.key}
-                      onblur={(event) => handleRename(prop.key, event.currentTarget)}
+                      onblur={(event) => handleRename(prop.key, event)}
                       onkeydown={(event) => {
                         if (event.key === "Enter") {
                           event.preventDefault();
@@ -430,7 +521,7 @@
             {/if}
           </form>
         {:else if canEdit}
-          <button type="button" class="prop-add-row" onclick={openAdd}>
+          <button type="button" class="prop-add-row" bind:this={addBtnEl} onclick={openAdd}>
             <span class="prop-add-icon" aria-hidden="true"><Icon name="plus" /></span>
             <span>Add property</span>
           </button>
@@ -440,26 +531,24 @@
   </section>
 {:else if canEdit}
   <div class="prop-empty-trigger" class:mobile={layout === "mobile"}>
-    <button type="button" class="prop-add-quiet" onclick={openAdd}>
+    <button type="button" class="prop-add-quiet" bind:this={addBtnEl} onclick={openAdd}>
       <Icon name="plus" />
       <span>Add property</span>
     </button>
   </div>
 {/if}
 
-{#if menuTarget !== undefined}
+{#if menuTarget !== undefined && activeMenuProp !== undefined}
   {@const target = menuTarget}
+  {@const menuProp = activeMenuProp}
   {#if layout === "mobile"}
-    <ActionSheet
-      label={target.prop.key}
-      actions={menuActionsFor(target.prop)}
-      onclose={() => (menuTarget = undefined)}
-    />
+    <ActionSheet label={menuProp.key} actions={menuActionsFor(menuProp)} onclose={() => (menuTarget = undefined)} />
   {:else}
     <ContextMenu
-      label="Options for {target.prop.key}"
+      label="Options for {menuProp.key}"
       at={target.at}
-      actions={menuActionsFor(target.prop)}
+      trigger={target.trigger}
+      actions={menuActionsFor(menuProp)}
       onclose={() => (menuTarget = undefined)}
     />
   {/if}

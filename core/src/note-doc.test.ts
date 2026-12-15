@@ -478,4 +478,48 @@ describe("NoteDoc properties", () => {
     a.destroy();
     b.destroy();
   });
+
+  it("keeps the visible value when renaming a case-colliding property and ignores malformed aliases", () => {
+    const a = new NoteDoc(emptyNoteState);
+    const b = new NoteDoc(emptyNoteState);
+    a.setProperty("Status", { type: "text", value: "upper" });
+    b.setProperty("status", { type: "text", value: "lower" });
+    const aState = a.state;
+    a.apply(b.state);
+    b.apply(aState);
+
+    const visible = a.getProperty("status");
+    expect(visible).toEqual(b.getProperty("status"));
+    expect(visible?.value).toBe("lower");
+    expect(a.renameProperty(visible?.key ?? "status", "stage")).toBe(true);
+    expect(a.getProperty("stage")).toEqual({ key: "stage", type: "text", value: "lower" });
+
+    const wire = new Y.Doc();
+    const map = wire.getMap("properties");
+    map.set("A", { type: "number", value: "corrupt" });
+    map.set("a", { type: "text", value: "valid" });
+    const c = new NoteDoc(Y.encodeStateAsUpdate(wire));
+    expect(c.getProperty("a")).toEqual({ key: "a", type: "text", value: "valid" });
+    expect(c.renameProperty("a", "b")).toBe(true);
+    expect(c.getProperty("b")).toEqual({ key: "b", type: "text", value: "valid" });
+
+    a.destroy();
+    b.destroy();
+    c.destroy();
+    wire.destroy();
+  });
+
+  it("rejects impossible calendar dates", () => {
+    const doc = new NoteDoc(emptyNoteState);
+    try {
+      doc.setProperty("bad", { type: "date", value: "2026-02-31" });
+      doc.setProperty("worse", { type: "date", value: "2026-99-99" });
+      doc.setProperty("leap", { type: "date", value: "2024-02-29" });
+      expect(doc.getProperty("bad")).toEqual({ key: "bad", type: "date", value: null });
+      expect(doc.getProperty("worse")).toEqual({ key: "worse", type: "date", value: null });
+      expect(doc.getProperty("leap")).toEqual({ key: "leap", type: "date", value: "2024-02-29" });
+    } finally {
+      doc.destroy();
+    }
+  });
 });

@@ -3,7 +3,7 @@
 import { NoteDoc, type NoteProperty, type PropertyType, type PropertyValue } from "@jukpo/core/note-doc";
 import type { PropertyKeySuggestion } from "../../bridge";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
-import { bytesCol, nullableNumberCol, nullableStringCol, stringCol } from "./schema";
+import { bytesCol, nullableNumberCol, nullableStringCol, numberCol, stringCol } from "./schema";
 
 export type StoredNoteProperty = { noteId: string } & NoteProperty;
 
@@ -198,39 +198,53 @@ export async function listSpaceProperties(driver: SqlDriver, spaceId: string): P
   return out;
 }
 
+const propertyTypeOrder: readonly PropertyType[] = ["text", "number", "checkbox", "date", "list", "tags", "page"];
+
 function isPropertyType(value: string): value is PropertyType {
-  return (
-    value === "text" ||
-    value === "number" ||
-    value === "checkbox" ||
-    value === "date" ||
-    value === "list" ||
-    value === "tags" ||
-    value === "page"
-  );
+  return propertyTypeOrder.some((candidate) => candidate === value);
 }
 
-/** Lists distinct property keys used across live Pages in a Space, with each key's most common type. */
+/** Lists distinct property keys used across live Pages in a Space, ordered by total uses with each key's top type. */
 export async function listSpacePropertyKeys(driver: SqlDriver, spaceId: string): Promise<PropertyKeySuggestion[]> {
   const rows = await driver.query(
     `select p.key as key, p.type as type, count(*) as uses
      from note_properties p
      join notes n on n.space_id = p.space_id and n.id = p.note_id
      where p.space_id = ? and n.deleted_at is null and n.erased = 0
-     group by p.key collate nocase, p.type
-     order by uses desc, p.key collate nocase asc`,
+     group by p.key, p.type`,
     [spaceId],
   );
-  const seen = new Set<string>();
-  const out: PropertyKeySuggestion[] = [];
+  const buckets = new Map<
+    string,
+    { total: number; keyUses: Map<string, number>; typeUses: Map<PropertyType, number> }
+  >();
   for (const row of rows) {
     const key = stringCol(row, "key");
     const type = stringCol(row, "type");
+    const uses = numberCol(row, "uses");
     if (!isPropertyType(type)) continue;
     const lower = key.toLowerCase();
-    if (seen.has(lower)) continue;
-    seen.add(lower);
-    out.push({ key, type });
+    let bucket = buckets.get(lower);
+    if (bucket === undefined) {
+      bucket = { total: 0, keyUses: new Map(), typeUses: new Map() };
+      buckets.set(lower, bucket);
+    }
+    bucket.total += uses;
+    bucket.keyUses.set(key, (bucket.keyUses.get(key) ?? 0) + uses);
+    bucket.typeUses.set(type, (bucket.typeUses.get(type) ?? 0) + uses);
   }
-  return out;
+  const ranked: { lower: string; total: number; key: string; type: PropertyType }[] = [];
+  for (const [lower, bucket] of buckets) {
+    const bestKey = [...bucket.keyUses.entries()].sort((a, b) =>
+      b[1] !== a[1] ? b[1] - a[1] : a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0,
+    )[0]?.[0];
+    const bestType = [...bucket.typeUses.entries()].sort((a, b) =>
+      b[1] !== a[1] ? b[1] - a[1] : propertyTypeOrder.indexOf(a[0]) - propertyTypeOrder.indexOf(b[0]),
+    )[0]?.[0];
+    if (bestKey !== undefined && bestType !== undefined) {
+      ranked.push({ lower, total: bucket.total, key: bestKey, type: bestType });
+    }
+  }
+  ranked.sort((a, b) => (b.total !== a.total ? b.total - a.total : a.lower < b.lower ? -1 : a.lower > b.lower ? 1 : 0));
+  return ranked.map(({ key, type }) => ({ key, type }));
 }

@@ -279,7 +279,10 @@ export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
       );
     }
     if (version < 7) await backfillTrashItemsTx(tx);
-    if (version < 8) await indexAllNotePropertiesTx(tx);
+    if (version < 8) {
+      await indexAllNotePropertiesTx(tx);
+      if (version >= 3) await indexAllNoteReferencesTx(tx);
+    }
     await tx.execute(`pragma user_version = ${STORE_SCHEMA_VERSION}`);
   });
 }

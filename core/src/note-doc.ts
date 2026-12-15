@@ -143,7 +143,7 @@ export class NoteDoc {
   get properties(): NoteProperty[] {
     const map = this.#propertiesMap();
     const byLower = new Map<string, NoteProperty>();
-    const rawKeys = [...map.keys()].sort((a, b) => a.localeCompare(b));
+    const rawKeys = [...map.keys()].sort(compareCodeUnits);
     for (const rawKey of rawKeys) {
       const key = normalizePropertyKey(rawKey);
       if (key === undefined) continue;
@@ -151,7 +151,7 @@ export class NoteDoc {
       if (parsed === undefined) continue;
       byLower.set(key.toLowerCase(), { key, ...parsed });
     }
-    return [...byLower.values()].sort((a, b) => a.key.toLowerCase().localeCompare(b.key.toLowerCase()));
+    return [...byLower.values()].sort((a, b) => compareCodeUnits(a.key.toLowerCase(), b.key.toLowerCase()));
   }
 
   /** Returns one property by case-insensitive key, or undefined if absent. */
@@ -198,19 +198,17 @@ export class NoteDoc {
     const to = normalizePropertyKey(newKey);
     if (from === undefined || to === undefined) return false;
     const map = this.#propertiesMap();
-    const fromMatches = findMatchingKeys(map, from);
-    if (fromMatches.length === 0) return false;
-    const sourceKey = fromMatches[0];
-    if (sourceKey === undefined) return false;
-    const current = parsePropertyValue(map.get(sourceKey));
-    if (current === undefined) return false;
-    if (sourceKey === to && fromMatches.length === 1) return false;
-    if (from.toLowerCase() !== to.toLowerCase() && findMatchingKeys(map, to).length > 0) {
+    const resolved = resolveMatchingProperty(map, from);
+    if (resolved === undefined) return false;
+    if (resolved.winningKey === to && resolved.keys.length === 1) return false;
+    if (from.toLowerCase() !== to.toLowerCase() && resolveMatchingProperty(map, to) !== undefined) {
       return false;
     }
+    const staleTargetKeys = from.toLowerCase() === to.toLowerCase() ? [] : findMatchingKeys(map, to);
     this.#doc.transact(() => {
-      for (const k of fromMatches) map.delete(k);
-      map.set(to, current);
+      for (const k of resolved.keys) map.delete(k);
+      for (const k of staleTargetKeys) map.delete(k);
+      map.set(to, resolved.value);
     });
     return true;
   }
@@ -471,7 +469,22 @@ function changedRange(before: string, after: string): [number, number] {
 const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff;
 const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff;
 
-const isoDatePattern = /^\d{4}-\d{2}-\d{2}$/;
+const isoDatePattern = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function isValidIsoDate(value: string): boolean {
+  const match = isoDatePattern.exec(value);
+  if (match === null) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+function compareCodeUnits(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
 
 function findMatchingKeys(map: Y.Map<unknown>, normalized: string): string[] {
   const lower = normalized.toLowerCase();
@@ -480,7 +493,25 @@ function findMatchingKeys(map: Y.Map<unknown>, normalized: string): string[] {
     const clean = normalizePropertyKey(existing);
     if (clean !== undefined && clean.toLowerCase() === lower) matches.push(existing);
   }
-  return matches.sort((a, b) => a.localeCompare(b));
+  return matches.sort(compareCodeUnits);
+}
+
+function resolveMatchingProperty(
+  map: Y.Map<unknown>,
+  normalized: string,
+): { keys: string[]; winningKey: string; value: PropertyValue } | undefined {
+  const keys = findMatchingKeys(map, normalized);
+  let winningKey: string | undefined;
+  let value: PropertyValue | undefined;
+  for (const rawKey of keys) {
+    const parsed = parsePropertyValue(map.get(rawKey));
+    if (parsed !== undefined) {
+      winningKey = rawKey;
+      value = parsed;
+    }
+  }
+  if (winningKey === undefined || value === undefined) return undefined;
+  return { keys, winningKey, value };
 }
 
 function sanitizeTags(raw: readonly string[]): string[] {
@@ -515,7 +546,7 @@ function sanitizePropertyValue(input: PropertyValue): PropertyValue {
     case "checkbox":
       return { type: "checkbox", value: Boolean(input.value) };
     case "date":
-      return { type: "date", value: input.value !== null && isoDatePattern.test(input.value) ? input.value : null };
+      return { type: "date", value: input.value !== null && isValidIsoDate(input.value) ? input.value : null };
     case "list":
       return { type: "list", value: sanitizeList(input.value) };
     case "tags":
@@ -539,7 +570,7 @@ function parsePropertyValue(raw: unknown): PropertyValue | undefined {
     case "checkbox":
       return typeof value === "boolean" ? { type: "checkbox", value } : undefined;
     case "date":
-      return value === null || (typeof value === "string" && isoDatePattern.test(value))
+      return value === null || (typeof value === "string" && isValidIsoDate(value))
         ? { type: "date", value }
         : undefined;
     case "list":

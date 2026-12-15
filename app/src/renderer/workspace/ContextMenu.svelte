@@ -13,7 +13,7 @@
 </script>
 
 <script lang="ts">
-  import { rememberOpener } from "../focus-return";
+  import { rememberOpener, returnFocus, scheduleFocusReturn } from "../focus-return";
   import Icon from "./Icon.svelte";
 
   let {
@@ -50,6 +50,34 @@
     const anchor = { x: place.left, y: place.top };
     onclose();
     action.run(anchor);
+    scheduleFocusReturn(opener);
+  }
+
+  function handleKeydown(event: KeyboardEvent): void {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      onclose();
+      returnFocus(opener);
+      return;
+    }
+    if (menuEl === undefined) return;
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") return;
+    const items = [...menuEl.querySelectorAll<HTMLButtonElement>('[role="menuitem"], [role="menuitemradio"]')];
+    if (items.length === 0) return;
+    event.preventDefault();
+    const active = document.activeElement;
+    const index = items.findIndex((item) => item === active);
+    let next: number;
+    if (event.key === "Home") {
+      next = 0;
+    } else if (event.key === "End") {
+      next = items.length - 1;
+    } else if (event.key === "ArrowDown") {
+      next = index < 0 ? 0 : (index + 1) % items.length;
+    } else {
+      next = index < 0 ? items.length - 1 : (index - 1 + items.length) % items.length;
+    }
+    items[next]?.focus();
   }
 </script>
 
@@ -59,12 +87,7 @@
     if (trigger !== undefined && path.includes(trigger)) return;
     if (menuEl !== undefined && !path.includes(menuEl)) onclose();
   }}
-  onkeydown={(event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      onclose();
-    }
-  }}
+  onkeydown={handleKeydown}
 />
 
 <!-- Focus moving elsewhere, as when a shortcut opens search, closes the menu; a window losing focus does not. -->
