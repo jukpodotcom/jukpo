@@ -183,9 +183,11 @@ test.describe("Mobile workspace navigation shell", () => {
       // Recent pages on Spaces filters by last editor and jumps straight to a Page in another Space.
       const recentSection = page.getByRole("region", { name: "Recent pages" });
       await expect(recentSection.getByRole("button", { name: /Untitled/ })).toContainText("Personal");
-      await recentSection.getByRole("tab", { name: "Edited by others" }).click();
+      await recentSection.getByRole("button", { name: "Filter recent pages" }).click();
+      await page.getByRole("menuitemradio", { name: "Edited by others" }).click();
       await expect(recentSection.getByText("No pages edited by others yet.")).toBeVisible();
-      await recentSection.getByRole("tab", { name: "Edited by me" }).click();
+      await recentSection.getByRole("button", { name: "Filter recent pages" }).click();
+      await page.getByRole("menuitemradio", { name: "Edited by me" }).click();
       await recentSection.getByRole("button", { name: /Untitled/ }).click();
       await expect(page.getByLabel("Page title")).toHaveValue("");
       await expect(page.getByRole("button", { name: "Back to Personal" })).toBeVisible();

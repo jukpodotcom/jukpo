@@ -69,7 +69,7 @@
         </button>
       </div>
     {/if}
-    <IconGrid {current} onchoose={(icon) => pick(icon)} />
+    <IconGrid {current} fill={layout === "mobile"} onchoose={(icon) => pick(icon)} />
     <button type="button" class="reset" onclick={() => pick(null)}>
       <Icon name={kind} />
       <span>Reset to default</span>

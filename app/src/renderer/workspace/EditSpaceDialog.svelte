@@ -141,7 +141,7 @@
           <Swatches chosen={color} label="Space color" onchoose={(next) => (color = next)} />
         </div>
 
-        <div class="section">
+        <div class="section badge-section">
           <div class="section-row">
             <span class="section-label">Badge</span>
             <div class="segmented" role="tablist" aria-label="Badge type">
@@ -216,6 +216,7 @@
                 current={icon}
                 controlledTab={mode === "emoji" ? "emoji" : "lucide"}
                 autofocus={false}
+                fill={layout === "mobile"}
                 onchoose={(picked) => (icon = picked)}
               />
             {/if}
@@ -535,6 +536,16 @@
     flex: 1;
     gap: 16px;
     padding: 16px max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left));
+  }
+
+  .dialog.mobile .badge-section {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .dialog.mobile .badge-panel {
+    flex: 1;
+    min-height: 0;
   }
 
   .dialog.mobile .name-input,

@@ -6,6 +6,7 @@
   import type { OpenNotes } from "../open-notes";
   import { openModeForEvent, type OpenMode } from "../tabs";
   import { noteDisplayTitle } from "../tree";
+  import ActionSheet from "./ActionSheet.svelte";
   import Icon from "./Icon.svelte";
   import SpaceTile from "./SpaceTile.svelte";
 
@@ -27,12 +28,21 @@
     onerror: (error: unknown) => void;
   } = $props();
 
+  const filterOptions: readonly { value: RecentPageFilter; label: string }[] = [
+    { value: "all", label: "All" },
+    { value: "you", label: "Edited by me" },
+    { value: "other", label: "Edited by others" },
+  ];
+
   let now = $state(Date.now());
   let filter = $state<RecentPageFilter>("all");
+  let showFilterSheet = $state(false);
   let recent = $state.raw<readonly RecentPage[]>([]);
   let loaded = $state(false);
   let loadSeq = 0;
   let unmounted = false;
+
+  const filterLabel = $derived(filterOptions.find((option) => option.value === filter)?.label ?? "All");
 
   onDestroy(() => {
     unmounted = true;
@@ -79,39 +89,35 @@
 
 <section class="block" class:mobile={layout === "mobile"} aria-labelledby="home-recent-heading">
   <div class="section-head">
-    <h2 id="home-recent-heading">Recent pages</h2>
-    <div class="filter-group" role="tablist" aria-label="Filter recent pages by editor">
+    <h2 id="home-recent-heading">Recent Pages</h2>
+    {#if layout === "mobile"}
       <button
         type="button"
-        role="tab"
-        class="filter-btn"
-        class:active={filter === "all"}
-        aria-selected={filter === "all"}
-        onclick={() => (filter = "all")}
+        class="filter-trigger"
+        aria-label="Filter recent pages"
+        aria-haspopup="menu"
+        aria-expanded={showFilterSheet}
+        onclick={() => (showFilterSheet = true)}
       >
-        All
+        <span>{filterLabel}</span>
+        <span class="trigger-chevron" aria-hidden="true"><Icon name="chevron" /></span>
       </button>
-      <button
-        type="button"
-        role="tab"
-        class="filter-btn"
-        class:active={filter === "you"}
-        aria-selected={filter === "you"}
-        onclick={() => (filter = "you")}
-      >
-        Edited by me
-      </button>
-      <button
-        type="button"
-        role="tab"
-        class="filter-btn"
-        class:active={filter === "other"}
-        aria-selected={filter === "other"}
-        onclick={() => (filter = "other")}
-      >
-        Edited by others
-      </button>
-    </div>
+    {:else}
+      <div class="filter-group" role="tablist" aria-label="Filter recent pages by editor">
+        {#each filterOptions as option (option.value)}
+          <button
+            type="button"
+            role="tab"
+            class="filter-btn"
+            class:active={filter === option.value}
+            aria-selected={filter === option.value}
+            onclick={() => (filter = option.value)}
+          >
+            {option.label}
+          </button>
+        {/each}
+      </div>
+    {/if}
   </div>
 
   {#if loaded && recent.length === 0}
@@ -159,6 +165,18 @@
   {/if}
 </section>
 
+{#if showFilterSheet}
+  <ActionSheet
+    label="Filter recent pages"
+    actions={filterOptions.map((option) => ({
+      label: option.label,
+      checked: filter === option.value,
+      run: () => (filter = option.value),
+    }))}
+    onclose={() => (showFilterSheet = false)}
+  />
+{/if}
+
 <style>
   .block {
     display: flex;
@@ -176,10 +194,9 @@
 
   h2 {
     margin: 0;
-    font-size: 11px;
+    font-size: 11.5px;
     font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    letter-spacing: 0.02em;
     color: var(--tx-4);
   }
 
@@ -229,10 +246,9 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    width: 100%;
-    padding: 7px 8px;
-    margin: 0 -8px;
     width: calc(100% + 16px);
+    margin: 0 -8px;
+    padding: 7px 8px;
     text-align: left;
     background: none;
     border-radius: 7px;
@@ -246,23 +262,33 @@
     display: grid;
     flex: none;
     place-items: center;
-    width: 16px;
-    height: 16px;
-    color: var(--tx-4);
+    width: 26px;
+    height: 26px;
+    color: var(--tx-3);
+    background: var(--bg-2);
+    border-radius: 6px;
+  }
+
+  .page-row:hover .page-icon {
+    color: var(--accent-text);
+    background: var(--bg-3);
   }
 
   .page-main {
     display: flex;
     flex: 1;
-    align-items: center;
-    gap: 8px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
     min-width: 0;
   }
 
   .page-title {
+    max-width: 100%;
     overflow: hidden;
     font-size: 13px;
     font-weight: 500;
+    line-height: 1.3;
     color: var(--tx);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -273,7 +299,7 @@
     flex: none;
     align-items: center;
     gap: 4px;
-    max-width: 40%;
+    max-width: 100%;
     font-size: 11.5px;
     color: var(--tx-4);
   }
@@ -287,15 +313,17 @@
   .page-right {
     display: flex;
     flex: none;
-    align-items: center;
-    gap: 8px;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
     font-size: 11.5px;
+    line-height: 1.3;
     color: var(--tx-4);
     white-space: nowrap;
   }
 
   .page-editor {
-    max-width: 110px;
+    max-width: 120px;
     overflow: hidden;
     color: var(--tx-3);
     text-overflow: ellipsis;
@@ -303,35 +331,47 @@
   }
 
   .block.mobile {
-    margin-top: 28px;
-    gap: 10px;
+    margin-top: 24px;
+    gap: 8px;
   }
 
   .block.mobile .section-head {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
+    flex-wrap: nowrap;
     padding: 0 4px;
   }
 
   .block.mobile h2 {
-    font-size: 12px;
+    font-size: 13px;
   }
 
-  .block.mobile .filter-group {
-    display: grid;
-    grid-template-columns: auto 1fr 1fr;
-    padding: 3px;
-    border-radius: 10px;
-  }
-
-  .block.mobile .filter-btn {
-    min-height: 40px;
-    padding: 6px 12px;
-    font-size: 12.5px;
-    white-space: nowrap;
+  .filter-trigger {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    margin: -10px -8px -10px 0;
+    padding: 0 10px;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--accent-text);
+    background: transparent;
     border-radius: 8px;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  .filter-trigger:active {
+    background: var(--bg-2);
+  }
+
+  .trigger-chevron {
+    display: grid;
+    transform: rotate(90deg);
+  }
+
+  .trigger-chevron :global(svg) {
+    width: 14px;
+    height: 14px;
   }
 
   .block.mobile .page-list {
