@@ -993,12 +993,15 @@
   }
 
   .note-heading {
-    position: relative;
-    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
   }
 
   .title {
-    width: 100%;
+    flex: 1;
+    min-width: 0;
     padding: 0;
     font: inherit;
     font-size: 22px;
@@ -1012,17 +1015,8 @@
   }
 
   .mobile .note-heading {
-    display: flex;
-    align-items: center;
     gap: 10px;
     margin-bottom: 12px;
-  }
-
-  .mobile .title {
-    flex: 1;
-    min-width: 0;
-    font-size: 22px;
-    line-height: 1.25;
   }
 
   .title::placeholder {

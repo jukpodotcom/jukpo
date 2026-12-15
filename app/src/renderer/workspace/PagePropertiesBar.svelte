@@ -322,7 +322,7 @@
                           type="text"
                           class="chip-input"
                           aria-label="Add to {prop.key}"
-                          placeholder={prop.type === "tags" ? "Add tag…" : "Add item…"}
+                          placeholder={prop.value.length === 0 ? (prop.type === "tags" ? "Add tag…" : "Add item…") : ""}
                           value={chipDrafts[prop.key] ?? ""}
                           oninput={(event) => (chipDrafts[prop.key] = event.currentTarget.value)}
                           onkeydown={(event) => {
@@ -431,7 +431,7 @@
           </form>
         {:else if canEdit}
           <button type="button" class="prop-add-row" onclick={openAdd}>
-            <Icon name="plus" />
+            <span class="prop-add-icon" aria-hidden="true"><Icon name="plus" /></span>
             <span>Add property</span>
           </button>
         {/if}
@@ -467,15 +467,14 @@
 
 <style>
   .prop-empty-trigger {
-    margin: -8px 0 12px;
+    margin: -4px 0 12px;
   }
 
   .prop-add-quiet,
   .prop-add-row {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 3px 6px;
+    gap: 5px;
     font-size: 12px;
     font-weight: 500;
     color: var(--tx-4);
@@ -484,13 +483,23 @@
   }
 
   .prop-add-quiet {
-    margin-left: -6px;
+    padding: 3px 6px 3px 0;
   }
 
   .prop-add-row {
     align-self: flex-start;
+    gap: 4px;
+    height: 24px;
     margin-top: 2px;
-    margin-left: -2px;
+    padding: 0 6px 0 0;
+  }
+
+  .prop-add-icon {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    flex: none;
   }
 
   .prop-add-quiet:hover,
@@ -506,26 +515,25 @@
   }
 
   .properties {
-    margin: -4px 0 14px;
+    margin: 0 0 14px;
   }
 
   .prop-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 2px 4px;
-    margin: 0 0 4px -4px;
+    gap: 4px;
+    padding: 2px 5px 2px 0;
+    margin: 0 0 4px;
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.02em;
     color: var(--tx-4);
     background: transparent;
-    border-radius: 5px;
+    border-radius: 4px;
   }
 
   .prop-toggle:hover {
     color: var(--tx-2);
-    background: var(--bg-2);
   }
 
   .prop-chevron {
@@ -545,10 +553,10 @@
   .prop-panel {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding: 6px 8px;
+    gap: 1px;
+    padding: 4px 6px;
     background: var(--bg-2);
-    border-radius: 8px;
+    border-radius: 7px;
   }
 
   .prop-list {
@@ -559,16 +567,22 @@
 
   .prop-row {
     display: flex;
-    align-items: center;
-    gap: 8px;
+    align-items: flex-start;
+    gap: 6px;
     min-height: 26px;
+    border-radius: 5px;
+  }
+
+  .prop-row:hover {
+    background: var(--bg-3);
   }
 
   .prop-key-col {
     display: flex;
     align-items: center;
     gap: 4px;
-    width: clamp(100px, 34%, 170px);
+    width: clamp(92px, 30%, 148px);
+    min-height: 26px;
     flex: none;
     min-width: 0;
   }
@@ -599,6 +613,7 @@
   .prop-key-input {
     flex: 1;
     min-width: 0;
+    min-height: 0;
     height: 24px;
     padding: 0 4px;
     font-size: 12.5px;
@@ -609,7 +624,6 @@
     border-radius: 4px;
   }
 
-  .prop-key-input:hover,
   .prop-key-input:focus {
     color: var(--tx);
     background: var(--bg-3);
@@ -633,25 +647,26 @@
     min-width: 0;
     display: flex;
     align-items: center;
+    min-height: 26px;
   }
 
   .prop-input {
     width: 100%;
     min-width: 0;
+    min-height: 0;
     height: 24px;
-    padding: 0 6px;
+    padding: 0 5px;
     font-size: 12.5px;
     color: var(--tx);
     background: transparent;
     border: none;
-    border-radius: 5px;
+    border-radius: 4px;
   }
 
   .prop-input::placeholder {
     color: var(--tx-4);
   }
 
-  .prop-input:hover:not(:read-only),
   .prop-input:focus:not(:read-only) {
     background: var(--bg-3);
     outline: none;
@@ -665,7 +680,7 @@
   .prop-check {
     display: inline-flex;
     align-items: center;
-    padding: 0 6px;
+    padding: 0 5px;
     cursor: pointer;
   }
 
@@ -682,20 +697,21 @@
     gap: 4px;
     width: 100%;
     min-width: 0;
-    padding: 1px 4px;
+    padding: 2px 4px;
   }
 
   .prop-chip {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
+    gap: 2px;
     max-width: 100%;
-    padding: 1px 7px;
+    padding: 1px 6px;
     font-size: 11.5px;
     font-weight: 500;
+    line-height: 1.4;
     color: var(--tx-2);
     background: var(--bg-3);
-    border-radius: 999px;
+    border-radius: 4px;
   }
 
   .prop-chip.tag {
@@ -706,14 +722,14 @@
   .chip-remove {
     display: inline-grid;
     place-items: center;
-    width: 14px;
-    height: 14px;
-    margin-right: -3px;
+    width: 13px;
+    height: 13px;
+    margin-right: -2px;
     padding: 0;
     color: inherit;
     background: transparent;
-    border-radius: 999px;
-    opacity: 0.7;
+    border-radius: 3px;
+    opacity: 0.45;
   }
 
   .chip-remove:hover {
@@ -727,10 +743,11 @@
   }
 
   .chip-input {
-    flex: 1;
-    min-width: 64px;
-    height: 22px;
-    padding: 0 4px;
+    flex: 1 1 16px;
+    min-width: 16px;
+    min-height: 0;
+    height: 20px;
+    padding: 0 3px;
     font-size: 12px;
     color: var(--tx);
     background: transparent;
@@ -761,12 +778,12 @@
     align-items: center;
     gap: 4px;
     max-width: 100%;
-    padding: 2px 7px;
+    padding: 1px 6px;
     font-size: 12px;
     font-weight: 500;
     color: var(--accent-text);
     background: var(--accent-tint);
-    border-radius: 5px;
+    border-radius: 4px;
   }
 
   .prop-page-link span {
@@ -782,7 +799,7 @@
   }
 
   .prop-empty {
-    padding: 0 6px;
+    padding: 0 5px;
     font-size: 12px;
     color: var(--tx-4);
   }
@@ -792,14 +809,15 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    margin-top: 4px;
-    padding-top: 6px;
+    margin-top: 3px;
+    padding: 6px 2px 2px;
     border-top: 1px solid var(--bg-3);
   }
 
   .add-key {
     flex: 1;
     min-width: 110px;
+    min-height: 0;
     height: 26px;
     padding: 0 8px;
     font-size: 12.5px;
@@ -855,18 +873,18 @@
     flex-basis: 100%;
     display: flex;
     flex-wrap: wrap;
-    gap: 5px;
+    gap: 4px;
   }
 
   .suggestion-chip {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 2px 8px;
+    padding: 2px 7px;
     font-size: 11.5px;
     color: var(--tx-2);
     background: var(--bg-3);
-    border-radius: 999px;
+    border-radius: 4px;
   }
 
   .suggestion-chip:hover {
@@ -893,15 +911,34 @@
     min-height: 32px;
   }
 
-  .properties.mobile .prop-type-btn {
-    width: 28px;
-    height: 28px;
+  .properties.mobile .prop-row:hover {
+    background: transparent;
+  }
+
+  .properties.mobile .prop-key-col {
+    width: clamp(88px, 30%, 124px);
+    min-height: 32px;
+  }
+
+  .properties.mobile .prop-val-col {
+    min-height: 32px;
+  }
+
+  .properties.mobile .prop-type-btn,
+  .properties.mobile .prop-add-icon {
+    width: 26px;
+    height: 26px;
+  }
+
+  .properties.mobile .prop-add-row {
+    height: 30px;
+    font-size: 12.5px;
   }
 
   .properties.mobile .prop-key-input,
   .properties.mobile .prop-input {
-    height: 30px;
-    font-size: 13.5px;
+    height: 28px;
+    font-size: 13px;
   }
 
   .properties.mobile .add-key,
