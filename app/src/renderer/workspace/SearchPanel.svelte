@@ -6,7 +6,7 @@
 <script lang="ts">
   import { onDestroy, tick } from "svelte";
   import type { HighlightedText, SearchResult } from "../../bridge";
-  import { returnFocus } from "../focus-return";
+  import { scheduleFocusReturn } from "../focus-return";
   import { openModeForEvent, type OpenMode } from "../tabs";
   import Icon from "./Icon.svelte";
 
@@ -151,9 +151,7 @@
     closed = true;
     onclose();
     // Wait for the backdrop to unmount and hover state to settle before returning focus to hover-revealed buttons.
-    void tick().then(() => {
-      requestAnimationFrame(() => returnFocus(previous));
-    });
+    void tick().then(() => scheduleFocusReturn(previous));
   }
 
   // On the window, so the panel keeps every key while open wherever focus is, and shortcuts behind it stay still.

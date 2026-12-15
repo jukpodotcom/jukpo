@@ -14,6 +14,16 @@ export function returnFocus(element: Element | null): void {
   if (target instanceof HTMLElement) target.focus();
 }
 
+/** Returns focus on the next frame unless focus has already moved to another control (e.g. a newly opened dialog). */
+export function scheduleFocusReturn(element: Element | null): void {
+  requestAnimationFrame(() => {
+    const active = document.activeElement;
+    if (active === null || active === document.body || active === document.documentElement) {
+      returnFocus(element);
+    }
+  });
+}
+
 // A removed popup keeps its own elements, so the popup holding `element` is still among its ancestors.
 function openerOf(element: Element): Element | null {
   for (let at: Element | null = element; at !== null; at = at.parentElement) {
