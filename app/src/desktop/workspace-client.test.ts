@@ -53,6 +53,7 @@ async function makeHarness() {
     flushSpace: vi.fn(async () => ({ ok: true as const, pushed: 0, checkpointsSent: 0 })),
     notifyAttachmentAdded: vi.fn(),
     downloadAttachment: vi.fn(async () => ({ ok: false as const, status: 0 })),
+    eraseFromTrash: vi.fn(async () => ({ ok: true as const, erasedNotes: [], removedFiles: [] })),
     stop: vi.fn((accountId: string) => {
       stopped.push(accountId);
     }),

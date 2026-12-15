@@ -1,7 +1,7 @@
 // Paginated Space record puller: verifies membership & records before persisting or advancing readTo.
 import type { RefusalCode } from "@jukpo/core";
 import { nameDocument, openRecord, treeDocument } from "@jukpo/core/record";
-import type { Store } from "../store";
+import type { AttachmentFile, Store } from "../store";
 import type { SyncHttp } from "./http";
 import { loadSpaceKeys, verifyAndAppendMembership, type SyncAccountContext } from "./keys";
 
@@ -12,6 +12,8 @@ export type PullOptions = {
   shouldStop?: () => boolean;
   /** Receives each Note update right after it is merged into the store, so open editors can apply it live. */
   onNoteUpdated?: (noteId: string, update: Uint8Array) => void;
+  /** Called with Attachment files whose metadata rows were removed after remote Page erasures. */
+  onAttachmentsRemoved?: (files: readonly AttachmentFile[]) => Promise<void> | void;
 };
 
 export async function pullSpace(
@@ -19,12 +21,19 @@ export async function pullSpace(
   http: SyncHttp,
   account: SyncAccountContext,
   spaceId: string,
-  { shouldStop, onNoteUpdated }: PullOptions = {},
+  { shouldStop, onNoteUpdated, onAttachmentsRemoved }: PullOptions = {},
 ): Promise<PullResult> {
   if (shouldStop?.()) return { ok: false, status: 0 };
   const existingSpace = await store.spaces.get(spaceId);
   let cursor = existingSpace?.readTo ?? 0;
   let applied = 0;
+  const unreferencedCandidates = new Set<string>();
+
+  const sweepIfErased = async (): Promise<void> => {
+    if (unreferencedCandidates.size === 0) return;
+    const removed = await store.attachments.removeUnreferenced(spaceId, [...unreferencedCandidates]);
+    if (removed.length > 0) await onAttachmentsRemoved?.(removed);
+  };
 
   for (;;) {
     if (shouldStop?.()) return { ok: false, status: 0 };
@@ -79,12 +88,13 @@ export async function pullSpace(
       if (record.document === nameDocument) {
         await store.spaces.applyRemoteNameUpdate(spaceId, opened.content, record.at);
       } else if (record.document === treeDocument) {
-        await store.notes.applyRemoteTreeUpdate(
+        const { unreferencedAttachments } = await store.notes.applyRemoteTreeUpdate(
           spaceId,
           opened.content,
           record.at,
           record.kind === "change" ? record.author : undefined,
         );
+        for (const id of unreferencedAttachments) unreferencedCandidates.add(id);
       } else {
         await store.notes.applyRemoteNoteUpdate(
           spaceId,
@@ -108,6 +118,7 @@ export async function pullSpace(
       await store.spaces.setReadTo(spaceId, highestItem, account.accountId);
       cursor = highestItem;
       if (cursor >= page.latest) {
+        await sweepIfErased();
         return { ok: true, latest: page.latest, applied };
       }
       continue;
@@ -120,6 +131,7 @@ export async function pullSpace(
     if (nextCursor > cursor) {
       await store.spaces.setReadTo(spaceId, nextCursor, account.accountId);
     }
+    await sweepIfErased();
     return { ok: true, latest: page.latest, applied };
   }
 }

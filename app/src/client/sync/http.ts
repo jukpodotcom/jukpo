@@ -7,10 +7,12 @@ import {
   hasExactKeys,
   isKeyNumber,
   isUuid,
+  parseEraseAnswer,
   parsePersonalAnswer,
   parseRecordsAnswer,
   parseRefusal,
   parseSpacesAnswer,
+  type EraseAnswer,
   type PersonalAnswer,
   type RecordsAnswer,
   type RefusalCode,
@@ -43,6 +45,12 @@ export type SyncHttp = {
     spaceId: string,
     records: readonly WireRecord[],
   ): Promise<SyncHttpResult<RecordsAnswer>>;
+  postErase(
+    origin: string,
+    token: string,
+    spaceId: string,
+    body: { read: number; tree: WireRecord; notes: readonly string[]; attachments: readonly string[] },
+  ): Promise<SyncHttpResult<EraseAnswer>>;
   getRecords(origin: string, token: string, spaceId: string, after: number): Promise<SyncHttpResult<ParsedPage>>;
   /** Uploads a record sealed by `sealAttachment` (F1); its document is the Attachment ID. */
   putAttachment(
@@ -117,6 +125,14 @@ export function createSyncHttp(fetch: HttpClient): SyncHttp {
         `${origin}/spaces/${encodeURIComponent(spaceId)}/records`,
         { method: "POST", headers: headersFor(token, true), body: JSON.stringify({ records }) },
         parseRecordsAnswer,
+      );
+    },
+
+    postErase(origin, token, spaceId, body) {
+      return requestJson(
+        `${origin}/spaces/${encodeURIComponent(spaceId)}/erase`,
+        { method: "POST", headers: headersFor(token, true), body: JSON.stringify(body) },
+        parseEraseAnswer,
       );
     },
 

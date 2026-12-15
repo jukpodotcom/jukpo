@@ -9,7 +9,16 @@ import { dropNoteTasksTx, listSpaceTasks, reindexTaskLinksTx, storeNoteTasksTx, 
 import { enqueueChangeTx } from "./outbox";
 import { forgetPageTx, indexPageTx } from "./search";
 import { boolCol, nullableBytesCol, nullableNumberCol, nullableStringCol, numberCol, stringCol } from "./schema";
-import { applyRemoteTreeUpdateTx, applyTreeEditTx, reprojectTreeTx } from "./tree-projection";
+import {
+  applyRemoteTreeUpdateTx,
+  applyTreeEditTx,
+  listTrashTx,
+  previewEraseTx,
+  reprojectTreeTx,
+  type ErasePlan,
+  type TrashErasure,
+  type TrashListingItem,
+} from "./tree-projection";
 
 export type StoredNoteSummary = {
   spaceId: string;
@@ -63,7 +72,15 @@ export type NotesStore = {
     authorId?: string,
     kind?: "change" | "checkpoint",
   ): Promise<StoredNote>;
-  applyRemoteTreeUpdate(spaceId: string, update: Uint8Array, now?: number, authorId?: string): Promise<void>;
+  applyRemoteTreeUpdate(
+    spaceId: string,
+    update: Uint8Array,
+    now?: number,
+    authorId?: string,
+  ): Promise<{ newlyErased: string[]; unreferencedAttachments: string[] }>;
+  listTrash(spaceId: string): Promise<TrashListingItem[]>;
+  previewErase(spaceId: string, edit: TrashErasure): Promise<ErasePlan | undefined>;
+  dropErasedOutbox(accountId: string, spaceId: string): Promise<number>;
   move(accountId: string, spaceId: string, noteId: string, parentId: string | null, now?: number): Promise<boolean>;
   setIcon(accountId: string, spaceId: string, noteId: string, icon: string | null, now?: number): Promise<boolean>;
   delete(accountId: string, spaceId: string, noteId: string, now?: number): Promise<boolean>;
@@ -411,7 +428,30 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
     },
 
     async applyRemoteTreeUpdate(spaceId, update, now = Date.now(), authorId) {
-      await driver.transaction((tx) => applyRemoteTreeUpdateTx(tx, spaceId, update, now, authorId));
+      const { newlyErased, unreferencedAttachments } = await driver.transaction((tx) =>
+        applyRemoteTreeUpdateTx(tx, spaceId, update, now, authorId),
+      );
+      return { newlyErased, unreferencedAttachments };
+    },
+
+    async listTrash(spaceId) {
+      return driver.transaction((tx) => listTrashTx(tx, spaceId));
+    },
+
+    async previewErase(spaceId, edit) {
+      return driver.transaction((tx) => previewEraseTx(tx, spaceId, edit));
+    },
+
+    async dropErasedOutbox(accountId, spaceId) {
+      return driver.transaction(async (tx) => {
+        const where = `account_id = ? and space_id = ? and exists (
+          select 1 from notes n where n.space_id = outbox.space_id and n.id = outbox.document and n.erased = 1
+        )`;
+        const rows = await tx.query(`select count(*) as total from outbox where ${where}`, [accountId, spaceId]);
+        const count = rows[0] ? numberCol(rows[0], "total") : 0;
+        if (count > 0) await tx.execute(`delete from outbox where ${where}`, [accountId, spaceId]);
+        return count;
+      });
     },
 
     async move(accountId, spaceId, noteId, parentId, now = Date.now()) {

@@ -301,6 +301,13 @@ test.describe("Auth screenshots", () => {
       await expect(page.locator('[data-pane="pane-2"]').getByLabel("Page title")).toHaveValue("README");
       await captureThemes(page, dir, "17-split-view");
 
+      await sidebarNav.getByRole("button", { name: "Ridge survey", exact: true }).click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Delete" }).click();
+      await sidebarNav.getByRole("button", { name: "Trash" }).click();
+      await expect(page.getByRole("dialog", { name: "Trash" })).toBeVisible();
+      await captureThemes(page, dir, "18-trash");
+      await page.keyboard.press("Escape");
+
       expect(app.errors).toEqual([]);
     } finally {
       await app.close();

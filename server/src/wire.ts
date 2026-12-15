@@ -27,6 +27,8 @@ const refusals: Record<RefusalCode, { status: ContentfulStatusCode; message: str
   "read-only": { status: 403, message: "You cannot write to that Space." },
   "old-key": { status: 409, message: "That Space has a newer key. Sync and try again." },
   "too-large": { status: 413, message: "That attachment exceeds the 50 MB limit." },
+  outdated: { status: 409, message: "This Space has newer changes. Sync and try again." },
+  erased: { status: 410, message: "That Page was permanently erased." },
 };
 
 const maxBytes = 1024;

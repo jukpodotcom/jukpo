@@ -191,6 +191,21 @@ function registerBridge(bridge: IpcBridge, window: BrowserWindow): void {
           parse(spaceId, isNonEmptyString),
           parse(item, isTreeItem),
         ),
+      listTrash: (spaceId) => bridge.workspace.listTrash(parse(spaceId, isNonEmptyString)),
+      restoreItem: (accountId, spaceId, item) =>
+        bridge.workspace.restoreItem(
+          parse(accountId, isNonEmptyString),
+          parse(spaceId, isNonEmptyString),
+          parse(item, isTreeItem),
+        ),
+      eraseItem: (accountId, spaceId, item) =>
+        bridge.workspace.eraseItem(
+          parse(accountId, isNonEmptyString),
+          parse(spaceId, isNonEmptyString),
+          parse(item, isTreeItem),
+        ),
+      emptyTrash: (accountId, spaceId) =>
+        bridge.workspace.emptyTrash(parse(accountId, isNonEmptyString), parse(spaceId, isNonEmptyString)),
     },
     attachments: {
       add: (accountId, spaceId, noteId, file) =>

@@ -37,6 +37,8 @@
     ondelete,
     onsplitnote,
     ondragnote,
+    trashCount,
+    ontrash,
     oneditspace,
     onaccounts,
     onsearch,
@@ -66,6 +68,8 @@
     ondelete: (item: TreeItem) => void;
     onsplitnote?: (noteId: string, edge: SplitEdge) => void;
     ondragnote: (noteId: string | undefined) => void;
+    trashCount: number;
+    ontrash: () => void;
     oneditspace: () => void;
     onaccounts: () => void;
     onsearch: () => void;
@@ -182,6 +186,16 @@
         </button>
       {/snippet}
     </NoteTree>
+  </div>
+
+  <div class="trash-bar">
+    <button type="button" class="trash-btn" onclick={ontrash}>
+      <Icon name="trash" />
+      <span>Trash</span>
+      {#if trashCount > 0}
+        <span class="trash-count">{trashCount}</span>
+      {/if}
+    </button>
   </div>
 
   <footer>
@@ -346,7 +360,38 @@
     flex: 1;
     flex-direction: column;
     min-height: 0;
-    padding: 8px 8px 8px;
+    padding: 8px 8px 4px;
+  }
+
+  .trash-bar {
+    padding: 2px 8px 6px;
+  }
+
+  .trash-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 8px;
+    font-size: 13px;
+    color: var(--tx-3);
+    background: none;
+    border-radius: 6px;
+  }
+
+  .trash-btn:hover {
+    color: var(--tx);
+    background: var(--bg-3);
+  }
+
+  .trash-count {
+    margin-left: auto;
+    padding: 1px 6px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--tx-3);
+    background: var(--bg-3);
+    border-radius: 999px;
   }
 
   .icon {

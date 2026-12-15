@@ -1,7 +1,7 @@
 // Debounced (250 ms) outbox pusher: drains pending CRDT edits without stranding concurrent updates, handles old-key, and triggers checkpoints.
 import type { RefusalCode } from "@jukpo/core";
 import { recordToWire, sealRecord, type WireRecord } from "@jukpo/core/record";
-import type { Store } from "../store";
+import type { AttachmentFile, Store } from "../store";
 import { sendCheckpoints } from "./checkpoint";
 import type { SyncHttp } from "./http";
 import { loadSpaceKeys, type SyncAccountContext } from "./keys";
@@ -22,6 +22,7 @@ export type OutboxPusher = {
 type PusherCallbacks = {
   onSpaceUpdated?: (accountId: string, spaceId: string) => void;
   onNoteUpdated?: (accountId: string, spaceId: string, noteId: string, update: Uint8Array) => void;
+  onAttachmentsRemoved?: (files: readonly AttachmentFile[]) => Promise<void> | void;
   onError?: (accountId: string, spaceId: string, error: unknown) => void;
 };
 
@@ -140,14 +141,16 @@ async function drainOutbox(
   http: SyncHttp,
   account: SyncAccountContext,
   spaceId: string,
-  { onSpaceUpdated, onNoteUpdated }: PusherCallbacks,
+  { onSpaceUpdated, onNoteUpdated, onAttachmentsRemoved }: PusherCallbacks,
 ): Promise<PushResult> {
   const pullOptions = {
     onNoteUpdated: (noteId: string, update: Uint8Array) => onNoteUpdated?.(account.accountId, spaceId, noteId, update),
+    ...(onAttachmentsRemoved ? { onAttachmentsRemoved } : {}),
   };
   let totalPushed = 0;
   let totalCheckpoints = 0;
   let retriedOldKey = false;
+  let retriedErased = false;
 
   for (;;) {
     const pending = await store.outbox.listPending(account.accountId, spaceId);
@@ -186,10 +189,23 @@ async function drainOutbox(
         }
         return pulled;
       }
+      if (res.refusal === "erased" && !retriedErased) {
+        retriedErased = true;
+        const pulled = await pullSpace(store, http, account, spaceId, pullOptions);
+        if (pulled.ok) {
+          const dropped = await store.notes.dropErasedOutbox(account.accountId, spaceId);
+          if (pulled.applied > 0 || dropped > 0) onSpaceUpdated?.(account.accountId, spaceId);
+          const remaining = await store.outbox.listPending(account.accountId, spaceId);
+          const remainingIds = new Set(remaining.map((item) => item.id));
+          if (pending.some((item) => !remainingIds.has(item.id))) continue;
+        }
+        return { ok: false, status: res.status, refusal: "erased" };
+      }
       return { ok: false, status: res.status, ...(res.refusal ? { refusal: res.refusal } : {}) };
     }
 
     retriedOldKey = false;
+    retriedErased = false;
     await store.outbox.acknowledge(pending.map((item) => item.id));
     totalPushed += pending.length;
 
