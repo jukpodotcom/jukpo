@@ -38,11 +38,12 @@
   let filter = $state<RecentPageFilter>("all");
   let showFilterSheet = $state(false);
   let recent = $state.raw<readonly RecentPage[]>([]);
-  let loaded = $state(false);
+  let loadedFilter = $state<RecentPageFilter | undefined>(undefined);
   let loadSeq = 0;
   let unmounted = false;
 
   const filterLabel = $derived(filterOptions.find((option) => option.value === filter)?.label ?? "All");
+  const loaded = $derived(loadedFilter === filter);
 
   onDestroy(() => {
     unmounted = true;
@@ -60,6 +61,9 @@
     void refreshVersion;
     void catalog;
     const activeFilter = filter;
+    if (loadedFilter !== activeFilter) {
+      recent = [];
+    }
     const seq = ++loadSeq;
     void openNotes
       .flushAll()
@@ -68,7 +72,7 @@
       .then((pages) => {
         if (!unmounted && seq === loadSeq) {
           recent = pages;
-          loaded = true;
+          loadedFilter = activeFilter;
         }
       })
       .catch((error: unknown) => {
@@ -80,6 +84,7 @@
   });
 
   function openRecentFromClick(event: MouseEvent, item: RecentPage): void {
+    if (loadedFilter !== filter) return;
     if (event.button !== 0 && event.button !== 1) return;
     if (event.button === 1) event.preventDefault();
     const mode = layout === "mobile" ? "current" : openModeForEvent(event);
@@ -87,7 +92,7 @@
   }
 </script>
 
-<section class="block" class:mobile={layout === "mobile"} aria-labelledby="home-recent-heading">
+<section class="block" class:mobile={layout === "mobile"} aria-labelledby="home-recent-heading" aria-busy={!loaded}>
   <div class="section-head">
     <h2 id="home-recent-heading">Recent Pages</h2>
     {#if layout === "mobile"}
@@ -142,21 +147,30 @@
               if (layout === "desktop") openRecentFromClick(event, item);
             }}
           >
-            <span class="page-icon"><Icon name="note" icon={item.icon} /></span>
-            <span class="page-main">
-              <span class="page-title">{noteDisplayTitle(item.title)}</span>
-              <span class="page-space">
-                <SpaceTile name={item.spaceName} color={item.spaceColor} icon={item.spaceIcon} size={14} />
-                <span>{item.spaceName}</span>
+            {#if layout === "mobile"}
+              <span class="page-icon"><Icon name="note" icon={item.icon} /></span>
+            {/if}
+            <span class="page-body">
+              <span class="page-line">
+                <span class="page-heading">
+                  {#if layout === "desktop"}
+                    <span class="page-icon-inline"><Icon name="note" icon={item.icon} /></span>
+                  {/if}
+                  <span class="page-title">{noteDisplayTitle(item.title)}</span>
+                </span>
+                {#if item.editedBy === "you"}
+                  <span class="page-editor">You</span>
+                {:else if item.editedBy === "other"}
+                  <span class="page-editor">{item.editorName ?? "Someone else"}</span>
+                {/if}
               </span>
-            </span>
-            <span class="page-right">
-              {#if item.editedBy === "you"}
-                <span class="page-editor">You</span>
-              {:else if item.editedBy === "other"}
-                <span class="page-editor">{item.editorName ?? "Someone else"}</span>
-              {/if}
-              <span class="page-time">{formatEdited(item.updatedAt, now)}</span>
+              <span class="page-line">
+                <span class="page-space">
+                  <SpaceTile name={item.spaceName} color={item.spaceColor} icon={item.spaceIcon} size={14} />
+                  <span>{item.spaceName}</span>
+                </span>
+                <span class="page-time">{formatEdited(item.updatedAt, now)}</span>
+              </span>
             </span>
           </button>
         </li>
@@ -262,29 +276,60 @@
     display: grid;
     flex: none;
     place-items: center;
-    width: 26px;
-    height: 26px;
+    width: 32px;
+    height: 32px;
     color: var(--tx-3);
-    background: var(--bg-2);
-    border-radius: 6px;
-  }
-
-  .page-row:hover .page-icon {
-    color: var(--accent-text);
     background: var(--bg-3);
+    border-radius: 8px;
   }
 
-  .page-main {
+  .page-icon :global(svg) {
+    width: 18px;
+    height: 18px;
+  }
+
+  .page-body {
     display: flex;
     flex: 1;
     flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
+    gap: 3px;
     min-width: 0;
   }
 
+  .page-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .page-heading {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .page-icon-inline {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    color: var(--tx-3);
+  }
+
+  .page-icon-inline :global(svg) {
+    width: 14px;
+    height: 14px;
+  }
+
+  .page-row:hover .page-icon-inline {
+    color: var(--accent-text);
+  }
+
   .page-title {
-    max-width: 100%;
     overflow: hidden;
     font-size: 13px;
     font-weight: 500;
@@ -296,11 +341,11 @@
 
   .page-space {
     display: inline-flex;
-    flex: none;
     align-items: center;
-    gap: 4px;
-    max-width: 100%;
+    gap: 6px;
+    min-width: 0;
     font-size: 11.5px;
+    line-height: 1.3;
     color: var(--tx-4);
   }
 
@@ -310,23 +355,22 @@
     white-space: nowrap;
   }
 
-  .page-right {
-    display: flex;
+  .page-editor {
     flex: none;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 2px;
+    max-width: 120px;
+    overflow: hidden;
     font-size: 11.5px;
     line-height: 1.3;
-    color: var(--tx-4);
+    color: var(--tx-3);
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .page-editor {
-    max-width: 120px;
-    overflow: hidden;
-    color: var(--tx-3);
-    text-overflow: ellipsis;
+  .page-time {
+    flex: none;
+    font-size: 11.5px;
+    line-height: 1.3;
+    color: var(--tx-4);
     white-space: nowrap;
   }
 
@@ -402,40 +446,21 @@
     background: var(--bg-3);
   }
 
-  .block.mobile .page-icon {
-    width: 32px;
-    height: 32px;
-    color: var(--tx-3);
-    background: var(--bg-3);
-    border-radius: 8px;
-  }
-
-  .block.mobile .page-icon :global(svg) {
-    width: 18px;
-    height: 18px;
-  }
-
-  .block.mobile .page-main {
-    flex-direction: column;
-    align-items: flex-start;
+  .block.mobile .page-body {
     gap: 2px;
   }
 
   .block.mobile .page-title {
-    max-width: 100%;
     font-size: 15px;
-    line-height: 1.3;
   }
 
   .block.mobile .page-space {
-    max-width: 100%;
+    gap: 4px;
     font-size: 12.5px;
   }
 
-  .block.mobile .page-right {
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 2px;
+  .block.mobile .page-editor,
+  .block.mobile .page-time {
     font-size: 12px;
   }
 

@@ -161,12 +161,10 @@
   async function openRecentPage(accountId: string, spaceId: string, noteId: string): Promise<void> {
     const seq = ++navSeq;
     searchSpaceId = undefined;
-    if (workspace.active?.space.id !== spaceId || workspace.active?.entry.accountId !== accountId) {
-      await workspace.spaces.enter(accountId, spaceId);
-    }
+    await workspace.spaces.enter(accountId, spaceId);
     if (seq === navSeq && workspace.active?.space.id === spaceId) {
       const target = workspace.items.notes.find((candidate) => candidate.id === noteId);
-      pane = { kind: "note", noteId, folderId: target?.parentId ?? null };
+      if (target) pane = { kind: "note", noteId: target.id, folderId: target.parentId };
     }
   }
 
