@@ -10,7 +10,7 @@ export type KeyName = { space: string; number: number };
 const keyLength = 32;
 const wrapFormat = 1;
 
-/** Exact byte length of a `wrapSpaceKey` output: 1-byte format + 64-byte Ed25519 signature + 48-byte seal + 32-byte key. */
+/** Byte length of a `wrapSpaceKey` output: 1-byte format + 64-byte Ed25519 signature + 48-byte seal + 32-byte key. */
 export const wrappedSpaceKeyLength = 1 + 64 + 48 + keyLength;
 
 /** Exact byte length of a `sealPreviousKey` output: 1-byte format + 24-byte nonce + 32-byte key + 16-byte tag. */

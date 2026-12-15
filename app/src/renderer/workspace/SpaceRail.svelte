@@ -1,4 +1,4 @@
-<!-- Left rail of Space tiles grouped by Account, with hover tooltips, drag-and-drop reordering, New space, and Accounts. -->
+<!-- Left rail of Space tiles grouped by Account, with hover tooltips, drag-to-reorder, New space, and Accounts. -->
 <script lang="ts">
   import type { AccountCatalog, SpaceSummary } from "../../bridge";
   import { catalogOrder } from "../catalog-order.svelte";

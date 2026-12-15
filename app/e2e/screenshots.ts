@@ -240,7 +240,8 @@ test.describe("Auth screenshots", () => {
       await expect(page.getByRole("article", { name: "Personal overview" })).toBeVisible();
       await captureThemes(page, dir, "11-space-overview");
 
-      // Create a top-level README page and a couple of tasks to capture the Space overview README + Tasks and Folder overview.
+      // Create a top-level README page and a couple of tasks to capture the Space overview README + Tasks
+      // and Folder overview.
       await page.getByRole("article", { name: "Personal overview" }).getByRole("button", { name: "New page" }).click();
       await page.getByLabel("Page title").fill("README");
       await page.getByLabel("Page title").press("Enter");

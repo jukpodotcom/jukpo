@@ -42,7 +42,8 @@ export function createFoldersStore(driver: SqlDriver): FoldersStore {
           now,
         );
         const rows = await tx.query(
-          `select space_id, id, parent_id, name, icon, created_at, deleted_at from folders where space_id = ? and id = ?`,
+          `select space_id, id, parent_id, name, icon, created_at, deleted_at from folders
+           where space_id = ? and id = ?`,
           [spaceId, id],
         );
         const folder = rows[0];

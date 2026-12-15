@@ -77,7 +77,7 @@ const numberedBaseRecordKeys = [...baseRecordKeys, "number", "at"] as const;
 const numberedVersionRecordKeys = [...versionRecordKeys, "number", "at"] as const;
 const attachmentStubKeys = ["space", "document", "id", "key", "author", "read", "number", "at", "signature"] as const;
 
-/** Encrypts `content` under `key` and signs the header and ciphertext with `signer`; throws RangeError on invalid header. */
+/** Encrypts `content` under `key` and signs header and ciphertext with `signer`; throws RangeError on a bad header. */
 export async function sealRecord(
   header: RecordHeader,
   content: Uint8Array,
@@ -99,7 +99,10 @@ export async function isSignedBy(record: SealedRecord, signer: SigningPublicKey)
   return verifySignature(encoded, record.sealed, record.signature, signer);
 }
 
-/** Verifies Space, numbering, writer permission, signature, key, and AEAD ciphertext, distinguishing key vs ciphertext errors. */
+/**
+ * Verifies Space, numbering, writer permission, signature, key, and AEAD ciphertext, distinguishing key vs ciphertext
+ * errors.
+ */
 export async function openRecord(record: NumberedRecord, reader: RecordReader): Promise<OpenedRecord> {
   if (record.space !== reader.space) return { ok: false, reason: "another-space" };
   if (!isCount(record.read) || !isPositiveCount(record.number) || record.number <= record.read) {

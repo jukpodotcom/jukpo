@@ -35,7 +35,7 @@ describe("createAuthClient", () => {
     expect(called).toBe(false);
   });
 
-  it("blocks path-segment traversal, invalid recovery word counts, and missing local sessions before calling fetch", async () => {
+  it("blocks path traversal, bad recovery word counts, and missing local sessions before calling fetch", async () => {
     let calls = 0;
     const fetch: HttpClient = async () => {
       calls++;
@@ -180,7 +180,7 @@ describe("createAuthClient", () => {
     await expect(deleted.accounts.createInvite(origin, "ada")).rejects.toThrow(/removed this account/i);
   });
 
-  it("persists sessions across restarts, revokes replaced tokens, and clears local session on offline logout", async () => {
+  it("keeps sessions across restarts, revokes replaced tokens, clears local session on offline logout", async () => {
     const secrets = memorySecrets();
     const origin = "https://notes.example.com";
     let online = true;

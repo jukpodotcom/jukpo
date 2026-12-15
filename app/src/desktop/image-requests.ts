@@ -25,7 +25,8 @@ const imageRequests: WebRequestFilter = { urls: ["http://*/*", "https://*/*"], t
  */
 export function guardImageRequests(hooks: ImageRequestHooks, pageUrl: string): void {
   const page = new URL(pageUrl);
-  // Packaged pages load from `file:`, whose WHATWG origin is `"null"` — never match opaque origins like `data:` or `jukpo-file:`.
+  // Packaged pages load from `file:`, whose WHATWG origin is `"null"` —
+  // never match opaque origins like `data:` or `jukpo-file:`.
   const pageOrigin = page.protocol === "http:" || page.protocol === "https:" ? page.origin : undefined;
   const allowed = (url: string) =>
     URL.canParse(url) &&

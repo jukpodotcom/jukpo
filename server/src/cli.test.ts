@@ -14,7 +14,7 @@ describe("parseCli", () => {
     expect(parseCli([])).toEqual({ kind: "serve" });
   });
 
-  it("parses admin-invite with one http(s) address and rejects missing, extra, or non-http(s) arguments (S10, S11)", () => {
+  it("parses admin-invite with one http(s) URL; rejects missing, extra, or non-http(s) arguments (S10, S11)", () => {
     expect(parseCli(["admin-invite", "https://jukpo.example/path"])).toEqual({
       kind: "admin-invite",
       origin: "https://jukpo.example",
@@ -35,7 +35,7 @@ describe("parseCli", () => {
     expect(parseCli(["--bad-flag", "1"])).toEqual({ kind: "invalid", message: "Unknown command: --bad-flag 1" });
   });
 
-  it("exits non-zero on unknown subcommands and invalid admin-invite URLs without connecting to Postgres (S11)", async () => {
+  it("exits non-zero on unknown commands and bad admin-invite URLs without connecting to Postgres (S11)", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "jukpo-server-cli-"));
     try {
       const outfile = path.join(dir, "index.js");
@@ -46,7 +46,9 @@ describe("parseCli", () => {
         format: "esm",
         outfile,
         banner: {
-          js: "import { createRequire as bundleCreateRequire } from 'node:module'; const require = bundleCreateRequire(import.meta.url);",
+          js:
+            "import { createRequire as bundleCreateRequire } from 'node:module'; " +
+            "const require = bundleCreateRequire(import.meta.url);",
         },
       });
       const env = { ...process.env, PGHOST: "127.0.0.1", PGPORT: "1" };

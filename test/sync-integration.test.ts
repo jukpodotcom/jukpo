@@ -418,7 +418,7 @@ describe("sync engine against real server", () => {
     }
   });
 
-  test("rejects forged membership without poisoning known_users, and drains edits arriving mid-push (E11, N15)", async ({
+  test("rejects forged membership without poisoning known_users; drains edits arriving mid-push (E11, N15)", async ({
     server,
   }) => {
     const user = await setupServerUser(server);

@@ -222,7 +222,7 @@ describe("createOpenNotes", () => {
     expect(fake.stateOf("n1").title).toBe("Flushed");
   });
 
-  it("shows unsaved edits when the Note reopens after a failed save, so the next edit does not repeat them", async () => {
+  it("shows unsaved edits when the Note reopens after a failed save, so the next edit won't repeat them", async () => {
     const fake = fakeWorkspace();
     const errors: unknown[] = [];
     const notes = createOpenNotes(fake.notes, (error) => errors.push(error));

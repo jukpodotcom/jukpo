@@ -1,4 +1,4 @@
-// Electron main process: single sandboxed window, strict IPC origin and argument guards, safeStorage, SQLite, net.fetch.
+// Electron main process: one sandboxed window, strict IPC origin and argument guards, safeStorage, SQLite, net.fetch.
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { isInviteToken, isUsername, isUuid } from "@jukpo/core";

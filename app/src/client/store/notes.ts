@@ -131,7 +131,8 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
           const authorId = await accountUserIdTx(tx, accountId);
 
           await tx.execute(
-            `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, last_edited_by)
+            `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at,
+                                erased, last_edited_by)
              values (?, ?, ?, ?, ?, null, ?, ?, null, 0, ?)`,
             [spaceId, id, state, title, input.parentId ?? null, now, now, authorId],
           );
@@ -352,7 +353,8 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
         try {
           doc.apply(delta);
           await tx.execute(
-            `update notes set state = ?, title = ?, updated_at = ?, last_edited_by = ? where space_id = ? and id = ?`,
+            `update notes set state = ?, title = ?, updated_at = ?, last_edited_by = ?
+             where space_id = ? and id = ?`,
             [doc.state, doc.title, now, authorId, spaceId, noteId],
           );
           references = await storeNoteReferencesTx(tx, spaceId, noteId, doc);
@@ -406,14 +408,16 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
             const editor = authorId ?? null;
             if (!existing) {
               await tx.execute(
-                `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, last_edited_by)
+                `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at,
+                                    erased, last_edited_by)
                  values (?, ?, ?, ?, null, null, ?, ?, null, 0, ?)`,
                 [spaceId, noteId, nextState, title, now, now, editor],
               );
             } else if (prevState !== null && bytesEqual(prevState, nextState)) {
               changed = false;
               if (kind === "change") {
-                // An echoed change record already merged locally still carries the authoritative server timestamp/author (N6).
+                // An echoed change record already merged locally still carries the authoritative server
+                // timestamp/author (N6).
                 await tx.execute(`update notes set updated_at = ?, last_edited_by = ? where space_id = ? and id = ?`, [
                   now,
                   editor,
@@ -421,7 +425,8 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
                   noteId,
                 ]);
               } else if (nullableStringCol(existing, "last_edited_by") === null && editor !== null) {
-                // Redundant checkpoints preserve updated_at and existing attribution, filling only when previously unknown.
+                // Redundant checkpoints preserve updated_at and existing attribution,
+                // filling only when previously unknown.
                 await tx.execute(`update notes set last_edited_by = ? where space_id = ? and id = ?`, [
                   editor,
                   spaceId,
@@ -430,7 +435,8 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
               }
             } else {
               await tx.execute(
-                `update notes set state = ?, title = ?, updated_at = ?, last_edited_by = ? where space_id = ? and id = ?`,
+                `update notes set state = ?, title = ?, updated_at = ?, last_edited_by = ?
+                 where space_id = ? and id = ?`,
                 [nextState, title, now, editor, spaceId, noteId],
               );
             }
@@ -525,7 +531,8 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
     async markErased(spaceId, noteId, now = Date.now()) {
       await driver.transaction(async (tx) => {
         await tx.execute(
-          `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, last_edited_by)
+          `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at,
+                              erased, last_edited_by)
            values (?, ?, null, '', null, null, null, ?, ?, 1, null)
            on conflict (space_id, id) do update set
              state = null,

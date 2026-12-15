@@ -195,7 +195,8 @@ const v5Statements: readonly string[] = [
 // Schema v6 adds `notes_active_updated_idx` for cross-Space recent Pages (the `last_edited_by` column and solo-Space
 // backfill run conditionally in `initializeStoreSchema` below so re-running v5 -> v6 stays idempotent).
 const v6Statements: readonly string[] = [
-  `create index if not exists notes_active_updated_idx on notes (updated_at desc, space_id, id) where deleted_at is null and erased = 0`,
+  `create index if not exists notes_active_updated_idx
+   on notes (updated_at desc, space_id, id) where deleted_at is null and erased = 0`,
 ];
 
 /** Statements that move the schema from version `index` to `index + 1`. */

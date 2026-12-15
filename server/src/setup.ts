@@ -1,4 +1,4 @@
-// First-run Server setup routes using a one-time Setup code that names the Server and creates its first Admin (S4 to S8, S12).
+// First-run Server setup routes: a one-time Setup code names the Server and creates its first Admin (S4 to S8, S12).
 import { parseSetupBody, parseSetupCodeBody, type ServerAnswer, type SessionAnswer } from "@jukpo/core";
 import { Hono } from "hono";
 import type { Sql } from "postgres";

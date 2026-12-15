@@ -128,7 +128,7 @@ describe("attachments store", () => {
     }
   });
 
-  it("backfills pre-existing tasks on v4 to v5 migration and refreshes or drops task links on rename and erase", async () => {
+  it("backfills tasks on the v4 to v5 migration and refreshes or drops task links on rename and erase", async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), "jukpo-store-"));
     dirs.push(dir);
     const file = path.join(dir, "jukpo.sqlite");
@@ -249,7 +249,8 @@ describe("attachments store", () => {
       { id: localNote.id, editedBy: "you", editorName: null, updatedAt: localNote.updatedAt },
     ]);
 
-    // An echoed "change" record whose bytes are already merged still converges to the authoritative server timestamp/author.
+    // An echoed "change" record whose bytes are already merged still converges to the authoritative server
+    // timestamp/author.
     const ownerRow = await first.accounts.get(accountId);
     const echoTime = editTime + 20;
     await first.notes.applyRemoteNoteUpdate(
@@ -307,7 +308,8 @@ describe("attachments store", () => {
       editorName: null,
     });
 
-    // Remote tree changes attribute newly projected blank Pages to `authorId`, while tree checkpoints leave them unknown.
+    // Remote tree changes attribute newly projected blank Pages to `authorId`,
+    // while tree checkpoints leave them unknown.
     const blankChangeId = randomUUID();
     const blankCheckpointId = randomUUID();
     const remoteTree = new SpaceTree(emptyTreeState);
@@ -347,7 +349,8 @@ describe("attachments store", () => {
     const othersOnly = await first.notes.recentAcrossSpaces([accountId], 2, "other");
     expect(othersOnly.map((page) => page.noteId)).toEqual([collabOnly.id, blankChangeId]);
 
-    // Two local accounts sharing one Space deduplicate to the editing account ("you"), and v5 -> v6 skips shared Spaces.
+    // Two local accounts sharing one Space deduplicate to the editing account ("you"),
+    // and v5 -> v6 skips shared Spaces.
     const secondAccountId = await addAccount(first, "bob");
     const sharedSpaceId = randomUUID();
     await first.spaces.create({
@@ -372,7 +375,8 @@ describe("attachments store", () => {
     ).toBe(false);
     await first.close();
 
-    // Downgrade to schema v5 (clearing last_edited_by) and verify v5 -> v6 backfills solo-owner Spaces but skips shared Spaces.
+    // Downgrade to schema v5 (clearing last_edited_by) and verify v5 -> v6 backfills solo-owner Spaces
+    // but skips shared Spaces.
     const downgrade = createDesktopSqlDriver(file);
     await downgrade.execute("update notes set last_edited_by = null");
     await downgrade.execute("pragma user_version = 5");

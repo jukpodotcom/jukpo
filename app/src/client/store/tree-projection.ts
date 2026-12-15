@@ -223,7 +223,8 @@ export async function projectTreeViewTx(
     const stored = existing[0];
     if (stored === undefined) {
       await tx.execute(
-        `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, last_edited_by)
+        `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at,
+                            erased, last_edited_by)
          values (?, ?, null, '', ?, ?, ?, ?, ?, 0, ?)`,
         [spaceId, note.id, note.parent, note.icon, note.createdAt, now, note.deletedAt, authorId ?? null],
       );
@@ -250,7 +251,8 @@ export async function projectTreeViewTx(
 
   for (const erasedId of newlyErased) {
     await tx.execute(
-      `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, last_edited_by)
+      `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at,
+                          erased, last_edited_by)
        values (?, ?, null, '', null, null, null, ?, ?, 1, null)
        on conflict (space_id, id) do update set
          state = null,

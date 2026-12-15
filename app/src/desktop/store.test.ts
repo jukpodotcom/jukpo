@@ -310,7 +310,7 @@ describe("shared domain SQLite store", () => {
     }
   });
 
-  it("handles remote CRDT merges (edit-beats-delete, remote erase tombstones) and accounts.remove cascade", async () => {
+  it("handles remote CRDT merges (edit beats delete, erase tombstones) and accounts.remove cascade", async () => {
     const driver = createDesktopSqlDriver(":memory:");
     const store = await openStore(driver);
     try {

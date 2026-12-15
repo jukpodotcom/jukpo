@@ -10,7 +10,8 @@ describe("createDesktopSqlDriver", () => {
     try {
       await driver.execute(`create table parents (id text primary key, data blob not null) strict`);
       await driver.execute(
-        `create table children (id text primary key, parent_id text not null references parents (id) on delete cascade) strict`,
+        `create table children (id text primary key,
+                                parent_id text not null references parents (id) on delete cascade) strict`,
       );
 
       const bytes = new Uint8Array([1, 2, 3, 255]);

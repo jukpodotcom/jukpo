@@ -10,7 +10,7 @@ export type OpenNote = {
 };
 
 export type OpenNotes = {
-  /** Resolves undefined when the Note does not exist or was erased; concurrent holders share one NoteDoc per Account. */
+  /** Resolves undefined when the Note is missing or erased; concurrent holders share one NoteDoc per Account. */
   acquire(accountId: string, spaceId: string, noteId: string): Promise<OpenNote | undefined>;
   /** Merges an update the store already holds into every open NoteDoc of the Note. */
   applyRemoteUpdate(spaceId: string, noteId: string, update: Uint8Array): void;

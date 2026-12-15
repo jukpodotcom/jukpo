@@ -519,7 +519,8 @@ describe("SpaceTree", () => {
       trash: [],
     });
 
-    // Local edits after boundary seq values (MAX_SAFE_INTEGER - 1 and MAX_SAFE_INTEGER) remain readable and advance stamps.
+    // Local edits after boundary seq values (MAX_SAFE_INTEGER - 1 and MAX_SAFE_INTEGER)
+    // remain readable and advance stamps.
     fields.set("icon", ["star", 1, Number.MAX_SAFE_INTEGER - 1]);
     const treeBoundary = new SpaceTree(Y.encodeStateAsUpdate(raw), 9);
     treeBoundary.edit({ type: "setIcon", item: note("n1"), icon: "leaf" }, notes);

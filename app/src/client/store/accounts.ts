@@ -59,7 +59,8 @@ export function createAccountsStore(driver: SqlDriver): AccountsStore {
           [input.id, input.serverOrigin, input.serverName, input.userId, input.username, input.displayName, input.role],
         );
         const rows = await tx.query(
-          `select id, server_origin, server_name, server_history, user_id, username, display_name, role, last_synced_at, deleted_until
+          `select id, server_origin, server_name, server_history, user_id, username, display_name, role,
+                  last_synced_at, deleted_until
            from accounts where server_origin = ? and user_id = ?`,
           [input.serverOrigin, input.userId],
         );
@@ -71,7 +72,8 @@ export function createAccountsStore(driver: SqlDriver): AccountsStore {
 
     async get(id) {
       const rows = await driver.query(
-        `select id, server_origin, server_name, server_history, user_id, username, display_name, role, last_synced_at, deleted_until
+        `select id, server_origin, server_name, server_history, user_id, username, display_name, role,
+                last_synced_at, deleted_until
          from accounts where id = ?`,
         [id],
       );
@@ -80,7 +82,8 @@ export function createAccountsStore(driver: SqlDriver): AccountsStore {
 
     async getByServerUser(serverOrigin, userId) {
       const rows = await driver.query(
-        `select id, server_origin, server_name, server_history, user_id, username, display_name, role, last_synced_at, deleted_until
+        `select id, server_origin, server_name, server_history, user_id, username, display_name, role,
+                last_synced_at, deleted_until
          from accounts where server_origin = ? and user_id = ?`,
         [serverOrigin, userId],
       );
@@ -89,7 +92,8 @@ export function createAccountsStore(driver: SqlDriver): AccountsStore {
 
     async list() {
       const rows = await driver.query(
-        `select id, server_origin, server_name, server_history, user_id, username, display_name, role, last_synced_at, deleted_until
+        `select id, server_origin, server_name, server_history, user_id, username, display_name, role,
+                last_synced_at, deleted_until
          from accounts order by server_origin asc, username asc`,
       );
       return rows.map(toStoredAccount);

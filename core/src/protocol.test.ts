@@ -102,7 +102,7 @@ describe("request body parsers", () => {
     }
   });
 
-  it("accepts null-prototype objects and rejects non-plain, inherited, duplicate, non-enumerable, or __proto__ payloads", () => {
+  it("accepts null-prototype objects; rejects non-plain, inherited, duplicate, non-enumerable, __proto__ input", () => {
     const nullProto: Record<string, unknown> = Object.create(null);
     nullProto.username = "alex";
     nullProto.proof = "abc";

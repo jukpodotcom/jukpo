@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { ESLint } from "eslint";
 import ts from "typescript";
@@ -182,5 +184,32 @@ describe("core typecheck", () => {
 
   it.each(["document", "process"])("rejects the %s global", (name) => {
     expect(coreTypeErrors(`export const g = ${name};`).join("\n")).toContain(`'${name}'`);
+  });
+});
+
+// Prettier wraps code at 120 columns but never reflows comments, strings, or template literals.
+const maxLineLength = 120;
+// SVG path data has no natural break points: a line holding only a `d="..."` attribute or a (keyed) path string.
+const svgPathLine = /^(?:d=|[\w$-]+:\s*)?"[Mm][MmLlHhVvCcSsQqTtAaZz\d\s.,-]*"[,;]?$/;
+
+describe("line length", () => {
+  it(`keeps every source line within ${maxLineLength} characters, except SVG path data`, () => {
+    const files = execFileSync(
+      "git",
+      ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "*.ts", "*.svelte", "*.js"],
+      { cwd: root, encoding: "utf8" },
+    )
+      .split("\0")
+      .filter((file) => file !== "" && existsSync(path.join(root, file)));
+    const tooLong = files.flatMap((file) =>
+      readFileSync(path.join(root, file), "utf8")
+        .split("\n")
+        .flatMap((line, index) =>
+          line.length > maxLineLength && !svgPathLine.test(line.trim())
+            ? [`${file}:${index + 1} (${line.length})`]
+            : [],
+        ),
+    );
+    expect(tooLong).toEqual([]);
   });
 });

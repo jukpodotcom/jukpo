@@ -5,7 +5,7 @@ import { test } from "./real-server";
 import { confirmRecoveryKey } from "./recovery";
 
 test.describe("Desktop onboarding and auth flows", () => {
-  test("sets up a fresh server, persists across restart, invites a member, logs out, re-logs in, and resets password", async ({
+  test("sets up a fresh server, survives restart, invites a member, logs out, re-logs in, and resets password", async ({
     startServer,
   }) => {
     const server = await startServer();

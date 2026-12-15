@@ -592,7 +592,8 @@ describe("gapless record log, verification, roles, and pagination (N1 to N16)", 
     });
     expect(postHuge.status).toBe(200);
 
-    // Each 2.5 MB record fits on its own page without exceeding the 4 MB cap, and the 4.5 MB record still makes progress.
+    // Each 2.5 MB record fits on its own page without exceeding the 4 MB cap,
+    // and the 4.5 MB record still makes progress.
     const bigPage1: PageAnswer = await (
       await server.request(`/spaces/${space}/records?after=506`, { token: alex.token })
     ).json();
@@ -677,7 +678,8 @@ describe("checkpoints and wantedCheckpoints (N17)", () => {
     );
     expect(remainingNumbers).toEqual([2, 5, 6]);
 
-    // After a 20 KB checkpoint (~27 KB wire), 15 KB of new changes (~20 KB) is > 16 KB but <= checkpoint size -> NOT wanted.
+    // After a 20 KB checkpoint (~27 KB wire), 15 KB of new changes (~20 KB)
+    // is > 16 KB but <= checkpoint size -> NOT wanted.
     const a4 = await makeRecord(alex, space, key, { document: noteA, read: 6, payload: new Uint8Array(15_000) });
     const resA4 = parseRecordsAnswer(
       await (
@@ -721,7 +723,7 @@ describe("checkpoints and wantedCheckpoints (N17)", () => {
     ]);
   });
 
-  test("enforces personal rollback, signature/kind/duplicate-kind guards, disabled users, and latest-only checkpoint prompts", async ({
+  test("enforces personal rollback, signature/kind/duplicate guards, disabled users, latest-only checkpoints", async ({
     server,
     sql,
   }) => {

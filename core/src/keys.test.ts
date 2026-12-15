@@ -69,7 +69,8 @@ describe("deriveRecoveryKeys", () => {
   it("derives the same keys regardless of numbering, casing, or punctuation", async () => {
     const shown = await deriveLoginKeys(words, salt);
     const pasted =
-      "1. Amber, 2. anchor\n3. apple 4. arrow 5. aspen 6. basil\n7. beacon 8. birch 9. bramble 10. breeze 11. brook 12. cabin";
+      "1. Amber, 2. anchor\n3. apple 4. arrow 5. aspen 6. basil\n" +
+      "7. beacon 8. birch 9. bramble 10. breeze 11. brook 12. cabin";
     expect(await deriveRecoveryKeys(pasted, salt)).toEqual(shown);
   });
 

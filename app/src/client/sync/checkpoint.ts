@@ -44,7 +44,8 @@ export async function sendCheckpoints(
 
     const res = await http.postRecords(account.serverOrigin, account.token, spaceId, [recordToWire(sealed)]);
     if (res.ok) {
-      // Do not advance readTo here: pullSpace is the sole owner of readTo so interleaved remote records are never skipped.
+      // Do not advance readTo here: pullSpace is the sole owner of readTo, so interleaved remote records are
+      // never skipped.
       sent++;
     }
   }
