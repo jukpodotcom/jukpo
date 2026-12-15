@@ -228,17 +228,19 @@ export async function openKeys(
 }
 
 /**
- * The signing key that verifies `author`'s records under Space key `key`, defined only when `author` was Owner or
- * Editor at some point in a verified log while that key was current.
+ * Indexes a verified log into the signing key that verifies `author`'s records under Space key `key`, defined only
+ * when `author` was Owner or Editor at some point in the log while that key was current.
  */
-export function writerKey(log: readonly AppliedEntry[], author: string, key: number): SigningPublicKey | undefined {
+export function writersOf(log: readonly AppliedEntry[]): (author: string, key: number) => SigningPublicKey | undefined {
+  const writers = new Map<number, Map<string, SigningPublicKey>>();
   for (const { membership } of log) {
-    if (membership.key !== key) continue;
-    if (membership.owner.id === author) return membership.owner.signing;
-    const editor = membership.members.find((member) => member.id === author && member.role === "editor");
-    if (editor) return editor.signing;
+    const byAuthor = writers.get(membership.key) ?? new Map<string, SigningPublicKey>();
+    writers.set(membership.key, byAuthor);
+    for (const user of [membership.owner, ...membership.members.filter((member) => member.role === "editor")]) {
+      if (!byAuthor.has(user.id)) byAuthor.set(user.id, user.signing);
+    }
   }
-  return undefined;
+  return (author, key) => writers.get(key)?.get(author);
 }
 
 /** Encodes a membership entry's raw bytes and signature to wire JSON. */
@@ -251,7 +253,7 @@ export function numberedEntryToWire(entry: NumberedMembershipEntry): NumberedWir
   return { ...entryToWire(entry), number: entry.number };
 }
 
-/** Parses raw membership entry bytes and signature; callers must verify the result through `applyEntry`. */
+/** Parses canonical membership entry bytes and signature; callers must verify the result through `applyEntry`. */
 export async function readEntry(
   bytes: Uint8Array,
   signature: Uint8Array,
@@ -266,7 +268,8 @@ export async function readEntry(
     return undefined;
   }
   const entry = parseEntryBody(body);
-  if (entry === undefined) return undefined;
+  // Only the canonical encoding parses, so one logical entry has exactly one hash.
+  if (entry === undefined || JSON.stringify(entryToJson(entry)) !== text) return undefined;
   await sodium.ready;
   const newcomer = newcomerOf(entry.change);
   return { [unverifiedBrand]: true, ...entry, newcomer, bytes, signature, hash: hashOf(bytes, signature) };
@@ -338,7 +341,8 @@ function transitionOf(membership: Membership | undefined, change: MembershipChan
   const rotates = key === "rotate";
   if (roster === undefined || (membership.rekeyOwed && !rotates)) return { signer, next: undefined };
   const holders = [roster.owner, ...roster.members];
-  const departed = [membership.owner, ...membership.members].some((user) => !holders.some((h) => h.id === user.id));
+  const holderIds = new Set(holders.map((holder) => holder.id));
+  const departed = [membership.owner, ...membership.members].some((user) => !holderIds.has(user.id));
   const carries =
     key === "keep"
       ? null

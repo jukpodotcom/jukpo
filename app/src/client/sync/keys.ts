@@ -4,7 +4,7 @@ import {
   applyEntry,
   openKeys,
   readEntry,
-  writerKey,
+  writersOf,
   type AppliedEntry,
   type KnownUserKeys,
   type MemberUser,
@@ -45,6 +45,8 @@ export async function verifyAndAppendMembership(
   const pinned = await loadPinnedKeys(store, account);
   const stored = await store.membership.list(spaceId);
   const existingNumbers = new Set(stored.map((item) => item.number));
+  // Storage replays by number, so an entry numbered below one already held could never be replayed.
+  let lastNumber = Math.max(0, ...existingNumbers);
 
   let membership: Membership | undefined;
   for (const item of stored) {
@@ -60,6 +62,8 @@ export async function verifyAndAppendMembership(
 
   for (const entry of incoming) {
     if (existingNumbers.has(entry.number)) continue;
+    if (entry.number <= lastNumber) return false;
+    lastNumber = entry.number;
     const { newcomer } = entry;
     const unpinned = newcomer !== null && !pinned.has(newcomer.id) ? newcomer : undefined;
     const lookup = (userId: string): KnownUserKeys | undefined =>
@@ -123,7 +127,7 @@ export async function loadSpaceKeys(
   const reader: RecordReader = {
     space: spaceId,
     key: (number) => keys.get(number),
-    writer: (author, key) => writerKey(log, author, key),
+    writer: writersOf(log),
   };
 
   return { membership, keys, currentKey, reader };

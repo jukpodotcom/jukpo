@@ -11,7 +11,7 @@ import {
   readEntry,
   writeEntry,
   writeOpenEntry,
-  writerKey,
+  writersOf,
   type AppliedEntry,
   type AppliedMembership,
   type EntryKey,
@@ -446,18 +446,18 @@ describe("openKeys", () => {
   });
 });
 
-describe("writerKey", () => {
+describe("writersOf", () => {
   const signing = (user: User) => user.keys.signing.publicKey;
 
   it("admits a removed Editor's records under the keys they held, and none under later keys", async () => {
     const chain = await append(team, { type: "remove", user: sam.id });
-    expect(writerKey(chain.log, sam.id, 1)).toEqual(signing(sam));
-    expect(writerKey(chain.log, sam.id, 2)).toBeUndefined();
+    expect(writersOf(chain.log)(sam.id, 1)).toEqual(signing(sam));
+    expect(writersOf(chain.log)(sam.id, 2)).toBeUndefined();
 
     const reader = {
       space: spaceId,
       key: (number: number) => chain.keys.get(number),
-      writer: (author: string, key: number) => writerKey(chain.log, author, key),
+      writer: writersOf(chain.log),
     };
     const record = async (key: number) => {
       const spaceKey = chain.keys.get(key);
@@ -480,25 +480,25 @@ describe("writerKey", () => {
 
   it("never admits a Reader", async () => {
     const chain = await append(team, { type: "rekey" });
-    expect(writerKey(chain.log, kim.id, 1)).toBeUndefined();
-    expect(writerKey(chain.log, kim.id, 2)).toBeUndefined();
-    expect(writerKey(chain.log, bob.id, 1)).toBeUndefined();
+    expect(writersOf(chain.log)(kim.id, 1)).toBeUndefined();
+    expect(writersOf(chain.log)(kim.id, 2)).toBeUndefined();
+    expect(writersOf(chain.log)(bob.id, 1)).toBeUndefined();
   });
 
   it("admits an Editor demoted to Reader only for the key current while they edited", async () => {
     let chain = await append(team, { type: "role", user: sam.id, role: "reader" });
     chain = await append(chain, { type: "rekey" });
-    expect(writerKey(chain.log, sam.id, 1)).toEqual(signing(sam));
-    expect(writerKey(chain.log, sam.id, 2)).toBeUndefined();
+    expect(writersOf(chain.log)(sam.id, 1)).toEqual(signing(sam));
+    expect(writersOf(chain.log)(sam.id, 2)).toBeUndefined();
   });
 
   it("admits an Owner for the keys current while they owned the Space, and no key unknown to the log", async () => {
     let chain = await append(team, { type: "hand-over", to: sam.id });
     chain = await append(chain, { type: "rekey" }, sam);
-    expect(writerKey(chain.log, alex.id, 1)).toEqual(signing(alex));
-    expect(writerKey(chain.log, alex.id, 2)).toBeUndefined();
-    expect(writerKey(chain.log, sam.id, 2)).toEqual(signing(sam));
-    expect(writerKey(chain.log, sam.id, 3)).toBeUndefined();
+    expect(writersOf(chain.log)(alex.id, 1)).toEqual(signing(alex));
+    expect(writersOf(chain.log)(alex.id, 2)).toBeUndefined();
+    expect(writersOf(chain.log)(sam.id, 2)).toEqual(signing(sam));
+    expect(writersOf(chain.log)(sam.id, 3)).toBeUndefined();
   });
 });
 
@@ -567,6 +567,23 @@ describe("wire format", () => {
     expect(await reread({ format: 2 })).toBeUndefined();
     expect(await reread({ change: { type: "open", owner: { ...userJson(alex), username: "BAD" } } })).toBeUndefined();
   });
+
+  it("parses only the canonical encoding, so one entry has exactly one hash", async () => {
+    const { entry } = await writeOpenEntry(spaceId, alex);
+    const text = decodeUtf8(entry.bytes) ?? "";
+    const { format, ...rest }: Body = JSON.parse(text);
+    const variants = [
+      ` ${text}`,
+      `${text}\n`,
+      JSON.stringify({ ...rest, format }),
+      text.replace('"format":1', '"format":1.0'),
+      text.replace('{"format":1,', `{"format":1,"space":"1d0e8f3a-5b2c-4d7e-8f9a-0b1c2d3e4f5a",`),
+    ];
+    for (const variant of variants) {
+      expect(variant).not.toBe(text);
+      expect(await readEntry(encodeUtf8(variant), entry.signature)).toBeUndefined();
+    }
+  });
 });
 
 describe("open membership entry", () => {
@@ -583,8 +600,8 @@ describe("open membership entry", () => {
       rekeyOwed: false,
     });
     expect(applied.signer).toEqual(userOf(alex));
-    expect(writerKey([applied], alex.id, 1)).toEqual(alex.keys.signing.publicKey);
-    expect(writerKey([applied], sam.id, 1)).toBeUndefined();
+    expect(writersOf([applied])(alex.id, 1)).toEqual(alex.keys.signing.publicKey);
+    expect(writersOf([applied])(sam.id, 1)).toBeUndefined();
 
     expect(await openKeys(spaceId, [applied], alex)).toEqual(new Map([[1, key]]));
     expect((await openKeys(spaceId, [applied], sam)).size).toBe(0);
