@@ -114,7 +114,8 @@ export function createPaneDrop(tabs: WorkspaceController["tabs"], onland: () => 
     previewFor(paneId: PaneId): PaneDropPreview | undefined {
       if (hover?.paneId !== paneId) return undefined;
       const zone = hover.zone;
-      return { zone, label: zone === "center" && draggingTab !== undefined ? "Move here" : zoneLabels[zone] };
+      const label = zone === "center" && draggingTab !== undefined ? "Move here" : zoneLabels[zone];
+      return { zone, label };
     },
     /** Makes a pane's sheet take drops for that pane, catching them before anything inside it does. */
     target(paneId: PaneId): Attachment<HTMLElement> {

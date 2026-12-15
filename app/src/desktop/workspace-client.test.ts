@@ -92,49 +92,49 @@ describe("createWorkspaceClient", () => {
   it("assembles catalog with SQLite folder/note counts, validates input, and emits events", async () => {
     const { store, workspace, events, notified } = await makeHarness();
     try {
-      const initial = await workspace.groups.spaces.catalog();
+      const initial = await workspace.bridge.spaces.catalog();
       expect(initial).toHaveLength(1);
       const accountId = initial[0]?.accountId ?? "";
       expect(accountId).not.toBe("");
 
-      await expect(workspace.groups.spaces.create(accountId, "   ")).rejects.toThrow("Space name cannot be blank.");
+      await expect(workspace.bridge.spaces.create(accountId, "   ")).rejects.toThrow("Space name cannot be blank.");
 
-      const space = await workspace.groups.spaces.create(accountId, "Research", { color: "delft", icon: "flask" });
+      const space = await workspace.bridge.spaces.create(accountId, "Research", { color: "delft", icon: "flask" });
       expect(space.name).toBe("Research");
       expect(space.color).toBe("delft");
       expect(space.icon).toBe("flask");
 
-      const folder = await workspace.groups.tree.createFolder(accountId, space.id, null, "Fieldwork");
-      await expect(workspace.groups.tree.renameFolder(accountId, space.id, folder.id, "   ")).rejects.toThrow(
+      const folder = await workspace.bridge.tree.createFolder(accountId, space.id, null, "Fieldwork");
+      await expect(workspace.bridge.tree.renameFolder(accountId, space.id, folder.id, "   ")).rejects.toThrow(
         "Folder name cannot be blank.",
       );
-      await workspace.groups.tree.renameFolder(accountId, space.id, folder.id, "Field Notes");
+      await workspace.bridge.tree.renameFolder(accountId, space.id, folder.id, "Field Notes");
 
-      const note = await workspace.groups.notes.create(accountId, space.id, folder.id, "Kickoff");
-      await workspace.groups.tree.setIcon(accountId, space.id, { kind: "note", id: note.id }, "rocket");
-      await workspace.groups.tree.move(accountId, space.id, { kind: "note", id: note.id }, null);
+      const note = await workspace.bridge.notes.create(accountId, space.id, folder.id, "Kickoff");
+      await workspace.bridge.tree.setIcon(accountId, space.id, { kind: "note", id: note.id }, "rocket");
+      await workspace.bridge.tree.move(accountId, space.id, { kind: "note", id: note.id }, null);
 
-      await expect(workspace.groups.spaces.updateLook(accountId, space.id, { name: "   " })).rejects.toThrow(
+      await expect(workspace.bridge.spaces.updateLook(accountId, space.id, { name: "   " })).rejects.toThrow(
         "Space name cannot be blank.",
       );
-      await workspace.groups.spaces.updateLook(accountId, space.id, { name: "Lab", color: "fern", icon: "letter:LB" });
+      await workspace.bridge.spaces.updateLook(accountId, space.id, { name: "Lab", color: "fern", icon: "letter:LB" });
 
-      const loaded = await workspace.groups.spaces.load(space.id);
+      const loaded = await workspace.bridge.spaces.load(space.id);
       expect(loaded.folders.map((f) => f.name)).toEqual(["Field Notes"]);
       expect(loaded.notes.map((n) => ({ title: n.title, icon: n.icon, parentId: n.parentId }))).toEqual([
         { title: "Kickoff", icon: "rocket", parentId: null },
       ]);
 
-      const updatedCatalog = await workspace.groups.spaces.catalog();
+      const updatedCatalog = await workspace.bridge.spaces.catalog();
       expect(updatedCatalog[0]?.spaces[0]?.name).toBe("Lab");
       expect(updatedCatalog[0]?.spaces[0]?.color).toBe("fern");
       expect(updatedCatalog[0]?.spaces[0]?.icon).toBe("letter:LB");
       expect(updatedCatalog[0]?.spaces[0]?.folderCount).toBe(1);
       expect(updatedCatalog[0]?.spaces[0]?.noteCount).toBe(1);
 
-      await workspace.groups.trash.add(accountId, space.id, { kind: "note", id: note.id });
-      await workspace.groups.trash.add(accountId, space.id, { kind: "folder", id: folder.id });
-      const afterDelete = await workspace.groups.spaces.load(space.id);
+      await workspace.bridge.trash.add(accountId, space.id, { kind: "note", id: note.id });
+      await workspace.bridge.trash.add(accountId, space.id, { kind: "folder", id: folder.id });
+      const afterDelete = await workspace.bridge.spaces.load(space.id);
       expect(afterDelete.folders).toEqual([]);
       expect(afterDelete.notes).toEqual([]);
 
@@ -149,7 +149,7 @@ describe("createWorkspaceClient", () => {
   it("enforces Space roles: readers cannot mutate items and editors cannot change Space look", async () => {
     const { store, workspace } = await makeHarness();
     try {
-      const [entry] = await workspace.groups.spaces.catalog();
+      const [entry] = await workspace.bridge.spaces.catalog();
       const accountId = entry?.accountId ?? "";
 
       const readerSpace = await store.spaces.create({
@@ -159,11 +159,11 @@ describe("createWorkspaceClient", () => {
         role: "reader",
         name: "Read Only",
       });
-      await expect(workspace.groups.notes.create(accountId, readerSpace.id, null)).rejects.toThrow("permission");
-      await expect(workspace.groups.tree.createFolder(accountId, readerSpace.id, null, "X")).rejects.toThrow(
+      await expect(workspace.bridge.notes.create(accountId, readerSpace.id, null)).rejects.toThrow("permission");
+      await expect(workspace.bridge.tree.createFolder(accountId, readerSpace.id, null, "X")).rejects.toThrow(
         "permission",
       );
-      await expect(workspace.groups.spaces.updateLook(accountId, readerSpace.id, { name: "Hacked" })).rejects.toThrow(
+      await expect(workspace.bridge.spaces.updateLook(accountId, readerSpace.id, { name: "Hacked" })).rejects.toThrow(
         "permission",
       );
 
@@ -174,9 +174,9 @@ describe("createWorkspaceClient", () => {
         role: "editor",
         name: "Shared Team",
       });
-      const note = await workspace.groups.notes.create(accountId, editorSpace.id, null, "Allowed");
+      const note = await workspace.bridge.notes.create(accountId, editorSpace.id, null, "Allowed");
       expect(note.title).toBe("Allowed");
-      await expect(workspace.groups.spaces.updateLook(accountId, editorSpace.id, { color: "rose" })).rejects.toThrow(
+      await expect(workspace.bridge.spaces.updateLook(accountId, editorSpace.id, { color: "rose" })).rejects.toThrow(
         "permission",
       );
     } finally {
@@ -187,21 +187,21 @@ describe("createWorkspaceClient", () => {
   it("loads Note snapshots and hides missing or erased Notes", async () => {
     const { store, workspace } = await makeHarness();
     try {
-      const [entry] = await workspace.groups.spaces.catalog();
+      const [entry] = await workspace.bridge.spaces.catalog();
       const accountId = entry?.accountId ?? "";
-      const space = await workspace.groups.spaces.create(accountId, "Research");
-      const note = await workspace.groups.notes.create(accountId, space.id, null, "Kickoff");
+      const space = await workspace.bridge.spaces.create(accountId, "Research");
+      const note = await workspace.bridge.notes.create(accountId, space.id, null, "Kickoff");
 
-      const snapshot = await workspace.groups.notes.load(space.id, note.id);
+      const snapshot = await workspace.bridge.notes.load(space.id, note.id);
       expect(snapshot).toMatchObject({ spaceId: space.id, id: note.id, title: "Kickoff" });
       const doc = new NoteDoc(snapshot?.state ?? new Uint8Array());
       expect(doc.title).toBe("Kickoff");
       doc.destroy();
 
-      expect(await workspace.groups.notes.load(space.id, "missing")).toBeUndefined();
+      expect(await workspace.bridge.notes.load(space.id, "missing")).toBeUndefined();
       await store.notes.markErased(space.id, note.id);
-      expect(await workspace.groups.notes.load(space.id, note.id)).toBeUndefined();
-      await expect(workspace.groups.notes.load("other-space", note.id)).rejects.toThrow("access");
+      expect(await workspace.bridge.notes.load(space.id, note.id)).toBeUndefined();
+      await expect(workspace.bridge.notes.load("other-space", note.id)).rejects.toThrow("access");
     } finally {
       await store.close();
     }
@@ -210,11 +210,11 @@ describe("createWorkspaceClient", () => {
   it("saves Note updates, reloading the Space only for a new title or an edit that restores the Note", async () => {
     const { store, workspace, events, notified } = await makeHarness();
     try {
-      const [entry] = await workspace.groups.spaces.catalog();
+      const [entry] = await workspace.bridge.spaces.catalog();
       const accountId = entry?.accountId ?? "";
-      const space = await workspace.groups.spaces.create(accountId, "Research");
-      const note = await workspace.groups.notes.create(accountId, space.id, null);
-      const snapshot = await workspace.groups.notes.load(space.id, note.id);
+      const space = await workspace.bridge.spaces.create(accountId, "Research");
+      const note = await workspace.bridge.notes.create(accountId, space.id, null);
+      const snapshot = await workspace.bridge.notes.load(space.id, note.id);
       const doc = new NoteDoc(snapshot?.state ?? new Uint8Array());
       const deltas: Uint8Array[] = [];
       doc.onEdit((delta) => deltas.push(delta));
@@ -222,32 +222,32 @@ describe("createWorkspaceClient", () => {
       events.length = 0;
       notified.length = 0;
       doc.blocks = [{ type: "paragraph", content: [{ type: "text", text: "Body only" }] }];
-      await workspace.groups.notes.saveUpdate(accountId, space.id, note.id, deltas.splice(0)[0] ?? new Uint8Array());
+      await workspace.bridge.notes.saveUpdate(accountId, space.id, note.id, deltas.splice(0)[0] ?? new Uint8Array());
       expect(events).toEqual([]);
       expect(notified).toEqual([{ accountId, spaceId: space.id }]);
 
       doc.title = "Field log";
-      await workspace.groups.notes.saveUpdate(accountId, space.id, note.id, deltas.splice(0)[0] ?? new Uint8Array());
+      await workspace.bridge.notes.saveUpdate(accountId, space.id, note.id, deltas.splice(0)[0] ?? new Uint8Array());
       expect(events).toEqual([{ kind: "space-changed", spaceId: space.id }]);
 
-      await workspace.groups.trash.add(accountId, space.id, { kind: "note", id: note.id });
+      await workspace.bridge.trash.add(accountId, space.id, { kind: "note", id: note.id });
       events.length = 0;
       doc.blocks = [{ type: "paragraph", content: [{ type: "text", text: "Body only" }] }];
-      await workspace.groups.notes.saveUpdate(accountId, space.id, note.id, deltas.splice(0)[0] ?? new Uint8Array());
+      await workspace.bridge.notes.saveUpdate(accountId, space.id, note.id, deltas.splice(0)[0] ?? new Uint8Array());
       expect(events).toEqual([{ kind: "space-changed", spaceId: space.id }, { kind: "catalog-changed" }]);
-      expect((await workspace.groups.spaces.load(space.id)).notes.map((item) => item.id)).toEqual([note.id]);
+      expect((await workspace.bridge.spaces.load(space.id)).notes.map((item) => item.id)).toEqual([note.id]);
 
-      const saved = new NoteDoc((await workspace.groups.notes.load(space.id, note.id))?.state ?? new Uint8Array());
+      const saved = new NoteDoc((await workspace.bridge.notes.load(space.id, note.id))?.state ?? new Uint8Array());
       expect(saved.title).toBe("Field log");
       expect(saved.blocks).toEqual([{ type: "paragraph", content: [{ type: "text", text: "Body only" }] }]);
       saved.destroy();
       doc.destroy();
 
-      await expect(workspace.groups.notes.saveUpdate(accountId, space.id, note.id, new Uint8Array())).rejects.toThrow(
+      await expect(workspace.bridge.notes.saveUpdate(accountId, space.id, note.id, new Uint8Array())).rejects.toThrow(
         "empty",
       );
       await expect(
-        workspace.groups.notes.saveUpdate(accountId, space.id, "missing", new Uint8Array([0, 0])),
+        workspace.bridge.notes.saveUpdate(accountId, space.id, "missing", new Uint8Array([0, 0])),
       ).rejects.toThrow("no longer exists");
 
       const readerSpace = await store.spaces.create({
@@ -259,7 +259,7 @@ describe("createWorkspaceClient", () => {
       });
       const readerNote = await store.notes.create(accountId, readerSpace.id, { title: "Shared" });
       await expect(
-        workspace.groups.notes.saveUpdate(accountId, readerSpace.id, readerNote.id, new Uint8Array([0, 0])),
+        workspace.bridge.notes.saveUpdate(accountId, readerSpace.id, readerNote.id, new Uint8Array([0, 0])),
       ).rejects.toThrow("permission");
     } finally {
       await store.close();
@@ -269,34 +269,34 @@ describe("createWorkspaceClient", () => {
   it("reloads the Space when an edit changes a Note's links and lists the Notes linking back", async () => {
     const { store, workspace, events } = await makeHarness();
     try {
-      const [entry] = await workspace.groups.spaces.catalog();
+      const [entry] = await workspace.bridge.spaces.catalog();
       const accountId = entry?.accountId ?? "";
-      const space = await workspace.groups.spaces.create(accountId, "Research");
-      const target = await workspace.groups.notes.create(accountId, space.id, null, "Target");
-      const source = await workspace.groups.notes.create(accountId, space.id, null, "Source");
-      const doc = new NoteDoc((await workspace.groups.notes.load(space.id, source.id))?.state ?? new Uint8Array());
+      const space = await workspace.bridge.spaces.create(accountId, "Research");
+      const target = await workspace.bridge.notes.create(accountId, space.id, null, "Target");
+      const source = await workspace.bridge.notes.create(accountId, space.id, null, "Source");
+      const doc = new NoteDoc((await workspace.bridge.notes.load(space.id, source.id))?.state ?? new Uint8Array());
       const deltas: Uint8Array[] = [];
       doc.onEdit((delta) => deltas.push(delta));
       const link = { type: noteLinkTypes.block, attrs: { note: target.id } };
 
       events.length = 0;
       doc.blocks = [link];
-      await workspace.groups.notes.saveUpdate(accountId, space.id, source.id, deltas.splice(0)[0] ?? new Uint8Array());
+      await workspace.bridge.notes.saveUpdate(accountId, space.id, source.id, deltas.splice(0)[0] ?? new Uint8Array());
       expect(events).toEqual([{ kind: "space-changed", spaceId: space.id }]);
-      expect((await workspace.groups.index.linkedFrom(space.id, target.id)).map((note) => note.title)).toEqual([
+      expect((await workspace.bridge.index.linkedFrom(space.id, target.id)).map((note) => note.title)).toEqual([
         "Source",
       ]);
 
       events.length = 0;
       doc.blocks = [link, { type: "paragraph", content: [{ type: "text", text: "Same links" }] }];
-      await workspace.groups.notes.saveUpdate(accountId, space.id, source.id, deltas.splice(0)[0] ?? new Uint8Array());
+      await workspace.bridge.notes.saveUpdate(accountId, space.id, source.id, deltas.splice(0)[0] ?? new Uint8Array());
       expect(events).toEqual([]);
       doc.destroy();
 
-      await expect(workspace.groups.index.linkedFrom("other-space", target.id)).rejects.toThrow("access");
+      await expect(workspace.bridge.index.linkedFrom("other-space", target.id)).rejects.toThrow("access");
 
       // Tasks list reflects saved to-do items and enforces Space access.
-      const taskDoc = new NoteDoc((await workspace.groups.notes.load(space.id, target.id))?.state ?? new Uint8Array());
+      const taskDoc = new NoteDoc((await workspace.bridge.notes.load(space.id, target.id))?.state ?? new Uint8Array());
       let taskDelta: Uint8Array | undefined;
       taskDoc.onEdit((delta) => {
         taskDelta = delta;
@@ -314,18 +314,18 @@ describe("createWorkspaceClient", () => {
         },
       ];
       taskDoc.destroy();
-      await workspace.groups.notes.saveUpdate(accountId, space.id, target.id, taskDelta ?? new Uint8Array());
-      expect(await workspace.groups.index.tasks(space.id)).toEqual([
+      await workspace.bridge.notes.saveUpdate(accountId, space.id, target.id, taskDelta ?? new Uint8Array());
+      expect(await workspace.bridge.index.tasks(space.id)).toEqual([
         { noteId: target.id, index: 0, text: "Check gear", checked: false },
       ]);
-      await expect(workspace.groups.index.tasks("other-space")).rejects.toThrow("access");
+      await expect(workspace.bridge.index.tasks("other-space")).rejects.toThrow("access");
 
       // Folder-scoped search returns only Pages inside that folder subtree and enforces Space access.
-      const folder = await workspace.groups.tree.createFolder(accountId, space.id, null, "Fieldwork");
-      const inFolder = await workspace.groups.notes.create(accountId, space.id, folder.id, "Fieldwork target");
-      const folderHits = await workspace.groups.index.search(space.id, "target", undefined, folder.id);
+      const folder = await workspace.bridge.tree.createFolder(accountId, space.id, null, "Fieldwork");
+      const inFolder = await workspace.bridge.notes.create(accountId, space.id, folder.id, "Fieldwork target");
+      const folderHits = await workspace.bridge.index.search(space.id, "target", undefined, folder.id);
       expect(folderHits.map((hit) => hit.noteId)).toEqual([inFolder.id]);
-      await expect(workspace.groups.index.search("other-space", "target", undefined, folder.id)).rejects.toThrow(
+      await expect(workspace.bridge.index.search("other-space", "target", undefined, folder.id)).rejects.toThrow(
         "access",
       );
     } finally {
@@ -336,38 +336,38 @@ describe("createWorkspaceClient", () => {
   it("searches only Spaces a signed-in Account holds, with a bounded number of results", async () => {
     const { store, vault, workspace } = await makeHarness();
     try {
-      const [entry] = await workspace.groups.spaces.catalog();
+      const [entry] = await workspace.bridge.spaces.catalog();
       const accountId = entry?.accountId ?? "";
-      const space = await workspace.groups.spaces.create(accountId, "Research");
+      const space = await workspace.bridge.spaces.create(accountId, "Research");
       for (let index = 0; index < 60; index++) {
-        await workspace.groups.notes.create(accountId, space.id, null, `Survey ${index}`);
+        await workspace.bridge.notes.create(accountId, space.id, null, `Survey ${index}`);
       }
       const plainTitle = (result: SearchResult | undefined) => result?.title.map((part) => part.text).join("");
 
-      const [found] = await workspace.groups.index.search(space.id, "survey 7");
+      const [found] = await workspace.bridge.index.search(space.id, "survey 7");
       expect(plainTitle(found)).toBe("Survey 7");
       expect(found?.title).toEqual([
         { text: "Survey", match: true },
         { text: " ", match: false },
         { text: "7", match: true },
       ]);
-      expect(await workspace.groups.index.search(space.id, "survey")).toHaveLength(20);
-      expect(await workspace.groups.index.search(space.id, "survey", 500)).toHaveLength(50);
-      expect(await workspace.groups.index.search(space.id, "", 0)).toHaveLength(1);
-      expect(await workspace.groups.index.search(space.id, "survey", Number.NaN)).toHaveLength(20);
-      expect(await workspace.groups.index.search(space.id, "survey", Number.POSITIVE_INFINITY)).toHaveLength(20);
+      expect(await workspace.bridge.index.search(space.id, "survey")).toHaveLength(20);
+      expect(await workspace.bridge.index.search(space.id, "survey", 500)).toHaveLength(50);
+      expect(await workspace.bridge.index.search(space.id, "", 0)).toHaveLength(1);
+      expect(await workspace.bridge.index.search(space.id, "survey", Number.NaN)).toHaveLength(20);
+      expect(await workspace.bridge.index.search(space.id, "survey", Number.POSITIVE_INFINITY)).toHaveLength(20);
 
-      await expect(workspace.groups.index.search("other-space", "survey")).rejects.toThrow("access");
-      expect((await workspace.groups.index.recentPages(5)).length).toBe(5);
-      expect((await workspace.groups.index.recentPages(0)).length).toBe(1);
-      expect((await workspace.groups.index.recentPages(Number.NaN)).length).toBe(30);
-      expect((await workspace.groups.index.recentPages(500)).length).toBe(60);
-      expect((await workspace.groups.index.recentPages(5, "you")).length).toBe(5);
-      expect(await workspace.groups.index.recentPages(5, "other")).toEqual([]);
+      await expect(workspace.bridge.index.search("other-space", "survey")).rejects.toThrow("access");
+      expect((await workspace.bridge.index.recentPages(5)).length).toBe(5);
+      expect((await workspace.bridge.index.recentPages(0)).length).toBe(1);
+      expect((await workspace.bridge.index.recentPages(Number.NaN)).length).toBe(30);
+      expect((await workspace.bridge.index.recentPages(500)).length).toBe(60);
+      expect((await workspace.bridge.index.recentPages(5, "you")).length).toBe(5);
+      expect(await workspace.bridge.index.recentPages(5, "other")).toEqual([]);
       await vault.take("http://127.0.0.1:4100", "ada");
       workspace.stopAccount("http://127.0.0.1:4100", "ada");
-      await expect(workspace.groups.index.search(space.id, "survey")).rejects.toThrow("access");
-      expect(await workspace.groups.index.recentPages(5)).toEqual([]);
+      await expect(workspace.bridge.index.search(space.id, "survey")).rejects.toThrow("access");
+      expect(await workspace.bridge.index.recentPages(5)).toEqual([]);
     } finally {
       await store.close();
     }
@@ -376,11 +376,11 @@ describe("createWorkspaceClient", () => {
   it("reports an edit-beats-delete restore even when the delete lands just before the save", async () => {
     const { store, workspace, events } = await makeHarness();
     try {
-      const [entry] = await workspace.groups.spaces.catalog();
+      const [entry] = await workspace.bridge.spaces.catalog();
       const accountId = entry?.accountId ?? "";
-      const space = await workspace.groups.spaces.create(accountId, "Research");
-      const note = await workspace.groups.notes.create(accountId, space.id, null, "Racing");
-      const doc = new NoteDoc((await workspace.groups.notes.load(space.id, note.id))?.state ?? new Uint8Array());
+      const space = await workspace.bridge.spaces.create(accountId, "Research");
+      const note = await workspace.bridge.notes.create(accountId, space.id, null, "Racing");
+      const doc = new NoteDoc((await workspace.bridge.notes.load(space.id, note.id))?.state ?? new Uint8Array());
       const deltas: Uint8Array[] = [];
       doc.onEdit((delta) => deltas.push(delta));
       doc.blocks = [{ type: "paragraph", content: [{ type: "text", text: "Still here" }] }];
@@ -393,10 +393,10 @@ describe("createWorkspaceClient", () => {
         return saveLocalUpdate(...args);
       });
       events.length = 0;
-      await workspace.groups.notes.saveUpdate(accountId, space.id, note.id, deltas[0] ?? new Uint8Array());
+      await workspace.bridge.notes.saveUpdate(accountId, space.id, note.id, deltas[0] ?? new Uint8Array());
 
       expect(events).toEqual([{ kind: "space-changed", spaceId: space.id }, { kind: "catalog-changed" }]);
-      expect((await workspace.groups.spaces.load(space.id)).notes.map((item) => item.id)).toEqual([note.id]);
+      expect((await workspace.bridge.spaces.load(space.id)).notes.map((item) => item.id)).toEqual([note.id]);
     } finally {
       await store.close();
     }
@@ -414,9 +414,9 @@ describe("createWorkspaceClient", () => {
     const workspace = createWorkspaceClient({ store, attachments, vault, sync, emitEvent: () => {} });
     try {
       const origin = "http://127.0.0.1:4100";
-      const [entry] = await workspace.groups.spaces.catalog();
+      const [entry] = await workspace.bridge.spaces.catalog();
       if (!entry) throw new Error("Expected the signed-in Account");
-      const space = await workspace.groups.spaces.create(entry.accountId, "Private");
+      const space = await workspace.bridge.spaces.create(entry.accountId, "Private");
       const queuedSync = sync.syncNow(entry.accountId);
       expect(fetch.mock.calls.map(([url]) => url)).toEqual([`${origin}/events`, `${origin}/spaces`]);
 
@@ -430,9 +430,9 @@ describe("createWorkspaceClient", () => {
       expect(fetch.mock.calls[0]?.[1].signal?.aborted).toBe(true);
       expect(fetch).toHaveBeenCalledTimes(2);
       expect(updateSyncState).not.toHaveBeenCalled();
-      expect(await workspace.groups.spaces.catalog()).toEqual([]);
-      await expect(workspace.groups.spaces.load(space.id)).rejects.toThrow("access");
-      await expect(workspace.groups.notes.create(entry.accountId, space.id, null)).rejects.toThrow("not signed in");
+      expect(await workspace.bridge.spaces.catalog()).toEqual([]);
+      await expect(workspace.bridge.spaces.load(space.id)).rejects.toThrow("access");
+      await expect(workspace.bridge.notes.create(entry.accountId, space.id, null)).rejects.toThrow("not signed in");
     } finally {
       workspace.stopAll();
       snapshot.resolve(new Response(null, { status: 503 }));
@@ -443,17 +443,17 @@ describe("createWorkspaceClient", () => {
   it("blocks reads and writes to Spaces belonging to a logged-out Account", async () => {
     const { store, vault, workspace } = await makeHarness();
     try {
-      const [entry] = await workspace.groups.spaces.catalog();
+      const [entry] = await workspace.bridge.spaces.catalog();
       const accountId = entry?.accountId ?? "";
-      const space = await workspace.groups.spaces.create(accountId, "Private");
+      const space = await workspace.bridge.spaces.create(accountId, "Private");
 
       await vault.take("http://127.0.0.1:4100", "ada");
       workspace.stopAccount("http://127.0.0.1:4100", "ada");
 
-      expect(await workspace.groups.spaces.catalog()).toEqual([]);
-      await expect(workspace.groups.spaces.load(space.id)).rejects.toThrow("access");
-      await expect(workspace.groups.spaces.create(accountId, "Nope")).rejects.toThrow("not signed in");
-      await expect(workspace.groups.notes.create(accountId, space.id, null, "Nope")).rejects.toThrow("not signed in");
+      expect(await workspace.bridge.spaces.catalog()).toEqual([]);
+      await expect(workspace.bridge.spaces.load(space.id)).rejects.toThrow("access");
+      await expect(workspace.bridge.spaces.create(accountId, "Nope")).rejects.toThrow("not signed in");
+      await expect(workspace.bridge.notes.create(accountId, space.id, null, "Nope")).rejects.toThrow("not signed in");
     } finally {
       await store.close();
     }
@@ -467,19 +467,19 @@ describe("createWorkspaceClient", () => {
       const lookup = Promise.withResolvers<Session | undefined>();
       const session = vi.spyOn(vault, "session").mockReturnValueOnce(lookup.promise);
 
-      const firstCatalog = workspace.groups.spaces.catalog();
+      const firstCatalog = workspace.bridge.spaces.catalog();
       await vi.waitFor(() => expect(session).toHaveBeenCalledTimes(1));
 
       workspace.stopAccount(origin, "ada");
       session.mockResolvedValueOnce(staleSession && { ...staleSession, token: "new-token" });
-      const nextCatalog = await workspace.groups.spaces.catalog();
+      const nextCatalog = await workspace.bridge.spaces.catalog();
       expect(nextCatalog).toHaveLength(1);
       lookup.resolve(staleSession);
       await firstCatalog;
 
       expect(followed.map((ctx) => ctx.token)).toEqual(["new-token"]);
       expect(stopped).toEqual([]);
-      expect(await workspace.groups.spaces.catalog()).toEqual(nextCatalog);
+      expect(await workspace.bridge.spaces.catalog()).toEqual(nextCatalog);
     } finally {
       await store.close();
     }
@@ -497,11 +497,11 @@ describe("createWorkspaceClient", () => {
         .mockReturnValueOnce(staleLookup.promise)
         .mockReturnValueOnce(newLookup.promise);
 
-      const firstCatalog = workspace.groups.spaces.catalog();
+      const firstCatalog = workspace.bridge.spaces.catalog();
       await vi.waitFor(() => expect(session).toHaveBeenCalledTimes(1));
 
       workspace.stopAccount(origin, "ada");
-      const secondCatalog = workspace.groups.spaces.catalog();
+      const secondCatalog = workspace.bridge.spaces.catalog();
       await vi.waitFor(() => expect(session).toHaveBeenCalledTimes(2));
 
       staleLookup.resolve(savedSession);
@@ -524,9 +524,9 @@ describe("local Attachment files", () => {
   it("deletes the files of Spaces and pending uploads that forgetting an Account's Spaces drops", async () => {
     const { store, workspace, files, removedSpaces, stopped } = await makeHarness();
     try {
-      const accountId = (await workspace.groups.spaces.catalog())[0]?.accountId ?? "";
-      const solo = await workspace.groups.spaces.create(accountId, "Solo");
-      const team = await workspace.groups.spaces.create(accountId, "Team");
+      const accountId = (await workspace.bridge.spaces.catalog())[0]?.accountId ?? "";
+      const solo = await workspace.bridge.spaces.create(accountId, "Solo");
+      const team = await workspace.bridge.spaces.create(accountId, "Team");
       const other = await store.accounts.upsert({
         id: crypto.randomUUID(),
         serverOrigin: "http://127.0.0.1:4100",
@@ -537,8 +537,8 @@ describe("local Attachment files", () => {
         role: "user",
       });
       await store.spaces.attachAccount(other.id, team.id, "editor");
-      const soloNote = await workspace.groups.notes.create(accountId, solo.id, null, "Mine");
-      const teamNote = await workspace.groups.notes.create(accountId, team.id, null, "Ours");
+      const soloNote = await workspace.bridge.notes.create(accountId, solo.id, null, "Mine");
+      const teamNote = await workspace.bridge.notes.create(accountId, team.id, null, "Ours");
       const soloFile = await workspace.attachments.add(accountId, solo.id, soloNote.id, photo);
       const pending = await workspace.attachments.add(accountId, team.id, teamNote.id, photo);
       const uploaded = await workspace.attachments.add(accountId, team.id, teamNote.id, photo);
@@ -563,9 +563,9 @@ describe("local Attachment files", () => {
   it("discards a staged Attachment whose Block never landed, and never one a Note shows or that uploaded", async () => {
     const { store, workspace, files } = await makeHarness();
     try {
-      const accountId = (await workspace.groups.spaces.catalog())[0]?.accountId ?? "";
-      const space = await workspace.groups.spaces.create(accountId, "Solo");
-      const note = await workspace.groups.notes.create(accountId, space.id, null, "Mine");
+      const accountId = (await workspace.bridge.spaces.catalog())[0]?.accountId ?? "";
+      const space = await workspace.bridge.spaces.create(accountId, "Solo");
+      const note = await workspace.bridge.notes.create(accountId, space.id, null, "Mine");
       const abandoned = await workspace.attachments.add(accountId, space.id, note.id, photo);
       const shown = await workspace.attachments.add(accountId, space.id, note.id, photo);
       const uploaded = await workspace.attachments.add(accountId, space.id, note.id, photo);

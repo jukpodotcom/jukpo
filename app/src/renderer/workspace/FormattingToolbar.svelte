@@ -1,6 +1,6 @@
 <!--
-  A Page's formatting toolbar: Desktop's floats above the Page beside its selection menus, while touch's is pinned under
-  it, also holds the marks and links Desktop puts in menus, and grows the table bar while the cursor is in a table.
+  A Page's formatting controls for one layout. It re-reads the Tiptap editor's state on every transaction, so each
+  control always shows the marks and Blocks under the cursor.
 -->
 <script lang="ts" module>
   /** A sheet the touch toolbar opens in place of Desktop's menus. */

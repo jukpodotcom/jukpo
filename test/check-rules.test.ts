@@ -193,7 +193,7 @@ const maxLineLength = 120;
 const svgPathLine = /^(?:d=|[\w$-]+:\s*)?"[Mm][MmLlHhVvCcSsQqTtAaZz\d\s.,-]*"[,;]?$/;
 
 describe("line length", () => {
-  it(`keeps every source line within ${maxLineLength} characters, except SVG path data`, () => {
+  it(`keeps every .ts, .svelte, .js, and .css line within ${maxLineLength} characters, except SVG path data`, () => {
     const files = execFileSync(
       "git",
       ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "*.ts", "*.svelte", "*.js", "*.css"],

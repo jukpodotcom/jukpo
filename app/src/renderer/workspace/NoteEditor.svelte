@@ -413,6 +413,7 @@
 
 <svelte:window onkeydown={handleWindowKeydown} />
 
+<!-- editor-styles.css styles every Page body through the `note-editor`, layout, and `note-body` classes below. -->
 <div class="note-editor {layout}">
   {#if layout === "desktop"}
     <div class="top-bar" class:with-toolbar={editable}>

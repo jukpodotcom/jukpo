@@ -364,8 +364,8 @@ export type Bridge = {
   onBeforeClose(task: () => Promise<void>): () => void;
 };
 
-/** The Bridge groups the shared client engine serves unchanged on every platform. */
-export type WorkspaceGroups = Pick<Bridge, "spaces" | "notes" | "tree" | "trash" | "index">;
+/** The part of Bridge that reads and edits Spaces, their trees, and their Pages, identical on every platform. */
+export type WorkspaceBridge = Pick<Bridge, "spaces" | "notes" | "tree" | "trash" | "index">;
 
 export const isOrigin = (value: unknown): value is string => typeof value === "string" && isServerOrigin(value);
 

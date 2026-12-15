@@ -21,7 +21,7 @@ import type {
   TrashItem,
   TreeItem,
   WorkspaceEvent,
-  WorkspaceGroups,
+  WorkspaceBridge,
 } from "../bridge";
 import { normalizeSpaceColor } from "../space-look";
 import type { AttachmentStore } from "./ports";
@@ -59,7 +59,7 @@ export type ClientAttachments = {
 };
 
 export type WorkspaceClient = {
-  groups: WorkspaceGroups;
+  bridge: WorkspaceBridge;
   attachments: ClientAttachments;
   /** Deletes the Account's local copy of the Space, and the Space's files once no Account on this Device holds it. */
   forgetSpace(accountId: string, spaceId: string): Promise<void>;
@@ -273,7 +273,7 @@ export function createWorkspaceClient({
     }
   }
 
-  const groups: WorkspaceGroups = {
+  const bridge: WorkspaceBridge = {
     spaces: {
       async catalog(): Promise<AccountCatalog[]> {
         const activeAccounts = await syncAccounts();
@@ -555,7 +555,7 @@ export function createWorkspaceClient({
   };
 
   return {
-    groups,
+    bridge,
     attachments,
 
     async forgetSpace(accountId, spaceId) {
