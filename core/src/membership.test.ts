@@ -376,6 +376,28 @@ describe("membership refusals", () => {
     expect(await verdict(team, await resign(entry, { key }))).toBe("not-allowed");
   });
 
+  it("refuses a take-over whose new key reaches the outgoing Owner or is not wrapped by the Successor", async () => {
+    const takeOver = await write(team, { type: "take-over" }, sam);
+    expect(await verdict(team, takeOver)).toBe("ok");
+    const key = keyBody(takeOver.key);
+    expect(Object.keys(key.wrapped).sort()).toEqual([sam.id, kim.id].sort());
+
+    const name = { space: spaceId, number: 2 };
+    const ownerWrap = await wrapSpaceKey(currentKey(team), name, alex.keys.encryption.publicKey, sam.keys.signing);
+    const byOldOwner = await wrapSpaceKey(currentKey(team), name, kim.keys.encryption.publicKey, alex.keys.signing);
+    const edits = [
+      { ...key.wrapped, [alex.id]: encodeBase64(ownerWrap) },
+      without(key.wrapped, kim),
+      { ...key.wrapped, [kim.id]: encodeBase64(byOldOwner) },
+    ];
+    for (const wrapped of edits) {
+      const sorted = Object.fromEntries(Object.entries(wrapped).sort());
+      expect(await verdict(team, await resign(takeOver, { key: { ...key, wrapped: sorted } }, sam))).toBe(
+        "not-allowed",
+      );
+    }
+  });
+
   it("refuses a role change or hand-over that carries a key", async () => {
     const key = { number: 1, wrapped: { [sam.id]: dummyWrapped }, previous: null };
     for (const change of [
@@ -452,6 +474,14 @@ describe("openKeys", () => {
 
 describe("writersOf", () => {
   const signing = (user: User) => user.keys.signing.publicKey;
+
+  it("gives a re-granted Member every key, and authorship only under keys they held as an Editor", async () => {
+    const removed = await append(team, { type: "remove", user: kim.id });
+    const back = await append(removed, grant(kim, "editor"));
+    expect(await openKeys(spaceId, back.log, kim)).toEqual(keysNumbered(back, [1, 2]));
+    expect(writersOf(back.log)(kim.id, 1)).toBeUndefined();
+    expect(writersOf(back.log)(kim.id, 2)).toEqual(signing(kim));
+  });
 
   it("admits a removed Editor's records under the keys they held, and none under later keys", async () => {
     const chain = await append(team, { type: "remove", user: sam.id });

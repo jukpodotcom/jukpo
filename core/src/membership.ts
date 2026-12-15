@@ -1,5 +1,5 @@
 // Owns the Space membership log: its signed byte format, the rules that decide who may append which change, and the
-// Space keys and record authors a verified log admits. The Server and every Device replay it to identical state.
+// Space keys and record authors a verified log admits. The Server and every App replay it to identical state.
 import sodium from "libsodium-wrappers-sumo";
 import { concat, decodeBase64, decodeUtf8, encodeBase64, encodeUtf8 } from "./bytes";
 import { hasExactKeys, isPlainObject, isUsername, isUuid } from "./protocol";
@@ -349,7 +349,7 @@ function transitionOf(membership: Membership | undefined, change: MembershipChan
   const holderIds = new Set(holders.map((holder) => holder.id));
   const departed = [membership.owner, ...membership.members].some((user) => !holderIds.has(user.id));
   let carries: Next["carries"] = null;
-  if (key === "rotate") carries = { recipients: holders, sealed: membership.key };
+  if (rotates) carries = { recipients: holders, sealed: membership.key };
   else if (key !== "keep") carries = { recipients: [key.share], sealed: null };
   const number = rotates ? membership.key + 1 : membership.key;
   return { signer, next: { ...roster, key: number, rekeyOwed: !rotates && departed, carries } };
