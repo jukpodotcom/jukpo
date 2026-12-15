@@ -386,7 +386,7 @@ describe("membership refusals", () => {
     }
   });
 
-  it("accepts any current Member as successor but refuses anyone else, and null only when no Members remain", async () => {
+  it("accepts any current Member as successor, and null only when no Members remain", async () => {
     const rekey = await write(team, { type: "rekey" });
     expect(await verdict(team, await resign(rekey, { successor: kim.id }))).toBe("ok");
     expect(await verdict(team, await resign(rekey, { successor: bob.id }))).toBe("not-allowed");

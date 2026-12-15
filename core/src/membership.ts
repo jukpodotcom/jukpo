@@ -43,7 +43,7 @@ export type KnownUserKeys = {
 
 export type KnownKeys = (userId: string) => KnownUserKeys | undefined;
 
-/** A membership log change, signed by the current Owner except `open` (its new Owner) and `take-over` (the successor). */
+/** A membership log change, signed by the Owner except `open` (by its new Owner) and `take-over` (by the successor). */
 export type MembershipChange =
   | { type: "open"; owner: MemberUser }
   | { type: "grant"; member: MemberUser; role: MemberRole }
