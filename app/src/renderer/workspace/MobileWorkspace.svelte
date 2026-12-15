@@ -73,6 +73,8 @@
   let showAccounts = $state(false);
   let searchSpaceId = $state<string | undefined>(undefined);
   let searchPanel = $state<SearchPanel | undefined>(undefined);
+  let homeVersion = $state(0);
+  let navSeq = 0;
   let keyboardInset = $state(0);
 
   const view = $derived.by((): View => {
@@ -102,12 +104,14 @@
       if (event.kind === "catalog-changed") {
         void catalog.refresh();
       } else if (event.kind === "space-changed") {
+        homeVersion++;
         if (workspace.active?.space.id === event.spaceId) {
           void workspace.spaces.reload(event.spaceId);
           spaceSearch.refreshIfIdle(searchPanel);
         }
       } else {
         openNotes.applyRemoteUpdate(event.spaceId, event.noteId, event.update);
+        homeVersion++;
       }
     });
     const unregister = bridge.onBeforeClose(() => openNotes.flushAll({ retryBudgetMs: CLOSE_FLUSH_BUDGET_MS }));
@@ -148,9 +152,20 @@
   }
 
   function enterSpace(accountId: string, spaceId: string): void {
+    navSeq++;
     searchSpaceId = undefined;
     workspace.spaces.enter(accountId, spaceId);
     pane = { kind: "contents", folderId: null };
+  }
+
+  async function openRecentPage(accountId: string, spaceId: string, noteId: string): Promise<void> {
+    const seq = ++navSeq;
+    searchSpaceId = undefined;
+    await workspace.spaces.enter(accountId, spaceId);
+    if (seq === navSeq && workspace.active?.space.id === spaceId) {
+      const target = workspace.items.notes.find((candidate) => candidate.id === noteId);
+      if (target) pane = { kind: "note", noteId: target.id, folderId: target.parentId };
+    }
   }
 
   function askName(request: Omit<Extract<Sheet, { kind: "name" }>, "kind">): void {
@@ -167,6 +182,7 @@
         await workspace.spaces.create(entry.accountId, name);
         const after = workspace.active?.space.id;
         if (after !== undefined && after !== before) {
+          navSeq++;
           searchSpaceId = undefined;
           pane = { kind: "contents", folderId: null };
         }
@@ -311,10 +327,15 @@
     <MobileSpaces
       catalog={catalog.entries}
       loading={catalog.loading}
+      {openNotes}
+      {bridge}
+      refreshVersion={homeVersion}
       onenter={enterSpace}
+      onopenrecent={(accountId, spaceId, noteId) => void openRecentPage(accountId, spaceId, noteId)}
       oncreatespace={askNewSpace}
       onspaceoptions={showSpaceOptions}
       onaccounts={() => (showAccounts = true)}
+      onerror={(error) => workspace.reportError(error)}
     />
   {:else if view.kind === "contents"}
     {@const { active, folder } = view}

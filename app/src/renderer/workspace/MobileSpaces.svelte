@@ -1,29 +1,41 @@
-<!-- Mobile root pane listing every Space grouped by Account, with counts, New space, and Accounts access. -->
+<!-- Mobile root pane listing Spaces grouped by Account alongside cross-Space recent Pages with editor filters. -->
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import type { AccountCatalog, SpaceSummary } from "../../bridge";
+  import type { AccountCatalog, Bridge, SpaceSummary } from "../../bridge";
   import { catalogOrder } from "../catalog-order.svelte";
   import { describeConnection } from "../format";
+  import type { OpenNotes } from "../open-notes";
   import { createTouchDrag } from "../touch-drag.svelte";
   import { contentsSummary } from "../tree";
   import Icon from "./Icon.svelte";
   import MobileBar from "./MobileBar.svelte";
+  import RecentPagesSection from "./RecentPagesSection.svelte";
   import SpaceTile from "./SpaceTile.svelte";
 
   let {
     catalog,
     loading,
+    openNotes,
+    bridge,
+    refreshVersion,
     onenter,
+    onopenrecent,
     oncreatespace,
     onspaceoptions,
     onaccounts,
+    onerror,
   }: {
     catalog: readonly AccountCatalog[];
     loading: boolean;
+    openNotes: OpenNotes;
+    bridge: Pick<Bridge, "workspace">;
+    refreshVersion: number;
     onenter: (accountId: string, spaceId: string) => void;
+    onopenrecent: (accountId: string, spaceId: string, noteId: string) => void;
     oncreatespace: (entry: AccountCatalog) => void;
     onspaceoptions: (accountId: string, space: SpaceSummary) => void;
     onaccounts: () => void;
+    onerror: (error: unknown) => void;
   } = $props();
 
   type DraggedEntry =
@@ -235,6 +247,18 @@
       {/if}
     </section>
   {/each}
+
+  {#if ordered.length > 0}
+    <RecentPagesSection
+      {catalog}
+      {openNotes}
+      {bridge}
+      {refreshVersion}
+      layout="mobile"
+      onopenpage={onopenrecent}
+      {onerror}
+    />
+  {/if}
 </div>
 
 {#if drag.active !== undefined}

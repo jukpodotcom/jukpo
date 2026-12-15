@@ -173,12 +173,34 @@ test.describe("Mobile workspace navigation shell", () => {
       await page.getByRole("menuitem", { name: "Edit space…" }).click();
       const editDialog = page.getByRole("dialog", { name: "Edit Research" });
       await expect(editDialog).toBeVisible();
+      await editDialog.getByRole("tab", { name: "Icon" }).click();
+      const iconCellsBox = await editDialog.getByRole("listbox", { name: "Icons" }).boundingBox();
+      expect(iconCellsBox?.height ?? 0).toBeGreaterThan(200);
       await editDialog.getByRole("radio", { name: "Delft" }).click();
       await editDialog.getByRole("tab", { name: "Letter" }).click();
       await editDialog.getByLabel("Custom monogram").fill("rx");
       await editDialog.getByRole("button", { name: "Save" }).click();
       await page.getByRole("button", { name: "Back to Spaces" }).click();
       await expect(research).toContainText("RX");
+
+      // Recent pages on Spaces filters by last editor and jumps straight to a Page in another Space.
+      const recentSection = page.getByRole("region", { name: "Recent pages" });
+      await expect(recentSection.getByRole("button", { name: /Untitled/ })).toContainText("Personal");
+      await recentSection.getByRole("button", { name: "Filter recent pages" }).click();
+      await page.getByRole("menuitemradio", { name: "Edited by others" }).click();
+      await expect(recentSection.getByText("No pages edited by others yet.")).toBeVisible();
+      await recentSection.getByRole("button", { name: "Filter recent pages" }).click();
+      await page.getByRole("menuitemradio", { name: "All" }).click();
+      await expect(recentSection.getByText("No recent pages yet.")).toHaveCount(0);
+      await expect(recentSection.getByRole("button", { name: /Untitled/ })).toBeVisible();
+      await recentSection.getByRole("button", { name: "Filter recent pages" }).click();
+      await page.getByRole("menuitemradio", { name: "Edited by me" }).click();
+      await recentSection.getByRole("button", { name: /Untitled/ }).click();
+      await expect(page.getByLabel("Page title")).toHaveValue("");
+      await expect(page.getByRole("button", { name: "Back to Personal" })).toBeVisible();
+      await page.getByRole("button", { name: "Back to Personal" }).click();
+      await page.getByRole("button", { name: "Back to Spaces" }).click();
+      await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
 
       // Long-press drag Research above Personal and verify order persists across reload.
       await longPressDrag(page, research, personal, 0.2);
