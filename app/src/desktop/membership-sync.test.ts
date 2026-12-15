@@ -123,21 +123,36 @@ describe("membership sync on a Device", () => {
     ]);
   });
 
-  it("refuses a grant whose User is already pinned with other keys", async () => {
-    const { spaceId, sam, kim, first } = await setup();
+  it("replays a grant whatever another Space pinned for that User, so sync order never matters", async () => {
+    const { spaceId, sam, kim, first, removeKim } = await setup();
     const { store, account } = await deviceOf(sam, spaceId);
-    const impostor = memberOf({ ...kim, keys: await newUserKeys() });
+    expect(await verifyAndAppendMembership(store, account, spaceId, numbered(first, [1, 2, 3]))).toBe(true);
+
+    const otherKeys = memberOf({ ...kim, keys: await newUserKeys() });
     const pinned = await store.knownUsers.pin({
       serverOrigin: origin,
       userId: kim.id,
       username: kim.username,
       displayName: kim.username,
-      signingKey: impostor.signing,
-      encryptionKey: impostor.encryption,
+      signingKey: otherKeys.signing,
+      encryptionKey: otherKeys.encryption,
     });
     expect(pinned.ok).toBe(true);
 
-    expect(await verifyAndAppendMembership(store, account, spaceId, numbered(first, [1, 2, 3]))).toBe(false);
+    expect((await loadSpaceKeys(store, account, spaceId))?.membership.members).toHaveLength(2);
+    expect(await verifyAndAppendMembership(store, account, spaceId, numbered([removeKim], [4]))).toBe(true);
+    expect((await loadSpaceKeys(store, account, spaceId))?.membership.key).toBe(2);
+  });
+
+  it("refuses a grant of this Device's own User under other keys", async () => {
+    const [alex, sam] = [await user("alex"), await user("sam")];
+    const spaceId = randomUUID();
+    const impostor = { ...sam, keys: await newUserKeys() };
+    const [open, grant] = await ownerLog(spaceId, alex, impostor, await user("kim"));
+    if (!open || !grant) throw new Error("Expected an opening entry and a grant");
+    const { store, account } = await deviceOf(sam, spaceId);
+
+    expect(await verifyAndAppendMembership(store, account, spaceId, numbered([open, grant], [1, 2]))).toBe(false);
     expect(await store.membership.list(spaceId)).toEqual([]);
   });
 });

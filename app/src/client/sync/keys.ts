@@ -110,14 +110,11 @@ export async function loadSpaceKeys(
 }
 
 /**
- * Keys a Device trusts while replaying one Space: Server-wide pins, plus Users this Space's log granted. A grant's
- * keys are vouched for only by that Space's Owner, so they never become Server-wide pins.
+ * Keys a Device trusts while replaying one Space: an opening Owner against Server-wide pins, and a granted User against
+ * this Space's earlier grants and the Device's own User. A grant is vouched for only by its Space's Owner, so grants
+ * never become pins and no other Space's pins can change whether this Space replays.
  */
-type Trust = { pinned: ReadonlyMap<string, KnownUserKeys>; granted: Map<string, KnownUserKeys> };
-
-async function trustFor(store: Store, account: SyncAccountContext): Promise<Trust> {
-  return { pinned: await loadPinnedKeys(store, account), granted: new Map() };
-}
+type Trust = { pinned: ReadonlyMap<string, KnownUserKeys>; own: string; granted: Map<string, KnownUserKeys> };
 
 async function applyTrusted(
   spaceId: string,
@@ -125,12 +122,14 @@ async function applyTrusted(
   entry: UnverifiedMembershipEntry,
   trust: Trust,
 ): Promise<AppliedMembership> {
-  const { newcomer } = entry;
-  const lookup = (userId: string): KnownUserKeys | undefined =>
-    trust.pinned.get(userId) ?? trust.granted.get(userId) ?? (userId === newcomer?.id ? newcomer : undefined);
+  const { newcomer, change } = entry;
+  const lookup = (userId: string): KnownUserKeys | undefined => {
+    const vouched = change.type === "grant" && userId !== trust.own ? trust.granted : trust.pinned;
+    return vouched.get(userId) ?? (userId === newcomer?.id ? newcomer : undefined);
+  };
   const applied = await applyEntry(spaceId, membership, entry, lookup);
-  if (applied.ok && newcomer && !trust.pinned.has(newcomer.id)) {
-    trust.granted.set(newcomer.id, { signing: newcomer.signing, encryption: newcomer.encryption });
+  if (applied.ok && change.type === "grant") {
+    trust.granted.set(change.member.id, { signing: change.member.signing, encryption: change.member.encryption });
   }
   return applied;
 }
@@ -153,7 +152,7 @@ async function replayStored(
   return { log, numbers };
 }
 
-async function loadPinnedKeys(store: Store, account: SyncAccountContext): Promise<Map<string, KnownUserKeys>> {
+async function trustFor(store: Store, account: SyncAccountContext): Promise<Trust> {
   const knownList = await store.knownUsers.listByServer(account.serverOrigin);
   const pinned = new Map<string, KnownUserKeys>(
     knownList.map((u) => [u.userId, { signing: u.signingKey, encryption: u.encryptionKey }]),
@@ -163,5 +162,5 @@ async function loadPinnedKeys(store: Store, account: SyncAccountContext): Promis
     signing: account.keys.signing.publicKey,
     encryption: account.keys.encryption.publicKey,
   });
-  return pinned;
+  return { pinned, own: account.userId, granted: new Map() };
 }

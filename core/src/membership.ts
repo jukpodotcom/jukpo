@@ -33,7 +33,7 @@ export type MemberUser = {
   encryption: EncryptionPublicKey;
 };
 
-/** A Member other than the Owner; the Owner is stored apart so a Space has exactly one (M6). */
+/** A Member other than the Owner; the Owner is stored apart so a Space has exactly one. */
 export type Member = MemberUser & { role: MemberRole };
 
 /** Expected public keys for a User ID, supplied by the Server's user table or the App's TOFU store. */
@@ -95,12 +95,12 @@ export type Membership = {
   owner: MemberUser;
   /** Longest-standing first. */
   members: readonly Member[];
-  /** The longest-standing Editor, else Reader, who may `take-over` from the Owner; null with no Members (M17). */
+  /** The longest-standing Editor, else Reader, who may `take-over` from the Owner; null with no Members. */
   successor: string | null;
   /** The current Space key number. */
   key: number;
   head: string;
-  /** A User who holds the current key has left without a rotation, so only a key rotation may come next (M16). */
+  /** A User who holds the current key has left without a rotation, so only a key rotation may come next. */
   rekeyOwed: boolean;
 };
 
@@ -151,7 +151,7 @@ export async function writeOpenEntry(
 }
 
 /**
- * Creates and signs the entry for `change` on top of `membership`, choosing the successor (M17) and wrapping or
+ * Creates and signs the entry for `change` on top of `membership`, choosing the successor and wrapping or
  * rotating the Space key as the change requires. Returns the key current after the entry; throws a RangeError when
  * `keys` do not belong to the change's required signer or the change does not fit `membership`.
  */
@@ -291,17 +291,19 @@ export async function parseNumberedEntry(json: unknown): Promise<NumberedMembers
   return entry ? { ...entry, number } : undefined;
 }
 
-/** The change rules (M5, M6, M13, M16, M17) for every change after a Space's opening entry. */
+/** The change rules for every change after a Space's opening entry. */
 function ruleOf(membership: Membership, change: Exclude<MembershipChange, { type: "open" }>): Rule {
   const { owner, members, successor } = membership;
   const find = (id: string | null) => members.find((member) => member.id === id);
   const without = (id: string) => members.filter((member) => member.id !== id);
-  const crown = (heir: Member | undefined) => heir && { owner: userOf(heir), members: without(heir.id) };
+  const crown = (heir: Member | undefined): Roster | undefined =>
+    heir === undefined ? undefined : { owner: userOf(heir), members: without(heir.id) };
   switch (change.type) {
     case "grant": {
       const fresh = change.member.id !== owner.id && find(change.member.id) === undefined;
       const admitted = [...members, { ...change.member, role: change.role }];
-      return { signer: owner, roster: fresh ? { owner, members: admitted } : undefined, key: { share: change.member } };
+      const roster = fresh ? { owner, members: admitted } : undefined;
+      return { signer: owner, roster, key: { share: change.member } };
     }
     case "role": {
       const role = find(change.user)?.role;
@@ -312,8 +314,10 @@ function ruleOf(membership: Membership, change: Exclude<MembershipChange, { type
         key: "keep",
       };
     }
-    case "remove":
-      return { signer: owner, roster: find(change.user) && { owner, members: without(change.user) }, key: "rotate" };
+    case "remove": {
+      const roster = find(change.user) === undefined ? undefined : { owner, members: without(change.user) };
+      return { signer: owner, roster, key: "rotate" };
+    }
     case "hand-over":
       return { signer: owner, roster: crown(find(change.to)), key: "keep" };
     case "rekey":
@@ -344,12 +348,9 @@ function transitionOf(membership: Membership | undefined, change: MembershipChan
   const holders = [roster.owner, ...roster.members];
   const holderIds = new Set(holders.map((holder) => holder.id));
   const departed = [membership.owner, ...membership.members].some((user) => !holderIds.has(user.id));
-  const carries =
-    key === "keep"
-      ? null
-      : key === "rotate"
-        ? { recipients: holders, sealed: membership.key }
-        : { recipients: [key.share], sealed: null };
+  let carries: Next["carries"] = null;
+  if (key === "rotate") carries = { recipients: holders, sealed: membership.key };
+  else if (key !== "keep") carries = { recipients: [key.share], sealed: null };
   const number = rotates ? membership.key + 1 : membership.key;
   return { signer, next: { ...roster, key: number, rekeyOwed: !rotates && departed, carries } };
 }
@@ -387,7 +388,7 @@ async function write(
   return { entry: await signEntry(entry, signing), key };
 }
 
-/** The longest-standing Editor, or else the longest-standing Reader (M17). */
+/** The longest-standing Editor, or else the longest-standing Reader. */
 function successorOf(members: readonly Member[]): string | null {
   return (members.find((member) => member.role === "editor") ?? members[0])?.id ?? null;
 }
