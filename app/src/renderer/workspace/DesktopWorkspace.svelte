@@ -7,6 +7,7 @@
   import { createOpenNotes } from "../open-notes";
   import { createSpaceSearch } from "../space-search";
   import {
+    canSplitPane,
     computeLayoutGeometry,
     dropZoneAt,
     SPLIT_DEFAULT_RATIO,
@@ -139,12 +140,16 @@
     const isTab = types?.includes(tabMime) && draggingTab !== undefined;
     const isNote = types?.includes(noteMime) && draggingNoteId !== undefined;
     if (!isTab && !isNote) return;
-    const zone = dropZoneAt(event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY);
+    let zone = dropZoneAt(event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY);
+    if (zone !== "center" && !canSplitPane(workspace.tabs.layout, paneId)) {
+      zone = "center";
+    }
     if (isTab && draggingTab?.paneId === paneId && zone === "center") {
       if (dropPreview?.paneId === paneId) dropPreview = undefined;
       return;
     }
     event.preventDefault();
+    event.stopPropagation();
     if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
     if (dropPreview?.paneId !== paneId || dropPreview.zone !== zone) {
       dropPreview = { paneId, zone };
@@ -156,8 +161,12 @@
     const isTab = types?.includes(tabMime) && draggingTab !== undefined;
     const isNote = types?.includes(noteMime) && draggingNoteId !== undefined;
     if (!isTab && !isNote) return;
-    const zone = dropZoneAt(event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY);
+    let zone = dropZoneAt(event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY);
+    if (zone !== "center" && !canSplitPane(workspace.tabs.layout, paneId)) {
+      zone = "center";
+    }
     event.preventDefault();
+    event.stopPropagation();
     const tab = draggingTab;
     const noteId = draggingNoteId;
     clearDragState();
@@ -175,6 +184,20 @@
         workspace.tabs.splitWithNote(noteId, paneId, zone);
       }
     }
+  }
+
+  function toggleSplitAndFocus(): void {
+    const wasSplit = workspace.tabs.isSplit;
+    const survivingPane = document.getElementById(`split-pane-${workspace.tabs.activePaneId}`);
+    const keepFocus =
+      wasSplit &&
+      !showOverview &&
+      document.activeElement instanceof HTMLElement &&
+      survivingPane?.contains(document.activeElement) === true &&
+      document.activeElement.closest(".note-sheet") !== null;
+    setOverview(undefined);
+    workspace.tabs.toggleSplit();
+    if (!keepFocus) void tick().then(() => activeEditor()?.focusBody());
   }
 
   const activeSpaceId = $derived(workspace.active?.space.id);
@@ -346,9 +369,7 @@
     }
     if (plainMod && event.key === "\\" && workspace.active !== undefined && workspace.items.notes.length > 0) {
       event.preventDefault();
-      setOverview(undefined);
-      workspace.tabs.toggleSplit();
-      void tick().then(() => activeEditor()?.focusBody());
+      toggleSplitAndFocus();
       return;
     }
     const inText =
@@ -751,13 +772,7 @@
                       workspace.tabs.insertNote(noteId, pane.id, toGap);
                     }}
                     onsplit={(index, edge) => workspace.tabs.splitWithTab(pane.id, index, pane.id, edge)}
-                    ontogglesplit={!splitOpen || isTopRight
-                      ? () => {
-                          setOverview(undefined);
-                          workspace.tabs.toggleSplit();
-                          void tick().then(() => activeEditor()?.focusBody());
-                        }
-                      : undefined}
+                    ontogglesplit={!splitOpen || isTopRight ? toggleSplitAndFocus : undefined}
                   />
                 {/if}
               </div>
@@ -765,14 +780,14 @@
                 class="sheet"
                 class:joined={hasNotes && paneStrip.active === 0 && (!isTopLeft || workspace.sidebar.open)}
                 role="presentation"
-                ondragover={(event) => handlePaneDragOver(event, pane.id)}
+                ondragovercapture={(event) => handlePaneDragOver(event, pane.id)}
                 ondragleave={(event) => {
                   const into = event.relatedTarget;
                   if (!(into instanceof Node && event.currentTarget.contains(into))) {
                     if (dropPreview?.paneId === pane.id) dropPreview = undefined;
                   }
                 }}
-                ondrop={(event) => handlePaneDrop(event, pane.id, paneStrip.tabs.length)}
+                ondropcapture={(event) => handlePaneDrop(event, pane.id, paneStrip.tabs.length)}
               >
                 {#if isTopLeft}{@render alertBanner()}{/if}
                 {@render paneContent(pane.id, paneLabel)}
@@ -878,17 +893,32 @@
                 setOverview(undefined);
                 workspace.tabs.splitWithTab(overviewPaneId, index, overviewPaneId, edge);
               }}
-              ontogglesplit={() => {
-                setOverview(undefined);
-                workspace.tabs.toggleSplit();
-                void tick().then(() => activeEditor()?.focusBody());
-              }}
+              ontogglesplit={toggleSplitAndFocus}
             />
           {/if}
         </div>
 
-        <div class="sheet">
+        {@const overviewDrop = dropPreview?.paneId === overviewPaneId ? dropPreview.zone : undefined}
+        <div
+          class="sheet"
+          role="presentation"
+          ondragovercapture={(event) => handlePaneDragOver(event, overviewPaneId)}
+          ondragleave={(event) => {
+            const into = event.relatedTarget;
+            if (!(into instanceof Node && event.currentTarget.contains(into))) {
+              if (dropPreview?.paneId === overviewPaneId) dropPreview = undefined;
+            }
+          }}
+          ondropcapture={(event) => handlePaneDrop(event, overviewPaneId, workspace.tabs.strip.tabs.length)}
+        >
           {@render alertBanner()}
+          {#if overviewDrop !== undefined}
+            <div class="split-drop-preview zone-{overviewDrop}" aria-hidden="true">
+              <span>
+                {overviewDrop === "center" && draggingTab !== undefined ? "Move here" : dropLabels[overviewDrop]}
+              </span>
+            </div>
+          {/if}
 
           <nav class="crumb-row" aria-label="Page path">
             <div class="history">

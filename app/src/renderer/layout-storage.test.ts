@@ -84,4 +84,24 @@ describe("layout-storage", () => {
     });
     expect(parsed.collapsedFolders).toEqual({ s1: ["f1"] });
   });
+
+  it("folds over-deep persisted trees into a pane instead of discarding the Space", () => {
+    let deep: Record<string, unknown> = { kind: "pane", strip: { tabs: ["n-leaf"], active: 0 } };
+    for (let i = 0; i < 6; i++) {
+      deep = {
+        kind: "split",
+        direction: "row",
+        ratio: 0.5,
+        first: { kind: "pane", strip: { tabs: [`n-${i}`], active: 0 } },
+        second: deep,
+      };
+    }
+    const parsed = parsePersistedLayout(JSON.stringify({ spaces: { s1: { root: deep, activePath: [] } } }));
+    expect(parsed.spaces.s1).toBeDefined();
+    if (parsed.spaces.s1 === undefined) return;
+    const restored = deserializeSpaceLayout(parsed.spaces.s1);
+    const notes = allPanes(restored.root).flatMap((pane) => tabNotes(pane.strip));
+    expect(notes).toContain("n-leaf");
+    expect(notes).toContain("n-0");
+  });
 });

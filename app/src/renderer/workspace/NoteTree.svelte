@@ -214,15 +214,15 @@
     return true;
   }
 
-  function handleDragStart(event: DragEvent, item: TreeItem, label: string): void {
+  function handleDragStart(event: DragEvent, item: TreeItem): void {
     if (!canEdit && item.kind !== "note") return;
     dragging = item;
     menu = undefined;
     if (item.kind === "note") ondragnote?.(item.id);
     if (event.dataTransfer) {
       event.dataTransfer.effectAllowed = "move";
-      event.dataTransfer.setData("text/plain", label);
       if (item.kind === "note") event.dataTransfer.setData(noteMime, item.id);
+      else event.dataTransfer.setData("application/x-jukpo-folder", item.id);
     }
   }
 
@@ -453,7 +453,7 @@
               class:drop-target={dropTarget === folder.id}
               aria-current={openFolderId === folder.id ? "page" : undefined}
               draggable={canEdit}
-              ondragstart={(event) => handleDragStart(event, { kind: "folder", id: folder.id }, folder.name)}
+              ondragstart={(event) => handleDragStart(event, { kind: "folder", id: folder.id })}
               ondragend={handleDragEnd}
               onclick={() => {
                 if (onopenfolder === undefined) {
@@ -518,7 +518,7 @@
             class:open={note.id === openNoteId}
             aria-current={note.id === openNoteId ? "page" : undefined}
             draggable={true}
-            ondragstart={(event) => handleDragStart(event, { kind: "note", id: note.id }, title)}
+            ondragstart={(event) => handleDragStart(event, { kind: "note", id: note.id })}
             ondragend={handleDragEnd}
             onclick={(event) => {
               pickedFolderId = null;

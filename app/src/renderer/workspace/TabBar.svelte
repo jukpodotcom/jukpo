@@ -183,6 +183,12 @@
           role="tab"
           aria-selected={selected}
           title={label}
+          onpointerdown={(event) => {
+            if (event.button === 1) {
+              event.preventDefault();
+              event.stopPropagation();
+            }
+          }}
           onclick={() => onselect(index)}
           onauxclick={(event) => {
             if (event.button === 1) onclose(index);
@@ -193,7 +199,16 @@
           {/if}
           <span class="tab-label">{label}</span>
         </button>
-        <button type="button" class="close" aria-label="Close {label}" onclick={() => onclose(index)}>
+        <button
+          type="button"
+          class="close"
+          aria-label="Close {label}"
+          onpointerdown={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+          onclick={() => onclose(index)}
+        >
           <Icon name="close" />
         </button>
         {#if dropGap === tabs.tabs.length && index === tabs.tabs.length - 1}

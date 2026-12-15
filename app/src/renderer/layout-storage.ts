@@ -7,6 +7,7 @@ import {
   paneIdAtPath,
   pathToPane,
   SPLIT_DEFAULT_RATIO,
+  SPLIT_MAX_DEPTH,
   type LayoutNode,
   type SpaceLayout,
   type SplitDirection,
@@ -14,7 +15,6 @@ import {
 import { emptyTabs, tabNoteId, type TabStrip } from "./tabs";
 
 const storageKey = "jukpo.workspace-layout.v2";
-const maxSplitDepth = 8;
 
 export type PersistedStrip = {
   readonly tabs: readonly (string | null)[];
@@ -105,13 +105,36 @@ function parseStrip(value: unknown): PersistedStrip | undefined {
   return { tabs, active: Math.max(0, Math.min(rawActive, tabs.length - 1)) };
 }
 
+function collectTabs(value: unknown, out: (string | null)[], limit = 64): void {
+  if (out.length >= limit || !isRecord(value)) return;
+  if (value.kind === "pane") {
+    const strip = parseStrip(value.strip);
+    if (strip !== undefined) {
+      for (const tab of strip.tabs) {
+        if (out.length >= limit) break;
+        out.push(tab);
+      }
+    }
+    return;
+  }
+  if (value.kind === "split") {
+    collectTabs(value.first, out, limit);
+    collectTabs(value.second, out, limit);
+  }
+}
+
 function parseLayoutNode(value: unknown, depth: number): PersistedLayoutNode | undefined {
-  if (depth > maxSplitDepth || !isRecord(value)) return undefined;
+  if (!isRecord(value)) return undefined;
   if (value.kind === "pane") {
     const strip = parseStrip(value.strip);
     return strip === undefined ? undefined : { kind: "pane", strip };
   }
   if (value.kind === "split") {
+    if (depth >= SPLIT_MAX_DEPTH) {
+      const merged: (string | null)[] = [];
+      collectTabs(value, merged);
+      return merged.length > 0 ? { kind: "pane", strip: { tabs: merged, active: 0 } } : undefined;
+    }
     const direction: SplitDirection | undefined =
       value.direction === "row" || value.direction === "column" ? value.direction : undefined;
     if (direction === undefined) return undefined;
@@ -130,7 +153,7 @@ function parseActivePath(value: unknown): readonly (0 | 1)[] {
   for (const step of value) {
     if (step === 0 || step === 1) path.push(step);
     else break;
-    if (path.length >= maxSplitDepth) break;
+    if (path.length >= SPLIT_MAX_DEPTH) break;
   }
   return path;
 }

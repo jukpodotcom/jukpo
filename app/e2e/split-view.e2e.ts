@@ -93,6 +93,14 @@ test.describe("Desktop split view and persisted layout (S3.6)", () => {
         const pane3 = page.locator('[data-pane="pane-3"]');
         await expect(pane3).toBeVisible();
         await expect(pane3.getByLabel("Page title")).toHaveValue("Gamma");
+        // Sidebar drag onto a pane must not insert the dragged Page title into the target editor body.
+        await expect(pane2.locator(".ProseMirror")).not.toContainText("Gamma");
+
+        // Closing an inactive pane must keep the currently active pane (Alpha) active.
+        await pane1.getByLabel("Page title").click();
+        await pane3.getByRole("button", { name: "Close Gamma" }).click();
+        await expect(pane3).toHaveCount(0);
+        await expect(pane1.getByLabel("Page title")).toBeFocused();
 
         // Resize the vertical split divider with keyboard.
         const divider = page.getByRole("separator", { name: "Resize split view" });
@@ -103,10 +111,7 @@ test.describe("Desktop split view and persisted layout (S3.6)", () => {
         await page.keyboard.press("ArrowRight");
         await expect(divider).toHaveAttribute("aria-valuenow", "60");
 
-        // Close Gamma's pane, collapse Research folder, and verify tab context menu 4-way split options.
-        await pane3.getByRole("button", { name: "Close Gamma" }).click();
-        await expect(pane3).toHaveCount(0);
-
+        // Collapse Research folder, and verify tab context menu 4-way split options.
         const collapseBtn = sidebar.getByRole("button", { name: "Collapse Research" });
         await collapseBtn.click();
         await expect(sidebar.getByRole("button", { name: "Expand Research" })).toBeVisible();

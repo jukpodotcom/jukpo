@@ -75,6 +75,7 @@ export type LayoutGeometry = {
 export const SPLIT_MIN_RATIO = 0.25;
 export const SPLIT_DEFAULT_RATIO = 0.5;
 export const SPLIT_MAX_RATIO = 0.75;
+export const SPLIT_MAX_DEPTH = 3;
 
 let nextNodeId = 1;
 
@@ -232,9 +233,14 @@ function collapsePane(layout: SpaceLayout, paneId: PaneId): SpaceLayout {
   return { root: removed.node, activePaneId };
 }
 
+export function canSplitPane(layout: SpaceLayout, paneId: PaneId): boolean {
+  const path = pathToPane(layout.root, paneId);
+  return path !== undefined && path.length < SPLIT_MAX_DEPTH;
+}
+
 /** Splits `targetPaneId` along `edge`, placing a new pane with `newStrip` there and focusing it. */
 export function splitPane(layout: SpaceLayout, targetPaneId: PaneId, edge: SplitEdge, newStrip: TabStrip): SpaceLayout {
-  if (findPane(layout.root, targetPaneId) === undefined) return layout;
+  if (!canSplitPane(layout, targetPaneId)) return layout;
   const created = createPaneLeaf(newStrip);
   const direction: SplitDirection = edge === "left" || edge === "right" ? "row" : "column";
   const newFirst = edge === "left" || edge === "top";
@@ -277,7 +283,7 @@ export function splitWithTab(
   edge: SplitEdge,
 ): SpaceLayout {
   const source = findPane(layout.root, fromPaneId);
-  if (source === undefined || findPane(layout.root, targetPaneId) === undefined) return layout;
+  if (source === undefined || !canSplitPane(layout, targetPaneId)) return layout;
   const moved = source.strip.tabs[fromIndex];
   if (moved === undefined) return layout;
 
@@ -405,9 +411,10 @@ export function stepHistoryInPane(
 function pruneNode(node: LayoutNode, validNoteIds: ReadonlySet<string>): LayoutNode | undefined {
   if (node.kind === "pane") {
     const hadLiveNote = node.strip.tabs.some((tab) => tabNoteId(tab) !== null);
+    const hadBlankTab = node.strip.tabs.some((tab) => tabNoteId(tab) === null);
     const pruned = pruneMissingNotes(node.strip, validNoteIds);
     const emptiedByPrune =
-      hadLiveNote && pruned.tabs.length === 1 && tabNoteId(pruned.tabs[0] ?? emptyHistory()) === null;
+      hadLiveNote && !hadBlankTab && pruned.tabs.length === 1 && tabNoteId(pruned.tabs[0] ?? emptyHistory()) === null;
     if (emptiedByPrune) return undefined;
     return pruned === node.strip ? node : { ...node, strip: pruned };
   }

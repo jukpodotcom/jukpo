@@ -168,5 +168,23 @@ describe("split-layout", () => {
     expect(isSplit(pruned)).toBe(false);
     expect(pruned.activePaneId).toBe(rightId);
     expect(tabNotes(activeStrip(pruned))).toEqual(["n2", null]);
+
+    // A split pane with a deleted note AND a deliberate blank tab keeps its pane and blank tab.
+    let withBlank = openInPane(singlePaneLayout(), "n1");
+    withBlank = splitWithNote(withBlank, "n2", withBlank.activePaneId, "right");
+    withBlank = addTabInPane(withBlank, withBlank.activePaneId);
+    const blankPaneId = withBlank.activePaneId;
+    const prunedWithBlank = pruneLayoutNotes(withBlank, new Set(["n1"]));
+    expect(isSplit(prunedWithBlank)).toBe(true);
+    expect(tabNotes(stripFor(prunedWithBlank, blankPaneId))).toEqual([null]);
+  });
+
+  it("enforces SPLIT_MAX_DEPTH so deeply nested splits cannot exceed the persisted depth cap", () => {
+    let layout = openInPane(singlePaneLayout(), "n0");
+    for (let i = 1; i <= 6; i++) {
+      layout = splitWithNote(layout, `n${i}`, layout.activePaneId, i % 2 === 1 ? "right" : "bottom");
+    }
+    // Depth cap of 3 stops after 3 consecutive splits on the newest pane (4 panes total).
+    expect(allPanes(layout.root)).toHaveLength(4);
   });
 });
