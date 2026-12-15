@@ -6,6 +6,7 @@
     defaultPropertyValue,
     normalizePropertyKey,
     propertyTypes,
+    rankTags,
     type NoteProperty,
     type PropertyType,
     type PropertyValue,
@@ -24,6 +25,7 @@
     selfNoteId,
     canEdit,
     listKeys,
+    listTags,
     onset,
     onrename,
     ondelete,
@@ -35,6 +37,7 @@
     selfNoteId: string;
     canEdit: boolean;
     listKeys?: () => Promise<PropertyKeySuggestion[]>;
+    listTags?: () => Promise<string[]>;
     onset: (key: string, value: PropertyValue) => void;
     onrename: (oldKey: string, newKey: string) => boolean;
     ondelete: (key: string) => void;
@@ -74,6 +77,9 @@
   let numberDrafts = $state<Record<string, string>>({});
   let spaceSuggestions = $state.raw<PropertyKeySuggestion[]>([]);
   let suggestionSeq = 0;
+  let spaceTags = $state.raw<string[]>([]);
+  let tagSeq = 0;
+  let focusedTagKey = $state<string | undefined>(undefined);
   let menuTarget = $state.raw<{ key: string; at: { x: number; y: number }; trigger: HTMLElement } | undefined>(
     undefined,
   );
@@ -256,6 +262,26 @@
     chipDrafts[prop.key] = "";
   }
 
+  function loadSpaceTags(): void {
+    if (listTags === undefined) return;
+    const seq = ++tagSeq;
+    void listTags()
+      .then((tags) => {
+        if (seq === tagSeq) spaceTags = tags;
+      })
+      .catch(() => {});
+  }
+
+  function matchingTagsFor(prop: Extract<NoteProperty, { type: "tags" }>): string[] {
+    return rankTags(chipDrafts[prop.key] ?? "", spaceTags, { limit: 6, exclude: prop.value });
+  }
+
+  function pickTagSuggestion(prop: Extract<NoteProperty, { type: "tags" }>, tag: string): void {
+    onset(prop.key, { type: "tags", value: [...prop.value, tag] });
+    chipDrafts[prop.key] = "";
+    focusRowControl(prop.key, ".chip-input");
+  }
+
   function removeChip(prop: Extract<NoteProperty, { type: "list" | "tags" }>, index: number): void {
     onset(prop.key, { type: prop.type, value: prop.value.filter((_, i) => i !== index) });
   }
@@ -381,7 +407,15 @@
                       }}
                     />
                   {:else if prop.type === "list" || prop.type === "tags"}
-                    <div class="prop-chips">
+                    <div
+                      class="prop-chips"
+                      onfocusout={(event) => {
+                        const next = event.relatedTarget;
+                        if (next instanceof Node && event.currentTarget.contains(next)) return;
+                        addChip(prop);
+                        if (focusedTagKey === prop.key) focusedTagKey = undefined;
+                      }}
+                    >
                       {#each prop.value as item, idx (`${item}:${idx}`)}
                         <span class="prop-chip" class:tag={prop.type === "tags"}>
                           <span>{prop.type === "tags" ? `#${item}` : item}</span>
@@ -404,6 +438,12 @@
                           aria-label="Add to {prop.key}"
                           placeholder={prop.value.length === 0 ? (prop.type === "tags" ? "Add tag…" : "Add item…") : ""}
                           value={chipDrafts[prop.key] ?? ""}
+                          onfocus={() => {
+                            if (prop.type === "tags") {
+                              focusedTagKey = prop.key;
+                              loadSpaceTags();
+                            }
+                          }}
                           oninput={(event) => (chipDrafts[prop.key] = event.currentTarget.value)}
                           onkeydown={(event) => {
                             if (event.key === "Enter" || (prop.type === "tags" && event.key === ",")) {
@@ -417,10 +457,26 @@
                               removeChip(prop, prop.value.length - 1);
                             }
                           }}
-                          onblur={() => addChip(prop)}
                         />
                       {:else if prop.value.length === 0}
                         <span class="prop-empty">Empty</span>
+                      {/if}
+                      {#if canEdit && prop.type === "tags" && focusedTagKey === prop.key}
+                        {@const tagChoices = matchingTagsFor(prop)}
+                        {#if tagChoices.length > 0}
+                          <div class="tag-suggestions" role="group" aria-label="Tag suggestions">
+                            {#each tagChoices as tag (tag)}
+                              <button
+                                type="button"
+                                class="suggestion-chip"
+                                onpointerdown={(event) => event.preventDefault()}
+                                onclick={() => pickTagSuggestion(prop, tag)}
+                              >
+                                #{tag}
+                              </button>
+                            {/each}
+                          </div>
+                        {/if}
                       {/if}
                     </div>
                   {:else if prop.type === "page"}
@@ -947,11 +1003,16 @@
     color: var(--ember-text);
   }
 
-  .suggestions {
+  .suggestions,
+  .tag-suggestions {
     flex-basis: 100%;
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
+  }
+
+  .tag-suggestions {
+    padding-top: 2px;
   }
 
   .suggestion-chip {
@@ -1030,7 +1091,7 @@
     min-width: 44px;
     min-height: 44px;
     justify-content: center;
-    margin-left: -10px;
+    margin-left: -12px;
   }
 
   .properties.mobile .prop-check input {
@@ -1044,7 +1105,8 @@
     font-size: 16px;
   }
 
-  .properties.mobile .prop-page-link {
+  .properties.mobile .prop-page-link,
+  .properties.mobile .suggestion-chip {
     min-height: 36px;
     padding: 6px 10px;
     font-size: 14px;

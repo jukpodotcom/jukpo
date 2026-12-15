@@ -193,6 +193,11 @@ function registerBridge(bridge: IpcBridge, window: BrowserWindow): void {
         ),
       listTrash: (spaceId) => bridge.workspace.listTrash(parse(spaceId, isNonEmptyString)),
       listPropertyKeys: (spaceId) => bridge.workspace.listPropertyKeys(parse(spaceId, isNonEmptyString)),
+      listTags: (spaceId, excludeNoteId) =>
+        bridge.workspace.listTags(
+          parse(spaceId, isNonEmptyString),
+          excludeNoteId === undefined ? undefined : parse(excludeNoteId, isNonEmptyString),
+        ),
       restoreItem: (accountId, spaceId, item) =>
         bridge.workspace.restoreItem(
           parse(accountId, isNonEmptyString),

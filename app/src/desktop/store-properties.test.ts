@@ -154,7 +154,7 @@ describe("note_properties SQLite projection", () => {
 
       const upgraded = await openStore(createDesktopSqlDriver(dbPath));
       try {
-        expect(STORE_SCHEMA_VERSION).toBe(8);
+        expect(STORE_SCHEMA_VERSION).toBe(9);
         expect(await upgraded.notes.properties(spaceId)).toEqual([
           { noteId: page.id, key: "count", type: "number", value: 7 },
           { noteId: page.id, key: "related", type: "page", value: target.id },
@@ -202,6 +202,54 @@ describe("note_properties SQLite projection", () => {
       ]);
     } finally {
       await store.close();
+    }
+  });
+});
+
+describe("note_tags SQLite projection", () => {
+  test("indexes combined frontmatter and inline #tags and backfills note_tags on v8 -> v9 migration", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "jukpo-tags-mig-"));
+    const dbPath = join(dir, "jukpo.sqlite");
+    try {
+      const store = await openStore(createDesktopSqlDriver(dbPath));
+      const { accountId, spaceId } = await seedSpace(store);
+      const p1 = await store.notes.create(accountId, spaceId, { title: "One" });
+      await store.notes.saveLocalUpdate(
+        accountId,
+        spaceId,
+        p1.id,
+        editNote(p1.state ?? emptyNoteState, (doc) => {
+          doc.setProperty("tags", { type: "tags", value: ["Fieldwork"] });
+          doc.blocks = [{ type: "paragraph", content: [{ type: "text", text: "Plan #todo and #alpine" }] }];
+        }),
+      );
+      const p2 = await store.notes.create(accountId, spaceId, { title: "Two" });
+      await store.notes.saveLocalUpdate(
+        accountId,
+        spaceId,
+        p2.id,
+        editNote(p2.state ?? emptyNoteState, (doc) => {
+          doc.blocks = [{ type: "paragraph", content: [{ type: "text", text: "Also #todo and #fieldwork" }] }];
+        }),
+      );
+      expect(await store.notes.tags(spaceId)).toEqual(["Fieldwork", "todo", "alpine"]);
+      expect(await store.notes.tags(spaceId, p1.id)).toEqual(["fieldwork", "todo"]);
+      await store.close();
+
+      // Simulate a v8 database without note_tags.
+      const raw = createDesktopSqlDriver(dbPath);
+      await raw.execute("drop table note_tags");
+      await raw.execute("pragma user_version = 8");
+      await raw.close();
+
+      const upgraded = await openStore(createDesktopSqlDriver(dbPath));
+      try {
+        expect(await upgraded.notes.tags(spaceId)).toEqual(["Fieldwork", "todo", "alpine"]);
+      } finally {
+        await upgraded.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

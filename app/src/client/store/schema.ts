@@ -4,10 +4,11 @@ import { SpaceTree, type NoteStates } from "@jukpo/core/space-tree";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 import { indexNoteReferencesTx } from "./note-references";
 import { indexAllNotePropertiesTx } from "./note-properties";
+import { indexAllNoteTagsTx } from "./note-tags";
 import { indexAllNoteTasksTx } from "./note-tasks";
 import { createSearchIndexTx } from "./search";
 
-export const STORE_SCHEMA_VERSION = 8;
+export const STORE_SCHEMA_VERSION = 9;
 
 const v1Statements: readonly string[] = [
   `create table if not exists accounts (
@@ -228,6 +229,19 @@ const v8Statements: readonly string[] = [
   `create index if not exists note_properties_space_key_idx on note_properties (space_id, key, type)`,
 ];
 
+// Materialized Page tags (`tags` property + inline `#tags`) for Space-wide autocomplete and Bases `file.tags`.
+const v9Statements: readonly string[] = [
+  `create table if not exists note_tags (
+    space_id text not null,
+    note_id text not null,
+    tag text not null,
+    primary key (space_id, note_id, tag),
+    foreign key (space_id, note_id) references notes (space_id, id) on delete cascade
+  ) strict`,
+
+  `create index if not exists note_tags_space_tag_idx on note_tags (space_id, tag)`,
+];
+
 const migrations: readonly (readonly string[])[] = [
   v1Statements,
   v2Statements,
@@ -237,6 +251,7 @@ const migrations: readonly (readonly string[])[] = [
   v6Statements,
   v7Statements,
   v8Statements,
+  v9Statements,
 ];
 
 export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
@@ -280,6 +295,7 @@ export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
     }
     if (version < 7) await backfillTrashItemsTx(tx);
     if (version < 8) await indexAllNotePropertiesTx(tx);
+    if (version < 9) await indexAllNoteTagsTx(tx);
     await tx.execute(`pragma user_version = ${STORE_SCHEMA_VERSION}`);
   });
 }

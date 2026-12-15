@@ -11,6 +11,7 @@ import {
   storeNotePropertiesTx,
   type StoredNoteProperty,
 } from "./note-properties";
+import { dropNoteTagsTx, listSpaceTags, storeNoteTagsTx } from "./note-tags";
 import { dropNoteReferencesTx, storeNoteReferencesTx, type ReferenceChanges } from "./note-references";
 import { dropNoteTasksTx, listSpaceTasks, reindexTaskLinksTx, storeNoteTasksTx, type StoredTask } from "./note-tasks";
 import { enqueueChangeTx } from "./outbox";
@@ -66,6 +67,8 @@ export type NotesStore = {
   properties(spaceId: string): Promise<StoredNoteProperty[]>;
   /** Distinct property keys used across live Pages in the Space, with each key's most common type. */
   propertyKeys(spaceId: string): Promise<PropertyKeySuggestion[]>;
+  /** Distinct tags across live Pages in the Space (frontmatter + inline), ordered by total uses. */
+  tags(spaceId: string, excludeNoteId?: string): Promise<string[]>;
   /** Most recently updated Pages across all Spaces held by `accountIds`, deduplicated per Page. */
   recentAcrossSpaces(accountIds: readonly string[], limit: number, filter?: RecentPageFilter): Promise<RecentPage[]>;
   saveLocalUpdate(
@@ -198,6 +201,10 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
 
     async propertyKeys(spaceId) {
       return listSpacePropertyKeys(driver, spaceId);
+    },
+
+    async tags(spaceId, excludeNoteId) {
+      return listSpaceTags(driver, spaceId, excludeNoteId);
     },
 
     async recentAcrossSpaces(accountIds, limit, filter = "all") {
@@ -347,6 +354,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
           references = await storeNoteReferencesTx(tx, spaceId, noteId, doc);
           await storeNoteTasksTx(tx, spaceId, noteId, doc);
           await storeNotePropertiesTx(tx, spaceId, noteId, doc);
+          await storeNoteTagsTx(tx, spaceId, noteId, doc);
           if (doc.title !== stringCol(noteRow, "title")) {
             await reindexTaskLinksTx(tx, spaceId, [noteId]);
           }
@@ -426,6 +434,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
               await storeNoteReferencesTx(tx, spaceId, noteId, doc);
               await storeNoteTasksTx(tx, spaceId, noteId, doc);
               await storeNotePropertiesTx(tx, spaceId, noteId, doc);
+              await storeNoteTagsTx(tx, spaceId, noteId, doc);
               if (!existing || title !== stringCol(existing, "title")) {
                 await reindexTaskLinksTx(tx, spaceId, [noteId]);
               }
@@ -526,6 +535,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
         await dropNoteReferencesTx(tx, spaceId, noteId);
         await dropNoteTasksTx(tx, spaceId, noteId);
         await dropNotePropertiesTx(tx, spaceId, noteId);
+        await dropNoteTagsTx(tx, spaceId, noteId);
         await forgetPageTx(tx, spaceId, noteId);
       });
     },

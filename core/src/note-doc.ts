@@ -135,6 +135,78 @@ export function convertPropertyValue(
   }
 }
 
+/** One inline `#tag` occurrence found inside plain text. */
+export type InlineTagMatch = {
+  /** Normalized tag name without the leading `#`. */
+  tag: string;
+  /** Start offset of the `#` character in the input string. */
+  start: number;
+  /** End offset (exclusive) of the tag in the input string. */
+  end: number;
+};
+
+const inlineTagPattern = /(^|[\s([{])#((?:[\p{L}\p{M}\p{N}\p{Extended_Pictographic}_/-]|\u200d|\ufe0f)+)/gu;
+const hasTagContent = /[\p{L}\p{Extended_Pictographic}_]/u;
+
+/**
+ * Case-folds and NFC-normalizes a tag for case-insensitive comparison across Unicode scripts (e.g. `σ`/`ς`/`Σ`).
+ * Note: upper-then-lower folding also folds `ß` to `ss`, which is slightly stricter than Obsidian's `toLowerCase()`.
+ */
+export function foldTag(tag: string): string {
+  return tag.normalize("NFC").toUpperCase().toLowerCase();
+}
+
+/** Returns true when `raw` (without leading `#`) is a valid single inline `#tag` token. */
+export function isValidInlineTag(raw: string): boolean {
+  const clean = raw.normalize("NFC");
+  if (clean.length === 0) return false;
+  const matches = findInlineTags(`#${clean}`);
+  return matches.length === 1 && matches[0]?.start === 0 && matches[0].end === clean.length + 1;
+}
+
+/** Ranks `existingTags` matching `query` (prefix first, then substring), preserving caller order within each tier. */
+export function rankTags(
+  query: string,
+  existingTags: readonly string[],
+  options?: { limit?: number; exclude?: readonly string[] },
+): string[] {
+  const foldedQuery = foldTag(query.trim().replace(/^#+/, ""));
+  const excluded = new Set((options?.exclude ?? []).map(foldTag));
+  const seen = new Set<string>();
+  const prefix: string[] = [];
+  const contains: string[] = [];
+
+  for (const tag of existingTags) {
+    const folded = foldTag(tag);
+    if (excluded.has(folded) || seen.has(folded)) continue;
+    seen.add(folded);
+    if (foldedQuery.length === 0 || folded.startsWith(foldedQuery)) {
+      prefix.push(tag);
+    } else if (folded.includes(foldedQuery)) {
+      contains.push(tag);
+    }
+  }
+
+  const combined = [...prefix, ...contains];
+  return options?.limit === undefined ? combined : combined.slice(0, options.limit);
+}
+
+/** Finds Obsidian-compatible inline `#tags` in `text`, ignoring numeric-only tokens like `#123`. */
+export function findInlineTags(text: string): InlineTagMatch[] {
+  const matches: InlineTagMatch[] = [];
+  inlineTagPattern.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = inlineTagPattern.exec(text)) !== null) {
+    const prefix = match[1] ?? "";
+    const rawTag = match[2] ?? "";
+    const rawClean = rawTag.replace(/\/+$/, "");
+    if (rawClean.length === 0 || rawClean.startsWith("/") || !hasTagContent.test(rawClean)) continue;
+    const start = match.index + prefix.length;
+    matches.push({ tag: rawClean.normalize("NFC"), start, end: start + 1 + rawClean.length });
+  }
+  return matches;
+}
+
 /** Validates and trims a property key for YAML frontmatter compatibility; returns undefined if invalid. */
 export function normalizePropertyKey(raw: string): string | undefined {
   const key = raw.trim().normalize("NFC");
@@ -201,6 +273,43 @@ export class NoteDoc {
       if (prop.type === "page" && prop.value !== null) ids.add(prop.value);
     }
     return ids;
+  }
+
+  /** Distinct tags stored in `tags`-typed Page properties, deduplicated case-insensitively. */
+  get propertyTags(): string[] {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const prop of this.properties) {
+      if (prop.type !== "tags") continue;
+      for (const tag of prop.value) {
+        const folded = foldTag(tag);
+        if (seen.has(folded)) continue;
+        seen.add(folded);
+        out.push(tag);
+      }
+    }
+    return out;
+  }
+
+  /** Distinct inline `#tags` written in the body outside code blocks, inline code, and links. */
+  get inlineTags(): string[] {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    collectInlineTags(this.body, seen, out);
+    return out;
+  }
+
+  /** Combined distinct tags from `tags` properties and inline `#tags`, deduplicated case-insensitively. */
+  get allTags(): string[] {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const tag of [...this.propertyTags, ...this.inlineTags]) {
+      const folded = foldTag(tag);
+      if (seen.has(folded)) continue;
+      seen.add(folded);
+      out.push(tag);
+    }
+    return out;
   }
 
   /** All valid structured properties on this Page, sorted deterministically by key. */
@@ -388,6 +497,50 @@ export class NoteDoc {
   #propertiesMap(): Y.Map<unknown> {
     return this.#doc.getMap("properties");
   }
+}
+
+function collectInlineTags(node: Y.XmlFragment | Y.XmlElement, seen: Set<string>, out: string[]): void {
+  let plainRun = "";
+  const flush = () => {
+    if (plainRun.length === 0) return;
+    for (const match of findInlineTags(plainRun)) {
+      const folded = foldTag(match.tag);
+      if (seen.has(folded)) continue;
+      seen.add(folded);
+      out.push(match.tag);
+    }
+    plainRun = "";
+  };
+
+  for (const child of node.toArray()) {
+    if (child instanceof Y.XmlText) {
+      const delta: { insert: unknown; attributes?: Record<string, unknown> }[] = child.toDelta();
+      for (const { insert, attributes = {} } of delta) {
+        if (typeof insert !== "string") {
+          plainRun += "\ufffc";
+          continue;
+        }
+        const excluded = Object.keys(attributes).some((name) => {
+          const mark = name.replace(overlappingMarkSuffix, "");
+          return mark === "code" || mark === "link";
+        });
+        plainRun += excluded ? "\ufffc" : insert;
+      }
+    } else if (child instanceof Y.XmlElement) {
+      if (child.nodeName === "codeBlock") {
+        flush();
+      } else if (child.nodeName === "hardBreak") {
+        plainRun += "\n";
+      } else if (child.length === 0) {
+        // Inline leaf element (e.g. noteMention): blocks `^` so `[[Page]]#x` is not a tag.
+        plainRun += "\ufffc";
+      } else {
+        flush();
+        collectInlineTags(child, seen, out);
+      }
+    }
+  }
+  flush();
 }
 
 function toJson(child: Y.XmlElement | Y.XmlText | Y.XmlHook): BlockJson[] {
@@ -584,9 +737,9 @@ function sanitizeTags(raw: readonly string[]): string[] {
   for (const item of raw) {
     const clean = item.trim().replace(/^#+/, "").normalize("NFC");
     if (clean.length === 0) continue;
-    const lower = clean.toLowerCase();
-    if (seen.has(lower)) continue;
-    seen.add(lower);
+    const folded = foldTag(clean);
+    if (seen.has(folded)) continue;
+    seen.add(folded);
     out.push(clean);
   }
   return out;

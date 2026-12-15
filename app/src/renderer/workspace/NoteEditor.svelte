@@ -21,6 +21,7 @@
   import { NoteLinks } from "../editor/note-links";
   import { sanitizePastedHtml } from "../editor/sanitize";
   import { SlashMenu } from "../editor/slash-menu";
+  import { InlineTags } from "../editor/tags";
   import type { OpenNotes } from "../open-notes";
   import type { OpenMode } from "../tabs";
   import { tooltip } from "../tooltip.svelte";
@@ -415,6 +416,10 @@
               sources: () => ({ notes: spaceNotes, self: openedId }),
               render: suggestionRender("Link page"),
             }),
+            InlineTags.configure({
+              loadTags: async () => [...(await bridge.workspace.listTags(spaceId, openedId)), ...doc.propertyTags],
+              render: suggestionRender("Tag"),
+            }),
             Placeholder.configure({
               placeholder: initialEditable
                 ? layout === "desktop"
@@ -688,6 +693,7 @@
           selfNoteId={noteId}
           canEdit={editable}
           listKeys={() => bridge.workspace.listPropertyKeys(spaceId)}
+          listTags={() => bridge.workspace.listTags(spaceId)}
           onset={propertyActions.set}
           onrename={propertyActions.rename}
           ondelete={propertyActions.remove}

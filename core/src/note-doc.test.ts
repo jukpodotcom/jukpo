@@ -6,6 +6,7 @@ import {
   convertPropertyValue,
   defaultPropertyValue,
   emptyNoteState,
+  findInlineTags,
   isPropertyType,
   normalizePropertyKey,
   NoteDoc,
@@ -549,5 +550,44 @@ describe("NoteDoc properties", () => {
     expect(
       convertPropertyValue({ type: "page", value: trip }, "text", (id) => (id === trip ? "Trip" : undefined)),
     ).toEqual({ type: "text", value: "Trip" });
+  });
+
+  it("extracts Obsidian-style inline #tags while ignoring code, links, and numbers", () => {
+    expect(findInlineTags("Check #todo and (#2026/q1) not #123 or foo#bar or # heading")).toEqual([
+      { tag: "todo", start: 6, end: 11 },
+      { tag: "2026/q1", start: 17, end: 25 },
+    ]);
+    // Unicode combining marks, Devanagari, emoji, and raw NFD span lengths are preserved.
+    expect(findInlineTags("#cafe\u0301 #नमस्ते #🍕")).toEqual([
+      { tag: "café", start: 0, end: 6 },
+      { tag: "नमस्ते", start: 7, end: 14 },
+      { tag: "🍕", start: 15, end: 18 },
+    ]);
+
+    const doc = new NoteDoc(emptyNoteState);
+    try {
+      doc.setProperty("tags", { type: "tags", value: ["Fieldwork", "urgent", "οσ"] });
+      doc.blocks = [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "Track #todo and #fieldwork and #ΟΣ and " },
+            { type: "text", text: "#inline-code", marks: [{ type: "code" }] },
+            { type: "text", text: "#aftercode and " },
+            { type: "text", text: "#linked", marks: [{ type: "link", attrs: { href: "https://example.com#linked" } }] },
+            { type: "text", text: "#afterlink plus #2026/q1." },
+            { type: "hardBreak" },
+            { type: "text", text: "#afterbreak " },
+            { type: noteLinkTypes.mention, attrs: { note: trip } },
+            { type: "text", text: "#aftermention" },
+          ],
+        },
+        { type: "codeBlock", content: [{ type: "text", text: "#in-code-block" }] },
+      ];
+      expect(doc.inlineTags).toEqual(["todo", "fieldwork", "ΟΣ", "2026/q1", "afterbreak"]);
+      expect(doc.allTags).toEqual(["Fieldwork", "urgent", "οσ", "todo", "2026/q1", "afterbreak"]);
+    } finally {
+      doc.destroy();
+    }
   });
 });
