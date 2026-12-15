@@ -98,3 +98,30 @@ A **Space**'s optional color hue and **Icon**.
 **Trash**:
 The reversible holding area for deleted **Pages** and **Folders** inside a **Space** before permanent erasure.
 _Avoid_: recycle bin, archive
+
+## Members and roles
+
+**Member**:
+A **User** with access to a **Space**, as its **Owner**, an **Editor**, or a **Reader**.
+_Avoid_: collaborator, participant
+
+**Owner**:
+The one **Member** who signs a **Space**'s **Membership log** and so decides who else belongs to it and in what role.
+_Avoid_: admin (an **Admin** manages a **Server**, not a **Space**)
+
+**Editor**:
+A **Member** who can read and change the **Pages** and **Folders** in a **Space**.
+
+**Reader**:
+A **Member** who can read the **Pages** in a **Space** but cannot change them.
+_Avoid_: viewer
+
+**Successor**:
+The **Member** whom the latest **Membership log** entry names to take over a **Space** if its **Owner** is gone: the longest-standing **Editor**, or else the longest-standing **Reader**.
+
+**Membership log**:
+A **Space**'s append-only, hash-chained list of signed entries that records its **Owner**, **Members**, and keys. The **Server** and every **App** replay it to decide whose changes to accept.
+_Avoid_: access list, ACL
+
+**Key rotation**:
+Replacing a **Space**'s key with a new key wrapped only for its current **Members**, with the old key sealed under the new one so they keep reading history. Removing a **Member** rotates the key, and after a hand-over the new **Owner** must rotate it before any other change.
