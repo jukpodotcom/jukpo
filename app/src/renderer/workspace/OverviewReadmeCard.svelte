@@ -1,5 +1,6 @@
 <!-- Read-only embedded README card with height clamping, auto-expand on focus, and Edit/Open link; shared by Desktop and Mobile overviews. -->
 <script lang="ts">
+  import { tick } from "svelte";
   import type { Bridge, FolderSummary, NoteSummary } from "../../bridge";
   import type { OpenNotes } from "../open-notes";
   import { openModeForEvent, type OpenMode } from "../tabs";
@@ -33,14 +34,15 @@
   } = $props();
 
   const clampPx = $derived(layout === "mobile" ? 120 : 320);
+  const readmeId = $derived(readme.id);
 
-  let bodyEl = $state<HTMLDivElement | undefined>(undefined);
+  let bodyEl = $state<HTMLDivElement | null | undefined>(undefined);
   let collapsed = $state(false);
   let expanded = $state(false);
   let overflows = $state(false);
 
   $effect(() => {
-    void readme.id;
+    void readmeId;
     collapsed = false;
     expanded = false;
   });
@@ -48,7 +50,7 @@
   $effect(() => {
     const el = bodyEl;
     const limit = clampPx;
-    if (el === undefined) {
+    if (el == null) {
       overflows = false;
       return;
     }
@@ -94,10 +96,14 @@
       style:--readme-clamp="{clampPx}px"
       bind:this={bodyEl}
       onfocusin={(event) => {
-        if (!overflows || expanded || bodyEl === undefined) return;
+        if (!overflows || expanded || bodyEl == null) return;
         if (!(event.target instanceof Element)) return;
-        if (event.target.getBoundingClientRect().bottom > bodyEl.getBoundingClientRect().bottom) {
+        const target = event.target;
+        if (target.getBoundingClientRect().bottom > bodyEl.getBoundingClientRect().bottom) {
           expanded = true;
+          void tick().then(() => {
+            if (target.isConnected) target.scrollIntoView({ block: "nearest" });
+          });
         }
       }}
     >

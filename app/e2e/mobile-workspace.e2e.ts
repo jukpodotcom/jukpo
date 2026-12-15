@@ -269,12 +269,18 @@ test.describe("Mobile workspace navigation shell", () => {
       await expect(searchDialog.getByRole("option")).toHaveCount(1);
       await searchDialog.getByRole("button", { name: "Cancel" }).click();
 
-      // Toggle the Folder task from the Space overview and confirm persistence across reload.
+      // Toggle the Folder task from the Space overview; README collapse state stays intact and persists across reload.
       await page.getByRole("button", { name: "Back to Personal" }).click();
+      const readmeToggle = spaceReadme.getByRole("button", { name: "README" });
+      await readmeToggle.click();
+      await expect(readmeToggle).toHaveAttribute("aria-expanded", "false");
       await expect(spaceTasks.getByRole("checkbox", { name: "Pack compass" })).toBeVisible();
       await expect(spaceTasks.getByRole("checkbox", { name: "Check lichen samples" })).toBeVisible();
       await spaceTasks.getByRole("checkbox", { name: "Check lichen samples" }).click();
       await expect(spaceTasks.getByText("1 open")).toBeVisible();
+      await expect(readmeToggle).toHaveAttribute("aria-expanded", "false");
+      await readmeToggle.click();
+      await expect(readmeToggle).toHaveAttribute("aria-expanded", "true");
       await spaceTasks.getByRole("button", { name: "Show 1 completed" }).click();
       await expect(spaceTasks.getByRole("checkbox", { name: "Check lichen samples" })).toBeChecked();
       await page.reload();
