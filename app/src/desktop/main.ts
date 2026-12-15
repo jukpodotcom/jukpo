@@ -111,107 +111,104 @@ function registerBridge(bridge: IpcBridge, window: BrowserWindow): void {
           parse(token, isValidInviteToken),
         ),
     },
-    workspace: {
-      catalog: () => bridge.workspace.catalog(),
-      createSpace: (accountId, name, look) =>
-        bridge.workspace.createSpace(
+    spaces: {
+      catalog: () => bridge.spaces.catalog(),
+      create: (accountId, name, look) =>
+        bridge.spaces.create(
           parse(accountId, isNonEmptyString),
           parse(name, isString),
           parse(look, isOptionalSpaceLook),
         ),
-      updateSpaceLook: (accountId, spaceId, change) =>
-        bridge.workspace.updateSpaceLook(
+      updateLook: (accountId, spaceId, change) =>
+        bridge.spaces.updateLook(
           parse(accountId, isNonEmptyString),
           parse(spaceId, isNonEmptyString),
           parse(change, isSpaceLookChange),
         ),
-      loadSpace: (spaceId) => bridge.workspace.loadSpace(parse(spaceId, isNonEmptyString)),
-      loadNote: (spaceId, noteId) =>
-        bridge.workspace.loadNote(parse(spaceId, isNonEmptyString), parse(noteId, isNonEmptyString)),
-      linkedFrom: (spaceId, noteId) =>
-        bridge.workspace.linkedFrom(parse(spaceId, isNonEmptyString), parse(noteId, isNonEmptyString)),
-      listTasks: (spaceId) => bridge.workspace.listTasks(parse(spaceId, isNonEmptyString)),
-      recentPages: (limit, filter) =>
-        bridge.workspace.recentPages(
-          parse(limit, isOptionalPositiveInteger),
-          parse(filter, isOptionalRecentPageFilter),
-        ),
-      search: (spaceId, query, limit, folderId) =>
-        bridge.workspace.search(
+      load: (spaceId) => bridge.spaces.load(parse(spaceId, isNonEmptyString)),
+    },
+    notes: {
+      create: (accountId, spaceId, parentId, title) =>
+        bridge.notes.create(
+          parse(accountId, isNonEmptyString),
           parse(spaceId, isNonEmptyString),
-          parse(query, isString),
-          parse(limit, isOptionalPositiveInteger),
-          parse(folderId, isOptionalNonEmptyString),
+          parse(parentId, isNullableId),
+          parse(title, isOptionalString),
         ),
+      load: (spaceId, noteId) => bridge.notes.load(parse(spaceId, isNonEmptyString), parse(noteId, isNonEmptyString)),
+      saveUpdate: (accountId, spaceId, noteId, update) =>
+        bridge.notes.saveUpdate(
+          parse(accountId, isNonEmptyString),
+          parse(spaceId, isNonEmptyString),
+          parse(noteId, isNonEmptyString),
+          parse(update, isNonEmptyBytes),
+        ),
+    },
+    tree: {
       createFolder: (accountId, spaceId, parentId, name) =>
-        bridge.workspace.createFolder(
+        bridge.tree.createFolder(
           parse(accountId, isNonEmptyString),
           parse(spaceId, isNonEmptyString),
           parse(parentId, isNullableId),
           parse(name, isString),
         ),
       renameFolder: (accountId, spaceId, folderId, name) =>
-        bridge.workspace.renameFolder(
+        bridge.tree.renameFolder(
           parse(accountId, isNonEmptyString),
           parse(spaceId, isNonEmptyString),
           parse(folderId, isNonEmptyString),
           parse(name, isString),
         ),
-      createNote: (accountId, spaceId, parentId, title) =>
-        bridge.workspace.createNote(
-          parse(accountId, isNonEmptyString),
-          parse(spaceId, isNonEmptyString),
-          parse(parentId, isNullableId),
-          parse(title, isOptionalString),
-        ),
-      saveNoteUpdate: (accountId, spaceId, noteId, update) =>
-        bridge.workspace.saveNoteUpdate(
-          parse(accountId, isNonEmptyString),
-          parse(spaceId, isNonEmptyString),
-          parse(noteId, isNonEmptyString),
-          parse(update, isNonEmptyBytes),
-        ),
-      moveItem: (accountId, spaceId, item, parentId) =>
-        bridge.workspace.moveItem(
+      move: (accountId, spaceId, item, parentId) =>
+        bridge.tree.move(
           parse(accountId, isNonEmptyString),
           parse(spaceId, isNonEmptyString),
           parse(item, isTreeItem),
           parse(parentId, isNullableId),
         ),
-      setItemIcon: (accountId, spaceId, item, icon) =>
-        bridge.workspace.setItemIcon(
+      setIcon: (accountId, spaceId, item, icon) =>
+        bridge.tree.setIcon(
           parse(accountId, isNonEmptyString),
           parse(spaceId, isNonEmptyString),
           parse(item, isTreeItem),
           parse(icon, isNullableItemIcon),
         ),
-      deleteItem: (accountId, spaceId, item) =>
-        bridge.workspace.deleteItem(
+    },
+    trash: {
+      add: (accountId, spaceId, item) =>
+        bridge.trash.add(parse(accountId, isNonEmptyString), parse(spaceId, isNonEmptyString), parse(item, isTreeItem)),
+      list: (spaceId) => bridge.trash.list(parse(spaceId, isNonEmptyString)),
+      restore: (accountId, spaceId, item) =>
+        bridge.trash.restore(
           parse(accountId, isNonEmptyString),
           parse(spaceId, isNonEmptyString),
           parse(item, isTreeItem),
         ),
-      listTrash: (spaceId) => bridge.workspace.listTrash(parse(spaceId, isNonEmptyString)),
-      listPropertyKeys: (spaceId) => bridge.workspace.listPropertyKeys(parse(spaceId, isNonEmptyString)),
-      listTags: (spaceId, excludeNoteId) =>
-        bridge.workspace.listTags(
-          parse(spaceId, isNonEmptyString),
-          excludeNoteId === undefined ? undefined : parse(excludeNoteId, isNonEmptyString),
-        ),
-      restoreItem: (accountId, spaceId, item) =>
-        bridge.workspace.restoreItem(
+      erase: (accountId, spaceId, item) =>
+        bridge.trash.erase(
           parse(accountId, isNonEmptyString),
           parse(spaceId, isNonEmptyString),
           parse(item, isTreeItem),
         ),
-      eraseItem: (accountId, spaceId, item) =>
-        bridge.workspace.eraseItem(
-          parse(accountId, isNonEmptyString),
+      empty: (accountId, spaceId) =>
+        bridge.trash.empty(parse(accountId, isNonEmptyString), parse(spaceId, isNonEmptyString)),
+    },
+    index: {
+      search: (spaceId, query, limit, folderId) =>
+        bridge.index.search(
           parse(spaceId, isNonEmptyString),
-          parse(item, isTreeItem),
+          parse(query, isString),
+          parse(limit, isOptionalPositiveInteger),
+          parse(folderId, isOptionalNonEmptyString),
         ),
-      emptyTrash: (accountId, spaceId) =>
-        bridge.workspace.emptyTrash(parse(accountId, isNonEmptyString), parse(spaceId, isNonEmptyString)),
+      recentPages: (limit, filter) =>
+        bridge.index.recentPages(parse(limit, isOptionalPositiveInteger), parse(filter, isOptionalRecentPageFilter)),
+      tasks: (spaceId) => bridge.index.tasks(parse(spaceId, isNonEmptyString)),
+      linkedFrom: (spaceId, noteId) =>
+        bridge.index.linkedFrom(parse(spaceId, isNonEmptyString), parse(noteId, isNonEmptyString)),
+      propertyKeys: (spaceId) => bridge.index.propertyKeys(parse(spaceId, isNonEmptyString)),
+      tags: (spaceId, excludeNoteId) =>
+        bridge.index.tags(parse(spaceId, isNonEmptyString), parse(excludeNoteId, isOptionalNonEmptyString)),
     },
     attachments: {
       add: (accountId, spaceId, noteId, file) =>
@@ -416,7 +413,11 @@ if (!app.requestSingleInstanceLock()) {
       const bridge: IpcBridge = {
         servers: client.servers,
         accounts: client.accounts,
-        workspace: client.workspace,
+        spaces: client.spaces,
+        notes: client.notes,
+        tree: client.tree,
+        trash: client.trash,
+        index: client.index,
         attachments: attachments.bridge,
         clipboard: {
           readText: async () => clipboard.readText(),

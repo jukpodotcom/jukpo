@@ -19,7 +19,7 @@
   }: {
     catalog: readonly AccountCatalog[];
     openNotes: OpenNotes;
-    bridge: Pick<Bridge, "workspace">;
+    bridge: Pick<Bridge, "index">;
     refreshVersion: number;
     onopenspace: (accountId: string, spaceId: string) => void;
     onopenpage: (accountId: string, spaceId: string, noteId: string, mode: OpenMode) => void;

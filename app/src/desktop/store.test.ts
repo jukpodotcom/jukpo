@@ -129,7 +129,7 @@ describe("shared domain SQLite store", () => {
       // Trash and restore.
       await store.notes.delete(alex.id, spaceId, note.id, 500);
       expect(await store.notes.list(spaceId)).toHaveLength(0);
-      expect(await store.notes.list(spaceId, { includeDeleted: true })).toHaveLength(1);
+      expect(await store.notes.list(spaceId, "with-trash")).toHaveLength(1);
       await store.notes.restore(alex.id, spaceId, note.id, 510);
       expect(await store.notes.list(spaceId)).toHaveLength(1);
 
@@ -303,7 +303,7 @@ describe("shared domain SQLite store", () => {
         store.notes.create(alex.id, spaceId, { parentId: missingFolder, title: "Orphan" }),
       ).rejects.toThrow();
 
-      expect(await store.notes.list(spaceId, { includeDeleted: true, includeErased: true })).toHaveLength(0);
+      expect(await store.notes.list(spaceId, "all")).toHaveLength(0);
       expect(await store.outbox.countPending(alex.id, spaceId)).toBe(0);
     } finally {
       await store.close();

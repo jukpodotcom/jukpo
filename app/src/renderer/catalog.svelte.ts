@@ -21,7 +21,7 @@ export function createCatalogStore(bridge: Bridge): CatalogStore {
   async function refresh(): Promise<void> {
     const version = ++requestVersion;
     try {
-      const next = await bridge.workspace.catalog();
+      const next = await bridge.spaces.catalog();
       if (version !== requestVersion) return;
       rawEntries = next;
       error = undefined;

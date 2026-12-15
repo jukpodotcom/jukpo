@@ -34,7 +34,11 @@ export async function createMobileBridge(): Promise<Bridge> {
   return {
     servers: client.servers,
     accounts: client.accounts,
-    workspace: client.workspace,
+    spaces: client.spaces,
+    notes: client.notes,
+    tree: client.tree,
+    trash: client.trash,
+    index: client.index,
     attachments,
     clipboard: {
       readText: () => navigator.clipboard.readText(),

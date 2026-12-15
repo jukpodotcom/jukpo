@@ -59,7 +59,7 @@
     leading,
   }: {
     notes: OpenNotes;
-    bridge: Pick<Bridge, "attachments" | "web" | "workspace">;
+    bridge: Pick<Bridge, "attachments" | "index" | "web">;
     accountId: string;
     spaceId: string;
     noteId: string;
@@ -417,7 +417,7 @@
               render: suggestionRender("Link page"),
             }),
             InlineTags.configure({
-              loadTags: async () => [...(await bridge.workspace.listTags(spaceId, openedId)), ...doc.propertyTags],
+              loadTags: async () => [...(await bridge.index.tags(spaceId, openedId)), ...doc.propertyTags],
               render: suggestionRender("Tag"),
             }),
             Placeholder.configure({
@@ -692,8 +692,8 @@
           {spaceNotes}
           selfNoteId={noteId}
           canEdit={editable}
-          listKeys={() => bridge.workspace.listPropertyKeys(spaceId)}
-          listTags={() => bridge.workspace.listTags(spaceId)}
+          listKeys={() => bridge.index.propertyKeys(spaceId)}
+          listTags={() => bridge.index.tags(spaceId)}
           onset={propertyActions.set}
           onrename={propertyActions.rename}
           ondelete={propertyActions.remove}
@@ -705,7 +705,7 @@
     <div class="body" bind:this={bodyHost}></div>
 
     {#if !isEmbed}
-      <LinkedFrom workspace={bridge.workspace} {spaceId} {noteId} notes={spaceNotes} folders={spaceFolders} {onopen} />
+      <LinkedFrom index={bridge.index} {spaceId} {noteId} notes={spaceNotes} folders={spaceFolders} {onopen} />
     {/if}
   </div>
 

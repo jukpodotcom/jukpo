@@ -53,9 +53,9 @@
   // svelte-ignore state_referenced_locally
   const workspace = createWorkspaceController(bridge, catalog);
   // svelte-ignore state_referenced_locally
-  const openNotes = createOpenNotes(bridge.workspace, (error) => workspace.reportError(error));
+  const openNotes = createOpenNotes(bridge.notes, (error) => workspace.reportError(error));
   // svelte-ignore state_referenced_locally
-  const spaceSearch = createSpaceSearch(bridge.workspace, openNotes);
+  const spaceSearch = createSpaceSearch(bridge.index, openNotes);
 
   type OverviewTarget = { kind: "home" } | { kind: "space" } | { kind: "folder"; folderId: string };
 

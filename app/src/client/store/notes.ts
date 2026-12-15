@@ -28,6 +28,9 @@ import {
   type TrashListingItem,
 } from "./tree-projection";
 
+/** Which Notes `list` returns: live ones, live and trashed ones, or every row including erased Notes. */
+export type NoteListScope = "live" | "with-trash" | "all";
+
 export type StoredNoteSummary = {
   spaceId: string;
   id: string;
@@ -58,7 +61,8 @@ export type NotesStore = {
     input?: { id?: string; parentId?: string | null; title?: string; now?: number },
   ): Promise<StoredNote>;
   get(spaceId: string, noteId: string): Promise<StoredNote | undefined>;
-  list(spaceId: string, options?: { includeDeleted?: boolean; includeErased?: boolean }): Promise<StoredNoteSummary[]>;
+  /** Notes in the Space, oldest first; `scope` widens the default live Notes to trashed ones, then erased ones. */
+  list(spaceId: string, scope?: NoteListScope): Promise<StoredNoteSummary[]>;
   /** Notes in the Space, neither deleted nor erased, that link to `noteId`; most recently updated first. */
   linkedFrom(spaceId: string, noteId: string): Promise<StoredNoteSummary[]>;
   /** To-do items across all non-deleted, non-erased Pages in the Space. */
@@ -165,10 +169,10 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
       return rows[0] ? toStoredNote(rows[0]) : undefined;
     },
 
-    async list(spaceId, options = {}) {
+    async list(spaceId, scope = "live") {
       const clauses = ["space_id = ?"];
-      if (!options.includeDeleted) clauses.push("deleted_at is null");
-      if (!options.includeErased) clauses.push("erased = 0");
+      if (scope === "live") clauses.push("deleted_at is null");
+      if (scope !== "all") clauses.push("erased = 0");
       const rows = await driver.query(
         `select space_id, id, title, parent_id, icon, created_at, updated_at, deleted_at, erased
          from notes
