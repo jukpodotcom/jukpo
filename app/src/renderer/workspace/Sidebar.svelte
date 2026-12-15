@@ -189,7 +189,7 @@
   </div>
 
   <div class="trash-bar">
-    <button type="button" class="trash-btn" aria-label="Trash" onclick={ontrash}>
+    <button type="button" class="trash-btn" onclick={ontrash}>
       <Icon name="trash" />
       <span>Trash</span>
       {#if trashCount > 0}

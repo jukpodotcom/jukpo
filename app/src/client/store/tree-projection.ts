@@ -1,4 +1,4 @@
-// Projects a SpaceTree CRDT state into the `folders` and `notes` SQL tables inside an active transaction.
+// Projects SpaceTree CRDT state into `folders`, `notes`, and `trash_items`, lists Trash, and previews erasures.
 import { treeDocument } from "@jukpo/core/record";
 import { SpaceTree, type NoteStates, type TreeEdit, type TreeItem, type TreeView } from "@jukpo/core/space-tree";
 import type { SqlConnection } from "../ports";
@@ -6,13 +6,28 @@ import { dropNoteReferencesTx } from "./note-references";
 import { enqueueChangeTx } from "./outbox";
 import { reindexTaskLinksTx } from "./note-tasks";
 import { forgetPageTx, indexBlankPageTx, reindexLinksToPagesTx } from "./search";
-import { boolCol, bytesCol, nullableBytesCol, nullableNumberCol, numberCol, stringCol } from "./schema";
+import {
+  boolCol,
+  bytesCol,
+  nullableBytesCol,
+  nullableNumberCol,
+  nullableStringCol,
+  numberCol,
+  stringCol,
+} from "./schema";
+
+export type TrashErasure = { type: "erase"; item: TreeItem } | { type: "emptyTrash" };
 
 export type ErasePlan = {
   readTo: number;
   delta: Uint8Array;
   erasedNoteIds: string[];
   unreferencedAttachmentIds: string[];
+};
+
+export type ProjectionResult = {
+  newlyErased: string[];
+  unreferencedAttachments: string[];
 };
 
 export type TrashListingItem = {
@@ -60,7 +75,7 @@ export async function applyRemoteTreeUpdateTx(
   update: Uint8Array,
   now: number,
   authorId?: string,
-): Promise<{ view: TreeView; newlyErased: string[] }> {
+): Promise<{ view: TreeView; newlyErased: string[]; unreferencedAttachments: string[] }> {
   const spaceRows = await tx.query(`select tree_state from spaces where id = ?`, [spaceId]);
   const spaceRow = spaceRows[0];
   if (!spaceRow) throw new Error(`Space not found: ${spaceId}`);
@@ -72,71 +87,43 @@ export async function applyRemoteTreeUpdateTx(
     const nextState = tree.state;
     const view = tree.view(noteStates);
     await tx.execute(`update spaces set tree_state = ?, updated_at = ? where id = ?`, [nextState, now, spaceId]);
-    const newlyErased = await projectTreeViewTx(tx, spaceId, view, now, authorId);
-    return { view, newlyErased };
+    const { newlyErased, unreferencedAttachments } = await projectTreeViewTx(tx, spaceId, view, now, authorId);
+    return { view, newlyErased, unreferencedAttachments };
   } finally {
     tree.destroy();
   }
 }
 
 export async function listTrashTx(tx: SqlConnection, spaceId: string): Promise<TrashListingItem[]> {
-  const spaceRows = await tx.query(`select tree_state from spaces where id = ?`, [spaceId]);
-  const spaceRow = spaceRows[0];
-  if (!spaceRow) return [];
-
-  const noteStates = await loadNoteStatesTx(tx, spaceId);
-  const tree = new SpaceTree(bytesCol(spaceRow, "tree_state"));
-  try {
-    const view = tree.view(noteStates);
-    if (view.trash.length === 0) return [];
-
-    const noteTitleById = new Map<string, string>();
-    const noteIconById = new Map<string, string | null>();
-    const folderById = new Map<string, { name: string; icon: string | null }>();
-    for (const folder of view.folders) folderById.set(folder.id, { name: folder.name, icon: folder.icon });
-    for (const note of view.notes) noteIconById.set(note.id, note.icon);
-
-    const trashedNoteIds = view.trash.filter((entry) => entry.item.kind === "note").map((entry) => entry.item.id);
-    if (trashedNoteIds.length > 0) {
-      const placeholders = trashedNoteIds.map(() => "?").join(", ");
-      const rows = await tx.query(`select id, title from notes where space_id = ? and id in (${placeholders})`, [
-        spaceId,
-        ...trashedNoteIds,
-      ]);
-      for (const row of rows) noteTitleById.set(stringCol(row, "id"), stringCol(row, "title"));
-    }
-
-    return view.trash
-      .map((entry): TrashListingItem => {
-        if (entry.item.kind === "folder") {
-          const info = folderById.get(entry.item.id);
-          return {
-            item: entry.item,
-            label: info?.name ?? "Folder",
-            icon: info?.icon ?? null,
-            deletedAt: entry.deletedAt,
-            noteCount: entry.notes.length,
-          };
-        }
-        return {
-          item: entry.item,
-          label: noteTitleById.get(entry.item.id) ?? "",
-          icon: noteIconById.get(entry.item.id) ?? null,
-          deletedAt: entry.deletedAt,
-          noteCount: 1,
-        };
-      })
-      .sort((a, b) => b.deletedAt - a.deletedAt || a.item.id.localeCompare(b.item.id));
-  } finally {
-    tree.destroy();
-  }
+  const rows = await tx.query(
+    `select
+       t.kind as kind,
+       t.id as id,
+       t.deleted_at as deleted_at,
+       t.note_count as note_count,
+       case when t.kind = 'folder' then coalesce(f.name, 'Folder') else coalesce(n.title, '') end as label,
+       case when t.kind = 'folder' then f.icon else n.icon end as icon
+     from trash_items t
+     left join folders f on t.kind = 'folder' and f.space_id = t.space_id and f.id = t.id
+     left join notes n on t.kind = 'note' and n.space_id = t.space_id and n.id = t.id
+     where t.space_id = ?
+     order by t.deleted_at desc, t.id asc`,
+    [spaceId],
+  );
+  return rows.map((row) => ({
+    item: { kind: stringCol(row, "kind") === "folder" ? "folder" : "note", id: stringCol(row, "id") },
+    label: stringCol(row, "label"),
+    icon: nullableStringCol(row, "icon"),
+    deletedAt: numberCol(row, "deleted_at"),
+    noteCount: numberCol(row, "note_count"),
+  }));
 }
 
 /** Computes a SpaceTree erase delta, newly erased Pages, and Attachments left unreferenced by those Pages. */
 export async function previewEraseTx(
   tx: SqlConnection,
   spaceId: string,
-  edit: { type: "erase"; item: TreeItem } | { type: "emptyTrash" },
+  edit: TrashErasure,
 ): Promise<ErasePlan | undefined> {
   const spaceRows = await tx.query(`select tree_state, read_to from spaces where id = ?`, [spaceId]);
   const spaceRow = spaceRows[0];
@@ -223,7 +210,7 @@ export async function projectTreeViewTx(
   view: TreeView,
   now: number,
   authorId?: string,
-): Promise<string[]> {
+): Promise<ProjectionResult> {
   await tx.execute(`delete from folders where space_id = ?`, [spaceId]);
   for (const folder of view.folders) {
     await tx.execute(
@@ -231,6 +218,18 @@ export async function projectTreeViewTx(
        values (?, ?, ?, ?, ?, ?, ?)`,
       [spaceId, folder.id, folder.parent, folder.name, folder.icon, folder.createdAt, folder.deletedAt],
     );
+  }
+
+  await tx.execute(`delete from trash_items where space_id = ?`, [spaceId]);
+  for (const entry of view.trash) {
+    const noteCount = entry.item.kind === "folder" ? entry.notes.length : 1;
+    await tx.execute(`insert into trash_items (space_id, kind, id, deleted_at, note_count) values (?, ?, ?, ?, ?)`, [
+      spaceId,
+      entry.item.kind,
+      entry.item.id,
+      entry.deletedAt,
+      noteCount,
+    ]);
   }
 
   const trashChanged: string[] = [];
@@ -260,6 +259,11 @@ export async function projectTreeViewTx(
   for (const erasedId of view.erasedNotes) {
     const existing = await tx.query(`select erased from notes where space_id = ? and id = ?`, [spaceId, erasedId]);
     if (existing[0] !== undefined && boolCol(existing[0], "erased")) continue;
+    newlyErased.push(erasedId);
+  }
+  const unreferencedAttachments = await findUnreferencedAfterEraseTx(tx, spaceId, newlyErased);
+
+  for (const erasedId of newlyErased) {
     await tx.execute(
       `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, last_edited_by)
        values (?, ?, null, '', null, null, null, ?, ?, 1, null)
@@ -276,8 +280,7 @@ export async function projectTreeViewTx(
     await tx.execute(`delete from note_tasks where space_id = ? and note_id = ?`, [spaceId, erasedId]);
     await tx.execute(`delete from outbox where space_id = ? and document = ?`, [spaceId, erasedId]);
     await forgetPageTx(tx, spaceId, erasedId);
-    newlyErased.push(erasedId);
   }
   await reindexTaskLinksTx(tx, spaceId, newlyErased);
-  return newlyErased;
+  return { newlyErased, unreferencedAttachments };
 }

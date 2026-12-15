@@ -1,4 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { readdir } from "node:fs/promises";
+import { join } from "node:path";
 import {
   encodeBase64,
   newUserKeys,
@@ -896,7 +898,7 @@ describe("permanent erasure and tombstones (N8, N10)", () => {
     expect(outdatedRes.status).toBe(409);
     expect(parseRefusal(await outdatedRes.json())?.error).toBe("outdated");
 
-    // Non-tree document is refused with 400 bad-request.
+    // Non-tree document and future read (> latest) are refused with 400 bad-request; old key is 409 old-key.
     const wrongDoc = await makeRecord(alex, space, key, { document: erasedNoteId, read: 5 });
     expect(
       (
@@ -908,6 +910,28 @@ describe("permanent erasure and tombstones (N8, N10)", () => {
       ).status,
     ).toBe(400);
 
+    const futureTree = await makeRecord(alex, space, key, { document: treeDocument, read: 6 });
+    const futureRes = await server.request(`/spaces/${space}/erase`, {
+      method: "POST",
+      token: alex.token,
+      body: { read: 6, tree: futureTree, notes: [erasedNoteId], attachments: [] },
+    });
+    expect(futureRes.status).toBe(400);
+    expect(parseRefusal(await futureRes.json())?.error).toBe("bad-request");
+
+    const oldKeyTree = await makeRecord(alex, space, key, { document: treeDocument, read: 5, key: 2 });
+    const oldKeyRes = await server.request(`/spaces/${space}/erase`, {
+      method: "POST",
+      token: alex.token,
+      body: { read: 5, tree: oldKeyTree, notes: [erasedNoteId], attachments: [] },
+    });
+    expect(oldKeyRes.status).toBe(409);
+    expect(parseRefusal(await oldKeyRes.json())?.error).toBe("old-key");
+
+    // Both Attachments have stored bytes on disk before erasure.
+    const filesBefore = await filesUnder(server.attachmentsDir);
+    expect(filesBefore).toHaveLength(2);
+
     // Valid erase at latest === 5 numbers tree at 6, records tombstone, purges Page records & unreferenced Attachment.
     const eraseTree = await makeRecord(alex, space, key, { document: treeDocument, read: 5 });
     const eraseRes = await server.request(`/spaces/${space}/erase`, {
@@ -918,7 +942,7 @@ describe("permanent erasure and tombstones (N8, N10)", () => {
     expect(eraseRes.status).toBe(200);
     expect(parseEraseAnswer(await eraseRes.json())).toEqual({ number: 6 });
 
-    // Idempotent retry (N16) returns the original number 6.
+    // Idempotent retry (N16) returns the original number 6; mismatched signature with the same ID is refused.
     const retryEraseRes = await server.request(`/spaces/${space}/erase`, {
       method: "POST",
       token: alex.token,
@@ -927,11 +951,30 @@ describe("permanent erasure and tombstones (N8, N10)", () => {
     expect(retryEraseRes.status).toBe(200);
     expect(parseEraseAnswer(await retryEraseRes.json())).toEqual({ number: 6 });
 
-    // Erased Page records and unreferenced Attachment bytes are gone; kept Page and kept Attachment remain.
+    const spoofedRetry = await makeRecord(alex, space, key, {
+      document: treeDocument,
+      read: 5,
+      id: eraseTree.id,
+      payload: new Uint8Array([9, 9, 9]),
+    });
+    expect(
+      (
+        await server.request(`/spaces/${space}/erase`, {
+          method: "POST",
+          token: alex.token,
+          body: { read: 5, tree: spoofedRetry, notes: [erasedNoteId], attachments: [] },
+        })
+      ).status,
+    ).toBe(400);
+
+    // Erased Page records and unreferenced Attachment bytes on disk are gone; kept Page and kept Attachment remain.
     const remainingErased = await sql`select from records where space_id = ${space} and document = ${erasedNoteId}`;
     expect(remainingErased).toHaveLength(0);
     const remainingKept = await sql`select from records where space_id = ${space} and document = ${keptNoteId}`;
     expect(remainingKept).toHaveLength(1);
+    const filesAfter = await filesUnder(server.attachmentsDir);
+    expect(filesAfter).toHaveLength(1);
+    expect(filesAfter[0]).toContain(keptAttId);
     expect((await server.request(`/spaces/${space}/attachments/${erasedAttId}`, { token: alex.token })).status).toBe(
       404,
     );
@@ -955,5 +998,27 @@ describe("permanent erasure and tombstones (N8, N10)", () => {
     });
     expect(okRes.status).toBe(200);
     expect(parseRecordsAnswer(await okRes.json())).toEqual({ numbers: [7], checkpoints: [] });
+
+    // Checkpoint-kind tree record on erase prunes earlier tree records <= read.
+    const checkpointTree = await makeRecord(alex, space, key, {
+      kind: "checkpoint",
+      document: treeDocument,
+      read: 7,
+    });
+    const cpEraseRes = await server.request(`/spaces/${space}/erase`, {
+      method: "POST",
+      token: alex.token,
+      body: { read: 7, tree: checkpointTree, notes: [], attachments: [] },
+    });
+    expect(cpEraseRes.status).toBe(200);
+    expect(parseEraseAnswer(await cpEraseRes.json())).toEqual({ number: 8 });
+    const treeRows = await sql<{ number: string }[]>`
+      select number from records where space_id = ${space} and document = ${treeDocument} order by number`;
+    expect(treeRows.map((row) => Number(row.number))).toEqual([8]);
   });
 });
+
+async function filesUnder(dir: string): Promise<string[]> {
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  return entries.filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
+}

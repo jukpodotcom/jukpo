@@ -407,12 +407,19 @@ async function eraseFromSpace(
   const log = await lockWritableLog(tx, space, sender);
   if (typeof log === "string") return log;
 
-  const [held] = await tx<{ space_id: string; kind: string; document: string; number: string }[]>`
-    select space_id, kind, document, number
+  const [held] = await tx<
+    { space_id: string; kind: string; document: string; number: string; signature: Uint8Array }[]
+  >`
+    select space_id, kind, document, number, signature
     from records
     where id = ${tree.id}`;
   if (held) {
-    if (held.space_id !== space || held.kind !== tree.kind || held.document !== treeDocument) {
+    if (
+      held.space_id !== space ||
+      held.kind !== tree.kind ||
+      held.document !== treeDocument ||
+      !sameBytes(held.signature, tree.signature)
+    ) {
       return "bad-request";
     }
     let removedAttachments: string[] = [];

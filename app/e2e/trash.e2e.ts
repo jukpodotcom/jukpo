@@ -111,20 +111,35 @@ test.describe("Desktop Trash and permanent erasure (S3.5a)", () => {
         await expect(sidebar.getByRole("button", { name: "Nested", exact: true })).toBeVisible();
 
         const alphaRow = dialog.locator(".row", { hasText: "Alpha" });
-        await alphaRow.getByRole("button", { name: "Erase", exact: true }).click();
-        await alphaRow.getByRole("button", { name: "Erase forever" }).click();
+        const alphaErase = alphaRow.getByRole("button", { name: "Erase", exact: true });
+        await alphaErase.focus();
+        await page.keyboard.press("Enter");
+        await expect(alphaRow.getByRole("button", { name: "Cancel" })).toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(alphaErase).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(alphaRow.getByRole("button", { name: "Cancel" })).toBeFocused();
+        await page.keyboard.press("Shift+Tab");
+        await expect(alphaRow.getByRole("button", { name: "Erase forever" })).toBeFocused();
+        await page.keyboard.press("Enter");
         await expect(dialog).toContainText("Trash is empty.");
+        await expect(dialog).toBeFocused();
         await page.keyboard.press("Escape");
         await expect(dialog).toBeHidden();
 
-        // Empty trash removes multiple items permanently.
+        // Empty trash removes multiple items permanently via keyboard-only confirm flow.
         await deleteFromSidebar(page, "Beta");
         await deleteFromSidebar(page, "Gamma");
         await sidebar.getByRole("button", { name: "Trash" }).click();
         await expect(dialog).toBeVisible();
-        await dialog.getByRole("button", { name: "Empty trash" }).click();
-        await dialog.getByRole("button", { name: "Confirm empty" }).click();
+        await dialog.getByRole("button", { name: "Empty trash" }).focus();
+        await page.keyboard.press("Enter");
+        await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+        await page.keyboard.press("Shift+Tab");
+        await expect(dialog.getByRole("button", { name: "Confirm empty" })).toBeFocused();
+        await page.keyboard.press("Enter");
         await expect(dialog).toContainText("Trash is empty.");
+        await expect(dialog).toBeFocused();
         await page.keyboard.press("Escape");
         expect(device.errors).toEqual([]);
       } finally {

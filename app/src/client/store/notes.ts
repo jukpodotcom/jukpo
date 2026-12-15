@@ -1,7 +1,7 @@
 // CRDT-primary Note persistence, SQL projections, remote merges, and atomic outbox queueing.
 // Every write that changes a Note's body also replaces its materialized links, Attachment references, tasks, and search entry.
 import { emptyNoteState, NoteDoc } from "@jukpo/core/note-doc";
-import type { RecentPage, RecentPageEditor, RecentPageFilter, TreeItem } from "../../bridge";
+import type { RecentPage, RecentPageEditor, RecentPageFilter } from "../../bridge";
 import { normalizeSpaceColor } from "../../space-look";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 import { dropNoteReferencesTx, storeNoteReferencesTx, type ReferenceChanges } from "./note-references";
@@ -16,6 +16,7 @@ import {
   previewEraseTx,
   reprojectTreeTx,
   type ErasePlan,
+  type TrashErasure,
   type TrashListingItem,
 } from "./tree-projection";
 
@@ -76,12 +77,9 @@ export type NotesStore = {
     update: Uint8Array,
     now?: number,
     authorId?: string,
-  ): Promise<{ newlyErased: string[] }>;
+  ): Promise<{ newlyErased: string[]; unreferencedAttachments: string[] }>;
   listTrash(spaceId: string): Promise<TrashListingItem[]>;
-  previewErase(
-    spaceId: string,
-    edit: { type: "erase"; item: TreeItem } | { type: "emptyTrash" },
-  ): Promise<ErasePlan | undefined>;
+  previewErase(spaceId: string, edit: TrashErasure): Promise<ErasePlan | undefined>;
   dropErasedOutbox(accountId: string, spaceId: string): Promise<number>;
   move(accountId: string, spaceId: string, noteId: string, parentId: string | null, now?: number): Promise<boolean>;
   setIcon(accountId: string, spaceId: string, noteId: string, icon: string | null, now?: number): Promise<boolean>;
@@ -430,10 +428,10 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
     },
 
     async applyRemoteTreeUpdate(spaceId, update, now = Date.now(), authorId) {
-      const { newlyErased } = await driver.transaction((tx) =>
+      const { newlyErased, unreferencedAttachments } = await driver.transaction((tx) =>
         applyRemoteTreeUpdateTx(tx, spaceId, update, now, authorId),
       );
-      return { newlyErased };
+      return { newlyErased, unreferencedAttachments };
     },
 
     async listTrash(spaceId) {

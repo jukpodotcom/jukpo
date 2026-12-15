@@ -46,14 +46,54 @@
     return entry.item.kind === "note" ? noteDisplayTitle(entry.label) : entry.label;
   }
 
+  function focusTarget(selector: string): void {
+    const el = dialogEl?.querySelector<HTMLElement>(selector);
+    if (el) el.focus();
+    else dialogEl?.focus();
+  }
+
+  function focusRowAction(itemId: string, action: string): void {
+    focusTarget(`[data-item-id="${CSS.escape(itemId)}"] [data-action="${action}"]`);
+  }
+
+  function focusAfterRowRemoval(removedIndex: number): void {
+    const next = items[removedIndex] ?? items[removedIndex - 1];
+    if (next) focusRowAction(next.item.id, "restore");
+    else dialogEl?.focus();
+  }
+
+  function startEmpty(): void {
+    confirmItemId = undefined;
+    confirmEmpty = true;
+    void tick().then(() => focusTarget('[data-action="empty-cancel"]'));
+  }
+
+  function cancelEmpty(): void {
+    confirmEmpty = false;
+    void tick().then(() => focusTarget('[data-action="empty-start"]'));
+  }
+
+  function startErase(itemId: string): void {
+    confirmEmpty = false;
+    confirmItemId = itemId;
+    void tick().then(() => focusRowAction(itemId, "erase-cancel"));
+  }
+
+  function cancelErase(itemId: string): void {
+    confirmItemId = undefined;
+    void tick().then(() => focusRowAction(itemId, "erase-start"));
+  }
+
   async function runRestore(item: TreeItem): Promise<void> {
     if (busy) return;
+    const index = items.findIndex((entry) => entry.item.id === item.id);
     busy = true;
     errorMessage = undefined;
     confirmItemId = undefined;
     confirmEmpty = false;
     try {
-      await onrestore(item);
+      const ok = await onrestore(item);
+      if (ok) void tick().then(() => focusAfterRowRemoval(index));
     } catch (err: unknown) {
       errorMessage = err instanceof Error ? err.message : String(err);
     } finally {
@@ -63,11 +103,15 @@
 
   async function runErase(item: TreeItem): Promise<void> {
     if (busy) return;
+    const index = items.findIndex((entry) => entry.item.id === item.id);
     busy = true;
     errorMessage = undefined;
     try {
       const ok = await onerase(item);
-      if (ok) confirmItemId = undefined;
+      if (ok) {
+        confirmItemId = undefined;
+        void tick().then(() => focusAfterRowRemoval(index));
+      }
     } catch (err: unknown) {
       errorMessage = err instanceof Error ? err.message : String(err);
     } finally {
@@ -81,20 +125,25 @@
     errorMessage = undefined;
     try {
       const ok = await onempty();
-      if (ok) confirmEmpty = false;
+      if (ok) {
+        confirmEmpty = false;
+        void tick().then(() => dialogEl?.focus());
+      }
     } catch (err: unknown) {
       errorMessage = err instanceof Error ? err.message : String(err);
     } finally {
       busy = false;
     }
   }
+
   function handleKeydown(event: KeyboardEvent): void {
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      if (confirmItemId !== undefined || confirmEmpty) {
-        confirmItemId = undefined;
-        confirmEmpty = false;
+      if (confirmEmpty) {
+        cancelEmpty();
+      } else if (confirmItemId !== undefined) {
+        cancelErase(confirmItemId);
       } else {
         close();
       }
@@ -150,17 +199,11 @@
             <button type="button" class="danger-solid" disabled={busy} onclick={() => void runEmpty()}>
               Confirm empty
             </button>
-            <button type="button" class="ghost" disabled={busy} onclick={() => (confirmEmpty = false)}> Cancel </button>
+            <button type="button" class="ghost" data-action="empty-cancel" disabled={busy} onclick={cancelEmpty}>
+              Cancel
+            </button>
           {:else}
-            <button
-              type="button"
-              class="danger-ghost"
-              disabled={busy}
-              onclick={() => {
-                confirmItemId = undefined;
-                confirmEmpty = true;
-              }}
-            >
+            <button type="button" class="danger-ghost" data-action="empty-start" disabled={busy} onclick={startEmpty}>
               Empty trash
             </button>
           {/if}
@@ -186,7 +229,7 @@
         {#each items as entry (`${entry.item.kind}:${entry.item.id}`)}
           {@const label = itemLabel(entry)}
           {@const confirming = confirmItemId === entry.item.id}
-          <li class="row">
+          <li class="row" data-item-id={entry.item.id}>
             <div class="info">
               <span class="item-icon" aria-hidden="true">
                 <Icon name={entry.item.kind} icon={entry.icon} />
@@ -207,21 +250,31 @@
                   <button type="button" class="danger-solid" disabled={busy} onclick={() => void runErase(entry.item)}>
                     Erase forever
                   </button>
-                  <button type="button" class="ghost" disabled={busy} onclick={() => (confirmItemId = undefined)}>
+                  <button
+                    type="button"
+                    class="ghost"
+                    data-action="erase-cancel"
+                    disabled={busy}
+                    onclick={() => cancelErase(entry.item.id)}
+                  >
                     Cancel
                   </button>
                 {:else}
-                  <button type="button" class="ghost" disabled={busy} onclick={() => void runRestore(entry.item)}>
+                  <button
+                    type="button"
+                    class="ghost"
+                    data-action="restore"
+                    disabled={busy}
+                    onclick={() => void runRestore(entry.item)}
+                  >
                     Restore
                   </button>
                   <button
                     type="button"
                     class="danger-ghost"
+                    data-action="erase-start"
                     disabled={busy}
-                    onclick={() => {
-                      confirmEmpty = false;
-                      confirmItemId = entry.item.id;
-                    }}
+                    onclick={() => startErase(entry.item.id)}
                   >
                     Erase
                   </button>

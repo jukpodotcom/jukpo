@@ -27,11 +27,11 @@ export async function pullSpace(
   const existingSpace = await store.spaces.get(spaceId);
   let cursor = existingSpace?.readTo ?? 0;
   let applied = 0;
-  let hadErasure = false;
+  const unreferencedCandidates = new Set<string>();
 
   const sweepIfErased = async (): Promise<void> => {
-    if (!hadErasure) return;
-    const removed = await store.attachments.removeUnreferenced(spaceId);
+    if (unreferencedCandidates.size === 0) return;
+    const removed = await store.attachments.removeUnreferenced(spaceId, [...unreferencedCandidates]);
     if (removed.length > 0) await onAttachmentsRemoved?.(removed);
   };
 
@@ -88,13 +88,13 @@ export async function pullSpace(
       if (record.document === nameDocument) {
         await store.spaces.applyRemoteNameUpdate(spaceId, opened.content, record.at);
       } else if (record.document === treeDocument) {
-        const { newlyErased } = await store.notes.applyRemoteTreeUpdate(
+        const { unreferencedAttachments } = await store.notes.applyRemoteTreeUpdate(
           spaceId,
           opened.content,
           record.at,
           record.kind === "change" ? record.author : undefined,
         );
-        if (newlyErased.length > 0) hadErasure = true;
+        for (const id of unreferencedAttachments) unreferencedCandidates.add(id);
       } else {
         await store.notes.applyRemoteNoteUpdate(
           spaceId,

@@ -1,10 +1,10 @@
 // Shared decomposed sync engine coordinating /events, debounced outbox pushing, paginated pulling, checkpoints,
-// bootstrap, and the separate Attachment file lane.
+// bootstrap, permanent erasure, and the separate Attachment file lane.
 import type { SpaceEvent } from "@jukpo/core";
 import { recordToWire, sealRecord, treeDocument } from "@jukpo/core/record";
-import type { ConnectionState, TreeItem } from "../../bridge";
+import type { ConnectionState } from "../../bridge";
 import type { AttachmentStore, HttpClient } from "../ports";
-import type { AttachmentFile, Store } from "../store";
+import type { AttachmentFile, Store, TrashErasure } from "../store";
 import { bootstrapPersonalSpace, uploadLocalSpace } from "./bootstrap";
 import { createEventsFollower, type EventsFollower } from "./events-follower";
 import { createFileLane, type DownloadResult } from "./file-lane";
@@ -38,11 +38,7 @@ export type SyncEngine = {
   notifyAttachmentAdded(accountId: string, spaceId: string): void;
   downloadAttachment(accountId: string, spaceId: string, attachmentId: string): Promise<DownloadResult>;
   /** Permanently erases one trashed item or empties the Space's Trash after Server confirmation (N8). */
-  eraseFromTrash(
-    accountId: string,
-    spaceId: string,
-    edit: { type: "erase"; item: TreeItem } | { type: "emptyTrash" },
-  ): Promise<EraseResult>;
+  eraseFromTrash(accountId: string, spaceId: string, edit: TrashErasure): Promise<EraseResult>;
   stop(accountId: string): void;
   stopAll(): void;
 };
@@ -393,8 +389,9 @@ export function createSyncEngine({
           reason: "refused",
           message: "This space kept changing while erasing. Try again.",
         };
-      } catch {
-        return { ok: false, reason: "offline", message: "Connect to the server to erase permanently." };
+      } catch (error: unknown) {
+        onError?.(accountId, error);
+        return { ok: false, reason: "refused", message: "Could not erase permanently. Try again." };
       }
     },
 

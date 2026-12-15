@@ -76,8 +76,10 @@ export type AttachmentsStore = {
   remove(spaceId: string, attachmentId: string): Promise<void>;
   /** Drops rows for `attachmentIds` in `spaceId` and returns the files whose local bytes should be removed. */
   removeMany(spaceId: string, attachmentIds: readonly string[]): Promise<AttachmentFile[]>;
-  /** Drops non-staged Attachments no Page in `spaceId` references and returns the files to remove locally. */
-  removeUnreferenced(spaceId: string): Promise<AttachmentFile[]>;
+  /**
+   * Drops non-staged Attachments in `onlyIds` that no Page in `spaceId` references, and returns the files to remove.
+   */
+  removeUnreferenced(spaceId: string, onlyIds: readonly string[]): Promise<AttachmentFile[]>;
   /**
    * Drops the Attachment's row if it is still staged, and only then, even while a Note save races it; resolves whether
    * it did, so the caller deletes the file.
@@ -228,14 +230,18 @@ export function createAttachmentsStore(driver: SqlDriver): AttachmentsStore {
       });
     },
 
-    async removeUnreferenced(spaceId) {
+    async removeUnreferenced(spaceId, onlyIds) {
+      if (onlyIds.length === 0) return [];
+      const unique = [...new Set(onlyIds)];
+      const placeholders = unique.map(() => "?").join(", ");
       return driver.transaction(async (tx) => {
-        const where = `space_id = ? and state <> 'pending-upload' and not exists (
+        const where = `space_id = ? and id in (${placeholders}) and state <> 'pending-upload' and not exists (
           select 1 from note_attachments n where n.space_id = attachments.space_id and n.attachment_id = attachments.id
         )`;
-        const rows = await tx.query(`select space_id, id from attachments where ${where}`, [spaceId]);
+        const params = [spaceId, ...unique];
+        const rows = await tx.query(`select space_id, id from attachments where ${where}`, params);
         if (rows.length > 0) {
-          await tx.execute(`delete from attachments where ${where}`, [spaceId]);
+          await tx.execute(`delete from attachments where ${where}`, params);
         }
         return rows.map(toAttachmentFile);
       });

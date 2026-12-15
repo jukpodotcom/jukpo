@@ -1,11 +1,12 @@
 // Versioned SQLite schema migrations and typed row decoders shared by all client store domain modules.
 import { NoteDoc } from "@jukpo/core/note-doc";
+import { SpaceTree, type NoteStates } from "@jukpo/core/space-tree";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 import { indexNoteReferencesTx } from "./note-references";
 import { indexAllNoteTasksTx } from "./note-tasks";
 import { createSearchIndexTx } from "./search";
 
-export const STORE_SCHEMA_VERSION = 6;
+export const STORE_SCHEMA_VERSION = 7;
 
 const v1Statements: readonly string[] = [
   `create table if not exists accounts (
@@ -196,6 +197,18 @@ const v6Statements: readonly string[] = [
 ];
 
 /** Statements that move the schema from version `index` to `index + 1`. */
+// Projected top-level Trash entries per Space so listing Trash reads SQL without rebuilding SpaceTree.
+const v7Statements: readonly string[] = [
+  `create table if not exists trash_items (
+    space_id text not null references spaces (id) on delete cascade,
+    kind text not null check (kind in ('note', 'folder')),
+    id text not null,
+    deleted_at integer not null,
+    note_count integer not null,
+    primary key (space_id, kind, id)
+  ) strict`,
+];
+
 const migrations: readonly (readonly string[])[] = [
   v1Statements,
   v2Statements,
@@ -203,6 +216,7 @@ const migrations: readonly (readonly string[])[] = [
   v4Statements,
   v5Statements,
   v6Statements,
+  v7Statements,
 ];
 
 export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
@@ -244,6 +258,7 @@ export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
            and (select count(*) from account_spaces s where s.space_id = notes.space_id and s.removed_at is null) = 1`,
       );
     }
+    if (version < 7) await backfillTrashItemsTx(tx);
     await tx.execute(`pragma user_version = ${STORE_SCHEMA_VERSION}`);
   });
 }
@@ -258,6 +273,40 @@ async function indexAllNoteReferencesTx(tx: SqlConnection): Promise<void> {
       await indexNoteReferencesTx(tx, stringCol(row, "space_id"), stringCol(row, "id"), doc);
     } finally {
       doc.destroy();
+    }
+  }
+}
+
+// Spaces stored before version 7 have no projected `trash_items` rows, so project them once from `tree_state`.
+async function backfillTrashItemsTx(tx: SqlConnection): Promise<void> {
+  const spaces = await tx.query(`select id, tree_state from spaces`);
+  for (const spaceRow of spaces) {
+    const spaceId = stringCol(spaceRow, "id");
+    const noteRows = await tx.query(`select id, state, erased from notes where space_id = ?`, [spaceId]);
+    const states = new Map<string, Uint8Array | "erased">();
+    for (const row of noteRows) {
+      const id = stringCol(row, "id");
+      if (boolCol(row, "erased")) {
+        states.set(id, "erased");
+      } else {
+        const state = nullableBytesCol(row, "state");
+        if (state !== null) states.set(id, state);
+      }
+    }
+    const noteStates: NoteStates = (id) => states.get(id);
+    const tree = new SpaceTree(bytesCol(spaceRow, "tree_state"));
+    try {
+      const view = tree.view(noteStates);
+      await tx.execute(`delete from trash_items where space_id = ?`, [spaceId]);
+      for (const entry of view.trash) {
+        const noteCount = entry.item.kind === "folder" ? entry.notes.length : 1;
+        await tx.execute(
+          `insert into trash_items (space_id, kind, id, deleted_at, note_count) values (?, ?, ?, ?, ?)`,
+          [spaceId, entry.item.kind, entry.item.id, entry.deletedAt, noteCount],
+        );
+      }
+    } finally {
+      tree.destroy();
     }
   }
 }
