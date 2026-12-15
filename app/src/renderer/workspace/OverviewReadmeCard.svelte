@@ -1,4 +1,4 @@
-<!-- Read-only embedded README card with height clamping, auto-expand on focus, and Edit/Open link; shared by Desktop and Mobile overviews. -->
+<!-- Read-only README preview whose height is clamped until expanded; focus inside it auto-expands. -->
 <script lang="ts">
   import { tick } from "svelte";
   import type { Bridge, FolderSummary, NoteSummary } from "../../bridge";
@@ -35,8 +35,9 @@
 
   const clampPx = $derived(layout === "mobile" ? 120 : 320);
   const readmeId = $derived(readme.id);
+  const bodyId = $props.id();
 
-  let bodyEl = $state<HTMLDivElement | null | undefined>(undefined);
+  let bodyEl = $state<HTMLDivElement | null>(null);
   let collapsed = $state(false);
   let expanded = $state(false);
   let overflows = $state(false);
@@ -73,7 +74,13 @@
 
 <section class="readme-box" class:mobile={layout === "mobile"} aria-label={readme.title.trim()}>
   <div class="readme-header">
-    <button type="button" class="readme-label" aria-expanded={!collapsed} onclick={() => (collapsed = !collapsed)}>
+    <button
+      type="button"
+      class="readme-label"
+      aria-expanded={!collapsed}
+      aria-controls={bodyId}
+      onclick={() => (collapsed = !collapsed)}
+    >
       <span class="collapse-chevron" class:open={!collapsed} aria-hidden="true"><Icon name="chevron" /></span>
       <Icon name="note" icon={readme.icon} />
       <span>{readme.title.trim()}</span>
@@ -91,6 +98,7 @@
   </div>
   {#if !collapsed}
     <div
+      id={bodyId}
       class="readme-body"
       class:clamped={overflows && !expanded}
       style:--readme-clamp="{clampPx}px"

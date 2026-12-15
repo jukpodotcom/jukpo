@@ -1,4 +1,4 @@
-<!-- Mobile Space and Folder overview: identity header, README card, task rollup, directory with touch actions, and breadcrumbs. -->
+<!-- Mobile Space and Folder overview with scoped search, README card, task rollup, and touch directory. -->
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
   import type { Bridge, FolderSummary, NoteSummary, SpaceSummary, TreeItem } from "../../bridge";
@@ -11,6 +11,8 @@
     findReadme,
     folderContents,
     noteDisplayTitle,
+    subtreeFolderCount,
+    subtreeNotes,
     type NoteSort,
     type TreeNode,
   } from "../tree";
@@ -39,8 +41,7 @@
     onmoveitem,
     onitemoptions,
     oneditspace,
-    onspaceoptions,
-    onfolderoptions,
+    onoptions,
     onsearch,
     onsearchscoped,
     onerror,
@@ -63,8 +64,7 @@
     onmoveitem: (item: TreeItem, targetParentId: string | null) => void;
     onitemoptions: (item: TreeItem, name: string, icon: string | null) => void;
     oneditspace: (() => void) | undefined;
-    onspaceoptions: (() => void) | undefined;
-    onfolderoptions: (() => void) | undefined;
+    onoptions: (() => void) | undefined;
     onsearch: () => void;
     onsearchscoped: () => void;
     onerror: (error: unknown) => void;
@@ -74,21 +74,10 @@
   type DropTarget = { kind: "folder"; id: string } | { kind: "crumb"; parentId: string | null };
 
   const parentId = $derived(folder?.id ?? null);
-  const scopeKey = $derived(`${space.id}:${folder?.id ?? ""}`);
   const title = $derived(folder?.name ?? space.name);
   const nodes = $derived(folderContents(buildTree(folders, notes, sort), parentId) ?? []);
-  const scopedNotes = $derived(
-    folder === undefined
-      ? notes
-      : notes.filter((note) => note.parentId !== null && ancestorsOf(folders, note.parentId).includes(folder.id)),
-  );
-  const scopedNoteIds = $derived(new Set(scopedNotes.map((note) => note.id)));
-  const subfolderCount = $derived(
-    folder === undefined
-      ? folders.length
-      : folders.filter((item) => item.parentId !== null && ancestorsOf(folders, item.parentId).includes(folder.id))
-          .length,
-  );
+  const scopedNotes = $derived(subtreeNotes(notes, folders, parentId));
+  const subfolderCount = $derived(subtreeFolderCount(folders, parentId));
   const readme = $derived(findReadme(notes, parentId));
   const crumbs = $derived(
     folder === undefined
@@ -181,12 +170,9 @@
   <button type="button" aria-label="Sort pages" title="Sort pages" onclick={onopensort}>
     <Icon name="sort" />
   </button>
-  {#if folder === undefined && onspaceoptions !== undefined}
-    <button type="button" aria-label="Space options" title="Space options" onclick={onspaceoptions}>
-      <Icon name="more" />
-    </button>
-  {:else if folder !== undefined && onfolderoptions !== undefined}
-    <button type="button" aria-label="Folder options" title="Folder options" onclick={onfolderoptions}>
+  {#if onoptions !== undefined}
+    {@const optionsLabel = folder === undefined ? "Space options" : "Folder options"}
+    <button type="button" aria-label={optionsLabel} title={optionsLabel} onclick={onoptions}>
       <Icon name="more" />
     </button>
   {/if}
@@ -250,9 +236,9 @@
   </div>
 
   <div class="overview-sections">
-    <button type="button" class="search-bar" aria-label="Search in {title}" onclick={onsearchscoped}>
+    <button type="button" class="search-bar" onclick={onsearchscoped}>
       <Icon name="search" />
-      <span class="search-placeholder">Search pages in {title}…</span>
+      <span class="search-placeholder">Search in {title}…</span>
     </button>
 
     {#if readme !== undefined}
@@ -274,8 +260,8 @@
     <OverviewTasksSection
       {accountId}
       spaceId={space.id}
-      {scopeKey}
-      {scopedNoteIds}
+      folderId={parentId}
+      {folders}
       {notes}
       {openNotes}
       {bridge}

@@ -71,7 +71,9 @@
   let lookTarget = $state.raw<{ accountId: string; space: SpaceSummary } | undefined>(undefined);
   let iconTarget = $state.raw<{ item: TreeItem; current: string | null } | undefined>(undefined);
   let showAccounts = $state(false);
-  let searchTarget = $state.raw<{ spaceId: string; folderId?: string; scopeLabel?: string } | undefined>(undefined);
+  let searchTarget = $state.raw<
+    { spaceId: string; folder?: { id: string; name: string }; scopeName?: string } | undefined
+  >(undefined);
   let searchPanel = $state<SearchPanel | undefined>(undefined);
   let homeVersion = $state(0);
   let tasksVersion = $state(0);
@@ -154,6 +156,11 @@
       to: folder?.name ?? active.space.name,
       onclick: () => (pane = { kind: "contents", folderId: folder?.id ?? null }),
     };
+  }
+
+  function openNoteInPane(noteId: string, fallbackFolderId: string | null): void {
+    const target = workspace.items.notes.find((candidate) => candidate.id === noteId);
+    pane = { kind: "note", noteId, folderId: target !== undefined ? target.parentId : fallbackFolderId };
   }
 
   function enterSpace(accountId: string, spaceId: string): void {
@@ -359,10 +366,7 @@
         ? { to: "Spaces", onclick: () => (pane = { kind: "spaces" }) }
         : backTo(active, folder.parentId)}
       onopenfolder={(folderId) => (pane = { kind: "contents", folderId })}
-      onopennote={(noteId) => {
-        const target = workspace.items.notes.find((candidate) => candidate.id === noteId);
-        pane = { kind: "note", noteId, folderId: target !== undefined ? target.parentId : (folder?.id ?? null) };
-      }}
+      onopennote={(noteId) => openNoteInPane(noteId, folder?.id ?? null)}
       onopenadd={() => showAddMenu(folder?.id ?? null)}
       onopensort={showSortMenu}
       onmoveitem={(item, targetParentId) => void workspace.items.move(item, targetParentId)}
@@ -370,18 +374,19 @@
       oneditspace={active.space.role === "owner"
         ? () => (lookTarget = { accountId: active.entry.accountId, space: active.space })
         : undefined}
-      onspaceoptions={active.space.role === "owner"
-        ? () => showSpaceOptions(active.entry.accountId, active.space)
-        : undefined}
-      onfolderoptions={folder !== undefined && canEdit
-        ? () => showItemOptions(active, { kind: "folder", id: folder.id }, folder.name, folder.icon)
-        : undefined}
+      onoptions={folder === undefined
+        ? active.space.role === "owner"
+          ? () => showSpaceOptions(active.entry.accountId, active.space)
+          : undefined
+        : canEdit
+          ? () => showItemOptions(active, { kind: "folder", id: folder.id }, folder.name, folder.icon)
+          : undefined}
       onsearch={() => (searchTarget = { spaceId: active.space.id })}
       onsearchscoped={() =>
         (searchTarget = {
           spaceId: active.space.id,
-          folderId: folder?.id,
-          scopeLabel: folder?.name,
+          folder: folder !== undefined ? { id: folder.id, name: folder.name } : undefined,
+          scopeName: folder?.name ?? active.space.name,
         })}
       onerror={(error) => workspace.reportError(error)}
     />
@@ -415,14 +420,12 @@
     <SearchPanel
       bind:this={searchPanel}
       layout="mobile"
-      placeholder={target.scopeLabel !== undefined ? `Search pages in ${target.scopeLabel}…` : undefined}
-      emptySpaceText={target.scopeLabel !== undefined ? `No pages in ${target.scopeLabel} yet` : undefined}
-      search={(query) => spaceSearch.search(target.spaceId, query, target.folderId)}
+      placeholder={target.scopeName !== undefined ? `Search pages in ${target.scopeName}…` : undefined}
+      emptySpaceText={target.folder !== undefined ? `No pages in ${target.folder.name} yet` : undefined}
+      search={(query) => spaceSearch.search(target.spaceId, query, target.folder?.id)}
       onopen={(noteId) => {
         searchTarget = undefined;
-        const found = workspace.items.notes.find((candidate) => candidate.id === noteId);
-        const fallbackFolderId = pane.kind === "contents" ? pane.folderId : null;
-        pane = { kind: "note", noteId, folderId: found !== undefined ? found.parentId : fallbackFolderId };
+        openNoteInPane(noteId, pane.kind === "contents" ? pane.folderId : null);
       }}
       onclose={() => (searchTarget = undefined)}
     />

@@ -263,13 +263,13 @@ test.describe("Mobile workspace navigation shell", () => {
       await expect(folderTasks.getByRole("checkbox", { name: "Pack compass" })).toHaveCount(0);
 
       // Folder-scoped search shows only Fieldwork's README, not the Space root's pages.
-      await page.getByRole("button", { name: "Search in Fieldwork" }).click();
+      await page.getByRole("button", { name: "Search in Fieldwork…" }).click();
       const searchDialog = page.getByRole("dialog", { name: "Search pages" });
       await expect(searchDialog.getByPlaceholder("Search pages in Fieldwork…")).toBeVisible();
       await expect(searchDialog.getByRole("option")).toHaveCount(1);
       await searchDialog.getByRole("button", { name: "Cancel" }).click();
 
-      // Toggle the Folder task from the Space overview; README collapse state stays intact and persists across reload.
+      // Toggle the Folder task from the Space overview; README collapse stays intact and Tasks state persists across reload.
       await page.getByRole("button", { name: "Back to Personal" }).click();
       const readmeToggle = spaceReadme.getByRole("button", { name: "README" });
       await readmeToggle.click();

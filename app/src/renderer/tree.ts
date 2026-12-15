@@ -228,3 +228,20 @@ export function findReadme(notes: readonly NoteSummary[], parentId: string | nul
     (a, b) => readmeRank(a.title) - readmeRank(b.title) || b.updatedAt - a.updatedAt || a.id.localeCompare(b.id),
   )[0];
 }
+
+/** Returns every Page inside `folderId` and its descendant Folders, or all Pages for `null`. */
+export function subtreeNotes(
+  notes: readonly NoteSummary[],
+  folders: readonly FolderSummary[],
+  folderId: string | null,
+): readonly NoteSummary[] {
+  if (folderId === null) return notes;
+  return notes.filter((note) => note.parentId !== null && ancestorsOf(folders, note.parentId).includes(folderId));
+}
+
+/** Counts descendant Folders inside `folderId`, or every Folder in the Space for `null`. */
+export function subtreeFolderCount(folders: readonly FolderSummary[], folderId: string | null): number {
+  if (folderId === null) return folders.length;
+  return folders.filter((item) => item.parentId !== null && ancestorsOf(folders, item.parentId).includes(folderId))
+    .length;
+}

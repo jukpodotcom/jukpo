@@ -1,42 +1,46 @@
-<!-- Interactive task rollup for a Space or Folder subtree, shared by Desktop SpaceOverview and MobileSpaceContents. -->
+<!-- Task rollup for one Space or Folder subtree, with optimistic check/uncheck saved through OpenNotes. -->
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
-  import type { Bridge, NoteSummary, SpaceTask } from "../../bridge";
+  import type { Bridge, FolderSummary, NoteSummary, SpaceTask } from "../../bridge";
   import type { OpenNotes } from "../open-notes";
   import { openModeForEvent, type OpenMode } from "../tabs";
-  import { noteDisplayTitle } from "../tree";
+  import { noteDisplayTitle, subtreeNotes } from "../tree";
   import Icon from "./Icon.svelte";
 
   let {
     accountId,
     spaceId,
-    scopeKey,
-    scopedNoteIds,
+    folderId,
+    folders,
     notes,
     openNotes,
     bridge,
     canEdit,
     tasksVersion,
-    layout = "desktop",
+    layout,
     onopen,
     onerror,
   }: {
     accountId: string;
     spaceId: string;
-    scopeKey: string;
-    scopedNoteIds: ReadonlySet<string>;
+    folderId: string | null;
+    folders: readonly FolderSummary[];
     notes: readonly NoteSummary[];
     openNotes: OpenNotes;
     bridge: Pick<Bridge, "workspace">;
     canEdit: boolean;
     tasksVersion: number;
-    layout?: "desktop" | "mobile";
+    layout: "desktop" | "mobile";
     onopen: (noteId: string, mode: OpenMode) => void;
     onerror: (error: unknown) => void;
   } = $props();
 
-  const headingId = $props.id();
+  const sectionId = $props.id();
+  const headingId = `${sectionId}-heading`;
+  const listId = `${sectionId}-list`;
   const openTaskLimit = $derived(layout === "mobile" ? 3 : 8);
+  const scopeKey = $derived(`${spaceId}:${folderId ?? ""}`);
 
   let taskResult = $state.raw<{ spaceId: string; tasks: readonly SpaceTask[] } | undefined>();
   let collapsed = $state(false);
@@ -44,6 +48,12 @@
   let showAllOpen = $state(false);
   const togglingKeys = new SvelteSet<string>();
   let tasksLoadSeq = 0;
+  let destroyed = false;
+
+  onDestroy(() => {
+    destroyed = true;
+    tasksLoadSeq++;
+  });
 
   $effect(() => {
     void scopeKey;
@@ -74,6 +84,7 @@
   });
 
   const noteById = $derived(new Map(notes.map((note) => [note.id, note])));
+  const scopedNoteIds = $derived(new Set(subtreeNotes(notes, folders, folderId).map((note) => note.id)));
   const spaceTasks = $derived(taskResult?.spaceId === spaceId ? taskResult.tasks : []);
   const scopedTasks = $derived(spaceTasks.filter((task) => scopedNoteIds.has(task.noteId)));
   const openTasks = $derived(scopedTasks.filter((task) => !task.checked));
@@ -122,15 +133,15 @@
           persisted = true;
         }
       }
-      if (targetSpaceId === spaceId) {
+      if (!destroyed && targetSpaceId === spaceId) {
         const refreshSeq = ++tasksLoadSeq;
         const refreshed = await bridge.workspace.listTasks(targetSpaceId);
-        if (refreshSeq === tasksLoadSeq && targetSpaceId === spaceId) {
+        if (!destroyed && refreshSeq === tasksLoadSeq && targetSpaceId === spaceId) {
           taskResult = { spaceId: targetSpaceId, tasks: refreshed };
         }
       }
     } catch (error: unknown) {
-      if (targetSpaceId === spaceId) {
+      if (!destroyed && targetSpaceId === spaceId) {
         if (!persisted) patchTaskChecked(targetSpaceId, key, task.checked);
         onerror(error);
       }
@@ -151,7 +162,13 @@
   <section class="block" class:mobile={layout === "mobile"} aria-labelledby={headingId}>
     <div class="section-head">
       <h2 class="section-heading">
-        <button type="button" class="section-title" aria-expanded={!collapsed} onclick={() => (collapsed = !collapsed)}>
+        <button
+          type="button"
+          class="section-title"
+          aria-expanded={!collapsed}
+          aria-controls={listId}
+          onclick={() => (collapsed = !collapsed)}
+        >
           <span class="collapse-chevron" class:open={!collapsed} aria-hidden="true"><Icon name="chevron" /></span>
           <span id={headingId} class="section-label">Tasks</span>
           <span class="section-count">{openTasks.length} open</span>
@@ -164,47 +181,49 @@
       {/if}
     </div>
     {#if !collapsed}
-      {#if visibleTasks.length === 0}
-        <p class="tasks-done">All tasks completed.</p>
-      {:else}
-        <ul class="task-list">
-          {#each visibleTasks as task (`${task.noteId}:${task.index}`)}
-            {@const source = noteById.get(task.noteId)}
-            {@const key = taskKey(task)}
-            {@const label = task.text || "Untitled task"}
-            <li class="task-row" class:checked={task.checked}>
-              <label class="task-check-wrap">
-                <input
-                  type="checkbox"
-                  class="task-check"
-                  checked={task.checked}
-                  disabled={!canEdit || togglingKeys.has(key)}
-                  aria-label={label}
-                  onchange={() => void toggleTask(task)}
-                />
-              </label>
-              <button
-                type="button"
-                class="task-link"
-                onclick={(event) => openFromClick(event, task.noteId)}
-                onauxclick={(event) => {
-                  if (layout === "desktop") openFromClick(event, task.noteId);
-                }}
-              >
-                <span class="task-text">{label}</span>
-                {#if source !== undefined}
-                  <span class="task-source">{noteDisplayTitle(source.title)}</span>
-                {/if}
-              </button>
-            </li>
-          {/each}
-        </ul>
-        {#if hiddenOpenCount > 0 || (showAllOpen && openTasks.length > openTaskLimit)}
-          <button type="button" class="list-more" onclick={() => (showAllOpen = !showAllOpen)}>
-            {showAllOpen ? "Show fewer open tasks" : `Show all ${openTasks.length} open tasks`}
-          </button>
+      <div id={listId} class="task-body">
+        {#if visibleTasks.length === 0}
+          <p class="tasks-done">All tasks completed.</p>
+        {:else}
+          <ul class="task-list">
+            {#each visibleTasks as task (`${task.noteId}:${task.index}`)}
+              {@const source = noteById.get(task.noteId)}
+              {@const key = taskKey(task)}
+              {@const label = task.text || "Untitled task"}
+              <li class="task-row" class:checked={task.checked}>
+                <label class="task-check-wrap">
+                  <input
+                    type="checkbox"
+                    class="task-check"
+                    checked={task.checked}
+                    disabled={!canEdit || togglingKeys.has(key)}
+                    aria-label={label}
+                    onchange={() => void toggleTask(task)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  class="task-link"
+                  onclick={(event) => openFromClick(event, task.noteId)}
+                  onauxclick={(event) => {
+                    if (layout === "desktop") openFromClick(event, task.noteId);
+                  }}
+                >
+                  <span class="task-text">{label}</span>
+                  {#if source !== undefined}
+                    <span class="task-source">{noteDisplayTitle(source.title)}</span>
+                  {/if}
+                </button>
+              </li>
+            {/each}
+          </ul>
+          {#if hiddenOpenCount > 0 || (showAllOpen && openTasks.length > openTaskLimit)}
+            <button type="button" class="list-more" onclick={() => (showAllOpen = !showAllOpen)}>
+              {showAllOpen ? "Show fewer open tasks" : `Show all ${openTasks.length} open tasks`}
+            </button>
+          {/if}
         {/if}
-      {/if}
+      </div>
     {/if}
   </section>
 {/if}
@@ -282,6 +301,12 @@
   .section-toggle:hover {
     color: var(--tx);
     background: var(--bg-2);
+  }
+
+  .task-body {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
   }
 
   .tasks-done {

@@ -1,10 +1,10 @@
-<!-- Space and Folder overview pseudo-page: identity header, search trigger, README card, interactive task rollup, and directory. -->
+<!-- Desktop Space and Folder overview with scoped search, README card, task rollup, and directory. -->
 <script lang="ts">
   import type { Account, Bridge, FolderSummary, NoteSummary, SpaceSummary } from "../../bridge";
   import { formatEdited, roleLabels } from "../format";
   import type { OpenNotes } from "../open-notes";
   import { openModeForEvent, type OpenMode } from "../tabs";
-  import { ancestorsOf, findReadme, noteDisplayTitle } from "../tree";
+  import { ancestorsOf, findReadme, noteDisplayTitle, subtreeFolderCount, subtreeNotes } from "../tree";
   import Icon from "./Icon.svelte";
   import OverviewReadmeCard from "./OverviewReadmeCard.svelte";
   import OverviewTasksSection from "./OverviewTasksSection.svelte";
@@ -67,13 +67,7 @@
   });
 
   const parentId = $derived(folder?.id ?? null);
-  const scopeKey = $derived(`${space.id}:${folder?.id ?? ""}`);
-  const scopedNotes = $derived(
-    folder === undefined
-      ? notes
-      : notes.filter((note) => note.parentId !== null && ancestorsOf(folders, note.parentId).includes(folder.id)),
-  );
-  const scopedNoteIds = $derived(new Set(scopedNotes.map((note) => note.id)));
+  const scopedNotes = $derived(subtreeNotes(notes, folders, parentId));
   const folderById = $derived(new Map(folders.map((item) => [item.id, item])));
 
   const readme = $derived(findReadme(notes, parentId));
@@ -86,12 +80,7 @@
       .filter((note) => note.parentId === parentId)
       .sort((a, b) => noteDisplayTitle(a.title).localeCompare(noteDisplayTitle(b.title))),
   );
-  const subfolderCount = $derived(
-    folder === undefined
-      ? folders.length
-      : folders.filter((item) => item.parentId !== null && ancestorsOf(folders, item.parentId).includes(folder.id))
-          .length,
-  );
+  const subfolderCount = $derived(subtreeFolderCount(folders, parentId));
 
   const showRecent = $derived(
     recentNotes.length > 0 && (scopedNotes.length > directNotes.length || scopedNotes.length > 6),
@@ -254,8 +243,8 @@
     <OverviewTasksSection
       {accountId}
       spaceId={space.id}
-      {scopeKey}
-      {scopedNoteIds}
+      folderId={parentId}
+      {folders}
       {notes}
       {openNotes}
       {bridge}
