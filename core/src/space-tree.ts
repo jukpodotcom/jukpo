@@ -565,7 +565,7 @@ function placeAll(sortedIds: string[], entries: Map<string, Entry>): Map<string,
     parents.set(id, parent !== undefined && parent.item.kind === "folder" ? parent.item.id : undefined);
   }
 
-  // Concurrent moves can create a folder cycle; detach the lowest ID in each cycle so every Device resolves identically.
+  // Concurrent moves can create a folder cycle; detach the lowest ID in each cycle so all Devices resolve identically.
   const settled = new Set<string>();
   for (const start of sortedIds) {
     const path: string[] = [];

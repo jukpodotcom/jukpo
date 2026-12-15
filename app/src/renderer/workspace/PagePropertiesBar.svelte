@@ -6,7 +6,6 @@
     defaultPropertyValue,
     normalizePropertyKey,
     propertyTypes,
-    rankTags,
     type NoteProperty,
     type PropertyType,
     type PropertyValue,
@@ -17,6 +16,8 @@
   import ActionSheet from "./ActionSheet.svelte";
   import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
   import Icon, { type UiIconName } from "./Icon.svelte";
+  import PropertyValueEditor from "./PropertyValueEditor.svelte";
+  import SuggestionChip from "./SuggestionChip.svelte";
 
   let {
     layout,
@@ -73,13 +74,8 @@
   let newKeyInput = $state<HTMLInputElement | null>(null);
   let addBtnEl = $state<HTMLButtonElement | null>(null);
   let panelEl = $state<HTMLDivElement | null>(null);
-  let chipDrafts = $state<Record<string, string>>({});
-  let numberDrafts = $state<Record<string, string>>({});
   let spaceSuggestions = $state.raw<PropertyKeySuggestion[]>([]);
   let suggestionSeq = 0;
-  let spaceTags = $state.raw<string[]>([]);
-  let tagSeq = 0;
-  let focusedTagKey = $state<string | undefined>(undefined);
   let menuTarget = $state.raw<{ key: string; at: { x: number; y: number }; trigger: HTMLElement } | undefined>(
     undefined,
   );
@@ -112,14 +108,14 @@
     return combined;
   });
 
-  const linkablePages = $derived(
-    spaceNotes
-      .filter((note) => note.id !== selfNoteId)
-      .map((note) => ({ id: note.id, title: noteDisplayTitle(note.title) }))
-      .sort((a, b) => a.title.localeCompare(b.title)),
+  const pageTitles = $derived(
+    new Map(
+      spaceNotes
+        .filter((note) => note.id !== selfNoteId)
+        .map((note): [string, string] => [note.id, noteDisplayTitle(note.title)])
+        .sort(([, a], [, b]) => a.localeCompare(b)),
+    ),
   );
-
-  const pageTitleById = $derived(new Map(linkablePages.map((page) => [page.id, page.title])));
 
   function openAdd(): void {
     expanded = true;
@@ -224,7 +220,7 @@
         if (live === undefined || option === live.type) return;
         onset(
           live.key,
-          convertPropertyValue(live, option, (id) => pageTitleById.get(id)),
+          convertPropertyValue(live, option, (id) => pageTitles.get(id)),
         );
       },
     }));
@@ -248,42 +244,6 @@
       },
     });
     return typeItems;
-  }
-
-  function addChip(prop: Extract<NoteProperty, { type: "list" | "tags" }>): void {
-    const draft = (chipDrafts[prop.key] ?? "").trim();
-    if (draft.length === 0) return;
-    const cleaned = prop.type === "tags" ? draft.replace(/^#+/, "") : draft;
-    if (cleaned.length === 0) {
-      chipDrafts[prop.key] = "";
-      return;
-    }
-    onset(prop.key, { type: prop.type, value: [...prop.value, cleaned] });
-    chipDrafts[prop.key] = "";
-  }
-
-  function loadSpaceTags(): void {
-    if (listTags === undefined) return;
-    const seq = ++tagSeq;
-    void listTags()
-      .then((tags) => {
-        if (seq === tagSeq) spaceTags = tags;
-      })
-      .catch(() => {});
-  }
-
-  function matchingTagsFor(prop: Extract<NoteProperty, { type: "tags" }>): string[] {
-    return rankTags(chipDrafts[prop.key] ?? "", spaceTags, { limit: 6, exclude: prop.value });
-  }
-
-  function pickTagSuggestion(prop: Extract<NoteProperty, { type: "tags" }>, tag: string): void {
-    onset(prop.key, { type: "tags", value: [...prop.value, tag] });
-    chipDrafts[prop.key] = "";
-    focusRowControl(prop.key, ".chip-input");
-  }
-
-  function removeChip(prop: Extract<NoteProperty, { type: "list" | "tags" }>, index: number): void {
-    onset(prop.key, { type: prop.type, value: prop.value.filter((_, i) => i !== index) });
   }
 </script>
 
@@ -339,185 +299,7 @@
                 </div>
 
                 <div class="prop-val-col">
-                  {#if prop.type === "text"}
-                    <input
-                      type="text"
-                      class="prop-input"
-                      aria-label={prop.key}
-                      placeholder={canEdit ? "Value" : ""}
-                      readonly={!canEdit}
-                      value={prop.value}
-                      oninput={(event) => {
-                        if (!(event instanceof InputEvent && event.isComposing)) {
-                          onset(prop.key, { type: "text", value: event.currentTarget.value });
-                        }
-                      }}
-                      oncompositionend={(event) => onset(prop.key, { type: "text", value: event.currentTarget.value })}
-                    />
-                  {:else if prop.type === "number"}
-                    <input
-                      type="number"
-                      step="any"
-                      class="prop-input"
-                      aria-label={prop.key}
-                      placeholder={canEdit ? "Value" : ""}
-                      readonly={!canEdit}
-                      value={numberDrafts[prop.key] ?? (prop.value === null ? "" : String(prop.value))}
-                      oninput={(event) => {
-                        const target = event.currentTarget;
-                        numberDrafts[prop.key] = target.value;
-                        if (target.validity.badInput) return;
-                        const raw = target.value.trim();
-                        if (raw === "") {
-                          onset(prop.key, { type: "number", value: null });
-                        } else {
-                          const parsed = Number(raw);
-                          if (Number.isFinite(parsed)) onset(prop.key, { type: "number", value: parsed });
-                        }
-                      }}
-                      onblur={(event) => {
-                        const target = event.currentTarget;
-                        delete numberDrafts[prop.key];
-                        if (target.validity.badInput) {
-                          target.value = prop.value === null ? "" : String(prop.value);
-                        }
-                      }}
-                    />
-                  {:else if prop.type === "checkbox"}
-                    <label class="prop-check">
-                      <input
-                        type="checkbox"
-                        aria-label={prop.key}
-                        disabled={!canEdit}
-                        checked={prop.value}
-                        onchange={(event) => onset(prop.key, { type: "checkbox", value: event.currentTarget.checked })}
-                      />
-                    </label>
-                  {:else if prop.type === "date"}
-                    <input
-                      type="date"
-                      class="prop-input prop-date"
-                      aria-label={prop.key}
-                      readonly={!canEdit}
-                      disabled={!canEdit}
-                      value={prop.value ?? ""}
-                      onchange={(event) => {
-                        const raw = event.currentTarget.value;
-                        onset(prop.key, { type: "date", value: raw === "" ? null : raw });
-                      }}
-                    />
-                  {:else if prop.type === "list" || prop.type === "tags"}
-                    <div
-                      class="prop-chips"
-                      onfocusout={(event) => {
-                        const next = event.relatedTarget;
-                        if (next instanceof Node && event.currentTarget.contains(next)) return;
-                        addChip(prop);
-                        if (focusedTagKey === prop.key) focusedTagKey = undefined;
-                      }}
-                    >
-                      {#each prop.value as item, idx (`${item}:${idx}`)}
-                        <span class="prop-chip" class:tag={prop.type === "tags"}>
-                          <span>{prop.type === "tags" ? `#${item}` : item}</span>
-                          {#if canEdit}
-                            <button
-                              type="button"
-                              class="chip-remove"
-                              aria-label="Remove {item} from {prop.key}"
-                              onclick={() => removeChip(prop, idx)}
-                            >
-                              <Icon name="close" />
-                            </button>
-                          {/if}
-                        </span>
-                      {/each}
-                      {#if canEdit}
-                        <input
-                          type="text"
-                          class="chip-input"
-                          aria-label="Add to {prop.key}"
-                          placeholder={prop.value.length === 0 ? (prop.type === "tags" ? "Add tag…" : "Add item…") : ""}
-                          value={chipDrafts[prop.key] ?? ""}
-                          onfocus={() => {
-                            if (prop.type === "tags") {
-                              focusedTagKey = prop.key;
-                              loadSpaceTags();
-                            }
-                          }}
-                          oninput={(event) => (chipDrafts[prop.key] = event.currentTarget.value)}
-                          onkeydown={(event) => {
-                            if (event.key === "Enter" || (prop.type === "tags" && event.key === ",")) {
-                              event.preventDefault();
-                              addChip(prop);
-                            } else if (
-                              event.key === "Backspace" &&
-                              (chipDrafts[prop.key] ?? "") === "" &&
-                              prop.value.length > 0
-                            ) {
-                              removeChip(prop, prop.value.length - 1);
-                            }
-                          }}
-                        />
-                      {:else if prop.value.length === 0}
-                        <span class="prop-empty">Empty</span>
-                      {/if}
-                      {#if canEdit && prop.type === "tags" && focusedTagKey === prop.key}
-                        {@const tagChoices = matchingTagsFor(prop)}
-                        {#if tagChoices.length > 0}
-                          <div class="tag-suggestions" role="group" aria-label="Tag suggestions">
-                            {#each tagChoices as tag (tag)}
-                              <button
-                                type="button"
-                                class="suggestion-chip"
-                                onpointerdown={(event) => event.preventDefault()}
-                                onclick={() => pickTagSuggestion(prop, tag)}
-                              >
-                                #{tag}
-                              </button>
-                            {/each}
-                          </div>
-                        {/if}
-                      {/if}
-                    </div>
-                  {:else if prop.type === "page"}
-                    <div class="prop-page">
-                      {#if canEdit}
-                        <select
-                          class="prop-input prop-select"
-                          aria-label={prop.key}
-                          value={prop.value ?? ""}
-                          onchange={(event) => {
-                            const nextId = event.currentTarget.value;
-                            onset(prop.key, { type: "page", value: nextId === "" ? null : nextId });
-                          }}
-                        >
-                          <option value="">None</option>
-                          {#each linkablePages as target (target.id)}
-                            <option value={target.id}>{target.title}</option>
-                          {/each}
-                        </select>
-                      {/if}
-                      {#if prop.value !== null}
-                        {@const linkedId = prop.value}
-                        {@const targetTitle = pageTitleById.get(linkedId)}
-                        {#if targetTitle !== undefined}
-                          <button
-                            type="button"
-                            class="prop-page-link"
-                            onclick={(event) =>
-                              onopen(linkedId, event.metaKey || event.ctrlKey ? "new-tab" : "current")}
-                          >
-                            <Icon name="note" />
-                            <span>{targetTitle}</span>
-                          </button>
-                        {:else}
-                          <span class="prop-empty">Missing page</span>
-                        {/if}
-                      {:else if !canEdit}
-                        <span class="prop-empty">Empty</span>
-                      {/if}
-                    </div>
-                  {/if}
+                  <PropertyValueEditor {layout} {prop} {canEdit} {pageTitles} {listTags} {onset} {onopen} />
                 </div>
               </div>
             {/each}
@@ -557,10 +339,10 @@
             {#if filteredSuggestions.length > 0}
               <div class="suggestions" role="group" aria-label="Property suggestions">
                 {#each filteredSuggestions as suggestion (suggestion.key)}
-                  <button type="button" class="suggestion-chip" onclick={() => applySuggestion(suggestion)}>
+                  <SuggestionChip {layout} onclick={() => applySuggestion(suggestion)}>
                     <span class="suggestion-icon" aria-hidden="true"><Icon name={typeIcons[suggestion.type]} /></span>
                     <span>{suggestion.key}</span>
-                  </button>
+                  </SuggestionChip>
                 {/each}
               </div>
             {/if}
@@ -784,160 +566,6 @@
     min-height: 26px;
   }
 
-  .prop-input {
-    width: 100%;
-    min-width: 0;
-    min-height: 0;
-    height: 24px;
-    padding: 0 5px;
-    font-size: 12.5px;
-    color: var(--tx);
-    background: transparent;
-    border: none;
-    border-radius: 4px;
-  }
-
-  .prop-input::placeholder {
-    color: var(--tx-4);
-  }
-
-  .prop-input:focus:not(:read-only) {
-    background: var(--bg-3);
-    outline: none;
-  }
-
-  .prop-date {
-    width: auto;
-    max-width: 100%;
-  }
-
-  .prop-check {
-    display: inline-flex;
-    align-items: center;
-    padding: 0 5px;
-    cursor: pointer;
-  }
-
-  .prop-check input {
-    width: 14px;
-    height: 14px;
-    accent-color: var(--accent);
-  }
-
-  .prop-chips {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px;
-    width: 100%;
-    min-width: 0;
-    padding: 2px 4px;
-  }
-
-  .prop-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    max-width: 100%;
-    padding: 1px 6px;
-    font-size: 11.5px;
-    font-weight: 500;
-    line-height: 1.4;
-    color: var(--tx-2);
-    background: var(--bg-3);
-    border-radius: 4px;
-  }
-
-  .prop-chip.tag {
-    color: var(--accent-text);
-    background: var(--accent-tint);
-  }
-
-  .chip-remove {
-    display: inline-grid;
-    place-items: center;
-    width: 13px;
-    height: 13px;
-    margin-right: -2px;
-    padding: 0;
-    color: inherit;
-    background: transparent;
-    border-radius: 3px;
-    opacity: 0.45;
-  }
-
-  .chip-remove:hover {
-    opacity: 1;
-    background: var(--bg-4);
-  }
-
-  .chip-remove :global(svg) {
-    width: 9px;
-    height: 9px;
-  }
-
-  .chip-input {
-    flex: 1 1 16px;
-    min-width: 16px;
-    min-height: 0;
-    height: 20px;
-    padding: 0 3px;
-    font-size: 12px;
-    color: var(--tx);
-    background: transparent;
-    border: none;
-    border-radius: 3px;
-  }
-
-  .chip-input::placeholder {
-    color: var(--tx-4);
-  }
-
-  .prop-page {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 5px;
-    width: 100%;
-  }
-
-  .prop-select {
-    flex: 1;
-    min-width: 90px;
-    background: var(--bg-3);
-  }
-
-  .prop-page-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    max-width: 100%;
-    padding: 1px 6px;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--accent-text);
-    background: var(--accent-tint);
-    border-radius: 4px;
-  }
-
-  .prop-page-link span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .prop-page-link :global(svg) {
-    width: 12px;
-    height: 12px;
-    flex: none;
-  }
-
-  .prop-empty {
-    padding: 0 5px;
-    font-size: 12px;
-    color: var(--tx-4);
-  }
-
   .add-form {
     display: flex;
     flex-wrap: wrap;
@@ -1003,32 +631,11 @@
     color: var(--ember-text);
   }
 
-  .suggestions,
-  .tag-suggestions {
+  .suggestions {
     flex-basis: 100%;
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
-  }
-
-  .tag-suggestions {
-    padding-top: 2px;
-  }
-
-  .suggestion-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 7px;
-    font-size: 11.5px;
-    color: var(--tx-2);
-    background: var(--bg-3);
-    border-radius: 4px;
-  }
-
-  .suggestion-chip:hover {
-    color: var(--tx);
-    background: var(--bg-4);
   }
 
   .suggestion-icon {
@@ -1074,51 +681,12 @@
     margin-left: -4px;
   }
 
-  .properties.mobile .chip-remove {
-    position: relative;
-    width: 22px;
-    height: 22px;
-    margin-right: -4px;
-  }
-
-  .properties.mobile .chip-remove::after {
-    content: "";
-    position: absolute;
-    inset: -11px;
-  }
-
-  .properties.mobile .prop-check {
-    min-width: 44px;
-    min-height: 44px;
-    justify-content: center;
-    margin-left: -12px;
-  }
-
-  .properties.mobile .prop-check input {
-    width: 18px;
-    height: 18px;
-  }
-
-  .properties.mobile .chip-input {
-    min-height: 36px;
-    height: 36px;
-    font-size: 16px;
-  }
-
-  .properties.mobile .prop-page-link,
-  .properties.mobile .suggestion-chip {
-    min-height: 36px;
-    padding: 6px 10px;
-    font-size: 14px;
-  }
-
   .properties.mobile .prop-add-row {
     min-height: 44px;
     font-size: 13px;
   }
 
-  .properties.mobile .prop-key-input,
-  .properties.mobile .prop-input {
+  .properties.mobile .prop-key-input {
     height: 36px;
     font-size: 16px;
   }

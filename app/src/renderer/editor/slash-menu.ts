@@ -1,5 +1,5 @@
 // The "/" menu and the text styles a Block can be turned into: which Blocks a writer can add, in what order, and the
-// words that find each. The bubble menu and the block handle share `textStyles`, so every switcher offers the same list.
+// words that find each. The bubble menu and the block handle share `textStyles`, so all switchers offer the same list.
 import { Extension, type ChainedCommands, type Editor } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
 import type { SuggestionOptions } from "@tiptap/suggestion";

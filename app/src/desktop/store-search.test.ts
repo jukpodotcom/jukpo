@@ -355,7 +355,7 @@ describe.each(engines)("Page search on $name", (engine) => {
     }
   });
 
-  it("finds a Page synced before its title, and the Pages that link to it, as Untitled until its title arrives", async () => {
+  it("finds a Page synced before its title, and Pages linking to it, as Untitled until its title arrives", async () => {
     const space = await open();
     try {
       const stub = randomUUID();
@@ -377,7 +377,7 @@ describe.each(engines)("Page search on $name", (engine) => {
     }
   });
 
-  it("splits words at symbols newer than the engine and folds letters as FTS5 does, marking what it finds", async () => {
+  it("splits words at symbols newer than the engine, folds letters as FTS5 does, and marks what it finds", async () => {
     const space = await open();
     try {
       await writePage(space, { title: "🧪Lab notes", blocks: [paragraph("🥑avocado toast 🦄🤖🦀crab")] });

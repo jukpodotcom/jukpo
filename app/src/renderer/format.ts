@@ -1,4 +1,4 @@
-// Shared display formatting for workspace views: relative edit timestamps, Space role labels, and connection status copy.
+// Display formatting for workspace views: relative edit timestamps, Space role labels, and connection status copy.
 import type { ConnectionState, SpaceRole } from "../bridge";
 
 export const roleLabels: Record<SpaceRole, string> = {

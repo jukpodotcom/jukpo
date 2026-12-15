@@ -1,4 +1,4 @@
-// Typing-session overhead benchmark: measures server record/byte overhead for 2,000 typed characters pushed every 250 ms.
+// Typing-session overhead benchmark: server record/byte overhead for 2,000 typed characters pushed every 250 ms.
 import { randomBytes, randomUUID } from "node:crypto";
 import { encodeBase64, newUserKeys, parseSessionAnswer, type NewUserBody } from "@jukpo/core";
 import { NoteDoc } from "@jukpo/core/note-doc";
@@ -158,9 +158,11 @@ test(
 
       const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
       await annotate(
-        `Typing session (${totalCharacters} chars): sent ${network.sent.changeRecords} changes (${kb(network.sent.changeBytes)}), ` +
+        `Typing session (${totalCharacters} chars): ` +
+          `sent ${network.sent.changeRecords} changes (${kb(network.sent.changeBytes)}), ` +
           `${network.sent.checkpointRecords} checkpoints (${kb(network.sent.checkpointBytes)}); ` +
-          `final Note state ${kb(finalStateBytes)}; Server kept ${kept?.records ?? 0} records (${kb(kept?.bytes ?? 0)} sealed).`,
+          `final Note state ${kb(finalStateBytes)}; ` +
+          `Server kept ${kept?.records ?? 0} records (${kb(kept?.bytes ?? 0)} sealed).`,
       );
     } finally {
       sync.stopAll();

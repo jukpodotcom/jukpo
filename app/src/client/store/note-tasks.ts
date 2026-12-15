@@ -55,7 +55,7 @@ export async function storeNoteTasksTx(
   }
 }
 
-/** Re-indexes tasks for Pages that link to any of `targetIds` (e.g. after a linked Page was renamed, trashed, or erased). */
+/** Re-indexes tasks of Pages linking to any of `targetIds`, e.g. after a linked Page is renamed, trashed, or erased. */
 export async function reindexTaskLinksTx(
   tx: SqlConnection,
   spaceId: string,

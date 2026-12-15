@@ -10,7 +10,7 @@ import { pullSpace } from "./puller";
 
 export type BootstrapResult = { ok: true; spaceId: string } | { ok: false; refusal?: RefusalCode; status: number };
 
-/** Creates a Personal Space via POST /personal, converging with any concurrent Device onto the Server's chosen Space (M21). */
+/** Creates a Personal Space via POST /personal; concurrent Devices converge on the Server's chosen Space (M21). */
 export async function bootstrapPersonalSpace(
   store: Store,
   http: SyncHttp,
@@ -70,7 +70,10 @@ export async function bootstrapPersonalSpace(
   return { ok: true, spaceId: keptSpaceId };
 }
 
-/** Uploads a locally-created Space via PUT /spaces/:id, persisting its opening entry first so retries reuse the same SpaceKey. */
+/**
+ * Uploads a locally-created Space via PUT /spaces/:id, persisting its opening entry first so retries reuse the same
+ * SpaceKey.
+ */
 export async function uploadLocalSpace(
   store: Store,
   http: SyncHttp,

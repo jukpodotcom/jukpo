@@ -1,4 +1,4 @@
-<!-- Home overview pseudo-page: cards of all Spaces across signed-in Accounts and recent Pages filterable by last editor. -->
+<!-- Home overview pseudo-page: cards of all Spaces in signed-in Accounts; recent Pages filterable by last editor. -->
 <script lang="ts">
   import type { AccountCatalog, Bridge } from "../../bridge";
   import { roleLabels } from "../format";
@@ -19,7 +19,7 @@
   }: {
     catalog: readonly AccountCatalog[];
     openNotes: OpenNotes;
-    bridge: Pick<Bridge, "workspace">;
+    bridge: Pick<Bridge, "index">;
     refreshVersion: number;
     onopenspace: (accountId: string, spaceId: string) => void;
     onopenpage: (accountId: string, spaceId: string, noteId: string, mode: OpenMode) => void;

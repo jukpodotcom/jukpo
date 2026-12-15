@@ -65,7 +65,8 @@ export function createKnownUsersStore(driver: SqlDriver): KnownUsersStore {
         }
 
         await tx.execute(
-          `insert into known_users (server_origin, user_id, username, display_name, signing_key, encryption_key, pinned_at)
+          `insert into known_users (server_origin, user_id, username, display_name, signing_key,
+                                    encryption_key, pinned_at)
            values (?, ?, ?, ?, ?, ?, ?)`,
           [
             input.serverOrigin,

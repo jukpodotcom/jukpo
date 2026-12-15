@@ -269,7 +269,8 @@ describe("GET /events (N18, U20)", () => {
     expect(parseSpaceEvent(JSON.parse((await events.next()) ?? ""))).toEqual({ space: first.space, latest: 1 });
 
     // Terminating the Postgres LISTEN backend forces reconnect and ends open streams so Devices resync.
-    await sql`select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and query ilike 'listen %'`;
+    await sql`select pg_terminate_backend(pid) from pg_stat_activity
+              where datname = current_database() and query ilike 'listen %'`;
     expect(await events.next()).toBeUndefined();
 
     const reconnected = await openEvents(server, alex.token);
@@ -338,7 +339,9 @@ describe("GET /events (N18, U20)", () => {
         format: "esm",
         outfile,
         banner: {
-          js: "import { createRequire as bundleCreateRequire } from 'node:module'; const require = bundleCreateRequire(import.meta.url);",
+          js:
+            "import { createRequire as bundleCreateRequire } from 'node:module'; " +
+            "const require = bundleCreateRequire(import.meta.url);",
         },
       });
 

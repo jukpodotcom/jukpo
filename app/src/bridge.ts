@@ -233,44 +233,60 @@ export type PropertyKeySuggestion = {
   type: PropertyType;
 };
 
-export type WorkspaceBridge = {
+/** Spaces the signed-in Accounts hold, and each one's look and folder tree. */
+export type SpacesBridge = {
   catalog(): Promise<AccountCatalog[]>;
-  createSpace(accountId: string, name: string, look?: Partial<SpaceLook>): Promise<SpaceSummary>;
-  updateSpaceLook(accountId: string, spaceId: string, change: SpaceLookChange): Promise<void>;
-  loadSpace(spaceId: string): Promise<SpaceContents>;
-  /** Resolves undefined when the Note does not exist or has been erased. */
-  loadNote(spaceId: string, noteId: string): Promise<NoteSnapshot | undefined>;
-  /** Notes that link to the Note and are neither deleted nor erased, most recently updated first. */
-  linkedFrom(spaceId: string, noteId: string): Promise<NoteSummary[]>;
-  /** To-do items across all non-deleted, non-erased Pages in the Space. */
-  listTasks(spaceId: string): Promise<SpaceTask[]>;
-  /** Most recently updated Pages across all signed-in Accounts' Spaces, with last-editor attribution. */
-  recentPages(limit?: number, filter?: RecentPageFilter): Promise<RecentPage[]>;
-  /**
-   * Pages in the Space (or under `folderId` when set), neither deleted nor erased, holding every word of `query` as a
-   * word prefix, title matches first; a blank `query` gives the most recently updated. Any text is a valid query;
-   * `limit` defaults to 20.
-   */
-  search(spaceId: string, query: string, limit?: number, folderId?: string): Promise<SearchResult[]>;
+  create(accountId: string, name: string, look?: Partial<SpaceLook>): Promise<SpaceSummary>;
+  updateLook(accountId: string, spaceId: string, change: SpaceLookChange): Promise<void>;
+  load(spaceId: string): Promise<SpaceContents>;
+};
+
+/** A Page's content: creating it, opening its Yjs state, and saving local edits. */
+export type NotesBridge = {
+  create(accountId: string, spaceId: string, parentId: string | null, title?: string): Promise<NoteSummary>;
+  /** Resolves undefined when the Page does not exist or has been erased. */
+  load(spaceId: string, noteId: string): Promise<NoteSnapshot | undefined>;
+  /** Merges one local Yjs update into the Page and queues it for sync. */
+  saveUpdate(accountId: string, spaceId: string, noteId: string, update: Uint8Array): Promise<void>;
+};
+
+/** Arranging a Space's tree: Folders, where items sit, and their icons. */
+export type TreeBridge = {
   createFolder(accountId: string, spaceId: string, parentId: string | null, name: string): Promise<FolderSummary>;
   renameFolder(accountId: string, spaceId: string, folderId: string, name: string): Promise<void>;
-  createNote(accountId: string, spaceId: string, parentId: string | null, title?: string): Promise<NoteSummary>;
-  /** Merges one local Yjs update into the Note and queues it for sync. */
-  saveNoteUpdate(accountId: string, spaceId: string, noteId: string, update: Uint8Array): Promise<void>;
-  moveItem(accountId: string, spaceId: string, item: TreeItem, parentId: string | null): Promise<void>;
-  setItemIcon(accountId: string, spaceId: string, item: TreeItem, icon: string | null): Promise<void>;
-  deleteItem(accountId: string, spaceId: string, item: TreeItem): Promise<void>;
+  move(accountId: string, spaceId: string, item: TreeItem, parentId: string | null): Promise<void>;
+  setIcon(accountId: string, spaceId: string, item: TreeItem, icon: string | null): Promise<void>;
+};
+
+/** A Space's Trash: putting items in, listing, restoring, and permanently erasing them. */
+export type TrashBridge = {
+  add(accountId: string, spaceId: string, item: TreeItem): Promise<void>;
   /** Top-level trashed Pages and Folders in the Space, most recently deleted first. */
-  listTrash(spaceId: string): Promise<TrashItem[]>;
-  /** Distinct property keys used across live Pages in the Space, ordered by usage frequency. */
-  listPropertyKeys(spaceId: string): Promise<PropertyKeySuggestion[]>;
-  /** Distinct tags across live Pages in the Space (frontmatter + inline), optionally excluding one Page. */
-  listTags(spaceId: string, excludeNoteId?: string): Promise<string[]>;
-  restoreItem(accountId: string, spaceId: string, item: TreeItem): Promise<void>;
+  list(spaceId: string): Promise<TrashItem[]>;
+  restore(accountId: string, spaceId: string, item: TreeItem): Promise<void>;
   /** Permanently erases a trashed Page or Folder after Server confirmation (N8). */
-  eraseItem(accountId: string, spaceId: string, item: TreeItem): Promise<void>;
+  erase(accountId: string, spaceId: string, item: TreeItem): Promise<void>;
   /** Permanently erases every item currently in the Space's Trash after Server confirmation (N8). */
-  emptyTrash(accountId: string, spaceId: string): Promise<void>;
+  empty(accountId: string, spaceId: string): Promise<void>;
+};
+
+/** Read-only lookups over this Device's index of live (neither deleted nor erased) Pages. */
+export type IndexBridge = {
+  /**
+   * Pages in the Space (or under `folderId` when set) holding every word of `query` as a word prefix, title matches
+   * first; a blank `query` gives the most recently updated. Any text is a valid query; `limit` defaults to 20.
+   */
+  search(spaceId: string, query: string, limit?: number, folderId?: string): Promise<SearchResult[]>;
+  /** Most recently updated Pages across all signed-in Accounts' Spaces, with last-editor attribution. */
+  recentPages(limit?: number, filter?: RecentPageFilter): Promise<RecentPage[]>;
+  /** To-do items across the Space's Pages. */
+  tasks(spaceId: string): Promise<SpaceTask[]>;
+  /** Pages that link to `noteId`, most recently updated first. */
+  linkedFrom(spaceId: string, noteId: string): Promise<NoteSummary[]>;
+  /** Distinct property keys used across the Space's Pages, ordered by usage frequency. */
+  propertyKeys(spaceId: string): Promise<PropertyKeySuggestion[]>;
+  /** Distinct tags across the Space's Pages (frontmatter + inline), optionally excluding one Page. */
+  tags(spaceId: string, excludeNoteId?: string): Promise<string[]>;
 };
 
 /**
@@ -332,7 +348,11 @@ export const CLOSE_FLUSH_BUDGET_MS = 2_000;
 export type Bridge = {
   servers: ServersBridge;
   accounts: AccountsBridge;
-  workspace: WorkspaceBridge;
+  spaces: SpacesBridge;
+  notes: NotesBridge;
+  tree: TreeBridge;
+  trash: TrashBridge;
+  index: IndexBridge;
   attachments: AttachmentsBridge;
   clipboard: ClipboardBridge;
   web: WebBridge;
@@ -343,6 +363,9 @@ export type Bridge = {
    */
   onBeforeClose(task: () => Promise<void>): () => void;
 };
+
+/** The part of Bridge that reads and edits Spaces, their trees, and their Pages, identical on every platform. */
+export type WorkspaceBridge = Pick<Bridge, "spaces" | "notes" | "tree" | "trash" | "index">;
 
 export const isOrigin = (value: unknown): value is string => typeof value === "string" && isServerOrigin(value);
 

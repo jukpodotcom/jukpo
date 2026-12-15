@@ -47,16 +47,7 @@ export async function applyTreeEditTx(
   edit: TreeEdit,
   now: number,
 ): Promise<{ view: TreeView; delta: Uint8Array | undefined }> {
-  const spaceRows = await tx.query(`select tree_state, read_to from spaces where id = ?`, [spaceId]);
-  const spaceRow = spaceRows[0];
-  if (!spaceRow) throw new Error(`Space not found: ${spaceId}`);
-
-  const treeState = bytesCol(spaceRow, "tree_state");
-  const readTo = numberCol(spaceRow, "read_to");
-  const noteStates = await loadNoteStatesTx(tx, spaceId);
-
-  const tree = new SpaceTree(treeState);
-  try {
+  return withSpaceTreeTx(tx, spaceId, async ({ tree, readTo, noteStates }) => {
     const delta = tree.edit(edit, noteStates);
     const view = tree.view(noteStates);
     if (delta !== undefined) {
@@ -66,9 +57,7 @@ export async function applyTreeEditTx(
       await enqueueChangeTx(tx, accountId, spaceId, treeDocument, delta, readTo, now);
     }
     return { view, delta };
-  } finally {
-    tree.destroy();
-  }
+  });
 }
 
 export async function applyRemoteTreeUpdateTx(
@@ -78,22 +67,14 @@ export async function applyRemoteTreeUpdateTx(
   now: number,
   authorId?: string,
 ): Promise<{ view: TreeView; newlyErased: string[]; unreferencedAttachments: string[] }> {
-  const spaceRows = await tx.query(`select tree_state from spaces where id = ?`, [spaceId]);
-  const spaceRow = spaceRows[0];
-  if (!spaceRow) throw new Error(`Space not found: ${spaceId}`);
-
-  const noteStates = await loadNoteStatesTx(tx, spaceId);
-  const tree = new SpaceTree(bytesCol(spaceRow, "tree_state"));
-  try {
+  return withSpaceTreeTx(tx, spaceId, async ({ tree, noteStates }) => {
     tree.apply(update);
     const nextState = tree.state;
     const view = tree.view(noteStates);
     await tx.execute(`update spaces set tree_state = ?, updated_at = ? where id = ?`, [nextState, now, spaceId]);
     const { newlyErased, unreferencedAttachments } = await projectTreeViewTx(tx, spaceId, view, now, authorId);
     return { view, newlyErased, unreferencedAttachments };
-  } finally {
-    tree.destroy();
-  }
+  });
 }
 
 export async function listTrashTx(tx: SqlConnection, spaceId: string): Promise<TrashListingItem[]> {
@@ -127,14 +108,7 @@ export async function previewEraseTx(
   spaceId: string,
   edit: TrashErasure,
 ): Promise<ErasePlan | undefined> {
-  const spaceRows = await tx.query(`select tree_state, read_to from spaces where id = ?`, [spaceId]);
-  const spaceRow = spaceRows[0];
-  if (!spaceRow) throw new Error(`Space not found: ${spaceId}`);
-
-  const readTo = numberCol(spaceRow, "read_to");
-  const noteStates = await loadNoteStatesTx(tx, spaceId);
-  const tree = new SpaceTree(bytesCol(spaceRow, "tree_state"));
-  try {
+  return withSpaceTreeTx(tx, spaceId, async ({ tree, readTo, noteStates }) => {
     const beforeErased = new Set(tree.view(noteStates).erasedNotes);
     let delta: Uint8Array | undefined;
     try {
@@ -147,9 +121,7 @@ export async function previewEraseTx(
     const erasedNoteIds = afterView.erasedNotes.filter((id) => !beforeErased.has(id));
     const unreferencedAttachmentIds = await findUnreferencedAfterEraseTx(tx, spaceId, erasedNoteIds);
     return { readTo, delta, erasedNoteIds, unreferencedAttachmentIds };
-  } finally {
-    tree.destroy();
-  }
+  });
 }
 
 async function findUnreferencedAfterEraseTx(
@@ -176,16 +148,27 @@ async function findUnreferencedAfterEraseTx(
 }
 
 export async function reprojectTreeTx(tx: SqlConnection, spaceId: string, now: number): Promise<TreeView> {
-  const spaceRows = await tx.query(`select tree_state from spaces where id = ?`, [spaceId]);
-  const spaceRow = spaceRows[0];
-  if (!spaceRow) throw new Error(`Space not found: ${spaceId}`);
-
-  const noteStates = await loadNoteStatesTx(tx, spaceId);
-  const tree = new SpaceTree(bytesCol(spaceRow, "tree_state"));
-  try {
+  return withSpaceTreeTx(tx, spaceId, async ({ tree, noteStates }) => {
     const view = tree.view(noteStates);
     await projectTreeViewTx(tx, spaceId, view, now);
     return view;
+  });
+}
+
+type LoadedSpaceTree = { tree: SpaceTree; readTo: number; noteStates: NoteStates };
+
+/** Runs `use` on the Space's stored tree and Page states, then destroys the tree; throws for an unknown Space. */
+async function withSpaceTreeTx<T>(
+  tx: SqlConnection,
+  spaceId: string,
+  use: (loaded: LoadedSpaceTree) => Promise<T>,
+): Promise<T> {
+  const [spaceRow] = await tx.query(`select tree_state, read_to from spaces where id = ?`, [spaceId]);
+  if (spaceRow === undefined) throw new Error(`Space not found: ${spaceId}`);
+  const noteStates = await loadNoteStatesTx(tx, spaceId);
+  const tree = new SpaceTree(bytesCol(spaceRow, "tree_state"));
+  try {
+    return await use({ tree, readTo: numberCol(spaceRow, "read_to"), noteStates });
   } finally {
     tree.destroy();
   }
@@ -240,7 +223,8 @@ export async function projectTreeViewTx(
     const stored = existing[0];
     if (stored === undefined) {
       await tx.execute(
-        `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, last_edited_by)
+        `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at,
+                            erased, last_edited_by)
          values (?, ?, null, '', ?, ?, ?, ?, ?, 0, ?)`,
         [spaceId, note.id, note.parent, note.icon, note.createdAt, now, note.deletedAt, authorId ?? null],
       );
@@ -267,7 +251,8 @@ export async function projectTreeViewTx(
 
   for (const erasedId of newlyErased) {
     await tx.execute(
-      `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, last_edited_by)
+      `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at,
+                          erased, last_edited_by)
        values (?, ?, null, '', null, null, null, ?, ?, 1, null)
        on conflict (space_id, id) do update set
          state = null,

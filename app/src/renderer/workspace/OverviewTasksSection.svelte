@@ -28,7 +28,7 @@
     folders: readonly FolderSummary[];
     notes: readonly NoteSummary[];
     openNotes: OpenNotes;
-    bridge: Pick<Bridge, "workspace">;
+    bridge: Pick<Bridge, "index">;
     canEdit: boolean;
     tasksVersion: number;
     layout: "desktop" | "mobile";
@@ -69,7 +69,7 @@
     void openNotes
       .flushAll()
       .catch(() => undefined)
-      .then(() => bridge.workspace.listTasks(targetSpaceId))
+      .then(() => bridge.index.tasks(targetSpaceId))
       .then((loaded) => {
         if (seq === tasksLoadSeq && targetSpaceId === spaceId) {
           taskResult = { spaceId: targetSpaceId, tasks: loaded };
@@ -135,7 +135,7 @@
       }
       if (!destroyed && targetSpaceId === spaceId) {
         const refreshSeq = ++tasksLoadSeq;
-        const refreshed = await bridge.workspace.listTasks(targetSpaceId);
+        const refreshed = await bridge.index.tasks(targetSpaceId);
         if (!destroyed && refreshSeq === tasksLoadSeq && targetSpaceId === spaceId) {
           taskResult = { spaceId: targetSpaceId, tasks: refreshed };
         }

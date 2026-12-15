@@ -77,7 +77,8 @@ async function selectWord(page: Page, word: string): Promise<void> {
   }, word);
 }
 
-// Pastes `data`, by type such as "text/plain" or "text/html", at the cursor in the Note body, as the system clipboard would.
+// Pastes `data`, by type such as "text/plain" or "text/html", at the cursor in the Page body, as the system
+// clipboard would.
 async function paste(page: Page, data: Record<string, string>): Promise<void> {
   await bodyOf(page).evaluate((body, data) => {
     const clipboardData = new DataTransfer();

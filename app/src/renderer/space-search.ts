@@ -1,5 +1,5 @@
 // Coordinates Space search with OpenNotes flushing so latest edits are searchable without triggering self-refreshes.
-import type { SearchResult, WorkspaceBridge } from "../bridge";
+import type { IndexBridge, SearchResult } from "../bridge";
 import type { OpenNotes } from "./open-notes";
 
 export type SpaceSearch = {
@@ -10,7 +10,7 @@ export type SpaceSearch = {
 };
 
 export function createSpaceSearch(
-  workspace: Pick<WorkspaceBridge, "search">,
+  index: Pick<IndexBridge, "search">,
   openNotes: Pick<OpenNotes, "flushAll">,
 ): SpaceSearch {
   let flushingCount = 0;
@@ -23,7 +23,7 @@ export function createSpaceSearch(
       } finally {
         flushingCount--;
       }
-      return workspace.search(spaceId, query, undefined, folderId);
+      return index.search(spaceId, query, undefined, folderId);
     },
     refreshIfIdle(panel: { refresh(): void } | undefined): void {
       if (flushingCount === 0) panel?.refresh();

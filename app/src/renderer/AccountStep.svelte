@@ -76,7 +76,10 @@
     if (status === undefined || status === "checking") return undefined;
     if (status.kind === "taken") return `@${draft.username} is taken. Try another.`;
     if (status.kind === "held") {
-      return `@${draft.username} belonged to someone removed from this server. It's held for them until ${formatHeldDate(status.until)}, so try another.`;
+      return (
+        `@${draft.username} belonged to someone removed from this server. ` +
+        `It's held for them until ${formatHeldDate(status.until)}, so try another.`
+      );
     }
     if (status.kind === "too-many-tries") return waitWords(status.seconds);
     if (status.kind === "unknown-invite" || status.kind === "closed-invite") {

@@ -3,20 +3,20 @@
   the Bridge again whenever the Space's Notes change, and shows nothing while no Note links here.
 -->
 <script lang="ts">
-  import type { FolderSummary, NoteSummary, WorkspaceBridge } from "../../bridge";
+  import type { FolderSummary, IndexBridge, NoteSummary } from "../../bridge";
   import { openModeForEvent, type OpenMode } from "../tabs";
   import { ancestorsOf, noteDisplayTitle } from "../tree";
   import Icon from "./Icon.svelte";
 
   let {
-    workspace,
+    index,
     spaceId,
     noteId,
     notes,
     folders,
     onopen,
   }: {
-    workspace: Pick<WorkspaceBridge, "linkedFrom">;
+    index: Pick<IndexBridge, "linkedFrom">;
     spaceId: string;
     noteId: string;
     /** The Space's Notes; any change to them, such as a save that adds a link, asks the Bridge again. */
@@ -32,7 +32,7 @@
   $effect(() => {
     void notes;
     const ask = ++asked;
-    workspace.linkedFrom(spaceId, noteId).then(
+    index.linkedFrom(spaceId, noteId).then(
       (found) => {
         if (ask === asked) linking = found;
       },

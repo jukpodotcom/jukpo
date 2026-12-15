@@ -1,7 +1,7 @@
 // Ref-counted cache sharing one live NoteDoc per open Note and Account: saves local edits in order, retries saves
 // that fail for a passing reason until they land, and merges remote updates in.
 import { mergeDocumentUpdates, NoteDoc } from "@jukpo/core/note-doc";
-import type { WorkspaceBridge } from "../bridge";
+import type { NotesBridge } from "../bridge";
 
 /** One holder's claim on a shared NoteDoc; call `release` once when the holder closes. */
 export type OpenNote = {
@@ -10,7 +10,7 @@ export type OpenNote = {
 };
 
 export type OpenNotes = {
-  /** Resolves undefined when the Note does not exist or was erased; concurrent holders share one NoteDoc per Account. */
+  /** Resolves undefined when the Page is missing or erased; concurrent holders share one NoteDoc per Account. */
   acquire(accountId: string, spaceId: string, noteId: string): Promise<OpenNote | undefined>;
   /** Merges an update the store already holds into every open NoteDoc of the Note. */
   applyRemoteUpdate(spaceId: string, noteId: string, update: Uint8Array): void;
@@ -22,8 +22,6 @@ export type OpenNotes = {
   /** Closes every NoteDoc, refuses later acquires, and resolves as `flushAll` does. */
   dispose(): Promise<void>;
 };
-
-type NoteBridge = Pick<WorkspaceBridge, "loadNote" | "saveNoteUpdate">;
 
 type NoteRef = { accountId: string; spaceId: string; noteId: string };
 type NoteId = Pick<NoteRef, "spaceId" | "noteId">;
@@ -51,7 +49,10 @@ const longestRetryMs = 30_000;
 const flushRetryMs = 150;
 const permanentSaveRefusals = ["no longer exists", "not signed in", "does not have access", "permission"];
 
-export function createOpenNotes(workspace: NoteBridge, onSaveError: (error: unknown) => void): OpenNotes {
+export function createOpenNotes(
+  notes: Pick<NotesBridge, "load" | "saveUpdate">,
+  onSaveError: (error: unknown) => void,
+): OpenNotes {
   const entries = new Map<string, Entry>();
   const queues = new Map<string, SaveQueue>();
   let closed = false;
@@ -84,12 +85,7 @@ export function createOpenNotes(workspace: NoteBridge, onSaveError: (error: unkn
       while (queue.unsaved.length > 0) {
         const sent = queue.unsaved.length;
         try {
-          await workspace.saveNoteUpdate(
-            queue.accountId,
-            queue.spaceId,
-            queue.noteId,
-            mergeDocumentUpdates(queue.unsaved),
-          );
+          await notes.saveUpdate(queue.accountId, queue.spaceId, queue.noteId, mergeDocumentUpdates(queue.unsaved));
           queue.unsaved.splice(0, sent);
           queue.failures = 0;
         } catch (error: unknown) {
@@ -126,7 +122,7 @@ export function createOpenNotes(workspace: NoteBridge, onSaveError: (error: unkn
     try {
       await Promise.all(queuesOf(entry).map(([, queue]) => queue.running));
       const unsavedBeforeLoad = queuesOf(entry).flatMap(([, queue]) => queue.unsaved);
-      const snapshot = await workspace.loadNote(entry.spaceId, entry.noteId);
+      const snapshot = await notes.load(entry.spaceId, entry.noteId);
       if (entry.state.kind !== "loading") return undefined;
       if (snapshot === undefined) {
         evict(entry);

@@ -129,7 +129,7 @@ describe("shared domain SQLite store", () => {
       // Trash and restore.
       await store.notes.delete(alex.id, spaceId, note.id, 500);
       expect(await store.notes.list(spaceId)).toHaveLength(0);
-      expect(await store.notes.list(spaceId, { includeDeleted: true })).toHaveLength(1);
+      expect((await store.notes.listTrash(spaceId)).map(({ item }) => item)).toEqual([{ kind: "note", id: note.id }]);
       await store.notes.restore(alex.id, spaceId, note.id, 510);
       expect(await store.notes.list(spaceId)).toHaveLength(1);
 
@@ -299,18 +299,19 @@ describe("shared domain SQLite store", () => {
 
       // Creating a Note under a non-existent parent Folder fails inside applyTreeEditTx and rolls back the Note insert.
       const missingFolder = randomUUID();
+      const orphanId = randomUUID();
       await expect(
-        store.notes.create(alex.id, spaceId, { parentId: missingFolder, title: "Orphan" }),
+        store.notes.create(alex.id, spaceId, { id: orphanId, parentId: missingFolder, title: "Orphan" }),
       ).rejects.toThrow();
 
-      expect(await store.notes.list(spaceId, { includeDeleted: true, includeErased: true })).toHaveLength(0);
+      expect(await store.notes.get(spaceId, orphanId)).toBeUndefined();
       expect(await store.outbox.countPending(alex.id, spaceId)).toBe(0);
     } finally {
       await store.close();
     }
   });
 
-  it("handles remote CRDT merges (edit-beats-delete, remote erase tombstones) and accounts.remove cascade", async () => {
+  it("handles remote CRDT merges (edit beats delete, erase tombstones) and accounts.remove cascade", async () => {
     const driver = createDesktopSqlDriver(":memory:");
     const store = await openStore(driver);
     try {

@@ -28,7 +28,7 @@
     catalog: readonly AccountCatalog[];
     loading: boolean;
     openNotes: OpenNotes;
-    bridge: Pick<Bridge, "workspace">;
+    bridge: Pick<Bridge, "index">;
     refreshVersion: number;
     onenter: (accountId: string, spaceId: string) => void;
     onopenrecent: (accountId: string, spaceId: string, noteId: string) => void;

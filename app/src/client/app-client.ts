@@ -104,7 +104,7 @@ export async function createAppClient({
   return {
     servers,
     accounts,
-    workspace,
+    workspace: workspace.bridge,
     attachments: workspace.attachments,
     async close() {
       workspace.stopAll();

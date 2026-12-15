@@ -52,7 +52,7 @@
   }
 </script>
 
-<!-- Pressing a button must not take focus from the editor, or the cursor, and with it the bar, would leave the Table. -->
+<!-- Buttons must not take focus from the editor, or the cursor (and with it the bar) would leave the Table. -->
 <div
   class="bar"
   role="toolbar"

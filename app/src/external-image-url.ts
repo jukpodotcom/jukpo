@@ -39,7 +39,7 @@ function isLocalHost(hostname: string): boolean {
   return !host.includes(".") || localNames.some((suffix) => host.endsWith(suffix)) || isPrivateIPv4(host);
 }
 
-/** `text` as an `https:` address on the public internet, or undefined for anything else, including surrounding words. */
+/** `text` as an `https:` address on the public internet, or undefined for anything else, including extra words. */
 export function publicImageUrl(text: string): URL | undefined {
   const trimmed = text.trim();
   if (/\s/.test(trimmed) || !URL.canParse(trimmed)) return undefined;

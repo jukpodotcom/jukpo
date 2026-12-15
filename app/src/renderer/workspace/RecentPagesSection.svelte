@@ -20,7 +20,7 @@
   }: {
     catalog: readonly AccountCatalog[];
     openNotes: OpenNotes;
-    bridge: Pick<Bridge, "workspace">;
+    bridge: Pick<Bridge, "index">;
     refreshVersion: number;
     layout?: "desktop" | "mobile";
     onopenpage: (accountId: string, spaceId: string, noteId: string, mode: OpenMode) => void;
@@ -58,7 +58,7 @@
     void openNotes
       .flushAll()
       .catch(() => undefined)
-      .then(() => bridge.workspace.recentPages(40, activeFilter))
+      .then(() => bridge.index.recentPages(40, activeFilter))
       .then((pages) => {
         if (seq === loadSeq) {
           result = { filter: activeFilter, pages };

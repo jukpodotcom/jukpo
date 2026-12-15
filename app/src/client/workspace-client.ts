@@ -58,7 +58,8 @@ export type ClientAttachments = {
   discard(spaceId: string, attachmentId: string): Promise<void>;
 };
 
-export type WorkspaceClient = WorkspaceBridge & {
+export type WorkspaceClient = {
+  bridge: WorkspaceBridge;
   attachments: ClientAttachments;
   /** Deletes the Account's local copy of the Space, and the Space's files once no Account on this Device holds it. */
   forgetSpace(accountId: string, spaceId: string): Promise<void>;
@@ -272,7 +273,289 @@ export function createWorkspaceClient({
     }
   }
 
+  const bridge: WorkspaceBridge = {
+    spaces: {
+      async catalog(): Promise<AccountCatalog[]> {
+        const activeAccounts = await syncAccounts();
+        const result: AccountCatalog[] = [];
+        for (const account of activeAccounts) {
+          const key = accountKey(account.serverAddress, account.username);
+          const accountId = followed.get(key);
+          if (accountId === undefined) continue;
+          const spaces = await store.spaces.listForAccount(accountId);
+          if (followed.get(key) !== accountId) continue;
+          result.push({
+            accountId,
+            account,
+            connection: sync.connectionState(accountId),
+            spaces: spaces.map(toSpaceSummary),
+          });
+        }
+        return result;
+      },
+
+      async create(accountId: string, name: string, look?: Partial<SpaceLook>): Promise<SpaceSummary> {
+        const trimmed = name.trim();
+        if (trimmed.length === 0) throw new RangeError("Space name cannot be blank.");
+        if (!isActiveAccountId(accountId)) throw new Error("This account is not signed in.");
+        const account = await store.accounts.get(accountId);
+        if (account === undefined) throw new Error(`Unknown account: ${accountId}`);
+        const created = await store.spaces.create({
+          id: crypto.randomUUID(),
+          accountId,
+          serverOrigin: account.serverOrigin,
+          role: "owner",
+          name: trimmed,
+          color: look?.color ?? null,
+          icon: look?.icon ?? null,
+        });
+        void sync.syncNow(accountId).catch(() => {});
+        emitEvent({ kind: "catalog-changed" });
+        return {
+          id: created.id,
+          accountId,
+          serverAddress: created.serverOrigin,
+          name: created.name,
+          color: normalizeSpaceColor(created.color),
+          icon: created.icon,
+          role: "owner",
+          folderCount: 0,
+          noteCount: 0,
+          createdAt: created.createdAt,
+          updatedAt: created.updatedAt,
+        };
+      },
+
+      async updateLook(accountId: string, spaceId: string, change: SpaceLookChange): Promise<void> {
+        await requireSpaceRole(accountId, spaceId, ["owner"]);
+        const normalized: SpaceLookChange = {};
+        if (change.name !== undefined) {
+          const trimmed = change.name.trim();
+          if (trimmed.length === 0) throw new RangeError("Space name cannot be blank.");
+          normalized.name = trimmed;
+        }
+        if (change.color !== undefined) normalized.color = change.color;
+        if (change.icon !== undefined) normalized.icon = change.icon;
+        const changed = await store.spaces.updateNameAndLook(accountId, spaceId, normalized);
+        if (changed) {
+          sync.notifyLocalEdit(accountId, spaceId);
+          emitEvent({ kind: "catalog-changed" });
+          emitEvent({ kind: "space-changed", spaceId });
+        }
+      },
+
+      async load(spaceId: string): Promise<SpaceContents> {
+        await requireSpaceAccess(spaceId);
+        const [folders, notes] = await Promise.all([store.folders.list(spaceId), store.notes.list(spaceId)]);
+        await requireSpaceAccess(spaceId);
+        return {
+          spaceId,
+          folders: folders.map(toFolderSummary),
+          notes: notes.map(toNoteSummary),
+        };
+      },
+    },
+
+    notes: {
+      async create(accountId: string, spaceId: string, parentId: string | null, title?: string): Promise<NoteSummary> {
+        await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
+        const created = await store.notes.create(accountId, spaceId, {
+          parentId,
+          ...(title !== undefined ? { title } : {}),
+        });
+        sync.notifyLocalEdit(accountId, spaceId);
+        emitEvent({ kind: "space-changed", spaceId });
+        emitEvent({ kind: "catalog-changed" });
+        return toNoteSummary(created);
+      },
+
+      async load(spaceId: string, noteId: string): Promise<NoteSnapshot | undefined> {
+        await requireSpaceAccess(spaceId);
+        const note = await store.notes.get(spaceId, noteId);
+        await requireSpaceAccess(spaceId);
+        if (note === undefined || note.erased) return undefined;
+        return { spaceId, id: note.id, title: note.title, state: note.state, updatedAt: note.updatedAt };
+      },
+
+      async saveUpdate(accountId: string, spaceId: string, noteId: string, update: Uint8Array): Promise<void> {
+        await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
+        if (update.length === 0) throw new RangeError("A page update cannot be empty.");
+        const saved = await store.notes.saveLocalUpdate(accountId, spaceId, noteId, update);
+        sync.notifyLocalEdit(accountId, spaceId);
+        if (saved.attachmentsAdded) sync.notifyAttachmentAdded(accountId, spaceId);
+        if (saved.titleChanged || saved.restored || saved.linksChanged) {
+          emitEvent({ kind: "space-changed", spaceId });
+        }
+        if (saved.restored) {
+          emitEvent({ kind: "catalog-changed" });
+        }
+      },
+    },
+
+    tree: {
+      async createFolder(
+        accountId: string,
+        spaceId: string,
+        parentId: string | null,
+        name: string,
+      ): Promise<FolderSummary> {
+        await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
+        const trimmed = name.trim();
+        if (trimmed.length === 0) throw new RangeError("Folder name cannot be blank.");
+        const created = await store.folders.create(accountId, spaceId, { parentId, name: trimmed });
+        sync.notifyLocalEdit(accountId, spaceId);
+        emitEvent({ kind: "space-changed", spaceId });
+        emitEvent({ kind: "catalog-changed" });
+        return toFolderSummary(created);
+      },
+
+      async renameFolder(accountId: string, spaceId: string, folderId: string, name: string): Promise<void> {
+        await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
+        const trimmed = name.trim();
+        if (trimmed.length === 0) throw new RangeError("Folder name cannot be blank.");
+        const changed = await store.folders.rename(accountId, spaceId, folderId, trimmed);
+        if (changed) {
+          sync.notifyLocalEdit(accountId, spaceId);
+          emitEvent({ kind: "space-changed", spaceId });
+        }
+      },
+
+      async move(accountId: string, spaceId: string, item: TreeItem, parentId: string | null): Promise<void> {
+        await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
+        const changed =
+          item.kind === "folder"
+            ? await store.folders.move(accountId, spaceId, item.id, parentId)
+            : await store.notes.move(accountId, spaceId, item.id, parentId);
+        if (changed) {
+          sync.notifyLocalEdit(accountId, spaceId);
+          emitEvent({ kind: "space-changed", spaceId });
+        }
+      },
+
+      async setIcon(accountId: string, spaceId: string, item: TreeItem, icon: string | null): Promise<void> {
+        await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
+        const changed =
+          item.kind === "folder"
+            ? await store.folders.setIcon(accountId, spaceId, item.id, icon)
+            : await store.notes.setIcon(accountId, spaceId, item.id, icon);
+        if (changed) {
+          sync.notifyLocalEdit(accountId, spaceId);
+          emitEvent({ kind: "space-changed", spaceId });
+        }
+      },
+    },
+
+    trash: {
+      async add(accountId: string, spaceId: string, item: TreeItem): Promise<void> {
+        await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
+        const changed =
+          item.kind === "folder"
+            ? await store.folders.delete(accountId, spaceId, item.id)
+            : await store.notes.delete(accountId, spaceId, item.id);
+        if (changed) {
+          sync.notifyLocalEdit(accountId, spaceId);
+          emitEvent({ kind: "space-changed", spaceId });
+          emitEvent({ kind: "catalog-changed" });
+        }
+      },
+
+      async list(spaceId: string): Promise<TrashItem[]> {
+        await requireSpaceAccess(spaceId);
+        const items = await store.notes.listTrash(spaceId);
+        await requireSpaceAccess(spaceId);
+        return items;
+      },
+
+      async restore(accountId: string, spaceId: string, item: TreeItem): Promise<void> {
+        await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
+        const changed =
+          item.kind === "folder"
+            ? await store.folders.restore(accountId, spaceId, item.id)
+            : await store.notes.restore(accountId, spaceId, item.id);
+        if (changed) {
+          sync.notifyLocalEdit(accountId, spaceId);
+          emitEvent({ kind: "space-changed", spaceId });
+          emitEvent({ kind: "catalog-changed" });
+        }
+      },
+
+      async erase(accountId: string, spaceId: string, item: TreeItem): Promise<void> {
+        await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
+        const result = await sync.eraseFromTrash(accountId, spaceId, { type: "erase", item });
+        if (!result.ok) throw new Error(result.message);
+        emitEvent({ kind: "space-changed", spaceId });
+        emitEvent({ kind: "catalog-changed" });
+      },
+
+      async empty(accountId: string, spaceId: string): Promise<void> {
+        await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
+        const result = await sync.eraseFromTrash(accountId, spaceId, { type: "emptyTrash" });
+        if (!result.ok) throw new Error(result.message);
+        emitEvent({ kind: "space-changed", spaceId });
+        emitEvent({ kind: "catalog-changed" });
+      },
+    },
+
+    index: {
+      async search(
+        spaceId: string,
+        query: string,
+        limit = defaultSearchLimit,
+        folderId?: string,
+      ): Promise<SearchResult[]> {
+        await requireSpaceAccess(spaceId);
+        const wanted = Number.isFinite(limit) ? Math.trunc(limit) : defaultSearchLimit;
+        const results = await store.search.query(
+          spaceId,
+          query,
+          Math.min(Math.max(wanted, 1), maxSearchLimit),
+          folderId,
+        );
+        await requireSpaceAccess(spaceId);
+        return results;
+      },
+
+      async recentPages(limit = defaultRecentLimit, filter: RecentPageFilter = "all"): Promise<RecentPage[]> {
+        await syncAccounts();
+        const wanted = Number.isFinite(limit) ? Math.trunc(limit) : defaultRecentLimit;
+        const bounded = Math.min(Math.max(wanted, 1), maxRecentLimit);
+        const pages = await store.notes.recentAcrossSpaces([...followed.values()], bounded, filter);
+        const activeAccountIds = new Set(followed.values());
+        return pages.filter((page) => activeAccountIds.has(page.accountId));
+      },
+
+      async tasks(spaceId: string): Promise<SpaceTask[]> {
+        await requireSpaceAccess(spaceId);
+        const tasks = await store.notes.tasks(spaceId);
+        await requireSpaceAccess(spaceId);
+        return tasks;
+      },
+
+      async linkedFrom(spaceId: string, noteId: string): Promise<NoteSummary[]> {
+        await requireSpaceAccess(spaceId);
+        const notes = await store.notes.linkedFrom(spaceId, noteId);
+        await requireSpaceAccess(spaceId);
+        return notes.map(toNoteSummary);
+      },
+
+      async propertyKeys(spaceId: string): Promise<PropertyKeySuggestion[]> {
+        await requireSpaceAccess(spaceId);
+        const keys = await store.notes.propertyKeys(spaceId);
+        await requireSpaceAccess(spaceId);
+        return keys;
+      },
+
+      async tags(spaceId: string, excludeNoteId?: string): Promise<string[]> {
+        await requireSpaceAccess(spaceId);
+        const tags = await store.notes.tags(spaceId, excludeNoteId);
+        await requireSpaceAccess(spaceId);
+        return tags;
+      },
+    },
+  };
+
   return {
+    bridge,
     attachments,
 
     async forgetSpace(accountId, spaceId) {
@@ -305,275 +588,6 @@ export function createWorkspaceClient({
       sync.stopAll();
       pendingFollows.clear();
       followed.clear();
-    },
-
-    async catalog(): Promise<AccountCatalog[]> {
-      const activeAccounts = await syncAccounts();
-      const result: AccountCatalog[] = [];
-      for (const account of activeAccounts) {
-        const key = accountKey(account.serverAddress, account.username);
-        const accountId = followed.get(key);
-        if (accountId === undefined) continue;
-        const spaces = await store.spaces.listForAccount(accountId);
-        if (followed.get(key) !== accountId) continue;
-        result.push({
-          accountId,
-          account,
-          connection: sync.connectionState(accountId),
-          spaces: spaces.map(toSpaceSummary),
-        });
-      }
-      return result;
-    },
-
-    async createSpace(accountId: string, name: string, look?: Partial<SpaceLook>): Promise<SpaceSummary> {
-      const trimmed = name.trim();
-      if (trimmed.length === 0) throw new RangeError("Space name cannot be blank.");
-      if (!isActiveAccountId(accountId)) throw new Error("This account is not signed in.");
-      const account = await store.accounts.get(accountId);
-      if (account === undefined) throw new Error(`Unknown account: ${accountId}`);
-      const created = await store.spaces.create({
-        id: crypto.randomUUID(),
-        accountId,
-        serverOrigin: account.serverOrigin,
-        role: "owner",
-        name: trimmed,
-        color: look?.color ?? null,
-        icon: look?.icon ?? null,
-      });
-      void sync.syncNow(accountId).catch(() => {});
-      emitEvent({ kind: "catalog-changed" });
-      return {
-        id: created.id,
-        accountId,
-        serverAddress: created.serverOrigin,
-        name: created.name,
-        color: normalizeSpaceColor(created.color),
-        icon: created.icon,
-        role: "owner",
-        folderCount: 0,
-        noteCount: 0,
-        createdAt: created.createdAt,
-        updatedAt: created.updatedAt,
-      };
-    },
-
-    async updateSpaceLook(accountId: string, spaceId: string, change: SpaceLookChange): Promise<void> {
-      await requireSpaceRole(accountId, spaceId, ["owner"]);
-      const normalized: SpaceLookChange = {};
-      if (change.name !== undefined) {
-        const trimmed = change.name.trim();
-        if (trimmed.length === 0) throw new RangeError("Space name cannot be blank.");
-        normalized.name = trimmed;
-      }
-      if (change.color !== undefined) normalized.color = change.color;
-      if (change.icon !== undefined) normalized.icon = change.icon;
-      const changed = await store.spaces.updateNameAndLook(accountId, spaceId, normalized);
-      if (changed) {
-        sync.notifyLocalEdit(accountId, spaceId);
-        emitEvent({ kind: "catalog-changed" });
-        emitEvent({ kind: "space-changed", spaceId });
-      }
-    },
-
-    async loadSpace(spaceId: string): Promise<SpaceContents> {
-      await requireSpaceAccess(spaceId);
-      const [folders, notes] = await Promise.all([store.folders.list(spaceId), store.notes.list(spaceId)]);
-      await requireSpaceAccess(spaceId);
-      return {
-        spaceId,
-        folders: folders.map(toFolderSummary),
-        notes: notes.map(toNoteSummary),
-      };
-    },
-
-    async loadNote(spaceId: string, noteId: string): Promise<NoteSnapshot | undefined> {
-      await requireSpaceAccess(spaceId);
-      const note = await store.notes.get(spaceId, noteId);
-      await requireSpaceAccess(spaceId);
-      if (note === undefined || note.erased) return undefined;
-      return { spaceId, id: note.id, title: note.title, state: note.state, updatedAt: note.updatedAt };
-    },
-
-    async linkedFrom(spaceId: string, noteId: string): Promise<NoteSummary[]> {
-      await requireSpaceAccess(spaceId);
-      const notes = await store.notes.linkedFrom(spaceId, noteId);
-      await requireSpaceAccess(spaceId);
-      return notes.map(toNoteSummary);
-    },
-
-    async listTasks(spaceId: string): Promise<SpaceTask[]> {
-      await requireSpaceAccess(spaceId);
-      const tasks = await store.notes.tasks(spaceId);
-      await requireSpaceAccess(spaceId);
-      return tasks;
-    },
-
-    async recentPages(limit = defaultRecentLimit, filter: RecentPageFilter = "all"): Promise<RecentPage[]> {
-      await syncAccounts();
-      const wanted = Number.isFinite(limit) ? Math.trunc(limit) : defaultRecentLimit;
-      const bounded = Math.min(Math.max(wanted, 1), maxRecentLimit);
-      const pages = await store.notes.recentAcrossSpaces([...followed.values()], bounded, filter);
-      const activeAccountIds = new Set(followed.values());
-      return pages.filter((page) => activeAccountIds.has(page.accountId));
-    },
-
-    async search(
-      spaceId: string,
-      query: string,
-      limit = defaultSearchLimit,
-      folderId?: string,
-    ): Promise<SearchResult[]> {
-      await requireSpaceAccess(spaceId);
-      const wanted = Number.isFinite(limit) ? Math.trunc(limit) : defaultSearchLimit;
-      const results = await store.search.query(spaceId, query, Math.min(Math.max(wanted, 1), maxSearchLimit), folderId);
-      await requireSpaceAccess(spaceId);
-      return results;
-    },
-
-    async createFolder(
-      accountId: string,
-      spaceId: string,
-      parentId: string | null,
-      name: string,
-    ): Promise<FolderSummary> {
-      await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
-      const trimmed = name.trim();
-      if (trimmed.length === 0) throw new RangeError("Folder name cannot be blank.");
-      const created = await store.folders.create(accountId, spaceId, { parentId, name: trimmed });
-      sync.notifyLocalEdit(accountId, spaceId);
-      emitEvent({ kind: "space-changed", spaceId });
-      emitEvent({ kind: "catalog-changed" });
-      return toFolderSummary(created);
-    },
-
-    async renameFolder(accountId: string, spaceId: string, folderId: string, name: string): Promise<void> {
-      await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
-      const trimmed = name.trim();
-      if (trimmed.length === 0) throw new RangeError("Folder name cannot be blank.");
-      const changed = await store.folders.rename(accountId, spaceId, folderId, trimmed);
-      if (changed) {
-        sync.notifyLocalEdit(accountId, spaceId);
-        emitEvent({ kind: "space-changed", spaceId });
-      }
-    },
-
-    async createNote(
-      accountId: string,
-      spaceId: string,
-      parentId: string | null,
-      title?: string,
-    ): Promise<NoteSummary> {
-      await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
-      const created = await store.notes.create(accountId, spaceId, {
-        parentId,
-        ...(title !== undefined ? { title } : {}),
-      });
-      sync.notifyLocalEdit(accountId, spaceId);
-      emitEvent({ kind: "space-changed", spaceId });
-      emitEvent({ kind: "catalog-changed" });
-      return toNoteSummary(created);
-    },
-
-    async saveNoteUpdate(accountId: string, spaceId: string, noteId: string, update: Uint8Array): Promise<void> {
-      await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
-      if (update.length === 0) throw new RangeError("A page update cannot be empty.");
-      const saved = await store.notes.saveLocalUpdate(accountId, spaceId, noteId, update);
-      sync.notifyLocalEdit(accountId, spaceId);
-      if (saved.attachmentsAdded) sync.notifyAttachmentAdded(accountId, spaceId);
-      if (saved.titleChanged || saved.restored || saved.linksChanged) {
-        emitEvent({ kind: "space-changed", spaceId });
-      }
-      if (saved.restored) {
-        emitEvent({ kind: "catalog-changed" });
-      }
-    },
-
-    async moveItem(accountId: string, spaceId: string, item: TreeItem, parentId: string | null): Promise<void> {
-      await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
-      const changed =
-        item.kind === "folder"
-          ? await store.folders.move(accountId, spaceId, item.id, parentId)
-          : await store.notes.move(accountId, spaceId, item.id, parentId);
-      if (changed) {
-        sync.notifyLocalEdit(accountId, spaceId);
-        emitEvent({ kind: "space-changed", spaceId });
-      }
-    },
-
-    async setItemIcon(accountId: string, spaceId: string, item: TreeItem, icon: string | null): Promise<void> {
-      await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
-      const changed =
-        item.kind === "folder"
-          ? await store.folders.setIcon(accountId, spaceId, item.id, icon)
-          : await store.notes.setIcon(accountId, spaceId, item.id, icon);
-      if (changed) {
-        sync.notifyLocalEdit(accountId, spaceId);
-        emitEvent({ kind: "space-changed", spaceId });
-      }
-    },
-
-    async deleteItem(accountId: string, spaceId: string, item: TreeItem): Promise<void> {
-      await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
-      const changed =
-        item.kind === "folder"
-          ? await store.folders.delete(accountId, spaceId, item.id)
-          : await store.notes.delete(accountId, spaceId, item.id);
-      if (changed) {
-        sync.notifyLocalEdit(accountId, spaceId);
-        emitEvent({ kind: "space-changed", spaceId });
-        emitEvent({ kind: "catalog-changed" });
-      }
-    },
-
-    async listTrash(spaceId: string): Promise<TrashItem[]> {
-      await requireSpaceAccess(spaceId);
-      const items = await store.notes.listTrash(spaceId);
-      await requireSpaceAccess(spaceId);
-      return items;
-    },
-
-    async listPropertyKeys(spaceId: string): Promise<PropertyKeySuggestion[]> {
-      await requireSpaceAccess(spaceId);
-      const keys = await store.notes.propertyKeys(spaceId);
-      await requireSpaceAccess(spaceId);
-      return keys;
-    },
-
-    async listTags(spaceId: string, excludeNoteId?: string): Promise<string[]> {
-      await requireSpaceAccess(spaceId);
-      const tags = await store.notes.tags(spaceId, excludeNoteId);
-      await requireSpaceAccess(spaceId);
-      return tags;
-    },
-
-    async restoreItem(accountId: string, spaceId: string, item: TreeItem): Promise<void> {
-      await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
-      const changed =
-        item.kind === "folder"
-          ? await store.folders.restore(accountId, spaceId, item.id)
-          : await store.notes.restore(accountId, spaceId, item.id);
-      if (changed) {
-        sync.notifyLocalEdit(accountId, spaceId);
-        emitEvent({ kind: "space-changed", spaceId });
-        emitEvent({ kind: "catalog-changed" });
-      }
-    },
-
-    async eraseItem(accountId: string, spaceId: string, item: TreeItem): Promise<void> {
-      await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
-      const result = await sync.eraseFromTrash(accountId, spaceId, { type: "erase", item });
-      if (!result.ok) throw new Error(result.message);
-      emitEvent({ kind: "space-changed", spaceId });
-      emitEvent({ kind: "catalog-changed" });
-    },
-
-    async emptyTrash(accountId: string, spaceId: string): Promise<void> {
-      await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
-      const result = await sync.eraseFromTrash(accountId, spaceId, { type: "emptyTrash" });
-      if (!result.ok) throw new Error(result.message);
-      emitEvent({ kind: "space-changed", spaceId });
-      emitEvent({ kind: "catalog-changed" });
     },
   };
 }

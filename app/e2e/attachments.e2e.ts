@@ -58,16 +58,16 @@ async function addAttachment(page: Page, name: string, mime: string, data: numbe
     async ({ name, mime, data }) => {
       const bridge = window.jukpo;
       if (bridge === undefined) throw new Error("Bridge missing");
-      const [entry] = await bridge.workspace.catalog();
+      const [entry] = await bridge.spaces.catalog();
       const space = entry?.spaces[0];
       if (entry === undefined || space === undefined) throw new Error("Expected the Personal Space");
-      const note = await bridge.workspace.createNote(entry.accountId, space.id, null, `Note for ${name}`);
+      const note = await bridge.notes.create(entry.accountId, space.id, null, `Note for ${name}`);
       const file = await bridge.attachments.add(entry.accountId, space.id, note.id, {
         name,
         mime,
         data: Uint8Array.from(data),
       });
-      const snapshot = await bridge.workspace.loadNote(space.id, note.id);
+      const snapshot = await bridge.notes.load(space.id, note.id);
       return {
         accountId: entry.accountId,
         spaceId: space.id,
@@ -88,7 +88,7 @@ async function addAttachment(page: Page, name: string, mime: string, data: numbe
   doc.destroy();
   await page.evaluate(
     async ({ accountId, spaceId, noteId, update }) =>
-      window.jukpo?.workspace.saveNoteUpdate(accountId, spaceId, noteId, Uint8Array.from(update)),
+      window.jukpo?.notes.saveUpdate(accountId, spaceId, noteId, Uint8Array.from(update)),
     { ...shown, update },
   );
   return shown;

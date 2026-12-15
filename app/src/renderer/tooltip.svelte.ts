@@ -17,6 +17,11 @@ export type ActiveTooltip = {
   rect: DOMRect;
 };
 
+/** The modifier-key prefix this platform's shortcut hints show, `⌘` on a Mac and `Ctrl+` elsewhere. */
+export function modKeyLabel(): string {
+  return document.documentElement.dataset.platform === "mac" ? "⌘" : "Ctrl+";
+}
+
 export const TOOLTIP_SHOW_DELAY_MS = 450;
 
 let current = $state.raw<ActiveTooltip | undefined>(undefined);

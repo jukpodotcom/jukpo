@@ -1,4 +1,4 @@
-// Shared long-press pointer drag controller for mobile touch lists (works identically in browsers and Capacitor WebViews).
+// Long-press pointer drag controller for mobile touch lists (works identically in browsers and Capacitor WebViews).
 
 const HOLD_MS = 280;
 const MOVE_SLOP_PX = 10;

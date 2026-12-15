@@ -300,7 +300,7 @@ describe("sync engine against real server", () => {
       await phone.sync.follow(phone.account);
       expect(await laptop.store.outbox.countPending(accountId, spaceId)).toBe(0);
 
-      expect(await workspace.catalog()).toMatchObject([
+      expect(await workspace.bridge.spaces.catalog()).toMatchObject([
         {
           accountId,
           account: { serverAddress: serverOrigin, username: user.username },
@@ -308,18 +308,18 @@ describe("sync engine against real server", () => {
         },
       ]);
       expect(offlineRequests).toEqual(["/events", "/spaces"]);
-      expect(await workspace.loadSpace(spaceId)).toMatchObject({
+      expect(await workspace.bridge.spaces.load(spaceId)).toMatchObject({
         folders: [{ id: cachedFolder.id, name: "Journal" }],
         notes: [{ id: cachedNote.id, title: "Cached note", parentId: cachedFolder.id }],
       });
 
-      const newFolder = await workspace.createFolder(accountId, spaceId, null, "Drafts");
-      const newNote = await workspace.createNote(accountId, spaceId, cachedFolder.id, "Written offline");
-      await workspace.renameFolder(accountId, spaceId, newFolder.id, "Field Notes");
-      await workspace.moveItem(accountId, spaceId, { kind: "note", id: newNote.id }, newFolder.id);
-      await workspace.deleteItem(accountId, spaceId, { kind: "note", id: cachedNote.id });
+      const newFolder = await workspace.bridge.tree.createFolder(accountId, spaceId, null, "Drafts");
+      const newNote = await workspace.bridge.notes.create(accountId, spaceId, cachedFolder.id, "Written offline");
+      await workspace.bridge.tree.renameFolder(accountId, spaceId, newFolder.id, "Field Notes");
+      await workspace.bridge.tree.move(accountId, spaceId, { kind: "note", id: newNote.id }, newFolder.id);
+      await workspace.bridge.trash.add(accountId, spaceId, { kind: "note", id: cachedNote.id });
 
-      expect(await workspace.loadSpace(spaceId)).toMatchObject({
+      expect(await workspace.bridge.spaces.load(spaceId)).toMatchObject({
         folders: expect.arrayContaining([{ ...newFolder, name: "Field Notes" }]),
         notes: [{ id: newNote.id, title: "Written offline", parentId: newFolder.id }],
       });
@@ -351,7 +351,7 @@ describe("sync engine against real server", () => {
         [newNote.id, phoneNote.id].sort(),
       );
       expect(updatedSpaces).toContain(newSpaceId);
-      expect((await workspace.catalog())[0]?.spaces.map((space) => space.id)).toContain(newSpaceId);
+      expect((await workspace.bridge.spaces.catalog())[0]?.spaces.map((space) => space.id)).toContain(newSpaceId);
     } finally {
       workspace.stopAll();
       await Promise.all([laptop.stop(), phone.stop()]);
@@ -418,7 +418,7 @@ describe("sync engine against real server", () => {
     }
   });
 
-  test("rejects forged membership without poisoning known_users, and drains edits arriving mid-push (E11, N15)", async ({
+  test("rejects forged membership without poisoning known_users; drains edits arriving mid-push (E11, N15)", async ({
     server,
   }) => {
     const user = await setupServerUser(server);

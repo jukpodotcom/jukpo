@@ -24,7 +24,8 @@ export type FoldersStore = {
   setIcon(accountId: string, spaceId: string, folderId: string, icon: string | null, now?: number): Promise<boolean>;
   delete(accountId: string, spaceId: string, folderId: string, now?: number): Promise<boolean>;
   restore(accountId: string, spaceId: string, folderId: string, now?: number): Promise<boolean>;
-  list(spaceId: string, options?: { includeDeleted?: boolean }): Promise<StoredFolder[]>;
+  /** Live (untrashed) Folders in the Space, oldest first. */
+  list(spaceId: string): Promise<StoredFolder[]>;
 };
 
 export function createFoldersStore(driver: SqlDriver): FoldersStore {
@@ -41,7 +42,8 @@ export function createFoldersStore(driver: SqlDriver): FoldersStore {
           now,
         );
         const rows = await tx.query(
-          `select space_id, id, parent_id, name, icon, created_at, deleted_at from folders where space_id = ? and id = ?`,
+          `select space_id, id, parent_id, name, icon, created_at, deleted_at from folders
+           where space_id = ? and id = ?`,
           [spaceId, id],
         );
         const folder = rows[0];
@@ -97,11 +99,10 @@ export function createFoldersStore(driver: SqlDriver): FoldersStore {
       return delta !== undefined;
     },
 
-    async list(spaceId, options = {}) {
-      const where = options.includeDeleted ? `where space_id = ?` : `where space_id = ? and deleted_at is null`;
+    async list(spaceId) {
       const rows = await driver.query(
         `select space_id, id, parent_id, name, icon, created_at, deleted_at
-         from folders ${where}
+         from folders where space_id = ? and deleted_at is null
          order by created_at asc, id asc`,
         [spaceId],
       );

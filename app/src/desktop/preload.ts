@@ -48,34 +48,40 @@ const bridge: Bridge = {
     createInvite: (origin, username) => invoke("accounts", "createInvite", origin, username),
     revokeInvite: (origin, username, token) => invoke("accounts", "revokeInvite", origin, username, token),
   },
-  workspace: {
-    catalog: () => invoke("workspace", "catalog"),
-    createSpace: (accountId, name, look) => invoke("workspace", "createSpace", accountId, name, look),
-    updateSpaceLook: (accountId, spaceId, change) => invoke("workspace", "updateSpaceLook", accountId, spaceId, change),
-    loadSpace: (spaceId) => invoke("workspace", "loadSpace", spaceId),
-    loadNote: (spaceId, noteId) => invoke("workspace", "loadNote", spaceId, noteId),
-    linkedFrom: (spaceId, noteId) => invoke("workspace", "linkedFrom", spaceId, noteId),
-    listTasks: (spaceId) => invoke("workspace", "listTasks", spaceId),
-    recentPages: (limit, filter) => invoke("workspace", "recentPages", limit, filter),
-    search: (spaceId, query, limit, folderId) => invoke("workspace", "search", spaceId, query, limit, folderId),
+  spaces: {
+    catalog: () => invoke("spaces", "catalog"),
+    create: (accountId, name, look) => invoke("spaces", "create", accountId, name, look),
+    updateLook: (accountId, spaceId, change) => invoke("spaces", "updateLook", accountId, spaceId, change),
+    load: (spaceId) => invoke("spaces", "load", spaceId),
+  },
+  notes: {
+    create: (accountId, spaceId, parentId, title) => invoke("notes", "create", accountId, spaceId, parentId, title),
+    load: (spaceId, noteId) => invoke("notes", "load", spaceId, noteId),
+    saveUpdate: (accountId, spaceId, noteId, update) =>
+      invoke("notes", "saveUpdate", accountId, spaceId, noteId, update),
+  },
+  tree: {
     createFolder: (accountId, spaceId, parentId, name) =>
-      invoke("workspace", "createFolder", accountId, spaceId, parentId, name),
+      invoke("tree", "createFolder", accountId, spaceId, parentId, name),
     renameFolder: (accountId, spaceId, folderId, name) =>
-      invoke("workspace", "renameFolder", accountId, spaceId, folderId, name),
-    createNote: (accountId, spaceId, parentId, title) =>
-      invoke("workspace", "createNote", accountId, spaceId, parentId, title),
-    saveNoteUpdate: (accountId, spaceId, noteId, update) =>
-      invoke("workspace", "saveNoteUpdate", accountId, spaceId, noteId, update),
-    moveItem: (accountId, spaceId, item, parentId) =>
-      invoke("workspace", "moveItem", accountId, spaceId, item, parentId),
-    setItemIcon: (accountId, spaceId, item, icon) => invoke("workspace", "setItemIcon", accountId, spaceId, item, icon),
-    deleteItem: (accountId, spaceId, item) => invoke("workspace", "deleteItem", accountId, spaceId, item),
-    listTrash: (spaceId) => invoke("workspace", "listTrash", spaceId),
-    listPropertyKeys: (spaceId) => invoke("workspace", "listPropertyKeys", spaceId),
-    listTags: (spaceId, excludeNoteId) => invoke("workspace", "listTags", spaceId, excludeNoteId),
-    restoreItem: (accountId, spaceId, item) => invoke("workspace", "restoreItem", accountId, spaceId, item),
-    eraseItem: (accountId, spaceId, item) => invoke("workspace", "eraseItem", accountId, spaceId, item),
-    emptyTrash: (accountId, spaceId) => invoke("workspace", "emptyTrash", accountId, spaceId),
+      invoke("tree", "renameFolder", accountId, spaceId, folderId, name),
+    move: (accountId, spaceId, item, parentId) => invoke("tree", "move", accountId, spaceId, item, parentId),
+    setIcon: (accountId, spaceId, item, icon) => invoke("tree", "setIcon", accountId, spaceId, item, icon),
+  },
+  trash: {
+    add: (accountId, spaceId, item) => invoke("trash", "add", accountId, spaceId, item),
+    list: (spaceId) => invoke("trash", "list", spaceId),
+    restore: (accountId, spaceId, item) => invoke("trash", "restore", accountId, spaceId, item),
+    erase: (accountId, spaceId, item) => invoke("trash", "erase", accountId, spaceId, item),
+    empty: (accountId, spaceId) => invoke("trash", "empty", accountId, spaceId),
+  },
+  index: {
+    search: (spaceId, query, limit, folderId) => invoke("index", "search", spaceId, query, limit, folderId),
+    recentPages: (limit, filter) => invoke("index", "recentPages", limit, filter),
+    tasks: (spaceId) => invoke("index", "tasks", spaceId),
+    linkedFrom: (spaceId, noteId) => invoke("index", "linkedFrom", spaceId, noteId),
+    propertyKeys: (spaceId) => invoke("index", "propertyKeys", spaceId),
+    tags: (spaceId, excludeNoteId) => invoke("index", "tags", spaceId, excludeNoteId),
   },
   attachments: {
     add: (accountId, spaceId, noteId, file) => invoke("attachments", "add", accountId, spaceId, noteId, file),

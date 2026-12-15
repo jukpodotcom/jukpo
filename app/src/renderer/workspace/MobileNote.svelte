@@ -24,7 +24,7 @@
     oncreatepage,
   }: {
     notes: OpenNotes;
-    bridge: Pick<Bridge, "attachments" | "web" | "workspace">;
+    bridge: Pick<Bridge, "attachments" | "index" | "web">;
     accountId: string;
     space: SpaceSummary;
     folders: readonly FolderSummary[];

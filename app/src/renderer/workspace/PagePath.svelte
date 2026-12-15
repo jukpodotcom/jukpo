@@ -1,0 +1,140 @@
+<!-- A pane's path row: Back and Forward, then the overviews leading to what the pane shows, ending in its name. -->
+<script lang="ts" module>
+  /** A step on the path that opens its Space or Folder overview. */
+  export type PathCrumb = { readonly id: string; readonly name: string; readonly onopen: () => void };
+
+  export type PathHistory = {
+    readonly canBack: boolean;
+    readonly canForward: boolean;
+    readonly onback: () => void;
+    readonly onforward: () => void;
+  };
+</script>
+
+<script lang="ts">
+  import { modKeyLabel, tooltip } from "../tooltip.svelte";
+  import Icon from "./Icon.svelte";
+
+  let {
+    label,
+    history,
+    crumbs = [],
+    current,
+  }: {
+    label: string;
+    history?: PathHistory;
+    crumbs?: readonly PathCrumb[];
+    /** The name of what the pane shows; an empty pane has none. */
+    current?: string;
+  } = $props();
+
+  const modKey = modKeyLabel();
+</script>
+
+<nav class="crumb-row" aria-label={label}>
+  {#if history !== undefined}
+    <div class="history">
+      <button
+        type="button"
+        aria-label="Back"
+        {@attach tooltip({ label: "Back", keys: `${modKey}[`, side: "bottom" })}
+        disabled={!history.canBack}
+        onclick={history.onback}
+      >
+        <Icon name="note" icon="chevron-left" />
+      </button>
+      <button
+        type="button"
+        aria-label="Forward"
+        {@attach tooltip({ label: "Forward", keys: `${modKey}]`, side: "bottom" })}
+        disabled={!history.canForward}
+        onclick={history.onforward}
+      >
+        <Icon name="note" icon="chevron-right" />
+      </button>
+    </div>
+  {/if}
+  {#each crumbs as crumb, index (crumb.id)}
+    {#if index > 0}<span class="crumb-sep" aria-hidden="true"><Icon name="chevron" /></span>{/if}
+    <button type="button" class="crumb crumb-btn" aria-label="Open {crumb.name} overview" onclick={crumb.onopen}>
+      {crumb.name}
+    </button>
+  {/each}
+  {#if current !== undefined}
+    {#if crumbs.length > 0}<span class="crumb-sep" aria-hidden="true"><Icon name="chevron" /></span>{/if}
+    <span class="crumb current">{current}</span>
+  {/if}
+</nav>
+
+<style>
+  .crumb-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 12px 18px 0;
+    font-size: 12px;
+    color: var(--tx-4);
+    flex: none;
+  }
+
+  .history {
+    display: flex;
+    gap: 2px;
+    margin: -4px 6px -4px -6px;
+  }
+
+  .history button {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    color: var(--tx-3);
+    background: none;
+    border-radius: 6px;
+  }
+
+  .history button :global(svg) {
+    width: 15px;
+    height: 15px;
+  }
+
+  .history button:hover:not(:disabled) {
+    color: var(--tx);
+    background: var(--bg-2);
+  }
+
+  .history button:disabled {
+    opacity: 0.35;
+  }
+
+  .crumb.current {
+    color: var(--tx-2);
+  }
+
+  .crumb-btn {
+    padding: 1px 5px;
+    margin-inline: -5px;
+    font: inherit;
+    color: inherit;
+    background: none;
+    border-radius: 5px;
+  }
+
+  .crumb-btn:hover {
+    color: var(--tx);
+    background: var(--bg-2);
+  }
+
+  .crumb-sep {
+    display: inline-flex;
+    align-items: center;
+    opacity: 0.6;
+  }
+
+  .crumb-sep :global(svg) {
+    width: 12px;
+    height: 12px;
+  }
+</style>

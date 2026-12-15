@@ -1,4 +1,4 @@
-/* How the rich Blocks look in a Note body: callouts, tables, media, links, mentions, highlights, and find matches. */
+/* How a Page body and every Block in it look, in each NoteEditor layout. */
 
 .ProseMirror mark {
   padding: 0 1px;
@@ -473,4 +473,472 @@
   .ProseMirror [data-type="note-mention"] .note-link {
     padding: 1px 4px 1px 3px;
   }
+}
+
+/* Scoped under the editor root, whose layout class lets the embed and mobile layouts restyle the body. */
+.note-editor .note-body .ProseMirror {
+  position: relative;
+  min-height: 240px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--tx-2);
+  white-space: pre-wrap;
+  white-space: break-spaces;
+  word-wrap: break-word;
+  font-variant-ligatures: none;
+  outline: none;
+}
+
+.note-editor.embed .note-body .ProseMirror {
+  min-height: 0;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.note-editor.embed .note-body .ProseMirror h1 {
+  font-size: 16px;
+}
+
+.note-editor.embed .note-body .ProseMirror h2 {
+  font-size: 14.5px;
+}
+
+.note-editor.embed .note-body .ProseMirror h3 {
+  font-size: 13.5px;
+}
+
+.note-editor.embed .note-body .ProseMirror > :first-child {
+  margin-top: 0;
+}
+
+.note-editor.embed
+  .note-body
+  .ProseMirror
+  > p:not(:only-child):last-child:has(> br.ProseMirror-trailingBreak:only-child) {
+  display: none;
+}
+
+.note-editor.embed .note-body .ProseMirror code,
+.note-editor.embed .note-body .ProseMirror .code-block-wrap,
+.note-editor.embed .note-body .ProseMirror [data-type="callout"] {
+  background: var(--bg-3);
+}
+
+.note-editor.embed .note-body .ProseMirror .code-block-header {
+  background: color-mix(in srgb, var(--tx) 4%, var(--bg-3));
+}
+
+.note-editor .note-body .ProseMirror [contenteditable="false"] {
+  white-space: normal;
+}
+
+.note-editor .note-body .ProseMirror > * + * {
+  margin-top: 0.6em;
+}
+
+.note-editor .note-body .ProseMirror p {
+  margin: 0;
+}
+
+.note-editor .note-body .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--tx-5);
+  pointer-events: none;
+}
+
+.note-editor .note-body .ProseMirror h1,
+.note-editor .note-body .ProseMirror h2,
+.note-editor .note-body .ProseMirror h3,
+.note-editor .note-body .ProseMirror h4,
+.note-editor .note-body .ProseMirror h5,
+.note-editor .note-body .ProseMirror h6 {
+  margin-top: 1.1em;
+  line-height: 1.3;
+}
+
+.note-editor .note-body .ProseMirror h1 {
+  font-size: 19px;
+}
+
+.note-editor .note-body .ProseMirror h2 {
+  font-size: 16px;
+}
+
+.note-editor .note-body .ProseMirror h3 {
+  font-size: 14.5px;
+}
+
+.note-editor .note-body .ProseMirror h4 {
+  font-size: 13.5px;
+}
+
+.note-editor .note-body .ProseMirror h5 {
+  font-size: 12.5px;
+  color: var(--tx-3);
+}
+
+.note-editor .note-body .ProseMirror h6 {
+  font-size: 12px;
+  color: var(--tx-3);
+}
+
+.note-editor .note-body .ProseMirror ul,
+.note-editor .note-body .ProseMirror ol {
+  margin: 0;
+  padding-left: 1.5em;
+}
+
+.note-editor .note-body .ProseMirror li > p {
+  margin: 0;
+}
+
+.note-editor .note-body .ProseMirror li + li {
+  margin-top: 0.2em;
+}
+
+.note-editor .note-body .ProseMirror ul[data-type="taskList"] {
+  padding-left: 0.2em;
+  list-style: none;
+}
+
+.note-editor .note-body .ProseMirror ul[data-type="taskList"] > li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.note-editor .note-body .ProseMirror ul[data-type="taskList"] > li > label {
+  flex: none;
+  margin-top: 0.2em;
+  user-select: none;
+}
+
+.note-editor .note-body .ProseMirror ul[data-type="taskList"] > li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.note-editor .note-body .ProseMirror ul[data-type="taskList"] > li[data-checked="true"] > div {
+  color: var(--tx-4);
+  text-decoration: line-through;
+}
+
+.note-editor .note-body .ProseMirror input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.note-editor .note-body .ProseMirror blockquote {
+  margin: 0;
+  padding-left: 14px;
+  color: var(--tx-3);
+  border-left: 3px solid var(--bg-4);
+}
+
+.note-editor .note-body .ProseMirror code {
+  padding: 1px 4px;
+  font-family: var(--mono);
+  font-size: 0.88em;
+  color: var(--clay-text);
+  background: var(--bg-2);
+  border-radius: 4px;
+}
+
+.note-editor .note-body .ProseMirror .code-block-wrap {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg-2);
+  border-radius: 8px;
+}
+
+.note-editor .note-body .ProseMirror .code-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px 4px 8px;
+  background: color-mix(in srgb, var(--tx) 4%, var(--bg-2));
+  user-select: none;
+}
+
+.note-editor .note-body .ProseMirror .code-lang-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 60%;
+}
+
+.note-editor .note-body .ProseMirror .code-lang {
+  appearance: none;
+  field-sizing: content;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 20px 0 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--tx-3);
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+  outline: none;
+  cursor: pointer;
+  align-items: center;
+}
+
+.note-editor .note-body .ProseMirror .code-lang option {
+  color: var(--tx);
+  background: var(--bg-2);
+}
+
+@supports (appearance: base-select) {
+  .note-editor .note-body .ProseMirror .code-lang,
+  .note-editor .note-body .ProseMirror .code-lang::picker(select) {
+    appearance: base-select;
+  }
+
+  .note-editor .note-body .ProseMirror .code-lang::picker-icon {
+    display: none;
+  }
+
+  .note-editor .note-body .ProseMirror .code-lang::picker(select) {
+    margin-top: 4px;
+    padding: 4px;
+    min-width: 148px;
+    max-height: 240px;
+    overflow-y: auto;
+    background: var(--bg-2);
+    border: 1px solid var(--bg-4);
+    border-radius: 8px;
+    box-shadow: none;
+    color: var(--tx);
+  }
+
+  .note-editor .note-body .ProseMirror .code-lang option {
+    padding: 4px 8px;
+    border-radius: 5px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--tx-2);
+    background: transparent;
+    gap: 6px;
+  }
+
+  .note-editor .note-body .ProseMirror .code-lang option:hover {
+    color: var(--tx);
+    background: var(--bg-3);
+  }
+
+  .note-editor .note-body .ProseMirror .code-lang option:checked {
+    color: var(--accent-text);
+    background: var(--accent-tint);
+    font-weight: 500;
+  }
+
+  .note-editor .note-body .ProseMirror .code-lang option::checkmark {
+    font-size: 10px;
+    color: var(--accent-text);
+  }
+}
+
+.note-editor .note-body .ProseMirror .code-lang:hover:not(:disabled),
+.note-editor .note-body .ProseMirror .code-lang:focus-visible {
+  color: var(--tx);
+  background: var(--bg-3);
+}
+
+.note-editor .note-body .ProseMirror .code-lang:disabled {
+  padding-right: 6px;
+  cursor: default;
+}
+
+.note-editor .note-body .ProseMirror .code-lang-chevron {
+  position: absolute;
+  right: 5px;
+  width: 12px;
+  height: 12px;
+  color: var(--tx-4);
+  pointer-events: none;
+}
+
+.note-editor .note-body .ProseMirror .code-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--tx-3);
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.note-editor .note-body .ProseMirror .code-copy:hover {
+  color: var(--tx);
+  background: var(--bg-3);
+}
+
+.note-editor .note-body .ProseMirror .code-copy.copied {
+  color: var(--moss-text);
+}
+
+.note-editor.mobile .note-body .ProseMirror .code-block-header {
+  padding: 0 4px 0 6px;
+}
+
+.note-editor.mobile .note-body .ProseMirror .code-lang,
+.note-editor.mobile .note-body .ProseMirror .code-copy {
+  height: auto;
+  min-height: 44px;
+  font-size: 13px;
+}
+
+.note-editor.mobile .note-body .ProseMirror .code-copy {
+  min-width: 44px;
+  padding: 0 10px;
+}
+
+.note-editor .note-body .ProseMirror pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  color: var(--tx);
+  background: transparent;
+  border: none;
+  border-radius: 0;
+}
+
+.note-editor .note-body .ProseMirror pre code {
+  padding: 0;
+  font-size: inherit;
+  color: inherit;
+  background: none;
+}
+
+.note-editor .note-body .ProseMirror pre .hljs-comment,
+.note-editor .note-body .ProseMirror pre .hljs-quote {
+  font-style: italic;
+  color: var(--code-comment);
+}
+
+.note-editor .note-body .ProseMirror pre .hljs-keyword,
+.note-editor .note-body .ProseMirror pre .hljs-selector-tag,
+.note-editor .note-body .ProseMirror pre .hljs-literal,
+.note-editor .note-body .ProseMirror pre .hljs-doctag {
+  color: var(--code-keyword);
+}
+
+.note-editor .note-body .ProseMirror pre .hljs-string,
+.note-editor .note-body .ProseMirror pre .hljs-regexp,
+.note-editor .note-body .ProseMirror pre .hljs-template-tag {
+  color: var(--code-string);
+}
+
+.note-editor .note-body .ProseMirror pre .hljs-number,
+.note-editor .note-body .ProseMirror pre .hljs-symbol,
+.note-editor .note-body .ProseMirror pre .hljs-bullet {
+  color: var(--code-number);
+}
+
+.note-editor .note-body .ProseMirror pre .hljs-title,
+.note-editor .note-body .ProseMirror pre .hljs-section {
+  color: var(--code-function);
+}
+
+.note-editor .note-body .ProseMirror pre .hljs-type,
+.note-editor .note-body .ProseMirror pre .hljs-built_in,
+.note-editor .note-body .ProseMirror pre .hljs-title.class_ {
+  color: var(--code-type);
+}
+
+.note-editor .note-body .ProseMirror pre .hljs-attr,
+.note-editor .note-body .ProseMirror pre .hljs-attribute,
+.note-editor .note-body .ProseMirror pre .hljs-property,
+.note-editor .note-body .ProseMirror pre .hljs-variable,
+.note-editor .note-body .ProseMirror pre .hljs-template-variable,
+.note-editor .note-body .ProseMirror pre .hljs-selector-attr,
+.note-editor .note-body .ProseMirror pre .hljs-selector-class,
+.note-editor .note-body .ProseMirror pre .hljs-selector-id {
+  color: var(--code-attr);
+}
+
+.note-editor .note-body .ProseMirror pre .hljs-meta,
+.note-editor .note-body .ProseMirror pre .hljs-selector-pseudo,
+.note-editor .note-body .ProseMirror pre .hljs-link {
+  color: var(--code-meta);
+}
+
+.note-editor .note-body .ProseMirror pre .hljs-addition {
+  color: var(--code-addition);
+}
+
+.note-editor .note-body .ProseMirror pre .hljs-deletion {
+  color: var(--code-deletion);
+}
+
+.note-editor .note-body .ProseMirror pre .hljs-emphasis {
+  font-style: italic;
+}
+
+.note-editor .note-body .ProseMirror pre .hljs-strong {
+  font-weight: 600;
+}
+
+.note-editor .note-body .ProseMirror s {
+  color: var(--tx-4);
+}
+
+.note-editor .note-body .ProseMirror a {
+  color: var(--accent-text);
+}
+
+.note-editor .note-body .ProseMirror hr {
+  margin: 1.2em 0;
+  border: none;
+  border-top: 1px solid var(--bg-4);
+}
+
+.note-editor .note-body .ProseMirror-gapcursor {
+  position: absolute;
+  display: none;
+  pointer-events: none;
+}
+
+.note-editor .note-body .ProseMirror-gapcursor::after {
+  position: absolute;
+  top: -2px;
+  display: block;
+  width: 20px;
+  content: "";
+  border-top: 1px solid var(--tx);
+}
+
+.note-editor .note-body .ProseMirror-focused .ProseMirror-gapcursor {
+  display: block;
+}
+
+.note-editor .note-body .ProseMirror-hideselection *::selection {
+  background: transparent;
+}
+
+.note-editor .note-body .ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+}
+
+.note-editor .note-body img.ProseMirror-separator {
+  display: inline !important;
+  border: none !important;
+  margin: 0 !important;
 }

@@ -54,7 +54,7 @@
     notes: readonly NoteSummary[];
     folder: FolderSummary | undefined;
     openNotes: OpenNotes;
-    bridge: Pick<Bridge, "attachments" | "web" | "workspace">;
+    bridge: Pick<Bridge, "attachments" | "index" | "web">;
     tasksVersion: number;
     sort: NoteSort;
     canEdit: boolean;

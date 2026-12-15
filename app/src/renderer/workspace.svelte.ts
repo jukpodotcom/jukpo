@@ -157,10 +157,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     if (selectedSpace?.spaceId !== spaceId) return;
     const version = ++spaceLoadVersion;
     try {
-      const [contents, trashItems] = await Promise.all([
-        bridge.workspace.loadSpace(spaceId),
-        bridge.workspace.listTrash(spaceId),
-      ]);
+      const [contents, trashItems] = await Promise.all([bridge.spaces.load(spaceId), bridge.trash.list(spaceId)]);
       if (version !== spaceLoadVersion || selectedSpace?.spaceId !== spaceId) return;
       folders = contents.folders;
       notes = contents.notes;
@@ -365,14 +362,14 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
       }
     },
     async create(accountId: string, name: string, look?: Partial<SpaceLook>): Promise<void> {
-      const created = await runAction(() => bridge.workspace.createSpace(accountId, name, look));
+      const created = await runAction(() => bridge.spaces.create(accountId, name, look));
       if (created !== undefined) {
         await catalog.refresh();
         void enterSpace(accountId, created.id);
       }
     },
     async updateLook(accountId: string, spaceId: string, change: SpaceLookChange): Promise<void> {
-      await runAction(() => bridge.workspace.updateSpaceLook(accountId, spaceId, change));
+      await runAction(() => bridge.spaces.updateLook(accountId, spaceId, change));
       await catalog.refresh();
     },
   };
@@ -394,7 +391,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     async createFolder(parentId: string | null, name: string): Promise<FolderSummary | undefined> {
       if (active === undefined) return undefined;
       const { entry, space } = active;
-      const created = await runAction(() => bridge.workspace.createFolder(entry.accountId, space.id, parentId, name));
+      const created = await runAction(() => bridge.tree.createFolder(entry.accountId, space.id, parentId, name));
       if (created !== undefined) {
         await loadSpaceContents(space.id);
         await catalog.refresh();
@@ -404,14 +401,14 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     async renameFolder(folderId: string, name: string): Promise<void> {
       if (active === undefined) return;
       const { entry, space } = active;
-      await runAction(() => bridge.workspace.renameFolder(entry.accountId, space.id, folderId, name));
+      await runAction(() => bridge.tree.renameFolder(entry.accountId, space.id, folderId, name));
       await loadSpaceContents(space.id);
     },
     /** Creates a Note without opening it, resolving once the Space lists it; undefined after reporting a failure. */
     async addNote(parentId: string | null, title?: string): Promise<NoteSummary | undefined> {
       if (active === undefined) return undefined;
       const { entry, space } = active;
-      const created = await runAction(() => bridge.workspace.createNote(entry.accountId, space.id, parentId, title));
+      const created = await runAction(() => bridge.notes.create(entry.accountId, space.id, parentId, title));
       if (created !== undefined) {
         await loadSpaceContents(space.id);
         await catalog.refresh();
@@ -429,13 +426,13 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     async move(item: TreeItem, parentId: string | null): Promise<void> {
       if (active === undefined) return;
       const { entry, space } = active;
-      await runAction(() => bridge.workspace.moveItem(entry.accountId, space.id, item, parentId));
+      await runAction(() => bridge.tree.move(entry.accountId, space.id, item, parentId));
       await loadSpaceContents(space.id);
     },
     async setIcon(item: TreeItem, icon: string | null): Promise<void> {
       if (active === undefined) return;
       const { entry, space } = active;
-      await runAction(() => bridge.workspace.setItemIcon(entry.accountId, space.id, item, icon));
+      await runAction(() => bridge.tree.setIcon(entry.accountId, space.id, item, icon));
       await loadSpaceContents(space.id);
     },
     async remove(item: TreeItem): Promise<boolean> {
@@ -444,7 +441,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
       const plain: TreeItem = { kind: item.kind, id: item.id };
       const ok =
         (await runAction(async () => {
-          await bridge.workspace.deleteItem(entry.accountId, space.id, plain);
+          await bridge.trash.add(entry.accountId, space.id, plain);
           return true;
         })) ?? false;
       await loadSpaceContents(space.id);
@@ -455,7 +452,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
       if (active === undefined) return false;
       const { entry, space } = active;
       const plain: TreeItem = { kind: item.kind, id: item.id };
-      await bridge.workspace.restoreItem(entry.accountId, space.id, plain);
+      await bridge.trash.restore(entry.accountId, space.id, plain);
       await loadSpaceContents(space.id);
       await catalog.refresh();
       return true;
@@ -464,7 +461,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
       if (active === undefined) return false;
       const { entry, space } = active;
       const plain: TreeItem = { kind: item.kind, id: item.id };
-      await bridge.workspace.eraseItem(entry.accountId, space.id, plain);
+      await bridge.trash.erase(entry.accountId, space.id, plain);
       await loadSpaceContents(space.id);
       await catalog.refresh();
       return true;
@@ -472,7 +469,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     async emptyTrash(): Promise<boolean> {
       if (active === undefined) return false;
       const { entry, space } = active;
-      await bridge.workspace.emptyTrash(entry.accountId, space.id);
+      await bridge.trash.empty(entry.accountId, space.id);
       await loadSpaceContents(space.id);
       await catalog.refresh();
       return true;

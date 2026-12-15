@@ -85,7 +85,8 @@ test.describe("Desktop workspace shell, navigation, NoteTree, and TabBar", () =>
         await noteBtn.dragTo(folderBtn);
         await expect(page.locator(".crumb-row")).toContainText("Fieldwork");
 
-        // Open Space overview while a folder is selected: clears folder selection, dims TabBar, and supports Back & Ctrl+W.
+        // Open Space overview while a folder is selected: clears folder selection, dims TabBar,
+        // and supports Back & Ctrl+W.
         await folderBtn.click();
         await sidebar.getByRole("button", { name: "Open Personal overview" }).click();
         const overview = page.getByRole("article", { name: "Personal overview" });
@@ -248,7 +249,8 @@ test.describe("Desktop workspace shell, navigation, NoteTree, and TabBar", () =>
         await page.keyboard.press("ControlOrMeta+b");
         await expect(sidebar).toBeVisible();
 
-        // Sort menu toggles open/closed cleanly, shows all six options with the active checkmark, and reorders the tree.
+        // Sort menu toggles open/closed cleanly, shows all six options with the active checkmark,
+        // and reorders the tree.
         const sortBtn = sidebar.getByRole("button", { name: "Sort pages", exact: true });
         await sortBtn.click();
         const sortMenu = page.getByRole("menu", { name: "Sort pages" });

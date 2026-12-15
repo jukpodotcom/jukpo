@@ -26,7 +26,7 @@
     notes: readonly NoteSummary[];
     folders: readonly FolderSummary[];
     openNotes: OpenNotes;
-    bridge: Pick<Bridge, "attachments" | "web" | "workspace">;
+    bridge: Pick<Bridge, "attachments" | "index" | "web">;
     canEdit: boolean;
     layout: "desktop" | "mobile";
     onopen: (noteId: string, mode: OpenMode) => void;

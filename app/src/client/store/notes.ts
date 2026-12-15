@@ -58,7 +58,8 @@ export type NotesStore = {
     input?: { id?: string; parentId?: string | null; title?: string; now?: number },
   ): Promise<StoredNote>;
   get(spaceId: string, noteId: string): Promise<StoredNote | undefined>;
-  list(spaceId: string, options?: { includeDeleted?: boolean; includeErased?: boolean }): Promise<StoredNoteSummary[]>;
+  /** Pages in the Space, neither deleted nor erased, oldest first. */
+  list(spaceId: string): Promise<StoredNoteSummary[]>;
   /** Notes in the Space, neither deleted nor erased, that link to `noteId`; most recently updated first. */
   linkedFrom(spaceId: string, noteId: string): Promise<StoredNoteSummary[]>;
   /** To-do items across all non-deleted, non-erased Pages in the Space. */
@@ -127,7 +128,8 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
           const authorId = await accountUserIdTx(tx, accountId);
 
           await tx.execute(
-            `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, last_edited_by)
+            `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at,
+                                erased, last_edited_by)
              values (?, ?, ?, ?, ?, null, ?, ?, null, 0, ?)`,
             [spaceId, id, state, title, input.parentId ?? null, now, now, authorId],
           );
@@ -165,14 +167,11 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
       return rows[0] ? toStoredNote(rows[0]) : undefined;
     },
 
-    async list(spaceId, options = {}) {
-      const clauses = ["space_id = ?"];
-      if (!options.includeDeleted) clauses.push("deleted_at is null");
-      if (!options.includeErased) clauses.push("erased = 0");
+    async list(spaceId) {
       const rows = await driver.query(
         `select space_id, id, title, parent_id, icon, created_at, updated_at, deleted_at, erased
          from notes
-         where ${clauses.join(" and ")}
+         where space_id = ? and deleted_at is null and erased = 0
          order by created_at asc, id asc`,
         [spaceId],
       );
@@ -348,7 +347,8 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
         try {
           doc.apply(delta);
           await tx.execute(
-            `update notes set state = ?, title = ?, updated_at = ?, last_edited_by = ? where space_id = ? and id = ?`,
+            `update notes set state = ?, title = ?, updated_at = ?, last_edited_by = ?
+             where space_id = ? and id = ?`,
             [doc.state, doc.title, now, authorId, spaceId, noteId],
           );
           references = await storeNoteReferencesTx(tx, spaceId, noteId, doc);
@@ -402,14 +402,16 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
             const editor = authorId ?? null;
             if (!existing) {
               await tx.execute(
-                `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, last_edited_by)
+                `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at,
+                                    erased, last_edited_by)
                  values (?, ?, ?, ?, null, null, ?, ?, null, 0, ?)`,
                 [spaceId, noteId, nextState, title, now, now, editor],
               );
             } else if (prevState !== null && bytesEqual(prevState, nextState)) {
               changed = false;
               if (kind === "change") {
-                // An echoed change record already merged locally still carries the authoritative server timestamp/author (N6).
+                // An echoed change record already merged locally still carries the authoritative server
+                // timestamp/author (N6).
                 await tx.execute(`update notes set updated_at = ?, last_edited_by = ? where space_id = ? and id = ?`, [
                   now,
                   editor,
@@ -417,7 +419,8 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
                   noteId,
                 ]);
               } else if (nullableStringCol(existing, "last_edited_by") === null && editor !== null) {
-                // Redundant checkpoints preserve updated_at and existing attribution, filling only when previously unknown.
+                // Redundant checkpoints preserve updated_at and existing attribution,
+                // filling only when previously unknown.
                 await tx.execute(`update notes set last_edited_by = ? where space_id = ? and id = ?`, [
                   editor,
                   spaceId,
@@ -426,7 +429,8 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
               }
             } else {
               await tx.execute(
-                `update notes set state = ?, title = ?, updated_at = ?, last_edited_by = ? where space_id = ? and id = ?`,
+                `update notes set state = ?, title = ?, updated_at = ?, last_edited_by = ?
+                 where space_id = ? and id = ?`,
                 [nextState, title, now, editor, spaceId, noteId],
               );
             }
@@ -521,7 +525,8 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
     async markErased(spaceId, noteId, now = Date.now()) {
       await driver.transaction(async (tx) => {
         await tx.execute(
-          `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, last_edited_by)
+          `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at,
+                              erased, last_edited_by)
            values (?, ?, null, '', null, null, null, ?, ?, 1, null)
            on conflict (space_id, id) do update set
              state = null,

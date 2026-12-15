@@ -16,7 +16,7 @@ export function currentEntry(history: NavHistory): string | undefined {
   return history.entries[history.index];
 }
 
-/** `history` after viewing `noteId`, which drops anything Forward held; viewing the Note already showing changes nothing. */
+/** `history` after viewing `noteId`, dropping anything Forward held; viewing the Page already shown changes nothing. */
 export function pushHistory(history: NavHistory, noteId: string): NavHistory {
   if (currentEntry(history) === noteId) return history;
   const entries = [...history.entries.slice(0, history.index + 1), noteId].slice(-maxEntries);

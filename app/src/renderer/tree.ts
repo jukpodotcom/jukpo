@@ -220,7 +220,7 @@ function readmeRank(title: string): number {
   return 2;
 }
 
-/** Finds a Space root (`parentId = null`) or Folder's direct README Page (`README` or `README.md`, case-insensitive). */
+/** Finds the direct README Page (`README` or `README.md`, any case) of a Space root (`parentId = null`) or Folder. */
 export function findReadme(notes: readonly NoteSummary[], parentId: string | null = null): NoteSummary | undefined {
   const matches = notes.filter((note) => note.parentId === parentId && readmePattern.test(note.title.trim()));
   if (matches.length === 0) return undefined;

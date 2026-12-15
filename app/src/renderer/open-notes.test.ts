@@ -5,17 +5,17 @@ import { createOpenNotes } from "./open-notes";
 
 type Save = { noteId: string; update: Uint8Array; done: PromiseWithResolvers<void>; stored: Promise<void> };
 
-function fakeWorkspace(notes: Record<string, Uint8Array> = { n1: emptyNoteState }) {
+function fakeNotesBridge(notes: Record<string, Uint8Array> = { n1: emptyNoteState }) {
   const states = new Map(Object.entries(notes));
   const saves: Save[] = [];
   let loadGate: Promise<void> = Promise.resolve();
-  const loadNote = vi.fn(async (spaceId: string, noteId: string): Promise<NoteSnapshot | undefined> => {
+  const load = vi.fn(async (spaceId: string, noteId: string): Promise<NoteSnapshot | undefined> => {
     const state = states.get(noteId);
     await loadGate;
     if (state === undefined) return undefined;
     return { spaceId, id: noteId, title: "", state, updatedAt: 0 };
   });
-  const saveNoteUpdate = vi.fn((_accountId: string, _spaceId: string, noteId: string, update: Uint8Array) => {
+  const saveUpdate = vi.fn((_accountId: string, _spaceId: string, noteId: string, update: Uint8Array) => {
     const done = Promise.withResolvers<void>();
     const stored = done.promise.then(() => {
       states.set(noteId, mergeDocumentUpdates([states.get(noteId) ?? emptyNoteState, update]));
@@ -24,7 +24,7 @@ function fakeWorkspace(notes: Record<string, Uint8Array> = { n1: emptyNoteState 
     return stored;
   });
   return {
-    workspace: { loadNote, saveNoteUpdate },
+    notes: { load, saveUpdate },
     saves,
     stateOf: (noteId: string) => new NoteDoc(states.get(noteId) ?? emptyNoteState),
     holdLoads(): () => void {
@@ -48,8 +48,8 @@ const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "tex
 
 describe("createOpenNotes", () => {
   it("shares one NoteDoc between concurrent holders of the same Note and loads it once", async () => {
-    const fake = fakeWorkspace({ n1: emptyNoteState, n2: emptyNoteState });
-    const notes = createOpenNotes(fake.workspace, () => {});
+    const fake = fakeNotesBridge({ n1: emptyNoteState, n2: emptyNoteState });
+    const notes = createOpenNotes(fake.notes, () => {});
 
     const [first, second, other] = await Promise.all([
       notes.acquire("a1", "s1", "n1"),
@@ -60,13 +60,13 @@ describe("createOpenNotes", () => {
     expect(first?.doc).toBeDefined();
     expect(second?.doc).toBe(first?.doc);
     expect(other?.doc).not.toBe(first?.doc);
-    expect(fake.workspace.loadNote).toHaveBeenCalledTimes(2);
+    expect(fake.notes.load).toHaveBeenCalledTimes(2);
     expect(await notes.acquire("a1", "s1", "missing")).toBeUndefined();
   });
 
   it("saves local edits in order, coalescing edits made while a save is in flight", async () => {
-    const fake = fakeWorkspace();
-    const notes = createOpenNotes(fake.workspace, () => {});
+    const fake = fakeNotesBridge();
+    const notes = createOpenNotes(fake.notes, () => {});
     const handle = await notes.acquire("a1", "s1", "n1");
     if (handle === undefined) throw new Error("Expected the Note to open");
 
@@ -81,16 +81,16 @@ describe("createOpenNotes", () => {
     fake.saves[1]?.done.resolve();
     await notes.flushAll();
 
-    expect(fake.workspace.saveNoteUpdate).toHaveBeenCalledTimes(2);
-    expect(fake.workspace.saveNoteUpdate.mock.calls.every(([accountId]) => accountId === "a1")).toBe(true);
+    expect(fake.notes.saveUpdate).toHaveBeenCalledTimes(2);
+    expect(fake.notes.saveUpdate.mock.calls.every(([accountId]) => accountId === "a1")).toBe(true);
     const stored = fake.stateOf("n1");
     expect(stored.title).toBe("Planning");
     expect(stored.blocks).toEqual([paragraph("Steps")]);
   });
 
   it("buffers remote updates that arrive while the Note loads", async () => {
-    const fake = fakeWorkspace();
-    const notes = createOpenNotes(fake.workspace, () => {});
+    const fake = fakeNotesBridge();
+    const notes = createOpenNotes(fake.notes, () => {});
     const release = fake.holdLoads();
 
     const pending = notes.acquire("a1", "s1", "n1");
@@ -104,12 +104,12 @@ describe("createOpenNotes", () => {
 
     expect(handle?.doc.title).toBe("From laptop");
     await notes.flushAll();
-    expect(fake.workspace.saveNoteUpdate).not.toHaveBeenCalled();
+    expect(fake.notes.saveUpdate).not.toHaveBeenCalled();
   });
 
   it("merges remote updates into an open Note without saving them back", async () => {
-    const fake = fakeWorkspace();
-    const notes = createOpenNotes(fake.workspace, () => {});
+    const fake = fakeNotesBridge();
+    const notes = createOpenNotes(fake.notes, () => {});
     const handle = await notes.acquire("a1", "s1", "n1");
 
     notes.applyRemoteUpdate(
@@ -125,12 +125,12 @@ describe("createOpenNotes", () => {
 
     expect(handle?.doc.blocks).toEqual([paragraph("Remote")]);
     await notes.flushAll();
-    expect(fake.workspace.saveNoteUpdate).not.toHaveBeenCalled();
+    expect(fake.notes.saveUpdate).not.toHaveBeenCalled();
   });
 
   it("closes the NoteDoc on the last release and reopens it only after pending edits are saved", async () => {
-    const fake = fakeWorkspace();
-    const notes = createOpenNotes(fake.workspace, () => {});
+    const fake = fakeNotesBridge();
+    const notes = createOpenNotes(fake.notes, () => {});
     const first = await notes.acquire("a1", "s1", "n1");
     const second = await notes.acquire("a1", "s1", "n1");
     if (first === undefined || second === undefined) throw new Error("Expected the Note to open");
@@ -146,19 +146,19 @@ describe("createOpenNotes", () => {
 
     const reopening = notes.acquire("a1", "s1", "n1");
     await Promise.resolve();
-    expect(fake.workspace.loadNote).toHaveBeenCalledTimes(1);
+    expect(fake.notes.load).toHaveBeenCalledTimes(1);
     fake.saves[0]?.done.resolve();
     const reopened = await reopening;
 
-    expect(fake.workspace.loadNote).toHaveBeenCalledTimes(2);
+    expect(fake.notes.load).toHaveBeenCalledTimes(2);
     expect(reopened?.doc).not.toBe(first.doc);
     expect(reopened?.doc.title).toBe("Still open");
   });
 
   it("reports a failed save and resends its edits with the next one", async () => {
-    const fake = fakeWorkspace();
+    const fake = fakeNotesBridge();
     const errors: unknown[] = [];
-    const notes = createOpenNotes(fake.workspace, (error) => errors.push(error));
+    const notes = createOpenNotes(fake.notes, (error) => errors.push(error));
     const handle = await notes.acquire("a1", "s1", "n1");
     if (handle === undefined) throw new Error("Expected the Note to open");
 
@@ -178,9 +178,9 @@ describe("createOpenNotes", () => {
   it("retries a failed save on its own without another edit", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
-      const fake = fakeWorkspace();
+      const fake = fakeNotesBridge();
       const errors: unknown[] = [];
-      const notes = createOpenNotes(fake.workspace, (error) => errors.push(error));
+      const notes = createOpenNotes(fake.notes, (error) => errors.push(error));
       const handle = await notes.acquire("a1", "s1", "n1");
       if (handle === undefined) throw new Error("Expected the Note to open");
 
@@ -201,9 +201,9 @@ describe("createOpenNotes", () => {
   });
 
   it("gives each failed save one fresh attempt on flushAll and still resolves when it fails again", async () => {
-    const fake = fakeWorkspace();
+    const fake = fakeNotesBridge();
     const errors: unknown[] = [];
-    const notes = createOpenNotes(fake.workspace, (error) => errors.push(error));
+    const notes = createOpenNotes(fake.notes, (error) => errors.push(error));
     const handle = await notes.acquire("a1", "s1", "n1");
     if (handle === undefined) throw new Error("Expected the Note to open");
 
@@ -222,10 +222,10 @@ describe("createOpenNotes", () => {
     expect(fake.stateOf("n1").title).toBe("Flushed");
   });
 
-  it("shows unsaved edits when the Note reopens after a failed save, so the next edit does not repeat them", async () => {
-    const fake = fakeWorkspace();
+  it("shows unsaved edits when the Page reopens after a failed save, so the next edit won't repeat them", async () => {
+    const fake = fakeNotesBridge();
     const errors: unknown[] = [];
-    const notes = createOpenNotes(fake.workspace, (error) => errors.push(error));
+    const notes = createOpenNotes(fake.notes, (error) => errors.push(error));
     const first = await notes.acquire("a1", "s1", "n1");
     if (first === undefined) throw new Error("Expected the Note to open");
 
@@ -251,8 +251,8 @@ describe("createOpenNotes", () => {
   it("starts saving an edit made the moment the previous save lands, without waiting for a retry", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
-      const fake = fakeWorkspace();
-      const notes = createOpenNotes(fake.workspace, () => {});
+      const fake = fakeNotesBridge();
+      const notes = createOpenNotes(fake.notes, () => {});
       const handle = await notes.acquire("a1", "s1", "n1");
       if (handle === undefined) throw new Error("Expected the Note to open");
 
@@ -277,9 +277,9 @@ describe("createOpenNotes", () => {
   it("stops after one attempt when the save is refused for good", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     try {
-      const fake = fakeWorkspace();
+      const fake = fakeNotesBridge();
       const errors: unknown[] = [];
-      const notes = createOpenNotes(fake.workspace, (error) => errors.push(error));
+      const notes = createOpenNotes(fake.notes, (error) => errors.push(error));
       const handle = await notes.acquire("a1", "s1", "n1");
       if (handle === undefined) throw new Error("Expected the Note to open");
 
@@ -298,9 +298,9 @@ describe("createOpenNotes", () => {
   it("keeps retrying a locked save on flushAll until it lands within the retry budget", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     try {
-      const fake = fakeWorkspace();
+      const fake = fakeNotesBridge();
       const errors: unknown[] = [];
-      const notes = createOpenNotes(fake.workspace, (error) => errors.push(error));
+      const notes = createOpenNotes(fake.notes, (error) => errors.push(error));
       const handle = await notes.acquire("a1", "s1", "n1");
       if (handle === undefined) throw new Error("Expected the Note to open");
 
@@ -328,9 +328,9 @@ describe("createOpenNotes", () => {
   });
 
   it("keeps edits a retry stores while the Note reopens", async () => {
-    const fake = fakeWorkspace();
+    const fake = fakeNotesBridge();
     const errors: unknown[] = [];
-    const notes = createOpenNotes(fake.workspace, (error) => errors.push(error));
+    const notes = createOpenNotes(fake.notes, (error) => errors.push(error));
     const first = await notes.acquire("a1", "s1", "n1");
     if (first === undefined) throw new Error("Expected the Note to open");
 
@@ -341,7 +341,7 @@ describe("createOpenNotes", () => {
 
     const releaseLoad = fake.holdLoads();
     const reopening = notes.acquire("a1", "s1", "n1");
-    await vi.waitFor(() => expect(fake.workspace.loadNote).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(fake.notes.load).toHaveBeenCalledTimes(2));
     const flushed = notes.flushAll();
     await vi.waitFor(() => expect(fake.saves).toHaveLength(2));
     fake.saves[1]?.done.resolve();
@@ -354,8 +354,8 @@ describe("createOpenNotes", () => {
   });
 
   it("keeps each Account's NoteDoc apart, so a reader never saves an owner's edits", async () => {
-    const fake = fakeWorkspace();
-    const notes = createOpenNotes(fake.workspace, () => {});
+    const fake = fakeNotesBridge();
+    const notes = createOpenNotes(fake.notes, () => {});
     const reader = await notes.acquire("reader", "s1", "n1");
     const owner = await notes.acquire("owner", "s1", "n1");
     if (reader === undefined || owner === undefined) throw new Error("Expected the Note to open");
@@ -378,13 +378,13 @@ describe("createOpenNotes", () => {
     fake.saves[1]?.done.resolve();
     await notes.flushAll();
 
-    expect(fake.workspace.saveNoteUpdate.mock.calls.map(([accountId]) => accountId)).toEqual(["owner", "owner"]);
+    expect(fake.notes.saveUpdate.mock.calls.map(([accountId]) => accountId)).toEqual(["owner", "owner"]);
     expect(fake.stateOf("n1").title).toBe("Owner final");
   });
 
   it("flushes pending edits on dispose and refuses later acquires", async () => {
-    const fake = fakeWorkspace();
-    const notes = createOpenNotes(fake.workspace, () => {});
+    const fake = fakeNotesBridge();
+    const notes = createOpenNotes(fake.notes, () => {});
     const handle = await notes.acquire("a1", "s1", "n1");
     if (handle === undefined) throw new Error("Expected the Note to open");
     handle.doc.title = "Last words";

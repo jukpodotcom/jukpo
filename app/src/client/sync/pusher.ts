@@ -1,4 +1,5 @@
-// Debounced (250 ms) outbox pusher: drains pending CRDT edits without stranding concurrent updates, handles old-key, and triggers checkpoints.
+// Debounced (250 ms) outbox pusher: drains pending CRDT edits without stranding concurrent updates,
+// handles old-key, and triggers checkpoints.
 import type { RefusalCode } from "@jukpo/core";
 import { recordToWire, sealRecord, type WireRecord } from "@jukpo/core/record";
 import type { AttachmentFile, Store } from "../store";

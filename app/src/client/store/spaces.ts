@@ -103,7 +103,8 @@ export function createSpacesStore(driver: SqlDriver): SpacesStore {
         const existing = await tx.query(`select id from spaces where id = ?`, [input.id]);
         if (existing.length === 0) {
           await tx.execute(
-            `insert into spaces (id, server_origin, tree_state, name_state, name, color, icon, read_to, created_at, updated_at)
+            `insert into spaces (id, server_origin, tree_state, name_state, name, color, icon,
+                                 read_to, created_at, updated_at)
              values (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
             [input.id, input.serverOrigin, emptyTreeState, nameState, look.name, look.color, look.icon, now, now],
           );
@@ -132,7 +133,8 @@ export function createSpacesStore(driver: SqlDriver): SpacesStore {
       const role = input.role ?? "owner";
       return driver.transaction(async (tx) => {
         await tx.execute(
-          `insert into spaces (id, server_origin, tree_state, name_state, name, color, icon, read_to, created_at, updated_at)
+          `insert into spaces (id, server_origin, tree_state, name_state, name, color, icon,
+                               read_to, created_at, updated_at)
            values (?, ?, ?, ?, '', null, null, 0, ?, ?)
            on conflict (id) do nothing`,
           [input.id, input.serverOrigin, emptyTreeState, emptyNameAndLook, now, now],
@@ -197,7 +199,8 @@ export function createSpacesStore(driver: SqlDriver): SpacesStore {
            s.id, s.server_origin, s.name, s.color, s.icon, s.read_to, s.created_at, s.updated_at,
            a.account_id, a.role, a.read_to as account_read_to, a.unsaved_reason, a.owner_gone, a.removed_at,
            (select count(*) from folders f where f.space_id = s.id and f.deleted_at is null) as folder_count,
-           (select count(*) from notes n where n.space_id = s.id and n.deleted_at is null and n.erased = 0) as note_count
+           (select count(*) from notes n
+            where n.space_id = s.id and n.deleted_at is null and n.erased = 0) as note_count
          from account_spaces a
          join spaces s on s.id = a.space_id
          where a.account_id = ?

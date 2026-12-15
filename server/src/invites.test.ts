@@ -238,7 +238,7 @@ describe("invites and joining", () => {
     );
   });
 
-  test("admin-invite CLI creates a maker-less admin invite and refuses invalid address or unconfigured server (S10)", async ({
+  test("admin-invite CLI creates a maker-less admin invite; refuses bad address or unconfigured server (S10)", async ({
     sql,
     server,
   }) => {

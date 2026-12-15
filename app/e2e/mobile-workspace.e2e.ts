@@ -117,7 +117,8 @@ test.describe("Mobile workspace navigation shell", () => {
       await page.getByRole("menuitem", { name: "Top of Personal" }).click();
       await expect(page.getByText("Nothing in Projects yet.")).toBeVisible();
 
-      // Back at the Space root: rename the folder, drag-to-move note into folder and back via breadcrumb, and delete a scratch folder.
+      // Back at the Space root: rename the Folder, drag the Page into it and back via breadcrumb, and delete a
+      // scratch Folder.
       await page.getByRole("button", { name: "Back to Personal" }).click();
       await expect(page.getByRole("button", { name: "Untitled", exact: true })).toBeVisible();
       await chooseOption(page, "Projects", "Rename");
