@@ -187,8 +187,16 @@ describe("core typecheck", () => {
   });
 });
 
-// Prettier wraps code at 120 columns but never reflows comments, strings, or template literals.
-const maxLineLength = 120;
+// Prettier wraps code at its printWidth but never reflows comments, strings, or template literals.
+const maxLineLength = printWidth(JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")));
+
+function printWidth(manifest: unknown): number {
+  const prettier: unknown =
+    typeof manifest === "object" && manifest !== null ? Reflect.get(manifest, "prettier") : null;
+  const width: unknown = typeof prettier === "object" && prettier !== null ? Reflect.get(prettier, "printWidth") : null;
+  if (typeof width !== "number") throw new Error("package.json must set prettier.printWidth.");
+  return width;
+}
 // SVG path data has no natural break points: a line holding only a `d="..."` attribute or a (keyed) path string.
 const svgPathLine = /^(?:d=|[\w$-]+:\s*)?"[Mm][MmLlHhVvCcSsQqTtAaZz\d\s.,-]*"[,;]?$/;
 
@@ -203,7 +211,7 @@ describe("line length", () => {
       .filter((file) => file !== "" && existsSync(path.join(root, file)));
     const tooLong = files.flatMap((file) =>
       readFileSync(path.join(root, file), "utf8")
-        .split("\n")
+        .split(/\r?\n/)
         .flatMap((line, index) =>
           line.length > maxLineLength && !svgPathLine.test(line.trim())
             ? [`${file}:${index + 1} (${line.length})`]
