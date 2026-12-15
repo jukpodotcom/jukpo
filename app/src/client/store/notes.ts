@@ -1,5 +1,5 @@
 // CRDT-primary Note persistence, SQL projections, remote merges, and atomic outbox queueing.
-// Every write that changes a Note's body also replaces its materialized links, Attachment references, tasks, and search entry.
+// Every write that changes a Note updates its materialized links, Attachment references, tasks, properties, and FTS.
 import { emptyNoteState, NoteDoc } from "@jukpo/core/note-doc";
 import type { PropertyKeySuggestion, RecentPage, RecentPageEditor, RecentPageFilter } from "../../bridge";
 import { normalizeSpaceColor } from "../../space-look";

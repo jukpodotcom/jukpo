@@ -51,6 +51,11 @@ export type PropertyValue =
 /** One structured property on a Page. */
 export type NoteProperty = { key: string } & PropertyValue;
 
+/** Returns true when `value` is one of the supported Page property types. */
+export function isPropertyType(value: string): value is PropertyType {
+  return propertyTypes.some((candidate) => candidate === value);
+}
+
 /** Default empty value for a newly added property of `type`. */
 export function defaultPropertyValue(type: PropertyType): PropertyValue {
   switch (type) {
@@ -68,6 +73,65 @@ export function defaultPropertyValue(type: PropertyType): PropertyValue {
       return { type: "tags", value: [] };
     case "page":
       return { type: "page", value: null };
+  }
+}
+
+/** Converts a property value to `target`, preserving compatible data and falling back to the empty default. */
+export function convertPropertyValue(
+  current: PropertyValue,
+  target: PropertyType,
+  resolvePageTitle?: (noteId: string) => string | undefined,
+): PropertyValue {
+  if (current.type === target) return sanitizePropertyValue(current);
+  switch (target) {
+    case "text":
+      if (current.type === "number")
+        return { type: "text", value: current.value === null ? "" : String(current.value) };
+      if (current.type === "checkbox") return { type: "text", value: current.value ? "true" : "false" };
+      if (current.type === "date") return { type: "text", value: current.value ?? "" };
+      if (current.type === "list" || current.type === "tags") {
+        return { type: "text", value: current.value.join(", ") };
+      }
+      return { type: "text", value: current.value === null ? "" : (resolvePageTitle?.(current.value) ?? "") };
+    case "number":
+      if (current.type === "text") {
+        const trimmed = current.value.trim();
+        const parsed = trimmed.length > 0 ? Number(trimmed) : Number.NaN;
+        return { type: "number", value: Number.isFinite(parsed) ? parsed : null };
+      }
+      if (current.type === "checkbox") return { type: "number", value: current.value ? 1 : 0 };
+      return defaultPropertyValue("number");
+    case "checkbox":
+      if (current.type === "text") {
+        const lower = current.value.trim().toLowerCase();
+        return { type: "checkbox", value: lower === "true" || lower === "yes" || lower === "1" };
+      }
+      if (current.type === "number") return { type: "checkbox", value: current.value !== null && current.value !== 0 };
+      return defaultPropertyValue("checkbox");
+    case "date":
+      if (current.type === "text") return sanitizePropertyValue({ type: "date", value: current.value.trim() || null });
+      return defaultPropertyValue("date");
+    case "list":
+    case "tags":
+      if (current.type === "list" || current.type === "tags") {
+        return sanitizePropertyValue({ type: target, value: current.value });
+      }
+      if (current.type === "text") {
+        const parts = current.value
+          .split(",")
+          .map((part) => part.trim())
+          .filter((part) => part.length > 0);
+        return sanitizePropertyValue({ type: target, value: parts });
+      }
+      if (current.type === "number" && current.value !== null) {
+        return sanitizePropertyValue({ type: target, value: [String(current.value)] });
+      }
+      if (current.type === "date" && current.value !== null) {
+        return sanitizePropertyValue({ type: target, value: [current.value] });
+      }
+      return defaultPropertyValue(target);
+    case "page":
+      return defaultPropertyValue("page");
   }
 }
 
@@ -544,7 +608,7 @@ function sanitizePropertyValue(input: PropertyValue): PropertyValue {
     case "number":
       return { type: "number", value: input.value !== null && Number.isFinite(input.value) ? input.value : null };
     case "checkbox":
-      return { type: "checkbox", value: Boolean(input.value) };
+      return { type: "checkbox", value: input.value };
     case "date":
       return { type: "date", value: input.value !== null && isValidIsoDate(input.value) ? input.value : null };
     case "list":
@@ -592,10 +656,7 @@ function parsePropertyValue(raw: unknown): PropertyValue | undefined {
 
 function propertyValuesEqual(a: PropertyValue | undefined, b: PropertyValue): boolean {
   if (a === undefined || a.type !== b.type) return false;
-  if (a.type === "list" && b.type === "list") {
-    return a.value.length === b.value.length && a.value.every((v, i) => v === b.value[i]);
-  }
-  if (a.type === "tags" && b.type === "tags") {
+  if ((a.type === "list" && b.type === "list") || (a.type === "tags" && b.type === "tags")) {
     return a.value.length === b.value.length && a.value.every((v, i) => v === b.value[i]);
   }
   return a.value === b.value;

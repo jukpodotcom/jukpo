@@ -2,6 +2,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import {
+    convertPropertyValue,
     defaultPropertyValue,
     normalizePropertyKey,
     propertyTypes,
@@ -70,6 +71,7 @@
   let addBtnEl = $state<HTMLButtonElement | null>(null);
   let panelEl = $state<HTMLDivElement | null>(null);
   let chipDrafts = $state<Record<string, string>>({});
+  let numberDrafts = $state<Record<string, string>>({});
   let spaceSuggestions = $state.raw<PropertyKeySuggestion[]>([]);
   let suggestionSeq = 0;
   let menuTarget = $state.raw<{ key: string; at: { x: number; y: number }; trigger: HTMLElement } | undefined>(
@@ -130,11 +132,20 @@
     void tick().then(() => newKeyInput?.focus());
   }
 
+  function focusRowControl(key: string, selector: string): void {
+    void tick().then(() => {
+      const row = panelEl?.querySelector(`[data-prop-key="${CSS.escape(key)}"]`);
+      const control = row?.querySelector(selector);
+      if (control instanceof HTMLElement) control.focus();
+    });
+  }
+
   function applySuggestion(suggestion: PropertyKeySuggestion): void {
     onset(suggestion.key, defaultPropertyValue(suggestion.type));
     adding = false;
     newKey = "";
     addError = undefined;
+    focusRowControl(suggestion.key, ".prop-val-col input, .prop-val-col select, .prop-val-col button");
   }
 
   function cancelAdd(): void {
@@ -146,13 +157,18 @@
 
   function submitAdd(event: SubmitEvent): void {
     event.preventDefault();
-    if (newKey.trim().length === 0) {
+    const trimmed = newKey.trim();
+    if (trimmed.length === 0) {
       addError = "Enter a property name.";
+      return;
+    }
+    if (trimmed.length > 120) {
+      addError = "Property names must be 120 characters or fewer.";
       return;
     }
     const normalized = normalizePropertyKey(newKey);
     if (normalized === undefined) {
-      addError = "Property names cannot contain colons.";
+      addError = "Property names cannot contain colons or line breaks.";
       return;
     }
     if (properties.some((prop) => prop.key.toLowerCase() === normalized.toLowerCase())) {
@@ -163,6 +179,7 @@
     adding = false;
     newKey = "";
     addError = undefined;
+    focusRowControl(normalized, ".prop-val-col input, .prop-val-col select, .prop-val-col button");
   }
 
   function handleRename(oldKey: string, event: FocusEvent & { currentTarget: HTMLInputElement }): void {
@@ -182,62 +199,7 @@
       return;
     }
     if (movingToValue) {
-      const nextKey = normalized;
-      void tick().then(() => {
-        const nextRow = panelEl?.querySelector(`[data-prop-key="${CSS.escape(nextKey)}"]`);
-        const control = nextRow?.querySelector(".prop-val-col input, .prop-val-col select, .prop-val-col button");
-        if (control instanceof HTMLElement) control.focus();
-      });
-    }
-  }
-
-  function convertPropertyValue(current: NoteProperty, target: PropertyType): PropertyValue {
-    if (current.type === target) return current;
-    switch (target) {
-      case "text":
-        if (current.type === "number")
-          return { type: "text", value: current.value === null ? "" : String(current.value) };
-        if (current.type === "checkbox") return { type: "text", value: current.value ? "true" : "false" };
-        if (current.type === "date") return { type: "text", value: current.value ?? "" };
-        if (current.type === "list" || current.type === "tags") {
-          return { type: "text", value: current.value.join(", ") };
-        }
-        return { type: "text", value: current.value === null ? "" : (pageTitleById.get(current.value) ?? "") };
-      case "number":
-        if (current.type === "text") {
-          const trimmed = current.value.trim();
-          const parsed = trimmed.length > 0 ? Number(trimmed) : Number.NaN;
-          return { type: "number", value: Number.isFinite(parsed) ? parsed : null };
-        }
-        if (current.type === "checkbox") return { type: "number", value: current.value ? 1 : 0 };
-        return defaultPropertyValue("number");
-      case "checkbox":
-        if (current.type === "text") {
-          const lower = current.value.trim().toLowerCase();
-          return { type: "checkbox", value: lower === "true" || lower === "yes" || lower === "1" };
-        }
-        if (current.type === "number")
-          return { type: "checkbox", value: current.value !== null && current.value !== 0 };
-        return defaultPropertyValue("checkbox");
-      case "date":
-        if (current.type === "text") return { type: "date", value: current.value.trim() || null };
-        return defaultPropertyValue("date");
-      case "list":
-      case "tags":
-        if (current.type === "list" || current.type === "tags") return { type: target, value: [...current.value] };
-        if (current.type === "text") {
-          const parts = current.value
-            .split(",")
-            .map((part) => part.trim())
-            .filter((part) => part.length > 0);
-          return { type: target, value: parts };
-        }
-        if (current.type === "number" && current.value !== null)
-          return { type: target, value: [String(current.value)] };
-        if (current.type === "date" && current.value !== null) return { type: target, value: [current.value] };
-        return defaultPropertyValue(target);
-      case "page":
-        return defaultPropertyValue("page");
+      focusRowControl(normalized, ".prop-val-col input, .prop-val-col select, .prop-val-col button");
     }
   }
 
@@ -254,7 +216,10 @@
       run: () => {
         const live = properties.find((item) => item.key.toLowerCase() === prop.key.toLowerCase());
         if (live === undefined || option === live.type) return;
-        onset(live.key, convertPropertyValue(live, option));
+        onset(
+          live.key,
+          convertPropertyValue(live, option, (id) => pageTitleById.get(id)),
+        );
       },
     }));
     typeItems.push({
@@ -263,8 +228,17 @@
       destructive: true,
       dividerBefore: true,
       run: () => {
-        const live = properties.find((item) => item.key.toLowerCase() === prop.key.toLowerCase());
-        if (live !== undefined) ondelete(live.key);
+        const index = properties.findIndex((item) => item.key.toLowerCase() === prop.key.toLowerCase());
+        if (index < 0) return;
+        const live = properties[index];
+        if (live === undefined) return;
+        const neighbor = properties[index + 1] ?? properties[index - 1];
+        ondelete(live.key);
+        if (neighbor !== undefined) {
+          focusRowControl(neighbor.key, ".prop-type-btn");
+        } else {
+          void tick().then(() => addBtnEl?.focus());
+        }
       },
     });
     return typeItems;
@@ -347,7 +321,12 @@
                       placeholder={canEdit ? "Value" : ""}
                       readonly={!canEdit}
                       value={prop.value}
-                      oninput={(event) => onset(prop.key, { type: "text", value: event.currentTarget.value })}
+                      oninput={(event) => {
+                        if (!(event instanceof InputEvent && event.isComposing)) {
+                          onset(prop.key, { type: "text", value: event.currentTarget.value });
+                        }
+                      }}
+                      oncompositionend={(event) => onset(prop.key, { type: "text", value: event.currentTarget.value })}
                     />
                   {:else if prop.type === "number"}
                     <input
@@ -357,14 +336,24 @@
                       aria-label={prop.key}
                       placeholder={canEdit ? "Value" : ""}
                       readonly={!canEdit}
-                      value={prop.value ?? ""}
+                      value={numberDrafts[prop.key] ?? (prop.value === null ? "" : String(prop.value))}
                       oninput={(event) => {
-                        const raw = event.currentTarget.value.trim();
+                        const target = event.currentTarget;
+                        numberDrafts[prop.key] = target.value;
+                        if (target.validity.badInput) return;
+                        const raw = target.value.trim();
                         if (raw === "") {
                           onset(prop.key, { type: "number", value: null });
                         } else {
                           const parsed = Number(raw);
                           if (Number.isFinite(parsed)) onset(prop.key, { type: "number", value: parsed });
+                        }
+                      }}
+                      onblur={(event) => {
+                        const target = event.currentTarget;
+                        delete numberDrafts[prop.key];
+                        if (target.validity.badInput) {
+                          target.value = prop.value === null ? "" : String(prop.value);
                         }
                       }}
                     />
@@ -510,7 +499,7 @@
               <p class="add-error" role="alert">{addError}</p>
             {/if}
             {#if filteredSuggestions.length > 0}
-              <div class="suggestions" aria-label="Property suggestions">
+              <div class="suggestions" role="group" aria-label="Property suggestions">
                 {#each filteredSuggestions as suggestion (suggestion.key)}
                   <button type="button" class="suggestion-chip" onclick={() => applySuggestion(suggestion)}>
                     <span class="suggestion-icon" aria-hidden="true"><Icon name={typeIcons[suggestion.type]} /></span>
@@ -841,7 +830,7 @@
     color: var(--tx);
     background: transparent;
     border: none;
-    outline: none;
+    border-radius: 3px;
   }
 
   .chip-input::placeholder {
@@ -992,12 +981,16 @@
   }
 
   .prop-empty-trigger.mobile .prop-add-quiet {
-    min-height: 32px;
-    font-size: 12.5px;
+    min-height: 44px;
+    font-size: 13px;
+  }
+
+  .properties.mobile .prop-toggle {
+    min-height: 44px;
   }
 
   .properties.mobile .prop-row {
-    min-height: 32px;
+    min-height: 44px;
   }
 
   .properties.mobile .prop-row:hover {
@@ -1005,36 +998,50 @@
   }
 
   .properties.mobile .prop-key-col {
-    width: clamp(88px, 30%, 124px);
-    min-height: 32px;
+    width: clamp(96px, 34%, 132px);
+    min-height: 44px;
   }
 
   .properties.mobile .prop-val-col {
-    min-height: 32px;
+    min-height: 44px;
   }
 
   .properties.mobile .prop-type-btn,
   .properties.mobile .prop-add-icon {
-    width: 26px;
-    height: 26px;
+    width: 36px;
+    height: 44px;
+    margin-left: -4px;
+  }
+
+  .properties.mobile .chip-remove {
+    position: relative;
+    width: 22px;
+    height: 22px;
+    margin-right: -4px;
+  }
+
+  .properties.mobile .chip-remove::after {
+    content: "";
+    position: absolute;
+    inset: -11px;
   }
 
   .properties.mobile .prop-add-row {
-    height: 30px;
-    font-size: 12.5px;
+    min-height: 44px;
+    font-size: 13px;
   }
 
   .properties.mobile .prop-key-input,
   .properties.mobile .prop-input {
-    height: 28px;
-    font-size: 13px;
+    height: 36px;
+    font-size: 14px;
   }
 
   .properties.mobile .add-key,
   .properties.mobile .add-type,
   .properties.mobile .add-submit,
   .properties.mobile .add-cancel {
-    height: 34px;
-    font-size: 13px;
+    height: 44px;
+    font-size: 14px;
   }
 </style>

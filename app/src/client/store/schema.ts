@@ -255,7 +255,7 @@ export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
         await tx.execute(statement);
       }
     }
-    if (version < 3) await indexAllNoteReferencesTx(tx);
+    if (version < 8) await indexAllNoteReferencesTx(tx);
     if (version < 4) await createSearchIndexTx(tx);
     if (version < 5) await indexAllNoteTasksTx(tx);
     if (version < 6) {
@@ -279,16 +279,12 @@ export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
       );
     }
     if (version < 7) await backfillTrashItemsTx(tx);
-    if (version < 8) {
-      await indexAllNotePropertiesTx(tx);
-      if (version >= 3) await indexAllNoteReferencesTx(tx);
-    }
+    if (version < 8) await indexAllNotePropertiesTx(tx);
     await tx.execute(`pragma user_version = ${STORE_SCHEMA_VERSION}`);
   });
 }
 
-// Notes stored before version 3 had no link index, and before version 2 no Attachment index, so both are read from
-// each Note's body once, as every later save keeps them.
+// Re-indexes `note_links` and `note_attachments` from every Note's Yjs state (including `page` properties added in v8).
 async function indexAllNoteReferencesTx(tx: SqlConnection): Promise<void> {
   const rows = await tx.query(`select space_id, id, state from notes where erased = 0 and state is not null`);
   for (const row of rows) {

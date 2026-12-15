@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import {
   attachmentBlockTypes,
+  convertPropertyValue,
   defaultPropertyValue,
   emptyNoteState,
+  isPropertyType,
   normalizePropertyKey,
   NoteDoc,
   noteLinkTypes,
@@ -521,5 +523,31 @@ describe("NoteDoc properties", () => {
     } finally {
       doc.destroy();
     }
+  });
+
+  it("converts compatible values across property types and validates type names", () => {
+    expect(propertyTypes.every((t) => isPropertyType(t))).toBe(true);
+    expect(isPropertyType("unknown")).toBe(false);
+
+    expect(convertPropertyValue({ type: "text", value: " 42.5 " }, "number")).toEqual({ type: "number", value: 42.5 });
+    expect(convertPropertyValue({ type: "text", value: "nope" }, "number")).toEqual({ type: "number", value: null });
+    expect(convertPropertyValue({ type: "number", value: 7 }, "text")).toEqual({ type: "text", value: "7" });
+    expect(convertPropertyValue({ type: "text", value: "yes" }, "checkbox")).toEqual({ type: "checkbox", value: true });
+    expect(convertPropertyValue({ type: "text", value: "2026-02-31" }, "date")).toEqual({ type: "date", value: null });
+    expect(convertPropertyValue({ type: "text", value: "2026-05-01" }, "date")).toEqual({
+      type: "date",
+      value: "2026-05-01",
+    });
+    expect(convertPropertyValue({ type: "text", value: "#alpha, beta, ALPHA" }, "tags")).toEqual({
+      type: "tags",
+      value: ["alpha", "beta"],
+    });
+    expect(convertPropertyValue({ type: "list", value: ["Ada", "Grace"] }, "text")).toEqual({
+      type: "text",
+      value: "Ada, Grace",
+    });
+    expect(
+      convertPropertyValue({ type: "page", value: trip }, "text", (id) => (id === trip ? "Trip" : undefined)),
+    ).toEqual({ type: "text", value: "Trip" });
   });
 });

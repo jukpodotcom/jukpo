@@ -109,6 +109,18 @@ describe("note_properties SQLite projection", () => {
       await store.notes.restore(accountId, spaceId, page.id);
       expect(await store.notes.properties(spaceId)).toHaveLength(6);
 
+      // Remote note updates also project into note_properties.
+      const remoteDelta = editNote((await store.notes.get(spaceId, page.id))?.state ?? emptyNoteState, (doc) => {
+        doc.setProperty("remote", { type: "text", value: "synced" });
+      });
+      await store.notes.applyRemoteNoteUpdate(spaceId, page.id, remoteDelta, 200, "u2");
+      expect(await store.notes.properties(spaceId)).toContainEqual({
+        noteId: page.id,
+        key: "remote",
+        type: "text",
+        value: "synced",
+      });
+
       // Erasing drops the projected rows.
       await store.notes.markErased(spaceId, page.id);
       expect(await store.notes.properties(spaceId)).toEqual([]);

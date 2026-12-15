@@ -55,7 +55,10 @@ test.describe("Page properties", () => {
         await props.getByLabel("status", { exact: true }).fill("Draft");
 
         await addProperty(page, "priority", "number");
-        await props.getByLabel("priority", { exact: true }).fill("2");
+        const priorityInput = props.getByLabel("priority", { exact: true });
+        await expect(priorityInput).toBeFocused();
+        await priorityInput.pressSequentially("1.05");
+        await expect(priorityInput).toHaveValue("1.05");
 
         await addProperty(page, "published", "checkbox");
         await props.getByLabel("published", { exact: true }).check();
@@ -101,6 +104,7 @@ test.describe("Page properties", () => {
         await props.getByRole("button", { name: "Options for property priority" }).click();
         await page.getByRole("menuitem", { name: "Remove property" }).click();
         await expect(props.getByLabel("priority", { exact: true })).toHaveCount(0);
+        await expect(props.getByRole("button", { name: "Options for property published" })).toBeFocused();
 
         await props.getByRole("button", { name: /^Properties/ }).click();
         await expect(props.getByLabel("stage", { exact: true })).toBeHidden();

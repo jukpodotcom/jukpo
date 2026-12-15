@@ -1,6 +1,13 @@
 // Materialized Page property index (`note_properties`) synced inside each Note write transaction, writing only
 // changed keys so offline Space-wide property queries stay fast without decoding every NoteDoc.
-import { NoteDoc, type NoteProperty, type PropertyType, type PropertyValue } from "@jukpo/core/note-doc";
+import {
+  isPropertyType,
+  NoteDoc,
+  propertyTypes,
+  type NoteProperty,
+  type PropertyType,
+  type PropertyValue,
+} from "@jukpo/core/note-doc";
 import type { PropertyKeySuggestion } from "../../bridge";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 import { bytesCol, nullableNumberCol, nullableStringCol, numberCol, stringCol } from "./schema";
@@ -102,15 +109,7 @@ export async function storeNotePropertiesTx(
   const current = new Map<string, EncodedRow>();
   for (const row of existingRows) {
     const type = stringCol(row, "type");
-    if (
-      type === "text" ||
-      type === "number" ||
-      type === "checkbox" ||
-      type === "date" ||
-      type === "list" ||
-      type === "tags" ||
-      type === "page"
-    ) {
+    if (isPropertyType(type)) {
       current.set(stringCol(row, "key"), {
         type,
         textValue: nullableStringCol(row, "text_value"),
@@ -198,10 +197,8 @@ export async function listSpaceProperties(driver: SqlDriver, spaceId: string): P
   return out;
 }
 
-const propertyTypeOrder: readonly PropertyType[] = ["text", "number", "checkbox", "date", "list", "tags", "page"];
-
-function isPropertyType(value: string): value is PropertyType {
-  return propertyTypeOrder.some((candidate) => candidate === value);
+function compareCodeUnits(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /** Lists distinct property keys used across live Pages in a Space, ordered by total uses with each key's top type. */
@@ -236,15 +233,15 @@ export async function listSpacePropertyKeys(driver: SqlDriver, spaceId: string):
   const ranked: { lower: string; total: number; key: string; type: PropertyType }[] = [];
   for (const [lower, bucket] of buckets) {
     const bestKey = [...bucket.keyUses.entries()].sort((a, b) =>
-      b[1] !== a[1] ? b[1] - a[1] : a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0,
+      b[1] !== a[1] ? b[1] - a[1] : compareCodeUnits(a[0], b[0]),
     )[0]?.[0];
     const bestType = [...bucket.typeUses.entries()].sort((a, b) =>
-      b[1] !== a[1] ? b[1] - a[1] : propertyTypeOrder.indexOf(a[0]) - propertyTypeOrder.indexOf(b[0]),
+      b[1] !== a[1] ? b[1] - a[1] : propertyTypes.indexOf(a[0]) - propertyTypes.indexOf(b[0]),
     )[0]?.[0];
     if (bestKey !== undefined && bestType !== undefined) {
       ranked.push({ lower, total: bucket.total, key: bestKey, type: bestType });
     }
   }
-  ranked.sort((a, b) => (b.total !== a.total ? b.total - a.total : a.lower < b.lower ? -1 : a.lower > b.lower ? 1 : 0));
+  ranked.sort((a, b) => (b.total !== a.total ? b.total - a.total : compareCodeUnits(a.lower, b.lower)));
   return ranked.map(({ key, type }) => ({ key, type }));
 }
