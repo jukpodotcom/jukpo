@@ -32,7 +32,7 @@
     inactive?: boolean;
     activePane?: boolean;
     split?: boolean;
-    draggingTab?: DraggedTab;
+    draggingTab: DraggedTab | undefined;
     onselect: (index: number) => void;
     onclose: (index: number) => void;
     oncloseothers: (index: number) => void;
@@ -41,7 +41,7 @@
     onmoveacross?: (fromSide: PaneSide, fromIndex: number, toGap: number) => void;
     onsplit?: (index: number) => void;
     ontogglesplit?: () => void;
-    ondragtab?: (tab: DraggedTab | undefined) => void;
+    ondragtab: (tab: DraggedTab | undefined) => void;
   } = $props();
 
   const tabMime = "application/x-jukpo-tab";
@@ -77,7 +77,7 @@
     event.preventDefault();
     const gap = gapAt(event.currentTarget, event.clientX);
     dropGap = undefined;
-    ondragtab?.(undefined);
+    ondragtab(undefined);
     if (drag.side === pane) {
       onmove(drag.index, gap);
     } else {
@@ -135,13 +135,13 @@
         draggable="true"
         ondragstart={(event) => {
           menu = undefined;
-          ondragtab?.({ side: pane, index });
+          ondragtab({ side: pane, index });
           event.dataTransfer?.setData(tabMime, label);
           if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
         }}
         ondragend={() => {
           dropGap = undefined;
-          ondragtab?.(undefined);
+          ondragtab(undefined);
         }}
         oncontextmenu={(event) => {
           event.preventDefault();

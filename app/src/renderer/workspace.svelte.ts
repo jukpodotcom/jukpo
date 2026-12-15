@@ -18,7 +18,7 @@ import {
   writePersistedLayout,
   type PersistedSpaceLayout,
 } from "./layout-storage";
-import { latestLiveTitle, setLiveTitleClaim } from "./live-titles";
+import { createLiveTitles } from "./live-titles.svelte";
 import { canGoBack, canGoForward, goBack, goForward } from "./nav-history";
 import {
   activeStrip,
@@ -80,7 +80,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
   const collapsedFoldersBySpace = new SvelteMap<string, SvelteSet<string>>(
     Object.entries(initialPersisted.collapsedFolders).map(([id, ids]) => [id, new SvelteSet(ids)]),
   );
-  const liveTitles = new SvelteMap<string, SvelteMap<string, string>>();
+  const liveTitles = createLiveTitles();
   let spaceLoadVersion = 0;
 
   function persistWorkspaceLayout(): void {
@@ -101,7 +101,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
 
   const shownNotes = $derived(
     notes.map((note) => {
-      const live = latestLiveTitle(liveTitles, note.id);
+      const live = liveTitles.titleFor(note.id);
       return live === undefined || live === note.title ? note : { ...note, title: live };
     }),
   );
@@ -130,7 +130,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
   });
 
   function updateLayout(spaceId: string, updater: (layout: SpaceLayout) => SpaceLayout): void {
-    const prev = layoutsBySpace.get(spaceId) ?? singlePaneLayout();
+    const prev = layoutsBySpace.get(spaceId) ?? defaultLayout;
     const next = updater(prev);
     if (next === prev && layoutsBySpace.has(spaceId)) return;
     layoutsBySpace.set(spaceId, next);
@@ -366,7 +366,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     },
     /** Shows an open Note's live title everywhere; null clears only `holder`'s claim when its editor closes. */
     showLiveTitle(noteId: string, title: string | null, holder = "default"): void {
-      setLiveTitleClaim(liveTitles, noteId, title, holder, () => new SvelteMap<string, string>());
+      liveTitles.claim(noteId, title, holder);
     },
     async createFolder(parentId: string | null, name: string): Promise<FolderSummary | undefined> {
       if (active === undefined) return undefined;

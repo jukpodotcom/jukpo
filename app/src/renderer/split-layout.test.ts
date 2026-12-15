@@ -138,6 +138,9 @@ describe("split-layout", () => {
 
     const resized = setSplitRatio(single, 0.625);
     expect(resized.splitRatio).toBe(0.625);
+
+    // Selecting the already-active tab in the active pane returns the same layout reference.
+    expect(selectInPane(single, single.activePane, single.left.strip.active)).toBe(single);
   });
 
   it("prunes deleted notes across both panes and collapses with the surviving pane ID", () => {

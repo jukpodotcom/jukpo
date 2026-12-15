@@ -36,7 +36,7 @@ export const SPLIT_MAX_RATIO = 0.75;
 
 let nextPaneId = 1;
 
-export function mintPaneId(): number {
+function mintPaneId(): number {
   return nextPaneId++;
 }
 
@@ -98,29 +98,16 @@ export function setSplitRatio(layout: SpaceLayout, ratio: number): SpaceLayout {
   return next === layout.splitRatio ? layout : { ...layout, splitRatio: next };
 }
 
-function updatePaneStrip(
-  layout: SpaceLayout,
-  side: PaneSide,
-  updater: (strip: TabStrip) => TabStrip,
-  focus = false,
-): SpaceLayout {
+function updatePaneStrip(layout: SpaceLayout, side: PaneSide, updater: (strip: TabStrip) => TabStrip): SpaceLayout {
   const target = resolveSide(layout, side);
   if (target === "right" && layout.right !== undefined) {
     const nextStrip = updater(layout.right.strip);
-    if (nextStrip === layout.right.strip && (!focus || layout.activePane === "right")) return layout;
-    return {
-      ...layout,
-      right: nextStrip === layout.right.strip ? layout.right : { id: layout.right.id, strip: nextStrip },
-      activePane: focus ? "right" : layout.activePane,
-    };
+    if (nextStrip === layout.right.strip) return layout;
+    return { ...layout, right: { id: layout.right.id, strip: nextStrip } };
   }
   const nextStrip = updater(layout.left.strip);
-  if (nextStrip === layout.left.strip && (!focus || layout.activePane === "left")) return layout;
-  return {
-    ...layout,
-    left: nextStrip === layout.left.strip ? layout.left : { id: layout.left.id, strip: nextStrip },
-    activePane: focus ? "left" : layout.activePane,
-  };
+  if (nextStrip === layout.left.strip) return layout;
+  return { ...layout, left: { id: layout.left.id, strip: nextStrip } };
 }
 
 /** Toggles split view: splits the active Note into a right pane, or merges both panes back into one. */
@@ -222,15 +209,24 @@ export function openInPane(
   mode: OpenMode = "current",
   side: PaneSide = layout.activePane,
 ): SpaceLayout {
-  return updatePaneStrip(layout, side, (strip) => openTab(strip, noteId, mode), true);
+  return focusPane(
+    updatePaneStrip(layout, side, (strip) => openTab(strip, noteId, mode)),
+    side,
+  );
 }
 
 export function selectInPane(layout: SpaceLayout, side: PaneSide, index: number): SpaceLayout {
-  return updatePaneStrip(layout, side, (strip) => selectTab(strip, index), true);
+  return focusPane(
+    updatePaneStrip(layout, side, (strip) => selectTab(strip, index)),
+    side,
+  );
 }
 
 export function addTabInPane(layout: SpaceLayout, side: PaneSide = layout.activePane): SpaceLayout {
-  return updatePaneStrip(layout, side, (strip) => addEmptyTab(strip), true);
+  return focusPane(
+    updatePaneStrip(layout, side, (strip) => addEmptyTab(strip)),
+    side,
+  );
 }
 
 export function closeTabInPane(layout: SpaceLayout, side: PaneSide, index: number): SpaceLayout {
@@ -247,7 +243,10 @@ export function closeTabInPane(layout: SpaceLayout, side: PaneSide, index: numbe
 }
 
 export function closeOtherTabsInPane(layout: SpaceLayout, side: PaneSide, keepIndex: number): SpaceLayout {
-  return updatePaneStrip(layout, side, (strip) => closeOtherTabs(strip, keepIndex), true);
+  return focusPane(
+    updatePaneStrip(layout, side, (strip) => closeOtherTabs(strip, keepIndex)),
+    side,
+  );
 }
 
 export function stepHistoryInPane(
@@ -255,7 +254,10 @@ export function stepHistoryInPane(
   side: PaneSide,
   step: (history: NavHistory) => NavHistory,
 ): SpaceLayout {
-  return updatePaneStrip(layout, side, (strip) => stepTabHistory(strip, step), true);
+  return focusPane(
+    updatePaneStrip(layout, side, (strip) => stepTabHistory(strip, step)),
+    side,
+  );
 }
 
 function pruneSplitPane(pane: PaneState, validNoteIds: ReadonlySet<string>): PaneState | undefined {
@@ -274,15 +276,14 @@ export function pruneLayoutNotes(layout: SpaceLayout, validNoteIds: ReadonlySet<
   }
   const nextLeft = pruneSplitPane(layout.left, validNoteIds);
   const nextRight = pruneSplitPane(layout.right, validNoteIds);
-  if (nextLeft === undefined && nextRight === undefined) {
-    return singlePaneLayout(emptyTabs(), layout.splitRatio, layout.left.id);
+  if (nextLeft === undefined) {
+    return nextRight === undefined
+      ? singlePaneLayout(emptyTabs(), layout.splitRatio, layout.left.id)
+      : singlePaneLayout(nextRight.strip, layout.splitRatio, nextRight.id);
   }
-  if (nextRight === undefined && nextLeft !== undefined) {
+  if (nextRight === undefined) {
     return singlePaneLayout(nextLeft.strip, layout.splitRatio, nextLeft.id);
   }
-  if (nextLeft === undefined && nextRight !== undefined) {
-    return singlePaneLayout(nextRight.strip, layout.splitRatio, nextRight.id);
-  }
   if (nextLeft === layout.left && nextRight === layout.right) return layout;
-  return { ...layout, left: nextLeft ?? layout.left, right: nextRight };
+  return { ...layout, left: nextLeft, right: nextRight };
 }

@@ -121,6 +121,20 @@ test.describe("Desktop split view and persisted layout (S3.6)", () => {
         await expect(
           page.getByRole("navigation", { name: "Space sidebar" }).getByRole("button", { name: "Expand Research" }),
         ).toBeVisible();
+
+        // Promoting the right pane to left after editing must release its live-title claim cleanly when closed.
+        const sidebar = page.getByRole("navigation", { name: "Space sidebar" });
+        await sidebar.getByRole("button", { name: "Expand Research" }).click();
+        await rightPane.getByLabel("Page title").fill("Beta draft");
+        await expect(sidebar.getByRole("button", { name: "Beta draft", exact: true })).toBeVisible();
+        await leftPane.getByRole("button", { name: "Close Alpha" }).click();
+        await expect(rightPane).toHaveCount(0);
+        await expect(page.getByLabel("Page title")).toHaveValue("Beta draft");
+        await page.getByLabel("Page title").fill("Beta final");
+        await expect(sidebar.getByRole("button", { name: "Beta final", exact: true })).toBeVisible();
+        await page.getByRole("button", { name: "Close Beta final" }).click();
+        await expect(sidebar.getByRole("button", { name: "Beta final", exact: true })).toBeVisible();
+        await expect(sidebar.getByRole("button", { name: "Beta draft", exact: true })).toHaveCount(0);
         expect(reopened.errors).toEqual([]);
       } finally {
         await reopened.close();
