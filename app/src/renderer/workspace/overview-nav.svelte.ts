@@ -7,8 +7,6 @@ import type { WorkspaceController } from "../workspace.svelte";
 
 export type OverviewTarget = { kind: "home" } | { kind: "space" } | { kind: "folder"; folderId: string };
 
-export type OverviewNav = ReturnType<typeof createOverviewNav>;
-
 /** Call during component setup, since it keeps the overview in step with the active Space through effects. */
 export function createOverviewNav(workspace: WorkspaceController) {
   let current = $state.raw<OverviewTarget | undefined>(undefined);

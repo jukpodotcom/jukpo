@@ -413,11 +413,7 @@ if (!app.requestSingleInstanceLock()) {
       const bridge: IpcBridge = {
         servers: client.servers,
         accounts: client.accounts,
-        spaces: client.spaces,
-        notes: client.notes,
-        tree: client.tree,
-        trash: client.trash,
-        index: client.index,
+        ...client.workspace,
         attachments: attachments.bridge,
         clipboard: {
           readText: async () => clipboard.readText(),

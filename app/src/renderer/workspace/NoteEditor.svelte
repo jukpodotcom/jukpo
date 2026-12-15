@@ -31,7 +31,6 @@
   import InsertSheet from "./InsertSheet.svelte";
   import LinkedFrom from "./LinkedFrom.svelte";
   import MediaLinkDialog from "./MediaLinkDialog.svelte";
-  import NoteBody from "./NoteBody.svelte";
   import NoteLinkSheet from "./NoteLinkSheet.svelte";
   import NoteTitle from "./NoteTitle.svelte";
   import PagePropertiesBar from "./PagePropertiesBar.svelte";
@@ -84,7 +83,7 @@
     leading?: Snippet;
   } = $props();
 
-  // Fixed at mount, so a title reported while the editor closes still names its own Note.
+  // Fixed at mount, so a title reported while the editor closes still names its own Page.
   // svelte-ignore state_referenced_locally
   const openedId = noteId;
 
@@ -394,7 +393,7 @@
     editor?.commands.focus("start");
   }
 
-  // While finding, in a sheet, or in any dialog, a menu left open in the Note must not sit behind it or take a tap.
+  // While finding, in a sheet, or in any dialog, a menu left open in the Page must not sit behind it or take a tap.
   const suggestionShown = $derived(
     !isEmbed && find === undefined && sheet === undefined && asking === undefined && !covered,
   );
@@ -417,7 +416,7 @@
 
 <div class="note-editor {layout}">
   {#if layout === "desktop"}
-    <div class="top-bar">
+    <div class="top-bar" class:with-toolbar={editable}>
       {#if editable}<FormattingToolbar {editor} layout="desktop" onsheet={(opened) => (sheet = opened)} />{/if}
       {#if find !== undefined}<div class="find-anchor">{@render findInNote(find)}</div>{/if}
     </div>
@@ -431,6 +430,7 @@
     {#if !isEmbed}
       <NoteTitle
         bind:this={titleView}
+        layout={layout === "mobile" ? "mobile" : "desktop"}
         {editable}
         {leading}
         ontitle={(title) => ontitle?.(openedId, title)}
@@ -453,7 +453,7 @@
       {/if}
     {/if}
 
-    <NoteBody bind:host={bodyHost} />
+    <div class="note-body" bind:this={bodyHost}></div>
 
     {#if !isEmbed}
       <LinkedFrom index={bridge.index} {spaceId} {noteId} notes={spaceNotes} folders={spaceFolders} {onopen} />
@@ -509,7 +509,7 @@
     pointer-events: none;
   }
 
-  .top-bar:has(:global(.toolbar)) {
+  .top-bar.with-toolbar {
     margin-bottom: 24px;
   }
 
@@ -539,6 +539,10 @@
     display: flex;
     flex: none;
     padding: 4px max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left));
+  }
+
+  .note-body {
+    position: relative;
   }
 
   .mobile {

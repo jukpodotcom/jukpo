@@ -241,12 +241,12 @@ export type SpacesBridge = {
   load(spaceId: string): Promise<SpaceContents>;
 };
 
-/** A Note's content: creating it, opening its Yjs state, and saving local edits. */
+/** A Page's content: creating it, opening its Yjs state, and saving local edits. */
 export type NotesBridge = {
   create(accountId: string, spaceId: string, parentId: string | null, title?: string): Promise<NoteSummary>;
-  /** Resolves undefined when the Note does not exist or has been erased. */
+  /** Resolves undefined when the Page does not exist or has been erased. */
   load(spaceId: string, noteId: string): Promise<NoteSnapshot | undefined>;
-  /** Merges one local Yjs update into the Note and queues it for sync. */
+  /** Merges one local Yjs update into the Page and queues it for sync. */
   saveUpdate(accountId: string, spaceId: string, noteId: string, update: Uint8Array): Promise<void>;
 };
 
@@ -281,7 +281,7 @@ export type IndexBridge = {
   recentPages(limit?: number, filter?: RecentPageFilter): Promise<RecentPage[]>;
   /** To-do items across the Space's Pages. */
   tasks(spaceId: string): Promise<SpaceTask[]>;
-  /** Pages that link to the Note, most recently updated first. */
+  /** Pages that link to `noteId`, most recently updated first. */
   linkedFrom(spaceId: string, noteId: string): Promise<NoteSummary[]>;
   /** Distinct property keys used across the Space's Pages, ordered by usage frequency. */
   propertyKeys(spaceId: string): Promise<PropertyKeySuggestion[]>;
@@ -363,6 +363,9 @@ export type Bridge = {
    */
   onBeforeClose(task: () => Promise<void>): () => void;
 };
+
+/** The Bridge groups the shared client engine serves unchanged on every platform. */
+export type WorkspaceGroups = Pick<Bridge, "spaces" | "notes" | "tree" | "trash" | "index">;
 
 export const isOrigin = (value: unknown): value is string => typeof value === "string" && isServerOrigin(value);
 

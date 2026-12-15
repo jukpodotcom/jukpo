@@ -1,14 +1,5 @@
 // Composes auth, SQLite store, sync engine, and workspace service into one platform-free client engine.
-import type {
-  AccountsBridge,
-  IndexBridge,
-  NotesBridge,
-  ServersBridge,
-  SpacesBridge,
-  TrashBridge,
-  TreeBridge,
-  WorkspaceEvent,
-} from "../bridge";
+import type { AccountsBridge, ServersBridge, WorkspaceEvent, WorkspaceGroups } from "../bridge";
 import { createAuthClient } from "./auth-client";
 import type { AttachmentStore, HttpClient, SecretStore, SqlDriver } from "./ports";
 import { createSessionVault } from "./sessions";
@@ -30,11 +21,7 @@ export type AppClientDeps = {
 export type AppClient = {
   servers: ServersBridge;
   accounts: AccountsBridge;
-  spaces: SpacesBridge;
-  notes: NotesBridge;
-  tree: TreeBridge;
-  trash: TrashBridge;
-  index: IndexBridge;
+  workspace: WorkspaceGroups;
   attachments: ClientAttachments;
   close(): Promise<void>;
 };
@@ -117,11 +104,7 @@ export async function createAppClient({
   return {
     servers,
     accounts,
-    spaces: workspace.spaces,
-    notes: workspace.notes,
-    tree: workspace.tree,
-    trash: workspace.trash,
-    index: workspace.index,
+    workspace: workspace.groups,
     attachments: workspace.attachments,
     async close() {
       workspace.stopAll();

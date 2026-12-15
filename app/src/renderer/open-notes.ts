@@ -10,7 +10,7 @@ export type OpenNote = {
 };
 
 export type OpenNotes = {
-  /** Resolves undefined when the Note is missing or erased; concurrent holders share one NoteDoc per Account. */
+  /** Resolves undefined when the Page is missing or erased; concurrent holders share one NoteDoc per Account. */
   acquire(accountId: string, spaceId: string, noteId: string): Promise<OpenNote | undefined>;
   /** Merges an update the store already holds into every open NoteDoc of the Note. */
   applyRemoteUpdate(spaceId: string, noteId: string, update: Uint8Array): void;
@@ -22,8 +22,6 @@ export type OpenNotes = {
   /** Closes every NoteDoc, refuses later acquires, and resolves as `flushAll` does. */
   dispose(): Promise<void>;
 };
-
-type NoteBridge = Pick<NotesBridge, "load" | "saveUpdate">;
 
 type NoteRef = { accountId: string; spaceId: string; noteId: string };
 type NoteId = Pick<NoteRef, "spaceId" | "noteId">;
@@ -51,7 +49,10 @@ const longestRetryMs = 30_000;
 const flushRetryMs = 150;
 const permanentSaveRefusals = ["no longer exists", "not signed in", "does not have access", "permission"];
 
-export function createOpenNotes(notes: NoteBridge, onSaveError: (error: unknown) => void): OpenNotes {
+export function createOpenNotes(
+  notes: Pick<NotesBridge, "load" | "saveUpdate">,
+  onSaveError: (error: unknown) => void,
+): OpenNotes {
   const entries = new Map<string, Entry>();
   const queues = new Map<string, SaveQueue>();
   let closed = false;

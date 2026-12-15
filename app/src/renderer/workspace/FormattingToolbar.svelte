@@ -1,5 +1,5 @@
 <!--
-  A Note's formatting toolbar: Desktop's floats above the Note beside its selection menus, while touch's is pinned under
+  A Page's formatting toolbar: Desktop's floats above the Page beside its selection menus, while touch's is pinned under
   it, also holds the marks and links Desktop puts in menus, and grows the table bar while the cursor is in a table.
 -->
 <script lang="ts" module>
@@ -19,7 +19,7 @@
     layout,
     onsheet,
   }: {
-    /** Undefined until the Note opens, which leaves every control disabled. */
+    /** Undefined until the Page opens, which leaves every control disabled. */
     editor: Editor | undefined;
     layout: "desktop" | "mobile";
     onsheet: (sheet: NoteSheet) => void;
@@ -195,7 +195,7 @@
 </script>
 
 {#if layout === "mobile" && editor !== undefined && inTable}<MobileTableBar {editor} />{/if}
-<div class="toolbar" role="toolbar" aria-label="Formatting">
+<div class="toolbar {layout}" role="toolbar" aria-label="Formatting">
   {#each toolState as group, groupIndex (groupIndex)}
     {#if groupIndex > 0}<span class="divider" aria-hidden="true"></span>{/if}
     {#if group === "text style"}
@@ -236,7 +236,6 @@
 </div>
 
 <style>
-  /* NoteEditor's root carries the layout class; :where keeps each layout rule's specificity as one class. */
   .toolbar {
     display: flex;
     flex-wrap: wrap;
@@ -266,7 +265,7 @@
     opacity: 0.7;
   }
 
-  :global(:where(.note-editor).mobile) .toolbar {
+  .toolbar.mobile {
     position: static;
     flex: none;
     flex-wrap: nowrap;
@@ -284,7 +283,7 @@
     box-shadow: none;
   }
 
-  :global(:where(.note-editor).mobile) .toolbar::-webkit-scrollbar {
+  .toolbar.mobile::-webkit-scrollbar {
     display: none;
   }
 
@@ -306,7 +305,7 @@
   }
 
   /* Pressing shows in place of the browser's tap highlight, which outlives the press in a screenshot. */
-  :global(:where(.note-editor).mobile) .tool {
+  .mobile .tool {
     flex: none;
     min-width: 40px;
     min-height: 44px;
@@ -314,17 +313,17 @@
     -webkit-tap-highlight-color: transparent;
   }
 
-  :global(:where(.note-editor).mobile) .tool:active:not(:disabled) {
+  .mobile .tool:active:not(:disabled) {
     color: var(--tx);
     background: var(--bg-3);
   }
 
-  :global(:where(.note-editor).mobile) .tool :global(svg) {
+  .mobile .tool :global(svg) {
     width: 18px;
     height: 18px;
   }
 
-  :global(:where(.note-editor).desktop) .tool:hover:not(:disabled) {
+  .desktop .tool:hover:not(:disabled) {
     color: var(--tx);
     background: var(--bg-3);
   }
@@ -402,14 +401,14 @@
     }
   }
 
-  :global(:where(.note-editor).mobile) .heading-select {
+  .mobile .heading-select {
     min-height: 44px;
     padding: 0 8px;
     font-size: 13px;
     border-radius: 8px;
   }
 
-  :global(:where(.note-editor).desktop) .heading-select:hover:not(:disabled),
+  .desktop .heading-select:hover:not(:disabled),
   .heading-select:focus-visible {
     color: var(--tx);
     background: var(--bg-3);

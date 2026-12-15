@@ -4,8 +4,10 @@
   import { rankTags, type NoteProperty, type PropertyValue } from "@jukpo/core/note-doc";
   import type { OpenMode } from "../tabs";
   import Icon from "./Icon.svelte";
+  import SuggestionChip from "./SuggestionChip.svelte";
 
   let {
+    layout,
     prop,
     canEdit,
     pageTitles,
@@ -13,6 +15,7 @@
     onset,
     onopen,
   }: {
+    layout: "desktop" | "mobile";
     prop: NoteProperty;
     canEdit: boolean;
     /** The Pages a page property may link to, by id, in the order its picker lists them. */
@@ -68,7 +71,7 @@
 {#if prop.type === "text"}
   <input
     type="text"
-    class="prop-input"
+    class="prop-input {layout}"
     aria-label={prop.key}
     placeholder={canEdit ? "Value" : ""}
     readonly={!canEdit}
@@ -84,7 +87,7 @@
   <input
     type="number"
     step="any"
-    class="prop-input"
+    class="prop-input {layout}"
     aria-label={prop.key}
     placeholder={canEdit ? "Value" : ""}
     readonly={!canEdit}
@@ -110,7 +113,7 @@
     }}
   />
 {:else if prop.type === "checkbox"}
-  <label class="prop-check">
+  <label class="prop-check {layout}">
     <input
       type="checkbox"
       aria-label={prop.key}
@@ -122,7 +125,7 @@
 {:else if prop.type === "date"}
   <input
     type="date"
-    class="prop-input prop-date"
+    class="prop-input prop-date {layout}"
     aria-label={prop.key}
     readonly={!canEdit}
     disabled={!canEdit}
@@ -135,7 +138,7 @@
 {:else if prop.type === "list" || prop.type === "tags"}
   {@const chips = prop}
   <div
-    class="prop-chips"
+    class="prop-chips {layout}"
     onfocusout={(event) => {
       const next = event.relatedTarget;
       if (next instanceof Node && event.currentTarget.contains(next)) return;
@@ -190,21 +193,20 @@
       {#if tagChoices.length > 0}
         <div class="tag-suggestions" role="group" aria-label="Tag suggestions">
           {#each tagChoices as tag (tag)}
-            <button
-              type="button"
-              class="suggestion-chip"
+            <SuggestionChip
+              {layout}
               onpointerdown={(event) => event.preventDefault()}
               onclick={() => pickTagSuggestion(chips, tag)}
             >
               #{tag}
-            </button>
+            </SuggestionChip>
           {/each}
         </div>
       {/if}
     {/if}
   </div>
 {:else if prop.type === "page"}
-  <div class="prop-page">
+  <div class="prop-page {layout}">
     {#if canEdit}
       <select
         class="prop-input prop-select"
@@ -405,62 +407,45 @@
     padding-top: 2px;
   }
 
-  .suggestion-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 7px;
-    font-size: 11.5px;
-    color: var(--tx-2);
-    background: var(--bg-3);
-    border-radius: 4px;
-  }
-
-  .suggestion-chip:hover {
-    color: var(--tx);
-    background: var(--bg-4);
-  }
-
-  /* PagePropertiesBar's section carries the mobile class, outside this component. */
-  :global(.properties.mobile) .chip-remove {
+  .mobile .chip-remove {
     position: relative;
     width: 22px;
     height: 22px;
     margin-right: -4px;
   }
 
-  :global(.properties.mobile) .chip-remove::after {
+  .mobile .chip-remove::after {
     content: "";
     position: absolute;
     inset: -11px;
   }
 
-  :global(.properties.mobile) .prop-check {
+  .prop-check.mobile {
     min-width: 44px;
     min-height: 44px;
     justify-content: center;
     margin-left: -12px;
   }
 
-  :global(.properties.mobile) .prop-check input {
+  .prop-check.mobile input {
     width: 18px;
     height: 18px;
   }
 
-  :global(.properties.mobile) .chip-input {
+  .mobile .chip-input {
     min-height: 36px;
     height: 36px;
     font-size: 16px;
   }
 
-  :global(.properties.mobile) .prop-page-link,
-  :global(.properties.mobile) .suggestion-chip {
+  .mobile .prop-page-link {
     min-height: 36px;
     padding: 6px 10px;
     font-size: 14px;
   }
 
-  :global(.properties.mobile) .prop-input {
+  .prop-input.mobile,
+  .mobile .prop-input {
     height: 36px;
     font-size: 16px;
   }

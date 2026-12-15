@@ -8,8 +8,6 @@ import type { DraggedTab } from "./TabBar.svelte";
 /** Where a drag would land in a pane, and the words the preview shows for it. */
 export type PaneDropPreview = { readonly zone: DropZone; readonly label: string };
 
-export type PaneDrop = ReturnType<typeof createPaneDrop>;
-
 const tabMime = "application/x-jukpo-tab";
 const noteMime = "application/x-jukpo-note";
 

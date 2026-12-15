@@ -111,7 +111,7 @@ async function createDevice(user: ServerUser, fetch: HttpClient, options: Device
     onError: (_accountId, error) => options.onError?.(error),
   });
   const workspace = createWorkspaceClient({ store, attachments: files, vault, sync, emitEvent: () => {} });
-  const [entry] = await workspace.spaces.catalog();
+  const [entry] = await workspace.groups.spaces.catalog();
   if (!entry) throw new Error("Expected the signed-in Account");
   let spaceId = "";
   await waitFor(async () => {
@@ -153,14 +153,14 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal | null | undefine
 async function attach(device: Device, noteId: string, file: NewAttachment): Promise<AttachmentSummary> {
   const { workspace, accountId, spaceId } = device;
   const added = await workspace.attachments.add(accountId, spaceId, noteId, file);
-  const doc = new NoteDoc((await workspace.notes.load(spaceId, noteId))?.state ?? emptyNoteState);
+  const doc = new NoteDoc((await workspace.groups.notes.load(spaceId, noteId))?.state ?? emptyNoteState);
   let update: Uint8Array = new Uint8Array();
   doc.onEdit((edit) => {
     update = edit;
   });
   doc.blocks = [...doc.blocks, { type: attachmentBlockTypes.image, attrs: { attachment: added.id } }];
   doc.destroy();
-  await workspace.notes.saveUpdate(accountId, spaceId, noteId, update);
+  await workspace.groups.notes.saveUpdate(accountId, spaceId, noteId, update);
   return added;
 }
 
@@ -189,7 +189,7 @@ describe("Attachment sync against a real Server", () => {
     try {
       const { spaceId, accountId } = laptop;
       expect(phone.spaceId).toBe(spaceId);
-      const note = await laptop.workspace.notes.create(accountId, spaceId, null, "Trip");
+      const note = await laptop.workspace.groups.notes.create(accountId, spaceId, null, "Trip");
       const file = photo();
       const added = await attach(laptop, note.id, file);
       expect(added).toMatchObject({ spaceId, name: file.name, mime: "image/png", size: 300_000 });
@@ -198,7 +198,7 @@ describe("Attachment sync against a real Server", () => {
       await waitFor(async () => uploadsStarted === 1);
 
       // The upload is stuck, yet Note text still reaches the phone.
-      const later = await laptop.workspace.notes.create(accountId, spaceId, null, "Written while uploading");
+      const later = await laptop.workspace.groups.notes.create(accountId, spaceId, null, "Written while uploading");
       await waitFor(async () => (await phone.store.notes.get(spaceId, later.id))?.title === "Written while uploading");
       expect(await phone.store.attachments.get(spaceId, added.id)).toBeUndefined();
 
@@ -251,7 +251,7 @@ describe("Attachment sync against a real Server", () => {
     });
     try {
       const { spaceId, accountId } = laptop;
-      const note = await laptop.workspace.notes.create(accountId, spaceId, null, "Closed early");
+      const note = await laptop.workspace.groups.notes.create(accountId, spaceId, null, "Closed early");
       const abandoned = await laptop.workspace.attachments.add(accountId, spaceId, note.id, photo());
       await laptop.sync.syncNow(accountId);
       expect(await laptop.store.attachments.refCount(spaceId, abandoned.id)).toBe(0);
@@ -279,7 +279,7 @@ describe("Attachment sync against a real Server", () => {
     });
     try {
       const { spaceId, accountId } = laptop;
-      const note = await laptop.workspace.notes.create(accountId, spaceId, null, "Receipts");
+      const note = await laptop.workspace.groups.notes.create(accountId, spaceId, null, "Receipts");
       const added = await attach(laptop, note.id, photo());
       await waitFor(async () => (await phone.store.attachments.get(spaceId, added.id))?.state === "remote");
 
@@ -315,7 +315,7 @@ describe("Attachment sync against a real Server", () => {
     });
     try {
       const { spaceId, accountId } = laptop;
-      const note = await laptop.workspace.notes.create(accountId, spaceId, null, "Keys");
+      const note = await laptop.workspace.groups.notes.create(accountId, spaceId, null, "Keys");
       requests.length = 0;
       const once = await attach(laptop, note.id, photo());
       await waitFor(async () => (await laptop.store.attachments.get(spaceId, once.id))?.state === "ready");
@@ -353,7 +353,7 @@ describe("Attachment sync against a real Server", () => {
     const phone = await createDevice(user, toServer);
     try {
       const { spaceId, accountId } = laptop;
-      const note = await laptop.workspace.notes.create(accountId, spaceId, null, "Flaky");
+      const note = await laptop.workspace.groups.notes.create(accountId, spaceId, null, "Flaky");
       const added = await attach(laptop, note.id, photo());
       await waitFor(async () => (await laptop.store.attachments.get(spaceId, added.id))?.state === "ready");
       expect(puts).toBe(1);
@@ -374,7 +374,7 @@ describe("Attachment sync against a real Server", () => {
     const laptop = await createDevice(user, fetchToServer(server));
     try {
       const { spaceId, accountId } = laptop;
-      const note = await laptop.workspace.notes.create(accountId, spaceId, null, "Big");
+      const note = await laptop.workspace.groups.notes.create(accountId, spaceId, null, "Big");
       const huge = { name: "huge.bin", mime: "application/octet-stream", data: new Uint8Array(50 * 1024 * 1024) };
       await expect(laptop.workspace.attachments.add(accountId, spaceId, note.id, huge)).rejects.toThrow(RangeError);
       await expect(laptop.workspace.attachments.add("someone-else", spaceId, note.id, photo())).rejects.toThrow(
@@ -410,7 +410,7 @@ describe("Attachment sync against a real Server", () => {
     );
     try {
       const { spaceId, accountId } = laptop;
-      const note = await laptop.workspace.notes.create(accountId, spaceId, null, "Queue");
+      const note = await laptop.workspace.groups.notes.create(accountId, spaceId, null, "Queue");
       const lost = await attach(laptop, note.id, photo());
       await waitFor(async () => puts === 1);
       const queued = await attach(laptop, note.id, photo());
@@ -448,7 +448,7 @@ describe("Attachment sync against a real Server", () => {
       );
       try {
         const { spaceId, accountId } = laptop;
-        const note = await laptop.workspace.notes.create(accountId, spaceId, null, "Mixed");
+        const note = await laptop.workspace.groups.notes.create(accountId, spaceId, null, "Mixed");
         const refused = await attach(laptop, note.id, photo());
         await waitFor(async () => puts === 1);
         const valid = await attach(laptop, note.id, photo());
@@ -486,7 +486,7 @@ describe("Attachment sync against a real Server", () => {
     });
     try {
       const { spaceId, accountId } = laptop;
-      const note = await laptop.workspace.notes.create(accountId, spaceId, null, "Stopped");
+      const note = await laptop.workspace.groups.notes.create(accountId, spaceId, null, "Stopped");
       const added = await attach(laptop, note.id, photo());
       await waitFor(async () => (await phone.store.attachments.get(spaceId, added.id))?.state === "remote");
 
@@ -526,12 +526,12 @@ describe("Attachment sync against a real Server", () => {
     });
     try {
       const { spaceId, accountId } = laptop;
-      const note = await laptop.workspace.notes.create(accountId, spaceId, null, "Again");
+      const note = await laptop.workspace.groups.notes.create(accountId, spaceId, null, "Again");
       const added = await attach(laptop, note.id, photo());
       await waitFor(async () => signals.length === 1);
 
       laptop.workspace.stopAccount(origin, user.username);
-      await laptop.workspace.spaces.catalog();
+      await laptop.workspace.groups.spaces.catalog();
       await waitFor(async () => signals.length === 2);
       release.resolve();
 
@@ -563,7 +563,7 @@ describe("Attachment sync against a real Server", () => {
     });
     try {
       const { spaceId, accountId } = laptop;
-      const note = await laptop.workspace.notes.create(accountId, spaceId, null, "Private");
+      const note = await laptop.workspace.groups.notes.create(accountId, spaceId, null, "Private");
       const added = await attach(laptop, note.id, photo());
       await waitFor(async () => (await laptop.store.attachments.get(spaceId, added.id))?.state === "ready");
 
@@ -594,12 +594,12 @@ describe("Attachment sync against a real Server", () => {
     });
     try {
       const { spaceId, accountId } = laptop;
-      const note = await laptop.workspace.notes.create(accountId, spaceId, null, "Ephemeral");
+      const note = await laptop.workspace.groups.notes.create(accountId, spaceId, null, "Ephemeral");
       const added = await attach(laptop, note.id, photo());
       await putStarted.promise;
 
-      await laptop.workspace.trash.add(accountId, spaceId, { kind: "note", id: note.id });
-      const erasing = laptop.workspace.trash.erase(accountId, spaceId, { kind: "note", id: note.id });
+      await laptop.workspace.groups.trash.add(accountId, spaceId, { kind: "note", id: note.id });
+      const erasing = laptop.workspace.groups.trash.erase(accountId, spaceId, { kind: "note", id: note.id });
       releasePut.resolve();
       await erasing;
 
@@ -626,27 +626,27 @@ describe("Attachment sync against a real Server", () => {
     });
     try {
       const { spaceId, accountId } = laptop;
-      const doomed = await laptop.workspace.notes.create(accountId, spaceId, null, "Doomed");
-      const keeper = await laptop.workspace.notes.create(accountId, spaceId, null, "Keeper");
-      await laptop.workspace.trash.add(accountId, spaceId, { kind: "note", id: doomed.id });
+      const doomed = await laptop.workspace.groups.notes.create(accountId, spaceId, null, "Doomed");
+      const keeper = await laptop.workspace.groups.notes.create(accountId, spaceId, null, "Keeper");
+      await laptop.workspace.groups.trash.add(accountId, spaceId, { kind: "note", id: doomed.id });
       await waitFor(async () => (await phone.store.notes.get(spaceId, keeper.id)) !== undefined);
       await waitFor(async () => (await phone.store.notes.get(spaceId, doomed.id))?.deletedAt !== null);
 
       const retitle = async (noteId: string, title: string): Promise<void> => {
-        const doc = new NoteDoc((await phone.workspace.notes.load(spaceId, noteId))?.state ?? emptyNoteState);
+        const doc = new NoteDoc((await phone.workspace.groups.notes.load(spaceId, noteId))?.state ?? emptyNoteState);
         let update: Uint8Array = new Uint8Array();
         doc.onEdit((edit) => {
           update = edit;
         });
         doc.title = title;
         doc.destroy();
-        await phone.workspace.notes.saveUpdate(phone.accountId, spaceId, noteId, update);
+        await phone.workspace.groups.notes.saveUpdate(phone.accountId, spaceId, noteId, update);
       };
 
       holdPhonePush = true;
       await retitle(doomed.id, "Too late");
       await retitle(keeper.id, "Keeper updated");
-      await laptop.workspace.trash.erase(accountId, spaceId, { kind: "note", id: doomed.id });
+      await laptop.workspace.groups.trash.erase(accountId, spaceId, { kind: "note", id: doomed.id });
       holdPhonePush = false;
       releasePush.resolve();
 

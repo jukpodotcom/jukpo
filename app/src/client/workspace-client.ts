@@ -20,12 +20,8 @@ import type {
   SpaceTask,
   TrashItem,
   TreeItem,
-  IndexBridge,
-  NotesBridge,
-  SpacesBridge,
-  TrashBridge,
-  TreeBridge,
   WorkspaceEvent,
+  WorkspaceGroups,
 } from "../bridge";
 import { normalizeSpaceColor } from "../space-look";
 import type { AttachmentStore } from "./ports";
@@ -63,11 +59,7 @@ export type ClientAttachments = {
 };
 
 export type WorkspaceClient = {
-  spaces: SpacesBridge;
-  notes: NotesBridge;
-  tree: TreeBridge;
-  trash: TrashBridge;
-  index: IndexBridge;
+  groups: WorkspaceGroups;
   attachments: ClientAttachments;
   /** Deletes the Account's local copy of the Space, and the Space's files once no Account on this Device holds it. */
   forgetSpace(accountId: string, spaceId: string): Promise<void>;
@@ -281,41 +273,7 @@ export function createWorkspaceClient({
     }
   }
 
-  return {
-    attachments,
-
-    async forgetSpace(accountId, spaceId) {
-      await deleteDroppedFiles(await store.spaces.detachAccount(accountId, spaceId));
-      emitEvent({ kind: "catalog-changed" });
-    },
-
-    async forgetAccount(accountId) {
-      for (const [key, id] of [...followed]) {
-        if (id === accountId) stopFollowing(key);
-      }
-      await deleteDroppedFiles(await store.accounts.remove(accountId));
-      emitEvent({ kind: "catalog-changed" });
-    },
-
-    async sweepAbandoned() {
-      await deleteDroppedFiles({ spaceIds: [], attachments: await store.attachments.removeAllStaged() });
-      const known = new Set(await store.spaces.listIds());
-      for (const spaceId of await files.listSpaces()) {
-        if (!known.has(spaceId)) await removeSpaceFiles(spaceId);
-      }
-    },
-
-    stopAccount: (origin, username) => stopFollowing(accountKey(origin, username)),
-    stopAll() {
-      closed = true;
-      for (const key of followed.keys()) {
-        bumpGeneration(key);
-      }
-      sync.stopAll();
-      pendingFollows.clear();
-      followed.clear();
-    },
-
+  const groups: WorkspaceGroups = {
     spaces: {
       async catalog(): Promise<AccountCatalog[]> {
         const activeAccounts = await syncAccounts();
@@ -593,6 +551,43 @@ export function createWorkspaceClient({
         await requireSpaceAccess(spaceId);
         return tags;
       },
+    },
+  };
+
+  return {
+    groups,
+    attachments,
+
+    async forgetSpace(accountId, spaceId) {
+      await deleteDroppedFiles(await store.spaces.detachAccount(accountId, spaceId));
+      emitEvent({ kind: "catalog-changed" });
+    },
+
+    async forgetAccount(accountId) {
+      for (const [key, id] of [...followed]) {
+        if (id === accountId) stopFollowing(key);
+      }
+      await deleteDroppedFiles(await store.accounts.remove(accountId));
+      emitEvent({ kind: "catalog-changed" });
+    },
+
+    async sweepAbandoned() {
+      await deleteDroppedFiles({ spaceIds: [], attachments: await store.attachments.removeAllStaged() });
+      const known = new Set(await store.spaces.listIds());
+      for (const spaceId of await files.listSpaces()) {
+        if (!known.has(spaceId)) await removeSpaceFiles(spaceId);
+      }
+    },
+
+    stopAccount: (origin, username) => stopFollowing(accountKey(origin, username)),
+    stopAll() {
+      closed = true;
+      for (const key of followed.keys()) {
+        bumpGeneration(key);
+      }
+      sync.stopAll();
+      pendingFollows.clear();
+      followed.clear();
     },
   };
 }

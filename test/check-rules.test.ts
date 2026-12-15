@@ -196,7 +196,7 @@ describe("line length", () => {
   it(`keeps every source line within ${maxLineLength} characters, except SVG path data`, () => {
     const files = execFileSync(
       "git",
-      ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "*.ts", "*.svelte", "*.js"],
+      ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "*.ts", "*.svelte", "*.js", "*.css"],
       { cwd: root, encoding: "utf8" },
     )
       .split("\0")

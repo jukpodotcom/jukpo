@@ -157,7 +157,7 @@ export async function reprojectTreeTx(tx: SqlConnection, spaceId: string, now: n
 
 type LoadedSpaceTree = { tree: SpaceTree; readTo: number; noteStates: NoteStates };
 
-/** Runs `use` on the Space's stored tree and Note states, then destroys the tree; throws for an unknown Space. */
+/** Runs `use` on the Space's stored tree and Page states, then destroys the tree; throws for an unknown Space. */
 async function withSpaceTreeTx<T>(
   tx: SqlConnection,
   spaceId: string,

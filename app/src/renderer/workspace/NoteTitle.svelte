@@ -1,5 +1,5 @@
 <!--
-  A Note's title field, two-way bound to its NoteDoc title so local typing and remote edits merge, and the writer's
+  A Page's title field, two-way bound to its NoteDoc title so local typing and remote edits merge, and the writer's
   selection stays on the same characters while someone else edits the title.
 -->
 <script lang="ts">
@@ -7,14 +7,16 @@
   import type { NoteDoc } from "@jukpo/core/note-doc";
 
   let {
+    layout,
     editable,
     leading,
     ontitle,
     onenter,
   }: {
+    layout: "desktop" | "mobile";
     editable: boolean;
     leading?: Snippet;
-    /** Receives the live title on every local or remote change, then null once the field lets go of the Note. */
+    /** Receives the live title on every local or remote change, then null once the field lets go of the Page. */
     ontitle?: (title: string | null) => void;
     /** Enter in the title moves the writer on to the body. */
     onenter: () => void;
@@ -23,12 +25,12 @@
   type TitleDelta = { retain?: number; insert?: unknown; delete?: number }[];
 
   let field = $state<HTMLInputElement>();
-  // Undefined until the Note opens, which keeps the field read-only.
+  // Undefined until the Page opens, which keeps the field read-only.
   let doc = $state.raw<NoteDoc>();
 
   /**
-   * Shows and edits `current`'s title until the returned function lets go of it. Called where the Note opens rather
-   * than from an effect, so the first `ontitle` report never writes state in the middle of a render.
+   * Shows and edits `current`'s title until the returned function lets go of it. Called where the Page opens, never
+   * from an effect: reporting `ontitle` from one wrote workspace state mid-update and froze SplitPanes' keyed each.
    */
   export function follow(current: NoteDoc): () => void {
     const input = field;
@@ -82,7 +84,7 @@
   }
 </script>
 
-<div class="note-heading">
+<div class="note-heading {layout}">
   {@render leading?.()}
   <input
     bind:this={field}
@@ -123,8 +125,7 @@
     outline: none;
   }
 
-  /* NoteEditor's root carries the layout class; :where keeps the rule's specificity as one class. */
-  :global(:where(.note-editor).mobile) .note-heading {
+  .note-heading.mobile {
     gap: 10px;
     margin-bottom: 12px;
   }
