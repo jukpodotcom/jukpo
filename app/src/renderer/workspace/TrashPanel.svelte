@@ -213,23 +213,23 @@
   .backdrop {
     position: fixed;
     inset: 0;
-    z-index: 45;
+    z-index: 50;
     display: grid;
     place-items: center;
-    padding: 24px;
-    background: var(--backdrop);
+    background: var(--modal-backdrop);
+    backdrop-filter: blur(6px);
   }
 
   .dialog {
     display: flex;
     flex-direction: column;
-    width: min(560px, 100%);
-    max-height: min(620px, 82dvh);
+    gap: 12px;
+    width: min(500px, 100% - 32px);
+    max-height: calc(100dvh - 48px);
+    padding: 14px 16px;
     overflow: hidden;
-    background: var(--bg);
-    border: 1px solid var(--bg-4);
-    border-radius: 12px;
-    box-shadow: var(--dialog-shadow);
+    background: var(--bg-2);
+    border-radius: 10px;
     outline: none;
   }
 
@@ -238,8 +238,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 14px 16px;
-    border-bottom: 1px solid var(--bg-3);
+    flex: none;
   }
 
   .title-group {
@@ -251,13 +250,14 @@
 
   h2 {
     margin: 0;
-    font-size: 16px;
+    font-size: 14px;
     font-weight: 600;
+    letter-spacing: -0.015em;
     color: var(--tx);
   }
 
   .space-tag {
-    font-size: 12.5px;
+    font-size: 12px;
     color: var(--tx-3);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -274,10 +274,12 @@
   .icon-close {
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
+    margin-right: -4px;
+    padding: 0;
     color: var(--tx-3);
-    background: none;
+    background: transparent;
     border-radius: 6px;
   }
 
@@ -287,7 +289,7 @@
   }
 
   .error {
-    margin: 12px 16px 0;
+    margin: 0;
     padding: 8px 10px;
     font-size: 13px;
     color: var(--ember-on-tint);
@@ -299,28 +301,31 @@
     display: grid;
     place-items: center;
     gap: 6px;
-    padding: 48px 24px;
+    padding: 40px 20px;
     text-align: center;
     color: var(--tx-3);
   }
 
   .empty-title {
     margin: 4px 0 0;
-    font-size: 14px;
+    font-size: 13.5px;
     font-weight: 500;
     color: var(--tx-2);
   }
 
   .empty-sub {
     margin: 0;
-    max-width: 320px;
-    font-size: 12.5px;
+    max-width: 300px;
+    font-size: 12px;
     color: var(--tx-3);
   }
 
   .list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
     margin: 0;
-    padding: 8px 0;
+    padding: 0;
     list-style: none;
     overflow-y: auto;
   }
@@ -330,11 +335,9 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 9px 16px;
-  }
-
-  .row:hover {
-    background: var(--bg-2);
+    padding: 9px 12px;
+    background: var(--bg-3);
+    border-radius: 8px;
   }
 
   .info {
@@ -359,7 +362,7 @@
   }
 
   .name {
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 500;
     color: var(--tx);
     overflow: hidden;
@@ -368,7 +371,7 @@
   }
 
   .meta {
-    font-size: 12px;
+    font-size: 11.5px;
     color: var(--tx-3);
   }
 
@@ -383,24 +386,24 @@
   .danger-ghost,
   .danger-solid {
     padding: 5px 10px;
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 500;
     border-radius: 6px;
   }
 
   .ghost {
     color: var(--tx-2);
-    background: var(--bg-3);
+    background: var(--bg-4);
   }
 
   .ghost:hover:not(:disabled) {
     color: var(--tx);
-    background: var(--bg-4);
+    filter: brightness(1.06);
   }
 
   .danger-ghost {
     color: var(--ember-text);
-    background: none;
+    background: transparent;
   }
 
   .danger-ghost:hover:not(:disabled) {

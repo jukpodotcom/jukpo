@@ -1404,9 +1404,7 @@
     font-size: 13px;
     color: var(--tx);
     background: var(--bg-3);
-    border: 1px solid var(--bg-4);
     border-radius: 10px;
-    box-shadow: var(--dialog-shadow);
   }
 
   .undo-btn {
