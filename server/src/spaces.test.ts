@@ -17,7 +17,7 @@ import {
   type UserKeys,
 } from "@jukpo/core";
 import { ATTACHMENT_HEADERS, sealAttachment } from "@jukpo/core/attachment";
-import { applyEntry, entryToWire, openEntryKeys, parseNumberedEntry, writeOpenEntry } from "@jukpo/core/membership";
+import { applyEntry, entryToWire, openKeys, parseNumberedEntry, writeOpenEntry } from "@jukpo/core/membership";
 import {
   nameDocument,
   openRecord,
@@ -477,7 +477,7 @@ describe("gapless record log, verification, roles, and pagination (N1 to N16)", 
     );
     expect(applied.ok).toBe(true);
     if (!applied.ok) return;
-    const keys = await openEntryKeys(space, [{ entry: applied.entry, signer: applied.signer }], alex);
+    const keys = await openKeys(space, [applied], alex);
     const firstItem = parsePageItem(page.items[0]);
     expect(firstItem?.type).toBe("record");
     if (firstItem?.type !== "record") return;

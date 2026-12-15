@@ -321,6 +321,7 @@ async function openSpace(
   sender: SignedIn,
   at: Date,
 ): Promise<"made" | "held" | RefusalCode> {
+  if (entry.change.type !== "open") return "bad-request";
   const owner = entry.change.owner;
   if (owner.id !== sender.id) return "bad-request";
   const pinned = await activeUserKeys(tx, owner);

@@ -2,14 +2,14 @@
 import type { SpaceKey, UserKeys } from "@jukpo/core";
 import {
   applyEntry,
-  canWrite,
-  openEntryKeys,
+  openKeys,
   readEntry,
+  writerKey,
+  type AppliedEntry,
   type KnownUserKeys,
   type MemberUser,
   type Membership,
   type NumberedMembershipEntry,
-  type VerifiedMembershipEntry,
 } from "@jukpo/core/membership";
 import type { RecordReader } from "@jukpo/core/record";
 import type { Store } from "../store";
@@ -32,7 +32,7 @@ export type SyncAccountContext = {
 
 /**
  * Verifies incoming membership entries against existing stored membership, signatures, and TOFU pins BEFORE persisting
- * them to `store.membership` or pinning newly seen owners in `store.knownUsers` (E11).
+ * them to `store.membership` or pinning the Users they newly introduce in `store.knownUsers` (E11).
  */
 export async function verifyAndAppendMembership(
   store: Store,
@@ -60,36 +60,30 @@ export async function verifyAndAppendMembership(
 
   for (const entry of incoming) {
     if (existingNumbers.has(entry.number)) continue;
-    const owner = entry.change.owner;
-    const alreadyPinned = pinned.has(owner.id);
-    const lookup = (userId: string): KnownUserKeys | undefined => {
-      const existing = pinned.get(userId);
-      if (existing) return existing;
-      if (!alreadyPinned && userId === owner.id) {
-        return { signing: owner.signing, encryption: owner.encryption };
-      }
-      return undefined;
-    };
+    const { newcomer } = entry;
+    const unpinned = newcomer !== null && !pinned.has(newcomer.id) ? newcomer : undefined;
+    const lookup = (userId: string): KnownUserKeys | undefined =>
+      pinned.get(userId) ?? (userId === unpinned?.id ? unpinned : undefined);
 
     const applied = await applyEntry(spaceId, membership, entry, lookup);
     if (!applied.ok) return false;
     membership = applied.membership;
-    if (!alreadyPinned) {
-      pinned.set(owner.id, { signing: owner.signing, encryption: owner.encryption });
-      toPin.push(owner);
+    if (unpinned) {
+      pinned.set(unpinned.id, { signing: unpinned.signing, encryption: unpinned.encryption });
+      toPin.push(unpinned);
     }
     toAppend.push({ number: entry.number, entry: entry.bytes, signature: entry.signature });
   }
 
   // Persist pins only after signature + chain verification succeeded.
-  for (const owner of toPin) {
+  for (const user of toPin) {
     const res = await store.knownUsers.pin({
       serverOrigin: account.serverOrigin,
-      userId: owner.id,
-      username: owner.username,
-      displayName: owner.username,
-      signingKey: owner.signing,
-      encryptionKey: owner.encryption,
+      userId: user.id,
+      username: user.username,
+      displayName: user.username,
+      signingKey: user.signing,
+      encryptionKey: user.encryption,
     });
     if (!res.ok) return false;
   }
@@ -110,31 +104,29 @@ export async function loadSpaceKeys(
   if (stored.length === 0) return undefined;
 
   const pinned = await loadPinnedKeys(store, account);
-  let membership: Membership | undefined;
-  const verified: { entry: VerifiedMembershipEntry; signer: MemberUser }[] = [];
+  const log: AppliedEntry[] = [];
 
   for (const item of stored) {
     const parsed = await readEntry(item.entry, item.signature);
     if (!parsed) return undefined;
-    const applied = await applyEntry(spaceId, membership, parsed, (userId) => pinned.get(userId));
+    const applied = await applyEntry(spaceId, log.at(-1)?.membership, parsed, (userId) => pinned.get(userId));
     if (!applied.ok) return undefined;
-    membership = applied.membership;
-    verified.push({ entry: applied.entry, signer: applied.signer });
+    log.push(applied);
   }
 
+  const membership = log.at(-1)?.membership;
   if (!membership) return undefined;
-  const keys = await openEntryKeys(spaceId, verified, { id: account.userId, keys: account.keys });
+  const keys = await openKeys(spaceId, log, { id: account.userId, keys: account.keys });
   const currentKey = keys.get(membership.key);
   if (!currentKey) return undefined;
 
-  const finalMembership = membership;
   const reader: RecordReader = {
     space: spaceId,
     key: (number) => keys.get(number),
-    writer: (author) => (canWrite(finalMembership, author) ? finalMembership.owner.signing : undefined),
+    writer: (author, key) => writerKey(log, author, key),
   };
 
-  return { membership: finalMembership, keys, currentKey, reader };
+  return { membership, keys, currentKey, reader };
 }
 
 async function loadPinnedKeys(store: Store, account: SyncAccountContext): Promise<Map<string, KnownUserKeys>> {
