@@ -9,6 +9,8 @@ export type RunningServer = {
   origin: string;
   setupCode: string;
   stop: () => Promise<void>;
+  /** Starts the stopped Server again on the same address and database, as after an outage. */
+  start: () => Promise<void>;
 };
 
 const serverEntry = path.resolve(import.meta.dirname, "../../server/dist/index.js");
@@ -44,6 +46,28 @@ export const test = base.extend<{ startServer: () => Promise<RunningServer> }, {
 async function spawnServer(pg: ThrowawayPostgres): Promise<RunningServer> {
   const database = await pg.newDatabase();
   const port = await freePort();
+  let child = await spawnOn(pg, database, port);
+  const setupCode = child.setupCode;
+  if (setupCode === undefined) {
+    await stopChild(child.process);
+    throw new Error("Server started listening without logging a setup code.");
+  }
+  return {
+    origin: `http://127.0.0.1:${port}`,
+    setupCode,
+    stop: () => stopChild(child.process),
+    async start() {
+      if (child.process.exitCode === null && child.process.signalCode === null) return;
+      child = await spawnOn(pg, database, port);
+    },
+  };
+}
+
+async function spawnOn(
+  pg: ThrowawayPostgres,
+  database: string,
+  port: number,
+): Promise<{ process: ChildProcess; setupCode: string | undefined }> {
   const child = spawn(process.execPath, [serverEntry], {
     env: {
       ...process.env,
@@ -59,19 +83,15 @@ async function spawnServer(pg: ThrowawayPostgres): Promise<RunningServer> {
   });
 
   try {
-    const setupCode = await waitForReady(child);
-    return {
-      origin: `http://127.0.0.1:${port}`,
-      setupCode,
-      stop: () => stopChild(child),
-    };
+    return { process: child, setupCode: await waitForReady(child) };
   } catch (error: unknown) {
     await stopChild(child);
     throw error;
   }
 }
 
-function waitForReady(child: ChildProcess): Promise<string> {
+/** Resolves the setup code the Server logged, which a Server already set up has none of. */
+function waitForReady(child: ChildProcess): Promise<string | undefined> {
   return new Promise((resolve, reject) => {
     let buffer = "";
     let stderr = "";
@@ -111,11 +131,7 @@ function waitForReady(child: ChildProcess): Promise<string> {
         }
         if (event === "server_listening") {
           cleanup();
-          if (code === undefined) {
-            reject(new Error("Server started listening without logging a setup code."));
-          } else {
-            resolve(code);
-          }
+          resolve(code);
           return;
         }
       }

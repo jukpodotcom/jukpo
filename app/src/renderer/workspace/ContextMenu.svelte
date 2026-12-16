@@ -56,6 +56,7 @@
   function choose(action: MenuAction): void {
     const anchor = { x: place.left, y: place.top };
     close();
+    returnFocus(opener);
     action.run(anchor);
     scheduleFocusReturn(opener);
   }

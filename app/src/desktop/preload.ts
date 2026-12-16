@@ -104,6 +104,9 @@ const bridge: Bridge = {
   clipboard: {
     readText: () => invoke("clipboard", "readText"),
   },
+  files: {
+    saveMarkdown: (suggestedName, markdown) => invoke("files", "saveMarkdown", suggestedName, markdown),
+  },
   web: {
     open: (url) => invoke("web", "open", url),
   },

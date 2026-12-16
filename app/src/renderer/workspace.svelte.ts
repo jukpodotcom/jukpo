@@ -4,6 +4,7 @@ import type {
   AccountCatalog,
   Bridge,
   FolderSummary,
+  MemberChange,
   NoteSummary,
   SpaceLook,
   SpaceLookChange,
@@ -70,7 +71,11 @@ function readSidebarWidth(): number {
   return SIDEBAR_DEFAULT_WIDTH;
 }
 
-export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore) {
+export function createWorkspaceController(
+  bridge: Bridge,
+  catalog: CatalogStore,
+  onSpaceReverted?: (accountId: string, spaceId: string) => void,
+) {
   const initialPersisted = readPersistedLayout();
 
   let selectedSpace = $state<{ accountId: string; spaceId: string } | undefined>(undefined);
@@ -87,6 +92,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     Object.entries(initialPersisted.collapsedFolders).map(([id, ids]) => [id, new SvelteSet(ids)]),
   );
   const liveTitles = createLiveTitles();
+  const spaceRevisions = new SvelteMap<string, number>();
   let spaceLoadVersion = 0;
 
   function persistWorkspaceLayout(): void {
@@ -156,6 +162,13 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
   async function loadSpaceContents(spaceId: string): Promise<void> {
     if (selectedSpace?.spaceId !== spaceId) return;
     const version = ++spaceLoadVersion;
+    // A Lease-locked Space shows nothing of its tree until unlocked (D7), and asking for it would only be refused.
+    if (active?.space.id === spaceId && active.space.locked) {
+      folders = [];
+      notes = [];
+      trash = [];
+      return;
+    }
     try {
       const [contents, trashItems] = await Promise.all([bridge.spaces.load(spaceId), bridge.trash.list(spaceId)]);
       if (version !== spaceLoadVersion || selectedSpace?.spaceId !== spaceId) return;
@@ -193,6 +206,63 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
       persistWorkspaceLayout();
     }
     return loadSpaceContents(spaceId);
+  }
+
+  // Spaces this Device's User chose to leave, hand over, delete, or drop; any other that vanishes was taken away.
+  const removing = new SvelteSet<string>();
+  let vanishedName = $state<string | undefined>(undefined);
+
+  /** Rereads the catalog, noticing when the viewed Space was taken away and reloading it when its Lease lock flips. */
+  async function refreshCatalog(): Promise<void> {
+    const before = active;
+    await catalog.refresh();
+    if (
+      before === undefined ||
+      selectedSpace?.accountId !== before.entry.accountId ||
+      selectedSpace.spaceId !== before.space.id
+    ) {
+      return;
+    }
+    if (active === undefined) {
+      if (!removing.has(before.space.id)) vanishedName = before.space.name;
+    } else if (active.space.locked !== before.space.locked) {
+      await loadSpaceContents(active.space.id);
+    }
+  }
+
+  async function removeSpace(accountId: string, spaceId: string, task: () => Promise<void>): Promise<void> {
+    removing.add(spaceId);
+    try {
+      await task();
+      const wasSelected = selectedSpace?.spaceId === spaceId && selectedSpace.accountId === accountId;
+      await refreshCatalog();
+      if (wasSelected && active === undefined) ensureInitial();
+    } finally {
+      removing.delete(spaceId);
+    }
+  }
+
+  function ensureInitial(): void {
+    if (active !== undefined) return;
+    const saved = initialPersisted.activeSpace;
+    if (saved !== undefined) {
+      const savedEntry = catalog.entries.find((entry) => entry.accountId === saved.accountId);
+      const savedSpace = savedEntry?.spaces.find((space) => space.id === saved.spaceId);
+      if (savedEntry && savedSpace) {
+        void enterSpace(savedEntry.accountId, savedSpace.id);
+        return;
+      }
+    }
+    const firstEntry = catalog.entries.find((entry) => entry.spaces.length > 0);
+    const firstSpace = firstEntry?.spaces[0];
+    if (firstEntry && firstSpace) {
+      void enterSpace(firstEntry.accountId, firstSpace.id);
+    } else {
+      selectedSpace = undefined;
+      folders = [];
+      notes = [];
+      trash = [];
+    }
   }
 
   async function runAction<T>(task: () => Promise<T>): Promise<T | undefined> {
@@ -339,38 +409,76 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
   const spaces = {
     enter: enterSpace,
     reload: loadSpaceContents,
-    ensureInitial(): void {
-      if (active !== undefined) return;
-      const saved = initialPersisted.activeSpace;
-      if (saved !== undefined) {
-        const savedEntry = catalog.entries.find((entry) => entry.accountId === saved.accountId);
-        const savedSpace = savedEntry?.spaces.find((space) => space.id === saved.spaceId);
-        if (savedEntry && savedSpace) {
-          void enterSpace(savedEntry.accountId, savedSpace.id);
-          return;
-        }
-      }
-      const firstEntry = catalog.entries.find((entry) => entry.spaces.length > 0);
-      const firstSpace = firstEntry?.spaces[0];
-      if (firstEntry && firstSpace) {
-        void enterSpace(firstEntry.accountId, firstSpace.id);
-      } else {
-        selectedSpace = undefined;
-        folders = [];
-        notes = [];
-        trash = [];
-      }
+    /** Rereads the catalog, then enters a Space when none is shown, such as at launch or after losing one. */
+    async refresh(): Promise<void> {
+      await refreshCatalog();
+      ensureInitial();
+    },
+    /** The name of the viewed Space when it vanished without this User removing it, until dismissed. */
+    get vanished(): string | undefined {
+      return vanishedName;
+    },
+    dismissVanished(): void {
+      vanishedName = undefined;
     },
     async create(accountId: string, name: string, look?: Partial<SpaceLook>): Promise<void> {
       const created = await runAction(() => bridge.spaces.create(accountId, name, look));
       if (created !== undefined) {
-        await catalog.refresh();
+        await refreshCatalog();
         void enterSpace(accountId, created.id);
       }
     },
     async updateLook(accountId: string, spaceId: string, change: SpaceLookChange): Promise<void> {
       await runAction(() => bridge.spaces.updateLook(accountId, spaceId, change));
-      await catalog.refresh();
+      await refreshCatalog();
+    },
+    /** Grants, recasts, and removes Members; throws for the caller to show, since only the Owner's dialog asks. */
+    async updateMembers(accountId: string, spaceId: string, changes: readonly MemberChange[]) {
+      const result = await bridge.spaces.updateMembers(accountId, spaceId, changes);
+      await refreshCatalog();
+      return result;
+    },
+    /** Leaves a Space the User does not own (M15), entering another when it was shown; throws on refusal. */
+    leave(accountId: string, spaceId: string): Promise<void> {
+      return removeSpace(accountId, spaceId, () => bridge.spaces.leave(accountId, spaceId));
+    },
+    /** Hands an owned Space to a current Member and leaves it (M16); throws on refusal. */
+    handOver(accountId: string, spaceId: string, toUsername: string): Promise<void> {
+      return removeSpace(accountId, spaceId, () => bridge.spaces.handOver(accountId, spaceId, toUsername));
+    },
+    /** Deletes an owned Space for every Member (D1); throws on refusal. */
+    remove(accountId: string, spaceId: string): Promise<void> {
+      return removeSpace(accountId, spaceId, () => bridge.spaces.remove(accountId, spaceId));
+    },
+    /** Drops refused edits, or one Page's, reverting to the Server's state; a lost Space goes with them (N13). */
+    async dropRefusedEdits(accountId: string, spaceId: string, noteId?: string): Promise<void> {
+      const markReverted = () => {
+        onSpaceReverted?.(accountId, spaceId);
+        spaceRevisions.set(spaceId, (spaceRevisions.get(spaceId) ?? 0) + 1);
+      };
+      const space = catalog.entries
+        .find((entry) => entry.accountId === accountId)
+        ?.spaces.find((each) => each.id === spaceId);
+      if (space?.refusal === "not-a-member" && noteId === undefined) {
+        await removeSpace(accountId, spaceId, async () => {
+          await bridge.spaces.dropRefusedEdits(accountId, spaceId);
+          markReverted();
+        });
+        return;
+      }
+      await bridge.spaces.dropRefusedEdits(accountId, spaceId, noteId);
+      if (noteId === undefined) markReverted();
+      await refreshCatalog();
+      await loadSpaceContents(spaceId);
+    },
+    revisionOf(spaceId: string): number {
+      return spaceRevisions.get(spaceId) ?? 0;
+    },
+    /** Opens the Account's Lease-locked Spaces with its Password, checked on this Device (D7). */
+    async unlock(accountId: string, password: string): Promise<boolean> {
+      const unlocked = await bridge.spaces.unlockOffline(accountId, password);
+      if (unlocked) await refreshCatalog();
+      return unlocked;
     },
   };
 
@@ -394,7 +502,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
       const created = await runAction(() => bridge.tree.createFolder(entry.accountId, space.id, parentId, name));
       if (created !== undefined) {
         await loadSpaceContents(space.id);
-        await catalog.refresh();
+        await refreshCatalog();
       }
       return created;
     },
@@ -411,7 +519,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
       const created = await runAction(() => bridge.notes.create(entry.accountId, space.id, parentId, title));
       if (created !== undefined) {
         await loadSpaceContents(space.id);
-        await catalog.refresh();
+        await refreshCatalog();
       }
       return created;
     },
@@ -445,7 +553,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
           return true;
         })) ?? false;
       await loadSpaceContents(space.id);
-      await catalog.refresh();
+      await refreshCatalog();
       return ok;
     },
     async restore(item: TreeItem): Promise<boolean> {
@@ -454,7 +562,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
       const plain: TreeItem = { kind: item.kind, id: item.id };
       await bridge.trash.restore(entry.accountId, space.id, plain);
       await loadSpaceContents(space.id);
-      await catalog.refresh();
+      await refreshCatalog();
       return true;
     },
     async erase(item: TreeItem): Promise<boolean> {
@@ -463,7 +571,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
       const plain: TreeItem = { kind: item.kind, id: item.id };
       await bridge.trash.erase(entry.accountId, space.id, plain);
       await loadSpaceContents(space.id);
-      await catalog.refresh();
+      await refreshCatalog();
       return true;
     },
     async emptyTrash(): Promise<boolean> {
@@ -471,7 +579,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
       const { entry, space } = active;
       await bridge.trash.empty(entry.accountId, space.id);
       await loadSpaceContents(space.id);
-      await catalog.refresh();
+      await refreshCatalog();
       return true;
     },
   };

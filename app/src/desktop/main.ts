@@ -1,4 +1,5 @@
 // Electron main process: one sandboxed window, strict IPC origin and argument guards, safeStorage, SQLite, net.fetch.
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { isInviteToken, isUsername, isUuid } from "@jukpo/core";
@@ -6,6 +7,7 @@ import {
   app,
   BrowserWindow,
   clipboard,
+  dialog,
   ipcMain,
   nativeImage,
   net,
@@ -37,9 +39,11 @@ import {
   isTreeItem,
   isWebAddress,
   type Bridge,
+  type SaveFileResult,
   type WorkspaceEvent,
 } from "../bridge";
 import { createAppClient } from "../client/app-client";
+import { safeMarkdownFilename } from "../safe-extensions";
 import { createDesktopAttachmentStore } from "./attachment-store";
 import { createDesktopAttachments } from "./attachments";
 import { FILE_SCHEME, fileSchemePrivileges, registerFileProtocol } from "./file-protocol";
@@ -259,6 +263,10 @@ function registerBridge(bridge: IpcBridge, window: BrowserWindow): void {
     clipboard: {
       readText: () => bridge.clipboard.readText(),
     },
+    files: {
+      saveMarkdown: (suggestedName, markdown) =>
+        bridge.files.saveMarkdown(parse(suggestedName, isNonEmptyString), parse(markdown, isMarkdownText)),
+    },
     web: {
       open: (url) => bridge.web.open(parse(url, isWebAddress)),
     },
@@ -290,6 +298,21 @@ function parse<T>(value: unknown, guard: (candidate: unknown) => candidate is T)
 const isString = (value: unknown): value is string => typeof value === "string";
 const isValidUsername = (value: unknown): value is string => typeof value === "string" && isUsername(value);
 const isValidInviteToken = (value: unknown): value is string => typeof value === "string" && isInviteToken(value);
+
+const maxMarkdownBytes = 50 * 1024 * 1024;
+const isMarkdownText = (value: unknown): value is string =>
+  typeof value === "string" && Buffer.byteLength(value, "utf8") <= maxMarkdownBytes;
+
+async function saveMarkdown(window: BrowserWindow, suggestedName: string, markdown: string): Promise<SaveFileResult> {
+  const name = safeMarkdownFilename(suggestedName);
+  const chosen = await dialog.showSaveDialog(window, {
+    defaultPath: name,
+    filters: [{ name: "Markdown", extensions: ["md"] }],
+  });
+  if (chosen.canceled || chosen.filePath === undefined || chosen.filePath === "") return { kind: "cancelled" };
+  await writeFile(chosen.filePath, markdown, "utf8");
+  return { kind: "saved" };
+}
 
 function lockDown(contents: WebContents): void {
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -446,6 +469,9 @@ if (!app.requestSingleInstanceLock()) {
         attachments: attachments.bridge,
         clipboard: {
           readText: async () => clipboard.readText(),
+        },
+        files: {
+          saveMarkdown: (suggestedName, markdown) => saveMarkdown(window, suggestedName, markdown),
         },
         web: {
           open: (url) => shell.openExternal(url),

@@ -3,6 +3,7 @@
   import type { AccountCatalog, Bridge } from "../../bridge";
   import { roleLabels } from "../format";
   import type { OpenNotes } from "../open-notes";
+  import { spaceBadgeFor } from "../space-access";
   import type { OpenMode } from "../tabs";
   import Icon from "./Icon.svelte";
   import RecentPagesSection from "./RecentPagesSection.svelte";
@@ -63,6 +64,7 @@
     {:else}
       <ul class="space-grid">
         {#each allSpaces as item (`${item.accountId}:${item.space.id}`)}
+          {@const badge = spaceBadgeFor(item.space)}
           <li>
             <button type="button" class="space-card" onclick={() => onopenspace(item.accountId, item.space.id)}>
               <SpaceTile name={item.space.name} color={item.space.color} icon={item.space.icon} size={32} />
@@ -75,6 +77,13 @@
                     : roleLabels[item.space.role]}
                 </span>
               </span>
+              {#if badge?.kind === "locked"}
+                <span class="state-chip"><Icon name="lock" /> {badge.label}</span>
+              {:else if badge?.kind === "unsaved"}
+                <span class="state-chip attention"><Icon name="warning" /> {badge.label}</span>
+              {:else if badge?.kind === "read-only"}
+                <span class="state-chip">{badge.label}</span>
+              {/if}
             </button>
           </li>
         {/each}
@@ -186,6 +195,29 @@
 
   .space-card:hover {
     background: var(--bg-3);
+  }
+
+  .state-chip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--tx-3);
+    background: var(--bg-3);
+    border-radius: 5px;
+  }
+
+  .state-chip :global(svg) {
+    width: 12px;
+    height: 12px;
+  }
+
+  .state-chip.attention {
+    color: var(--clay-text);
+    background: var(--clay-tint);
   }
 
   .space-info {

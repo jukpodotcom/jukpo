@@ -171,6 +171,16 @@ export type NoteSnapshot = {
 /** What a Page with a blank title is called wherever it is listed, so search finds it by that word too. */
 export const untitledPageTitle = "Untitled";
 
+/** Shared Space refusal messages emitted by the client and checked by the save queue so wording cannot drift. */
+export const spaceRefusalMessages = {
+  notSignedIn: "This account is not signed in.",
+  noAccess: "This account does not have access to that space.",
+  locked: "Unlock this space with your password to open it.",
+  held: "This space is read-only while its owner's account is deleted.",
+  refusedEdits: "Export or drop your unsaved changes to edit this space again.",
+  noPermission: "You don't have permission to make that change in this space.",
+} as const;
+
 /** Text split into the runs a search matched and the runs around them, so a view marks matches without HTML. */
 export type HighlightedText = readonly { readonly text: string; readonly match: boolean }[];
 
@@ -391,6 +401,14 @@ export type ClipboardBridge = {
   readText(): Promise<string>;
 };
 
+export type SaveFileResult = { kind: "saved" } | { kind: "cancelled" };
+
+/** Files the App hands the User to keep outside jukpo, such as refused Pages exported as Markdown (N13). */
+export type FilesBridge = {
+  /** Asks where to save `markdown`, offering `suggestedName` with a `.md` extension. */
+  saveMarkdown(suggestedName: string, markdown: string): Promise<SaveFileResult>;
+};
+
 export type WebBridge = {
   open(url: string): Promise<void>;
 };
@@ -407,6 +425,7 @@ export type Bridge = {
   index: IndexBridge;
   attachments: AttachmentsBridge;
   clipboard: ClipboardBridge;
+  files: FilesBridge;
   web: WebBridge;
   onWorkspaceEvent(listener: (event: WorkspaceEvent) => void): () => void;
   /**

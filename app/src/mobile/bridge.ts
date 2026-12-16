@@ -39,6 +39,12 @@ export async function createMobileBridge(): Promise<Bridge> {
     clipboard: {
       readText: () => navigator.clipboard.readText(),
     },
+    files: {
+      // Mobile's native export arrives with its sharing UI (S4.4b); never pretend a WebView blob link saved.
+      saveMarkdown: async () => {
+        throw new Error("Exporting isn't available on mobile yet.");
+      },
+    },
     web: {
       open: async (url) => {
         if (!isWebAddress(url)) throw new TypeError("Only https:// links can be opened.");

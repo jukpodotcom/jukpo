@@ -20,12 +20,15 @@
     history,
     crumbs = [],
     current,
+    readOnly = false,
   }: {
     label: string;
     history?: PathHistory;
     crumbs?: readonly PathCrumb[];
     /** The name of what the pane shows; an empty pane has none. */
     current?: string;
+    /** Marks a Reader's view, where nothing else says why the Page can't be changed. */
+    readOnly?: boolean;
   } = $props();
 
   const modKey = modKeyLabel();
@@ -64,6 +67,9 @@
     {#if crumbs.length > 0}<span class="crumb-sep" aria-hidden="true"><Icon name="chevron" /></span>{/if}
     <span class="crumb current">{current}</span>
   {/if}
+  {#if readOnly}
+    <span class="read-only"><Icon name="lock" /> Read-only</span>
+  {/if}
 </nav>
 
 <style>
@@ -82,6 +88,24 @@
     display: flex;
     gap: 2px;
     margin: -4px 6px -4px -6px;
+  }
+
+  .read-only {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    padding: 1px 7px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--tx-3);
+    background: var(--bg-2);
+    border-radius: 5px;
+  }
+
+  .read-only :global(svg) {
+    width: 11px;
+    height: 11px;
   }
 
   .history button {

@@ -3,8 +3,10 @@
   import type { AccountCatalog, SpaceSummary } from "../../bridge";
   import { catalogOrder } from "../catalog-order.svelte";
   import { TOOLTIP_SHOW_DELAY_MS } from "../tooltip.svelte";
-  import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
+  import { spaceBadgeFor } from "../space-access";
+  import ContextMenu from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
+  import { spaceMenuActions, type SpaceAction } from "./space-actions";
   import SpaceTile from "./SpaceTile.svelte";
 
   let {
@@ -15,7 +17,7 @@
     onhome,
     onenter,
     oncreatespace,
-    oneditspace,
+    onspaceaction,
     onaccounts,
   }: {
     catalog: readonly AccountCatalog[];
@@ -25,7 +27,7 @@
     onhome: () => void;
     onenter: (accountId: string, spaceId: string) => void;
     oncreatespace: (accountId: string, name: string) => void;
-    oneditspace: (accountId: string, space: SpaceSummary) => void;
+    onspaceaction: (accountId: string, space: SpaceSummary, action: SpaceAction) => void;
     onaccounts: () => void;
   } = $props();
 
@@ -36,7 +38,18 @@
   const tileKey = (accountId: string, spaceId: string) => `${accountId}:${spaceId}`;
   const order = $derived(catalog.flatMap((entry) => entry.spaces.map((space) => tileKey(entry.accountId, space.id))));
 
-  let menu = $state<{ label: string; at: { x: number; y: number }; actions: MenuAction[] } | undefined>(undefined);
+  let menu = $state<{ accountId: string; spaceId: string; at: { x: number; y: number } } | undefined>(undefined);
+  const menuView = $derived.by(() => {
+    if (menu === undefined) return undefined;
+    const entry = catalog.find((each) => each.accountId === menu?.accountId);
+    const space = entry?.spaces.find((each) => each.id === menu?.spaceId);
+    if (entry === undefined || space === undefined) return undefined;
+    const actions = spaceMenuActions(space, (action) => onspaceaction(entry.accountId, space, action));
+    return actions.length === 0 ? undefined : { label: space.name, at: menu.at, actions };
+  });
+  $effect(() => {
+    if (menuView === undefined) menu = undefined;
+  });
   let namingAccountId = $state<string | undefined>(undefined);
   let draft = $state("");
 
@@ -104,12 +117,15 @@
   function tipForSpace(entry: AccountCatalog, space: SpaceSummary, target: HTMLElement): Tip {
     const place = order.indexOf(tileKey(entry.accountId, space.id));
     const rect = target.getBoundingClientRect();
+    const badge = spaceBadgeFor(space);
     return {
       name: space.name,
-      detail:
+      detail: [
         catalog.length > 1
           ? `${entry.account.displayName} · ${entry.account.serverName}`
           : `${space.noteCount} ${space.noteCount === 1 ? "page" : "pages"}`,
+        ...(badge === undefined ? [] : [badge.label]),
+      ].join(" · "),
       keys: place >= 0 && place < 9 ? `${command}${place + 1}` : undefined,
       y: rect.top + rect.height / 2,
       owner: target,
@@ -122,17 +138,11 @@
   }
 
   function openSpaceMenu(entry: AccountCatalog, space: SpaceSummary, event: MouseEvent): void {
-    if (space.role !== "owner") return;
+    const actions = spaceMenuActions(space, (action) => onspaceaction(entry.accountId, space, action));
+    if (actions.length === 0) return;
     event.preventDefault();
     clearTip();
-    const actions: MenuAction[] = [
-      {
-        label: "Edit space…",
-        icon: "shapes",
-        run: () => oneditspace(entry.accountId, space),
-      },
-    ];
-    menu = { label: space.name, at: { x: event.clientX, y: event.clientY }, actions };
+    menu = { accountId: entry.accountId, spaceId: space.id, at: { x: event.clientX, y: event.clientY } };
   }
 
   function focusInput(node: HTMLInputElement): void {
@@ -355,6 +365,7 @@
             {#each entry.spaces as space, index (space.id)}
               {@const current = !homeActive && activeAccountId === entry.accountId && activeSpaceId === space.id}
               {@const canDrag = entry.spaces.length > 1}
+              {@const badge = spaceBadgeFor(space)}
               <li>
                 <button
                   type="button"
@@ -367,7 +378,7 @@
                   class:drop-after={dropAt?.accountId === entry.accountId &&
                     dropAt.spaceId === space.id &&
                     dropAt.pos === "after"}
-                  aria-label={space.name}
+                  aria-label={badge === undefined ? space.name : `${space.name}, ${badge.label}`}
                   aria-current={current ? "page" : undefined}
                   draggable={canDrag}
                   onpointerenter={(event) => showTip(tipForSpace(entry, space, event.currentTarget))}
@@ -390,6 +401,13 @@
                   onkeydown={(event) => reorderByKey(event, entry, index)}
                 >
                   <SpaceTile name={space.name} color={space.color} icon={space.icon} size={28} />
+                  {#if badge?.kind === "locked"}
+                    <span class="status-badge" aria-hidden="true"><Icon name="lock" /></span>
+                  {:else if badge?.kind === "unsaved"}
+                    <span class="status-dot attention" aria-hidden="true"></span>
+                  {:else if badge?.kind === "read-only"}
+                    <span class="status-dot held" aria-hidden="true"></span>
+                  {/if}
                 </button>
               </li>
             {/each}
@@ -447,8 +465,8 @@
   </div>
 {/if}
 
-{#if menu !== undefined}
-  <ContextMenu label={menu.label} at={menu.at} actions={menu.actions} onclose={() => (menu = undefined)} />
+{#if menuView !== undefined}
+  <ContextMenu label={menuView.label} at={menuView.at} actions={menuView.actions} onclose={() => (menu = undefined)} />
 {/if}
 
 {#if namingAccountId !== undefined}
@@ -656,6 +674,43 @@
 
   .space:hover {
     background: color-mix(in srgb, var(--tx) 6%, transparent);
+  }
+
+  .status-badge {
+    position: absolute;
+    right: 5px;
+    bottom: 3px;
+    display: grid;
+    place-items: center;
+    width: 15px;
+    height: 15px;
+    color: var(--tx-2);
+    background: var(--bg-2);
+    border-radius: 50%;
+    box-shadow: 0 0 0 1.5px var(--bg-2);
+  }
+
+  .status-badge :global(svg) {
+    width: 11px;
+    height: 11px;
+  }
+
+  .status-dot {
+    position: absolute;
+    top: 4px;
+    right: 7px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--bg-2);
+  }
+
+  .status-dot.attention {
+    background: var(--ember-text);
+  }
+
+  .status-dot.held {
+    background: var(--tx-4);
   }
 
   .home-tile {

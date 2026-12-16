@@ -1,7 +1,7 @@
 // Ref-counted cache sharing one live NoteDoc per open Note and Account: saves local edits in order, retries saves
 // that fail for a passing reason until they land, and merges remote updates in.
 import { mergeDocumentUpdates, NoteDoc } from "@jukpo/core/note-doc";
-import type { NotesBridge } from "../bridge";
+import { spaceRefusalMessages, type NotesBridge } from "../bridge";
 
 /** One holder's claim on a shared NoteDoc; call `release` once when the holder closes. */
 export type OpenNote = {
@@ -19,6 +19,11 @@ export type OpenNotes = {
    * (default 0: one fresh attempt), so a lock that lasts cannot hold up closing.
    */
   flushAll(options?: { retryBudgetMs?: number }): Promise<void>;
+  /**
+   * Closes every holder's open NoteDocs for `spaceId` and drops `accountId`'s unsaved edits, as after dropping
+   * refused edits (N13), so the next acquire opens the Server's state without losing another Account's queued saves.
+   */
+  evictSpace(accountId: string, spaceId: string): void;
   /** Closes every NoteDoc, refuses later acquires, and resolves as `flushAll` does. */
   dispose(): Promise<void>;
 };
@@ -42,12 +47,21 @@ type SaveQueue = NoteRef & {
   running: Promise<void> | undefined;
   retry: ReturnType<typeof setTimeout> | undefined;
   failures: number;
+  lastError: string | undefined;
 };
 
 const firstRetryMs = 500;
 const longestRetryMs = 30_000;
 const flushRetryMs = 150;
-const permanentSaveRefusals = ["no longer exists", "not signed in", "does not have access", "permission"];
+// Refusals that cannot clear on their own; Lease locks and Held Spaces stay queued because unlocking or undoing the
+// deletion can let the edit land later.
+const permanentSaveRefusals = [
+  "no longer exists",
+  spaceRefusalMessages.notSignedIn,
+  spaceRefusalMessages.noAccess,
+  spaceRefusalMessages.refusedEdits,
+  spaceRefusalMessages.noPermission,
+].map((message) => message.toLowerCase());
 
 export function createOpenNotes(
   notes: Pick<NotesBridge, "load" | "saveUpdate">,
@@ -61,7 +75,7 @@ export function createOpenNotes(
     const key = keyOf(ref);
     let queue = queues.get(key);
     if (queue === undefined) {
-      queue = { ...pickRef(ref), unsaved: [], running: undefined, retry: undefined, failures: 0 };
+      queue = { ...pickRef(ref), unsaved: [], running: undefined, retry: undefined, failures: 0, lastError: undefined };
       queues.set(key, queue);
     }
     queue.unsaved.push(delta);
@@ -88,10 +102,16 @@ export function createOpenNotes(
           await notes.saveUpdate(queue.accountId, queue.spaceId, queue.noteId, mergeDocumentUpdates(queue.unsaved));
           queue.unsaved.splice(0, sent);
           queue.failures = 0;
+          queue.lastError = undefined;
         } catch (error: unknown) {
-          queue.unsaved = isPermanentSaveError(error) ? [] : [mergeDocumentUpdates(queue.unsaved)];
+          const message = errorMessage(error);
+          const permanent = isPermanentSaveError(message);
+          queue.unsaved = permanent || queue.unsaved.length === 0 ? [] : [mergeDocumentUpdates(queue.unsaved)];
           queue.failures++;
-          onSaveError(error);
+          if (permanent || (queue.unsaved.length > 0 && message !== queue.lastError)) {
+            queue.lastError = message;
+            onSaveError(error);
+          }
           return;
         }
       }
@@ -214,6 +234,19 @@ export function createOpenNotes(
 
     flushAll,
 
+    evictSpace(accountId, spaceId) {
+      for (const entry of [...entries.values()]) {
+        if (entry.spaceId === spaceId) evict(entry);
+      }
+      for (const [key, queue] of [...queues]) {
+        if (queue.accountId !== accountId || queue.spaceId !== spaceId) continue;
+        clearTimeout(queue.retry);
+        queue.retry = undefined;
+        queue.unsaved = [];
+        if (queue.running === undefined) queues.delete(key);
+      }
+    },
+
     async dispose() {
       closed = true;
       for (const entry of [...entries.values()]) evict(entry);
@@ -230,9 +263,13 @@ function pickRef({ accountId, spaceId, noteId }: NoteRef): NoteRef {
   return { accountId, spaceId, noteId };
 }
 
-function isPermanentSaveError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return permanentSaveRefusals.some((refusal) => message.includes(refusal));
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function isPermanentSaveError(message: string): boolean {
+  const lowered = message.toLowerCase();
+  return permanentSaveRefusals.some((refusal) => lowered.includes(refusal));
 }
 
 function openedDoc(entry: Entry): Promise<NoteDoc | undefined> {

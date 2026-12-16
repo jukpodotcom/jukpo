@@ -55,6 +55,16 @@ export function sanitizeAttachmentFilename(filename: string): string {
   return shortened.length === 0 ? "attachment" : shortened;
 }
 
+/** A `<name>.md` file name for `title` that is safe on every platform; a blank title names `Untitled.md`. */
+export function safeMarkdownFilename(title: string): string {
+  const stem = title
+    .trim()
+    .replace(/(\.md)+$/i, "")
+    .replace(/[\s.]+$/, "");
+  const name = sanitizeAttachmentFilename(`${stem}.md`);
+  return name.length > 3 && name.toLowerCase().endsWith(".md") ? name : "Untitled.md";
+}
+
 /** Returns the MIME type to serve Attachment bytes under: passive types pass, anything else becomes a download. */
 export function safeInlineMime(mime: string): string {
   const essence = (mime.split(";", 1)[0] ?? "").trim().toLowerCase();

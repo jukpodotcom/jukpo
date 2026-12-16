@@ -2,7 +2,17 @@
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { chromium, expect, type Page } from "@playwright/test";
-import { launchApp } from "./launch";
+import { launchApp, type LaunchedApp } from "./launch";
+import {
+  createSpace,
+  expireLease,
+  joinWithInvite,
+  openPage,
+  setRole,
+  setUpServerAdmin,
+  share,
+  spaceOption,
+} from "./members";
 import { startMobileBundleServer } from "./mobile-server";
 import { test, type RunningServer } from "./real-server";
 import { confirmRecoveryKey } from "./recovery";
@@ -330,6 +340,87 @@ test.describe("Auth screenshots", () => {
       expect(app.errors).toEqual([]);
     } finally {
       await app.close();
+    }
+  });
+
+  test("captures Desktop sharing, members, refused edits, and the Lease lock in light and dark mode", async ({
+    startServer,
+  }) => {
+    test.setTimeout(180_000);
+    const server = await startServer();
+    const dir = path.join(outDir, "desktop", "sharing");
+    const admin = await setUpServerAdmin(server, "Field Notes");
+    const apps: LaunchedApp[] = [];
+    try {
+      const owner = await launchApp();
+      apps.push(owner);
+      const member = await launchApp();
+      apps.push(member);
+      const sam = { username: "sam", displayName: "Sam Rivera", password: "field-pass-456" };
+      await joinWithInvite(owner.page, await admin.invite(), {
+        username: "ada",
+        displayName: "Ada Lovelace",
+        password: "field-pass-123",
+      });
+      await joinWithInvite(member.page, await admin.invite(), sam);
+      await admin.join("lin", "Lin Okafor");
+
+      const { page } = owner;
+      await createSpace(page, "Fieldwork");
+      await page.getByRole("navigation", { name: "Space sidebar" }).getByRole("button", { name: "New" }).click();
+      await page.getByRole("menuitem", { name: "New page" }).click();
+      await writeSurveyNote(page);
+      await share(page, "sam", "editor");
+
+      await spaceOption(page, "Share…");
+      const shareDialog = page.getByRole("dialog", { name: "Share space" });
+      await shareDialog.getByLabel("Person to add").selectOption("lin");
+      await shareDialog.getByLabel("Role for new member").selectOption("reader");
+      await captureThemes(page, dir, "01-share-space");
+      await page.keyboard.press("Escape");
+
+      await openPage(member.page, "Fieldwork", "Ridge survey");
+      await spaceOption(member.page, "Members…");
+      await expect(member.page.getByRole("dialog", { name: "Members" }).getByText("@ada")).toBeVisible();
+      await captureThemes(member.page, dir, "02-members");
+      await member.page.keyboard.press("Escape");
+      await member.close({ keepUserData: true });
+
+      await setRole(page, "Sam Rivera", "reader");
+      await server.stop();
+      const offline = await launchApp(member.userData);
+      apps.push(offline);
+      await openPage(offline.page, "Fieldwork", "Ridge survey");
+      await offline.page.getByLabel("Page title").fill("Ridge survey, revised");
+      await server.start();
+      await expect(offline.page.getByText("You're a reader here now")).toBeVisible({ timeout: 60_000 });
+      await expect(offline.page.getByText(/^Offline/)).toBeHidden({ timeout: 60_000 });
+      await captureThemes(offline.page, dir, "03-refused-banner");
+
+      await offline.page.getByRole("button", { name: "Review unsaved changes" }).click();
+      const refused = offline.page.getByRole("dialog", { name: "Unsaved changes" });
+      await refused.getByRole("button", { name: /^Preview / }).click();
+      await expect(refused.getByLabel(/^Markdown preview of /)).toBeVisible();
+      await captureThemes(offline.page, dir, "04-refused-edits");
+      await offline.page.keyboard.press("Escape");
+      await offline.close({ keepUserData: true });
+
+      await server.stop();
+      expireLease(member.userData);
+      const locked = await launchApp(member.userData);
+      apps.push(locked);
+      await expect(locked.page.getByRole("heading", { name: "Fieldwork is locked" })).toBeVisible();
+      await captureThemes(locked.page, dir, "05-unlock-spaces");
+      await locked.page.getByLabel("Password").fill("not-the-password");
+      await locked.page.getByRole("button", { name: "Unlock" }).click();
+      await expect(locked.page.getByRole("alert")).toBeVisible();
+      await captureThemes(locked.page, dir, "06-unlock-wrong-password");
+
+      for (const app of [owner, locked]) expect(app.errors).toEqual([]);
+    } finally {
+      for (const app of apps) await app.close();
+      const memberData = apps[1]?.userData;
+      if (memberData !== undefined) await rm(memberData, { recursive: true, force: true });
     }
   });
 
