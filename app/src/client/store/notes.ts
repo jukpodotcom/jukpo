@@ -215,7 +215,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
                select 1 from account_spaces asp
                join accounts a on a.id = asp.account_id
                where asp.space_id = n.space_id
-                 and asp.removed_at is null
+                 and asp.access != 'lost'
                  and asp.account_id in (${placeholders})
                  and a.user_id = n.last_edited_by
              )`
@@ -224,7 +224,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
                  select 1 from account_spaces asp
                  join accounts a on a.id = asp.account_id
                  where asp.space_id = n.space_id
-                   and asp.removed_at is null
+                   and asp.access != 'lost'
                    and asp.account_id in (${placeholders})
                    and a.user_id = n.last_edited_by
                )`
@@ -266,7 +266,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
                  from account_spaces asp
                  join accounts acc on acc.id = asp.account_id
                  where asp.space_id = n.space_id
-                   and asp.removed_at is null
+                   and asp.access != 'lost'
                    and asp.account_id in (${placeholders})
                    and acc.user_id = n.last_edited_by
                  order by asp.account_id asc
@@ -277,7 +277,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
                  from account_spaces asp
                  join accounts acc on acc.id = asp.account_id
                  where asp.space_id = n.space_id
-                   and asp.removed_at is null
+                   and asp.access != 'lost'
                    and asp.account_id in (${placeholders})
                  order by asp.account_id asc
                  limit 1
@@ -290,7 +290,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
              and exists (
                select 1 from account_spaces asp
                where asp.space_id = n.space_id
-                 and asp.removed_at is null
+                 and asp.access != 'lost'
                  and asp.account_id in (${placeholders})
              )
            order by n.updated_at desc, n.space_id asc, n.id asc
@@ -478,7 +478,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
 
     async dropErasedOutbox(accountId, spaceId) {
       return driver.transaction(async (tx) => {
-        const where = `account_id = ? and space_id = ? and exists (
+        const where = `account_id = ? and space_id = ? and kind in ('change', 'checkpoint') and exists (
           select 1 from notes n where n.space_id = outbox.space_id and n.id = outbox.document and n.erased = 1
         )`;
         const rows = await tx.query(`select count(*) as total from outbox where ${where}`, [accountId, spaceId]);

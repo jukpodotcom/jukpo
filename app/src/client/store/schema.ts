@@ -7,8 +7,10 @@ import { indexAllNotePropertiesTx } from "./note-properties";
 import { indexAllNoteTagsTx } from "./note-tags";
 import { indexAllNoteTasksTx } from "./note-tasks";
 import { createSearchIndexTx } from "./search";
+import type { SpaceRefusal } from "../../bridge";
+import type { LocalSpaceRole } from "./spaces";
 
-export const STORE_SCHEMA_VERSION = 9;
+export const STORE_SCHEMA_VERSION = 10;
 
 const v1Statements: readonly string[] = [
   `create table if not exists accounts (
@@ -243,6 +245,30 @@ const v9Statements: readonly string[] = [
   `create index if not exists note_tags_space_tag_idx on note_tags (space_id, tag)`,
 ];
 
+// The verified roster each Space's membership log reached, so member lists and Lease checks never replay the log,
+// and the last state of each erased Page an Account still had unsent edits for, so they can be exported (N13).
+// `account_spaces` is rebuilt in `initializeStoreSchema` below, after the backfills that read its older columns.
+const v10Statements: readonly string[] = [
+  `create table if not exists space_members (
+    space_id text not null references spaces (id) on delete cascade,
+    user_id text not null,
+    username text not null,
+    role text not null check (role in ('owner', 'editor', 'reader')),
+    position integer not null,
+    primary key (space_id, user_id)
+  ) strict`,
+
+  `create table if not exists refused_erased_notes (
+    account_id text not null references accounts (id) on delete cascade,
+    space_id text not null references spaces (id) on delete cascade,
+    note_id text not null,
+    title text not null,
+    state blob not null,
+    created_at integer not null,
+    primary key (account_id, space_id, note_id)
+  ) strict`,
+];
+
 const migrations: readonly (readonly string[])[] = [
   v1Statements,
   v2Statements,
@@ -253,6 +279,7 @@ const migrations: readonly (readonly string[])[] = [
   v7Statements,
   v8Statements,
   v9Statements,
+  v10Statements,
 ];
 
 export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
@@ -285,20 +312,62 @@ export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
            select a.user_id
            from account_spaces asp
            join accounts a on a.id = asp.account_id
-           where asp.space_id = notes.space_id and asp.role = 'owner' and asp.removed_at is null
+           where asp.space_id = notes.space_id and asp.role = 'owner'
            limit 1
          )
          where erased = 0
            and last_edited_by is null
            and (select count(*) from membership m where m.space_id = notes.space_id) <= 1
-           and (select count(*) from account_spaces s where s.space_id = notes.space_id and s.removed_at is null) = 1`,
+           and (select count(*) from account_spaces s where s.space_id = notes.space_id) = 1`,
       );
     }
     if (version < 7) await backfillTrashItemsTx(tx);
     if (version < 8) await indexAllNotePropertiesTx(tx);
     if (version < 9) await indexAllNoteTagsTx(tx);
+    if (version < 10) await rebuildAccountSpacesTx(tx);
     await tx.execute(`pragma user_version = ${STORE_SCHEMA_VERSION}`);
   });
+}
+
+// Replaces the `unsaved_reason`, `owner_gone`, and `removed_at` columns with one `access` state, since a Space the User
+// lost now stays only while it holds refused edits, and one held for its deleted Owner reopens on Undo (ADR 0009).
+async function rebuildAccountSpacesTx(tx: SqlConnection): Promise<void> {
+  const columns = await tx.query(`pragma table_info(account_spaces)`);
+  if (!columns.some((col) => stringCol(col, "name") === "access")) {
+    await tx.execute(
+      `create table account_spaces_v10 (
+        account_id text not null references accounts (id) on delete cascade,
+        space_id text not null references spaces (id) on delete cascade,
+        role text not null check (role in ('owner', 'editor', 'reader')),
+        read_to integer,
+        access text not null default 'live' check (access in ('live', 'held', 'lost')),
+        refusal text check (refusal in ('read-only', 'not-a-member')),
+        primary key (account_id, space_id),
+        check ((access = 'lost') = (coalesce(refusal, '') = 'not-a-member'))
+      ) strict`,
+    );
+    await tx.execute(
+      `insert into account_spaces_v10 (account_id, space_id, role, read_to, access, refusal)
+       select account_id, space_id, role, read_to,
+         case when unsaved_reason = 'not-a-member' then 'lost'
+              when owner_gone = 1 or removed_at is not null then 'held'
+              else 'live' end,
+         case when unsaved_reason = 'not-a-member' then 'not-a-member'
+              when unsaved_reason = 'read-only' and owner_gone = 0 and removed_at is null then 'read-only'
+              else null end
+       from account_spaces`,
+    );
+    await tx.execute(`drop table account_spaces`);
+    await tx.execute(`alter table account_spaces_v10 rename to account_spaces`);
+    await tx.execute(`create index if not exists account_spaces_space_idx on account_spaces (space_id)`);
+  }
+  await tx.execute(
+    `insert or ignore into space_members (space_id, user_id, username, role, position)
+     select asp.space_id, a.user_id, a.username, asp.role, 0
+     from account_spaces asp
+     join accounts a on a.id = asp.account_id
+     where asp.role = 'owner'`,
+  );
 }
 
 // Re-indexes `note_links` and `note_attachments` from every Note's Yjs state (including `page` properties added in v8).
@@ -389,4 +458,16 @@ export function nullableBytesCol(row: SqlRow, column: string): Uint8Array | null
 
 export function boolCol(row: SqlRow, column: string): boolean {
   return numberCol(row, column) !== 0;
+}
+
+export function roleCol(row: SqlRow, column: string): LocalSpaceRole {
+  const value = stringCol(row, column);
+  if (value !== "owner" && value !== "editor" && value !== "reader") throw new Error(`Invalid space role: ${value}`);
+  return value;
+}
+
+export function refusalCol(row: SqlRow, column: string): SpaceRefusal | null {
+  const value = nullableStringCol(row, column);
+  if (value !== null && value !== "read-only" && value !== "not-a-member") throw new Error(`Invalid refusal: ${value}`);
+  return value;
 }

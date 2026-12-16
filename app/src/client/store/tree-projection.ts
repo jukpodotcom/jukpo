@@ -7,6 +7,7 @@ import { dropNoteTagsTx } from "./note-tags";
 import { dropNoteReferencesTx } from "./note-references";
 import { enqueueChangeTx } from "./outbox";
 import { reindexTaskLinksTx } from "./note-tasks";
+import { keepErasedEditsTx } from "./refused-edits";
 import { forgetPageTx, indexBlankPageTx, reindexLinksToPagesTx } from "./search";
 import {
   boolCol,
@@ -250,6 +251,7 @@ export async function projectTreeViewTx(
   const unreferencedAttachments = await findUnreferencedAfterEraseTx(tx, spaceId, newlyErased);
 
   for (const erasedId of newlyErased) {
+    await keepErasedEditsTx(tx, spaceId, erasedId, now);
     await tx.execute(
       `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at,
                           erased, last_edited_by)
@@ -267,7 +269,6 @@ export async function projectTreeViewTx(
     await dropNotePropertiesTx(tx, spaceId, erasedId);
     await dropNoteTagsTx(tx, spaceId, erasedId);
     await tx.execute(`delete from note_tasks where space_id = ? and note_id = ?`, [spaceId, erasedId]);
-    await tx.execute(`delete from outbox where space_id = ? and document = ?`, [spaceId, erasedId]);
     await forgetPageTx(tx, spaceId, erasedId);
   }
   await reindexTaskLinksTx(tx, spaceId, newlyErased);

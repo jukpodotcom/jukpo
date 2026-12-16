@@ -40,6 +40,8 @@ export type OutboxStore = {
   acknowledge(ids: readonly string[]): Promise<void>;
   clearForAccountSpace(accountId: string, spaceId: string): Promise<void>;
   countPending(accountId: string, spaceId: string): Promise<number>;
+  /** Whether the Account has unsent edits in the Space, which the Server may refuse (N13). */
+  hasPendingChanges(accountId: string, spaceId: string): Promise<boolean>;
 };
 
 /** Enqueues a `change` inside an active transaction, coalescing into the latest pending entry up to 4 MB. */
@@ -133,6 +135,14 @@ export function createOutboxStore(driver: SqlDriver): OutboxStore {
         spaceId,
       ]);
       return rows[0] ? numberCol(rows[0], "total") : 0;
+    },
+
+    async hasPendingChanges(accountId, spaceId) {
+      const rows = await driver.query(
+        `select 1 as found from outbox where account_id = ? and space_id = ? and kind = 'change' limit 1`,
+        [accountId, spaceId],
+      );
+      return rows.length > 0;
     },
   };
 }
