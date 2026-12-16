@@ -52,7 +52,11 @@ export type PageItem = { type: "record"; record: PageRecord } | { type: "attachm
 export type RecordReader = {
   space: string;
   key: (number: number) => SpaceKey | undefined;
-  writer: (author: string) => SigningPublicKey | undefined;
+  /**
+   * `author`'s signing key if they could write under Space key `key` as of the entries numbered below `number`; the
+   * reader must hold all of those entries, or it judges the record against a stale membership.
+   */
+  writer: (author: string, key: number, number: number) => SigningPublicKey | undefined;
 };
 
 export type OpenRecordFailure =
@@ -108,7 +112,7 @@ export async function openRecord(record: NumberedRecord, reader: RecordReader): 
   if (!isCount(record.read) || !isPositiveCount(record.number) || record.number <= record.read) {
     return { ok: false, reason: "renumbered" };
   }
-  const writer = reader.writer(record.author);
+  const writer = reader.writer(record.author, record.key, record.number);
   if (writer === undefined) return { ok: false, reason: "not-a-writer" };
   const encoded = encodeHeader(record);
   if (encoded === undefined || !(await verifySignature(encoded, record.sealed, record.signature, writer))) {
