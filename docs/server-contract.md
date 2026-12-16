@@ -127,7 +127,7 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **D1** Only the current Owner can delete a Space (`DELETE /spaces/{id}`). The Server drops its records and log, and every Member loses access.
 - **D2** Deleting a Space is permanent.
 - **D3** A deleted Space's ID is never reused (`N14`); opening it again is refused with `not-a-member`.
-- **D4** When an Admin deletes an Owner, the Server holds each Space they own: everyone in it, the Owner included, loses it as `owner-deleted` (`A13`). Undo within the Lease lets them back in (`A11`); otherwise the Space is deleted when the Lease ends, and its Members' reason becomes `deleted`.
+- **D4** When an Admin deletes an Owner, the Server holds each Space they own: everyone in it, the Owner included, loses it as `owner-deleted` (`A13`). Undo within the Lease lets them back in (`A11`); otherwise the Space is deleted when the Lease ends, and its Members' reason becomes `deleted`. A Member deleted while it was held loses it as `removed` instead, so no Undo lets them back (`A12`).
 - **D5** The Server refuses leave or delete requests for a Space already deleted with `not-a-member`.
 - **D6** `GET /spaces` lists every Space the User lost and why: `removed`, `left`, `handed-over`, `deleted`, or `owner-deleted`. Each loss also reaches their connected Devices as a Space event with `members: true`, except a deleted User's, whose streams end (`A16`).
 

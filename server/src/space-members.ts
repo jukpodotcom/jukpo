@@ -274,7 +274,7 @@ async function appendEntries(
     const applied = await applyEntry(space, membership, entry, (id) =>
       id === entry.newcomer?.id ? newcomer : undefined,
     );
-    if (!applied.ok) return refusalFor(applied.reason);
+    if (!applied.ok) return refusalOfEntry(applied.reason);
     if (applied.signer.id !== sender.id) return "not-owner";
     const refusal = await follow(tx, space, entry.change, sender.id, affected);
     if (refusal) return refusal;
@@ -291,7 +291,7 @@ async function appendEntries(
   return { numbers };
 }
 
-function refusalFor(reason: MembershipRefusal): RefusalCode {
+function refusalOfEntry(reason: MembershipRefusal): RefusalCode {
   if (reason === "out-of-order") return "outdated";
   if (reason === "untrusted-user") return "unknown-user";
   return "bad-request";

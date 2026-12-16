@@ -130,8 +130,8 @@ export function peopleRoutes(sql: Sql, now: () => Date): Hono {
         if (user.id === admin.id) return "own-user";
         const update = userUpdates[change];
         const leased = user.deleted_at !== null && heldUntil(user.deleted_at, at) !== undefined;
-        const named = user.deleted_at === null ? "live" : leased ? "deleted" : "lapsed";
-        if (named !== update.names) return "unknown-user";
+        const live = user.deleted_at === null;
+        if (update.names === "live" ? !live : !leased) return "unknown-user";
         await update.apply(tx, user.id, at);
         return undefined;
       }),

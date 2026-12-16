@@ -22,7 +22,10 @@ import { nameDocument, recordToWire, sealRecord, type WireRecord } from "@jukpo/
 import { build } from "esbuild";
 import { describe, expect, vi } from "vitest";
 import { test, type TestServer } from "./test-app";
+import { sweepExpired } from "./sweeper";
 import * as members from "./test-members";
+
+const leaseMs = 7 * 24 * 60 * 60 * 1000;
 
 type TestUser = {
   id: string;
@@ -342,6 +345,47 @@ describe("GET /events (N18, U20)", () => {
     expect(parseSpaceEvent(JSON.parse((await events.next()) ?? ""))).toEqual(event);
     expect((await members.post(server, `/users/${sam.username}/disable`, alex)).status).toBe(200);
     expect(await events.next()).toBeUndefined();
+  });
+
+  test("tells a Member who leaves, those Undo lets back in, and those a lapsed hold takes from (D4, D6, A11)", async ({
+    server,
+    sql,
+  }) => {
+    const alex = await members.setupAdmin(server, "root");
+    const [sam, kim, bob] = [
+      await members.joinUser(server, alex, "sam"),
+      await members.joinUser(server, alex, "kim"),
+      await members.joinUser(server, alex, "bob"),
+    ];
+    let space = await members.openTestSpace(server, sam);
+    for (const user of [kim, bob]) {
+      space = await members.change(server, space, sam, {
+        type: "grant",
+        member: members.memberOf(user),
+        role: "reader",
+      });
+    }
+    const latest = 3;
+    const event = { space: space.id, latest, members: true };
+    const next = async (events: Awaited<ReturnType<typeof openEvents>>) =>
+      parseSpaceEvent(JSON.parse((await events.next()) ?? ""));
+
+    const bobsEvents = await openEvents(server, bob.token);
+    expect((await members.post(server, `/spaces/${space.id}/leave`, bob)).status).toBe(204);
+    expect(await next(bobsEvents)).toEqual(event);
+    await bobsEvents.close();
+
+    expect((await members.post(server, `/users/${sam.username}/delete`, alex)).status).toBe(200);
+    const kimsEvents = await openEvents(server, kim.token);
+    expect((await members.post(server, `/users/${sam.username}/restore`, alex)).status).toBe(200);
+    expect(await next(kimsEvents)).toEqual(event);
+
+    expect((await members.post(server, `/users/${sam.username}/delete`, alex)).status).toBe(200);
+    expect(await next(kimsEvents)).toEqual(event);
+    server.wait(leaseMs);
+    await sweepExpired(sql, server.now());
+    expect(await next(kimsEvents)).toEqual(event);
+    await kimsEvents.close();
   });
 
   test("tells every Member of a deleted Space it is gone, at the number it stopped at (D1, D6)", async ({ server }) => {

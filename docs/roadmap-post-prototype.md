@@ -198,7 +198,7 @@ Add multi-user sharing, cryptographic key rotation, offline lease protection, in
   - Scope. Persist verified membership head state on `spaces` to eliminate O(N) log replay under row locks, add `POST /spaces/:id/membership`, `POST /spaces/:id/leave`, `DELETE /spaces/:id`, `GET /people`, `POST /me/display-name`, `POST /server/name`, and admin user routes (`make-admin`, `remove-admin`, `disable`, `enable`, `delete`, `restore`) with the 7-day lease, during which a deleted Owner's Spaces are held for Undo.
   - Depends on. S1.5, S2.4, S4.1.
   - Note. Devices judge each record's author by the membership entries numbered below it (S4.1), so `POST /spaces/:id/membership` must number the entry and update `members` and `spaces.key` in one transaction under the Space row lock; a concurrent remove-plus-write test covers it.
-  - Done when. Contract tests (`A1` to `A16`, `M1` to `M23`, `D1` to `D8`) and concurrency tests pass.
+  - Done when. Contract tests (`A1`, `A3` to `A16`, `M1` to `M9`, `M13` to `M18`, `M23`, `D1` to `D6`) and concurrency tests pass.
 - **S4.3. `app/` membership sync, TOFU pinning, rekeying, lease lock, and refused edits.**
   - Scope. Add TOFU public-key verification, automatic owner rekeys, removed-member local cleanup, 7-day offline lease locking and password unlock, and refused-edit capture (`read-only`, `not-a-member`, `erased`).
   - Depends on. S2.6, S4.2.
