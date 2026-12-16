@@ -152,7 +152,7 @@
             <span class="title">{page.title}</span>
             <span class="reason reason-{edit.reason}">{reasonLabels[edit.reason]}</span>
           </div>
-          <div class="row actions">
+          <div class="row page-actions">
             <button
               type="button"
               class="inline-action"
@@ -304,18 +304,18 @@
     background: var(--delft-tint);
   }
 
-  .actions {
+  .page-actions {
     gap: 2px;
     margin-left: 20px;
   }
 
-  .actions .inline-action {
+  .page-actions .inline-action {
     display: inline-flex;
     align-items: center;
     gap: 4px;
   }
 
-  .actions :global(svg) {
+  .page-actions :global(svg) {
     width: 13px;
     height: 13px;
   }

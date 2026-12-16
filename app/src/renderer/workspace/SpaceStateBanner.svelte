@@ -31,8 +31,10 @@
 </script>
 
 <div class="banner" class:warns role="status">
-  <span class="mark" aria-hidden="true"><Icon name={warns ? "warning" : "info"} /></span>
-  <span class="message">{messages[banner.kind]}</span>
+  <span class="message">
+    <span class="mark" aria-hidden="true"><Icon name={warns ? "warning" : "info"} /></span>
+    <span>{messages[banner.kind]}</span>
+  </span>
   {#if space.hasRefusedEdits}
     <button type="button" class="review" onclick={onreview}>Review unsaved changes</button>
   {/if}
@@ -41,8 +43,9 @@
 <style>
   .banner {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 6px 10px;
     margin: 10px 16px 0;
     padding: 7px 8px 7px 10px;
     font-size: 12.5px;
@@ -58,19 +61,23 @@
     background: var(--clay-tint);
   }
 
+  .message {
+    display: flex;
+    flex: 1 1 260px;
+    gap: 8px;
+    min-width: 0;
+  }
+
   .mark {
     display: grid;
     place-items: center;
     flex: none;
-  }
-
-  .message {
-    flex: 1;
-    min-width: 0;
+    height: 1.4em;
   }
 
   .review {
     flex: none;
+    margin-left: auto;
     padding: 3px 9px;
     font-size: 12px;
     font-weight: 600;

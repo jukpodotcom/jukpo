@@ -168,7 +168,7 @@
         {#if isOwner}
           <span class="role-badge owner">Owner</span>
         {:else if can.canManageSpace && confirmRemove === member.username}
-          <span class="actions">
+          <span class="member-actions">
             <button type="button" class="danger" disabled={busy} onclick={() => void remove(member)}>
               Confirm remove
             </button>
@@ -177,7 +177,7 @@
             </button>
           </span>
         {:else if can.canManageSpace}
-          <span class="actions">
+          <span class="member-actions">
             <select
               class="member-role"
               aria-label="Role for {member.displayName}"
@@ -330,7 +330,7 @@
     background: var(--accent-tint);
   }
 
-  .actions {
+  .member-actions {
     display: flex;
     align-items: center;
     gap: 4px;

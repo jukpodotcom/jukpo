@@ -149,7 +149,7 @@
     undoToast.clear();
   });
 
-  // A role or edge state that takes away editing closes the Trash's actions with it; browsing closes search too.
+  // A Lease lock hides the Space's Pages, so its search and Trash close with them.
   $effect(() => {
     if (activeCan?.canBrowse === false) {
       showSearch = false;

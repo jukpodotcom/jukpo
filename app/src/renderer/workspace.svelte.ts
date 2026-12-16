@@ -404,7 +404,6 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
       await refreshCatalog();
       ensureInitial();
     },
-    ensureInitial,
     /** The name of the viewed Space when it vanished without this User removing it, until dismissed. */
     get vanished(): string | undefined {
       return vanishedName;
