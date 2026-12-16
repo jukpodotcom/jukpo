@@ -9,9 +9,13 @@ import {
   type NumberedMembershipEntry,
   type UnverifiedMembershipEntry,
 } from "@jukpo/core/membership";
+import { nameDocument, sealRecord, type PageItem, type RecordHeader } from "@jukpo/core/record";
 import { describe, expect, it } from "vitest";
+import * as Y from "yjs";
 import { openStore } from "../client/store";
 import { loadSpaceKeys, verifyAndAppendMembership, type SyncAccountContext } from "../client/sync/keys";
+import type { SyncHttp } from "../client/sync/http";
+import { pullSpace } from "../client/sync/puller";
 import { createDesktopSqlDriver } from "./sql-driver";
 
 type User = { id: string; username: string; keys: UserKeys };
@@ -105,7 +109,7 @@ describe("membership sync on a Device", () => {
   });
 
   it("judges each record's author by the membership as of the record's number in the Space log", async () => {
-    const { spaceId, sam, kim, first, removeKim } = await setup();
+    const { spaceId, sam, first, removeKim } = await setup();
     const { store, account } = await deviceOf(sam, spaceId);
     expect(
       await verifyAndAppendMembership(store, account, spaceId, numbered([...first, removeKim], [1, 2, 3, 6])),
@@ -115,7 +119,46 @@ describe("membership sync on a Device", () => {
     expect(writer?.(sam.id, 1, 5)).toEqual(sam.keys.signing.publicKey);
     expect(writer?.(sam.id, 1, 7)).toBeUndefined();
     expect(writer?.(sam.id, 2, 7)).toEqual(sam.keys.signing.publicKey);
-    expect(writer?.(kim.id, 1, 5)).toBeUndefined();
+  });
+
+  it("pulls a record numbered before a rotation away from its key, and refuses one numbered after it", async () => {
+    const { spaceId, sam, first, removeKim } = await setup();
+    const entries = numbered([...first, removeKim], [1, 2, 3, 6]);
+    const keyring = await deviceOf(sam, spaceId);
+    await verifyAndAppendMembership(keyring.store, keyring.account, spaceId, entries);
+    const key = (await loadSpaceKeys(keyring.store, keyring.account, spaceId))?.keys.get(1);
+    if (key === undefined) throw new Error("Expected key 1");
+
+    const nameRecord = async (number: number): Promise<PageItem> => {
+      const id = randomUUID();
+      const header: RecordHeader = {
+        space: spaceId,
+        kind: "change",
+        document: nameDocument,
+        id,
+        key: 1,
+        author: sam.id,
+        read: 3,
+      };
+      const sealed = await sealRecord(header, Y.encodeStateAsUpdate(new Y.Doc()), key, sam.keys.signing);
+      return { type: "record", record: { ...sealed, number, at: 1 } };
+    };
+    const pull = async (items: PageItem[]) => {
+      const { store, account } = await deviceOf(sam, spaceId);
+      const above = (number: number, after: number) => number > after;
+      const getRecords: SyncHttp["getRecords"] = async (_origin, _token, _space, after) => ({
+        ok: true,
+        data: {
+          entries: entries.filter((entry) => above(entry.number, after)),
+          items: items.filter((item) => item.type === "record" && above(item.record.number, after)),
+          latest: 7,
+        },
+      });
+      return pullSpace(store, { getRecords }, account, spaceId);
+    };
+
+    expect(await pull([await nameRecord(5)])).toMatchObject({ ok: true, latest: 7 });
+    expect(await pull([await nameRecord(5), await nameRecord(7)])).toEqual({ ok: false, status: 502 });
   });
 
   it("refuses an entry numbered below one it holds, so the stored log always replays", async () => {

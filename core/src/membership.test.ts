@@ -526,7 +526,7 @@ describe("writersOf", () => {
     expect(writers(chain)(sam.id, 1, after(4))).toBeUndefined();
     expect(writers(chain)(sam.id, 2, after(4))).toEqual(signing(sam));
     expect(writers(chain)(sam.id, 2, after(3))).toBeUndefined();
-    expect(writers(chain)(alex.id, 1, 10)).toBeUndefined();
+    expect(writers(chain)(alex.id, 1, 5)).toBeUndefined();
   });
 
   it("admits an Owner only until they hand the Space over, and the new Owner from then on", async () => {

@@ -1,5 +1,6 @@
 // Owns the Space membership log: its signed byte format, the rules that decide who may append which change, and the
-// Space keys and record authors a verified log admits. The Server and every App replay it to identical state.
+// Space keys and record authors a verified log admits. Every App replays it to identical state, and the Server checks
+// each entry it accepts by the same rules.
 import sodium from "libsodium-wrappers-sumo";
 import { concat, decodeBase64, decodeUtf8, encodeBase64, encodeUtf8 } from "./bytes";
 import { hasExactKeys, isPlainObject, isUsername, isUuid } from "./protocol";
@@ -232,9 +233,9 @@ export async function openKeys(
 export type NumberedAppliedEntry = AppliedEntry & { number: number };
 
 /**
- * Indexes a verified log, in number order, into the signing key that verifies `author`'s record numbered `number`
- * under Space key `key`. It is defined only when, as of the last entry numbered below the record, `key` was current
- * and `author` was Owner or Editor, so no record numbered after a removal or demotion counts as its author's.
+ * Looks up, in a verified log ordered by number, the signing key that verifies `author`'s record numbered `number`
+ * under Space key `key`: defined only when, as of the last entry numbered below the record, `key` was current and
+ * `author` was Owner or Editor. So no record numbered after a removal, demotion, hand-over, or rotation counts.
  */
 export function writersOf(
   log: readonly NumberedAppliedEntry[],

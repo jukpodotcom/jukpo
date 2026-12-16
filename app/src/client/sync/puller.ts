@@ -18,7 +18,7 @@ export type PullOptions = {
 
 export async function pullSpace(
   store: Store,
-  http: SyncHttp,
+  http: Pick<SyncHttp, "getRecords">,
   account: SyncAccountContext,
   spaceId: string,
   { shouldStop, onNoteUpdated, onAttachmentsRemoved }: PullOptions = {},

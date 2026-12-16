@@ -120,7 +120,7 @@ _Avoid_: viewer
 The **Member** whom the latest **Membership log** entry names to take over a **Space** if its **Owner** is gone: the longest-standing **Editor**, or else the longest-standing **Reader**.
 
 **Membership log**:
-A **Space**'s append-only, hash-chained list of signed entries that records its **Owner**, **Members**, and keys. The **Server** and every **App** replay it to decide whose changes to accept.
+A **Space**'s append-only, hash-chained list of signed entries that records its **Owner**, **Members**, and keys. Every **App** replays it to decide whose changes to accept at each point in the **Space**'s log, and the **Server** checks each entry by the same rules.
 _Avoid_: access list, ACL
 
 **Key rotation**:
