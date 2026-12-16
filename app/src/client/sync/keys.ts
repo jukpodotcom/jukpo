@@ -87,7 +87,11 @@ export async function verifyAndAppendMembership(
   return true;
 }
 
-/** Replays stored membership entries for `spaceId` and unwraps SpaceKeys for `account`. */
+/**
+ * Replays stored membership entries for `spaceId` and unwraps SpaceKeys for `account`. Its reader judges only records
+ * numbered at or below `readTo`, or within a page whose entries were just appended, since only those have every entry
+ * below them stored.
+ */
 export async function loadSpaceKeys(
   store: Store,
   account: SyncAccountContext,

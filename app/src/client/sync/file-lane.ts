@@ -261,7 +261,6 @@ export function createFileLane(
     const readTo = (await store.spaces.get(spaceId))?.readTo ?? 0;
     if (res.data.number > readTo) {
       const pulled = await pullUpdates(account, spaceId, signal);
-      if (signal.aborted) return cancelled;
       if (!pulled.ok) return failureOf(pulled);
     }
     const opened = await openDownloaded(account, spaceId, res.data);

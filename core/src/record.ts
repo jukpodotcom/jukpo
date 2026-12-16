@@ -52,7 +52,10 @@ export type PageItem = { type: "record"; record: PageRecord } | { type: "attachm
 export type RecordReader = {
   space: string;
   key: (number: number) => SpaceKey | undefined;
-  /** `author`'s signing key if they could write under Space key `key` as of the entries numbered below `number`. */
+  /**
+   * `author`'s signing key if they could write under Space key `key` as of the entries numbered below `number`; the
+   * reader must hold all of those entries, or it judges the record against a stale membership.
+   */
   writer: (author: string, key: number, number: number) => SigningPublicKey | undefined;
 };
 

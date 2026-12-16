@@ -234,9 +234,8 @@ export type NumberedAppliedEntry = AppliedEntry & { number: number };
 
 /**
  * Looks up, in a verified log ordered by number, the signing key that verifies `author`'s record numbered `number`
- * under Space key `key`: defined only when, as of the last entry numbered below the record, `key` was current and
- * `author` was Owner or Editor. So nobody removed, demoted, or handed over from writes past that entry, even under a
- * key they still hold.
+ * under Space key `key`, so nobody removed, demoted, or handed over from writes past that entry, even under a key they
+ * still hold. The log must hold every entry numbered below the record, or a missing one goes unjudged.
  */
 export function writersOf(
   log: readonly NumberedAppliedEntry[],
