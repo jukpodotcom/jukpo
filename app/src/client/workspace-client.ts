@@ -151,15 +151,24 @@ export function createWorkspaceClient({
     return match;
   }
 
-  /** Resolves a signed-in Account that can read `spaceId`, or throws, as for a Space the Lease locked (D7). */
+  /** Resolves a signed-in Account that can read `spaceId` (preferring live over held over lost), or throws. */
   async function requireSpaceAccess(spaceId: string): Promise<string> {
+    let fallbackHeld: string | undefined;
+    let fallbackLost: string | undefined;
     for (const accountId of followed.values()) {
       const hold = await store.spaces.getForAccount(accountId, spaceId);
       if (!isActiveAccountId(accountId) || hold === undefined) continue;
-      if (await lease.isSpaceLocked(spaceId)) throw new Error(lockedMessage);
-      return accountId;
+      if (hold.access === "live") {
+        if (await lease.isSpaceLocked(spaceId, accountId)) throw new Error(lockedMessage);
+        return accountId;
+      }
+      if (hold.access === "held") fallbackHeld ??= accountId;
+      else fallbackLost ??= accountId;
     }
-    throw new Error("This account does not have access to that space.");
+    const chosen = fallbackHeld ?? fallbackLost;
+    if (chosen === undefined) throw new Error("This account does not have access to that space.");
+    if (await lease.isSpaceLocked(spaceId, chosen)) throw new Error(lockedMessage);
+    return chosen;
   }
 
   function requireSignedIn(accountId: string): void {
@@ -188,7 +197,7 @@ export function createWorkspaceClient({
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
       shared: row.memberCount > 1,
-      locked: await lease.isSpaceLocked(row.id),
+      locked: await lease.isSpaceLocked(row.id, row.accountId),
       held: row.access === "held",
       refusal: row.refusal,
       hasRefusedEdits: row.refusal !== null || row.refusedErasedCount > 0,
@@ -451,13 +460,13 @@ export function createWorkspaceClient({
 
       async refusedEdits(accountId: string, spaceId: string): Promise<RefusedEdits> {
         await requireHold(accountId, spaceId);
-        if (await lease.isSpaceLocked(spaceId)) throw new Error(lockedMessage);
+        if (await lease.isSpaceLocked(spaceId, accountId)) throw new Error(lockedMessage);
         return store.refusedEdits.list(accountId, spaceId);
       },
 
       async dropRefusedEdits(accountId: string, spaceId: string, noteId?: string): Promise<void> {
         await requireHold(accountId, spaceId);
-        if (await lease.isSpaceLocked(spaceId)) throw new Error(lockedMessage);
+        if (await lease.isSpaceLocked(spaceId, accountId)) throw new Error(lockedMessage);
         await sync.dropRefusedEdits(accountId, spaceId, noteId);
         emitEvent({ kind: "catalog-changed" });
         emitEvent({ kind: "space-changed", spaceId });
@@ -627,17 +636,20 @@ export function createWorkspaceClient({
         await syncAccounts();
         const wanted = Number.isFinite(limit) ? Math.trunc(limit) : defaultRecentLimit;
         const bounded = Math.min(Math.max(wanted, 1), maxRecentLimit);
-        const pages = await store.notes.recentAcrossSpaces([...followed.values()], bounded, filter);
-        const activeAccountIds = new Set(followed.values());
-        const locked = new Map<string, boolean>();
-        const open: RecentPage[] = [];
-        for (const page of pages) {
-          if (!activeAccountIds.has(page.accountId)) continue;
-          const isLocked = locked.get(page.spaceId) ?? (await lease.isSpaceLocked(page.spaceId));
-          locked.set(page.spaceId, isLocked);
-          if (!isLocked) open.push(page);
+        const accountIds = [...followed.values()];
+        const spaceIds = new Set<string>();
+        for (const accountId of accountIds) {
+          for (const space of await store.spaces.listForAccount(accountId)) {
+            if (space.access !== "lost") spaceIds.add(space.id);
+          }
         }
-        return open;
+        const lockedSpaces: string[] = [];
+        for (const spaceId of spaceIds) {
+          if (await lease.isSpaceLocked(spaceId)) lockedSpaces.push(spaceId);
+        }
+        const pages = await store.notes.recentAcrossSpaces(accountIds, bounded, filter, lockedSpaces);
+        const activeAccountIds = new Set(followed.values());
+        return pages.filter((page) => activeAccountIds.has(page.accountId));
       },
 
       async tasks(spaceId: string): Promise<SpaceTask[]> {

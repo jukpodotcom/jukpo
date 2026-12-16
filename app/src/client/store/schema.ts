@@ -1,4 +1,5 @@
 // Versioned SQLite schema migrations and typed row decoders shared by all client store domain modules.
+import { applyEntry, readEntry, type Membership } from "@jukpo/core/membership";
 import { NoteDoc } from "@jukpo/core/note-doc";
 import { SpaceTree, type NoteStates } from "@jukpo/core/space-tree";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
@@ -353,7 +354,7 @@ async function rebuildAccountSpacesTx(tx: SqlConnection): Promise<void> {
               when owner_gone = 1 or removed_at is not null then 'held'
               else 'live' end,
          case when unsaved_reason = 'not-a-member' then 'not-a-member'
-              when unsaved_reason = 'read-only' and owner_gone = 0 and removed_at is null then 'read-only'
+              when unsaved_reason = 'read-only' then 'read-only'
               else null end
        from account_spaces`,
     );
@@ -361,13 +362,54 @@ async function rebuildAccountSpacesTx(tx: SqlConnection): Promise<void> {
     await tx.execute(`alter table account_spaces_v10 rename to account_spaces`);
     await tx.execute(`create index if not exists account_spaces_space_idx on account_spaces (space_id)`);
   }
-  await tx.execute(
-    `insert or ignore into space_members (space_id, user_id, username, role, position)
-     select asp.space_id, a.user_id, a.username, asp.role, 0
-     from account_spaces asp
-     join accounts a on a.id = asp.account_id
-     where asp.role = 'owner'`,
-  );
+  await backfillSpaceMembersTx(tx);
+}
+
+// Replays each Space's stored format-2 membership log into `space_members` so offline upgrades keep the full roster
+// and Lease lock; Spaces not yet sent to a Server fall back to their local Owner.
+async function backfillSpaceMembersTx(tx: SqlConnection): Promise<void> {
+  const spaces = await tx.query(`select id from spaces`);
+  for (const spaceRow of spaces) {
+    const spaceId = stringCol(spaceRow, "id");
+    const entries = await tx.query(`select entry, signature from membership where space_id = ? order by number asc`, [
+      spaceId,
+    ]);
+    let membership: Membership | undefined;
+    for (const row of entries) {
+      const parsed = await readEntry(bytesCol(row, "entry"), bytesCol(row, "signature"));
+      if (parsed === undefined) {
+        membership = undefined;
+        break;
+      }
+      const applied = await applyEntry(spaceId, membership, parsed, (id) =>
+        id === parsed.newcomer?.id ? parsed.newcomer : undefined,
+      );
+      if (!applied.ok) {
+        membership = undefined;
+        break;
+      }
+      membership = applied.membership;
+    }
+    if (membership !== undefined) {
+      const roster = [{ ...membership.owner, role: "owner" as const }, ...membership.members];
+      await tx.execute(`delete from space_members where space_id = ?`, [spaceId]);
+      for (const [position, member] of roster.entries()) {
+        await tx.execute(
+          `insert into space_members (space_id, user_id, username, role, position) values (?, ?, ?, ?, ?)`,
+          [spaceId, member.id, member.username, member.role, position],
+        );
+      }
+      continue;
+    }
+    await tx.execute(
+      `insert or ignore into space_members (space_id, user_id, username, role, position)
+       select asp.space_id, a.user_id, a.username, asp.role, 0
+       from account_spaces asp
+       join accounts a on a.id = asp.account_id
+       where asp.space_id = ? and asp.role = 'owner'`,
+      [spaceId],
+    );
+  }
 }
 
 // Re-indexes `note_links` and `note_attachments` from every Note's Yjs state (including `page` properties added in v8).

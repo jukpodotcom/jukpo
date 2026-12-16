@@ -84,7 +84,7 @@ export async function verifyAndAppendMembership(
 
   if (toAppend.length > 0 && membership !== undefined) {
     await store.membership.append(spaceId, toAppend);
-    await store.members.replace(spaceId, membership.owner, membership.members);
+    await store.members.replace(spaceId, membership.owner, membership.members, lastNumber);
   }
   return true;
 }
@@ -98,9 +98,10 @@ export async function syncStoredRoster(
   account: SyncAccountContext,
   spaceId: string,
 ): Promise<Membership | undefined> {
-  const membership = (await replayStored(store, spaceId, await trustFor(store, account)))?.at(-1)?.membership;
-  if (membership !== undefined) await store.members.replace(spaceId, membership.owner, membership.members);
-  return membership;
+  const last = (await replayStored(store, spaceId, await trustFor(store, account)))?.at(-1);
+  if (last === undefined) return undefined;
+  await store.members.replace(spaceId, last.membership.owner, last.membership.members, last.number);
+  return last.membership;
 }
 
 /**

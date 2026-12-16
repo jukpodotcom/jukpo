@@ -408,6 +408,24 @@ describe("an Owner's Device planning membership entries", () => {
       planMemberChanges(membership(), [], { ...context, serverMemberIds: new Set([alex.id, kim.id]) }).changes,
     ).toEqual([{ type: "remove", user: sam.id }]);
 
+    // Re-granting a Member the Server already let out removes their stale entry and still grants them.
+    expect(
+      planMemberChanges(membership(), [{ kind: "grant", username: "sam", role: "reader" }], {
+        ...context,
+        peopleByUsername: new Map([
+          ["sam", memberOf(sam)],
+          ["lee", memberOf(lee)],
+        ]),
+        serverMemberIds: new Set([alex.id, kim.id]),
+      }),
+    ).toEqual({
+      changes: [
+        { type: "remove", user: sam.id },
+        { type: "grant", member: memberOf(sam), role: "reader" },
+      ],
+      missing: [],
+    });
+
     // A hand-over's owed rotation comes before anything else.
     expect(
       planMemberChanges(membership(true), [{ kind: "grant", username: "sam", role: "reader" }], context).changes,
@@ -445,5 +463,30 @@ describe("an Owner's Device planning membership entries", () => {
       true,
     );
     expect(isPinnedMemberKeys(pinned, account, memberOf(kim))).toBe(false);
+  });
+
+  it("never lets a slower concurrent verifyAndAppendMembership overwrite a newer roster", async () => {
+    const [alex, sam] = [await user("alex"), await user("sam")];
+    const spaceId = randomUUID();
+    const entries = await logOf(spaceId, alex, [
+      { by: alex, change: { type: "grant", member: memberOf(sam), role: "editor" } },
+      { by: alex, change: { type: "role", user: sam.id, role: "reader" } },
+    ]);
+    const [open, grantSam, demoteSam] = entries;
+    if (!open || !grantSam || !demoteSam) throw new Error("Expected three entries");
+    const { store, account } = await deviceOf(sam, spaceId);
+    try {
+      expect(await verifyAndAppendMembership(store, account, spaceId, numbered([open], [1]))).toBe(true);
+      const [stale, fresh] = await Promise.all([
+        verifyAndAppendMembership(store, account, spaceId, numbered([grantSam], [2])),
+        verifyAndAppendMembership(store, account, spaceId, numbered([grantSam, demoteSam], [2, 3])),
+      ]);
+      expect(stale).toBe(true);
+      expect(fresh).toBe(true);
+      expect((await store.spaces.getForAccount(account.accountId, spaceId))?.role).toBe("reader");
+      expect((await store.members.list(spaceId)).find((m) => m.userId === sam.id)?.role).toBe("reader");
+    } finally {
+      await store.close();
+    }
   });
 });

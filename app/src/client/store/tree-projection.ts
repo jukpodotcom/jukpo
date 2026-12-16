@@ -7,7 +7,7 @@ import { dropNoteTagsTx } from "./note-tags";
 import { dropNoteReferencesTx } from "./note-references";
 import { enqueueChangeTx } from "./outbox";
 import { reindexTaskLinksTx } from "./note-tasks";
-import { keepErasedEditsTx } from "./refused-edits";
+import { keepErasedEditsTx, type ErasedNoteFallback } from "./refused-edits";
 import { forgetPageTx, indexBlankPageTx, reindexLinksToPagesTx } from "./search";
 import {
   boolCol,
@@ -67,13 +67,21 @@ export async function applyRemoteTreeUpdateTx(
   update: Uint8Array,
   now: number,
   authorId?: string,
+  erasedFallbacks?: ReadonlyMap<string, ErasedNoteFallback>,
 ): Promise<{ view: TreeView; newlyErased: string[]; unreferencedAttachments: string[] }> {
   return withSpaceTreeTx(tx, spaceId, async ({ tree, noteStates }) => {
     tree.apply(update);
     const nextState = tree.state;
     const view = tree.view(noteStates);
     await tx.execute(`update spaces set tree_state = ?, updated_at = ? where id = ?`, [nextState, now, spaceId]);
-    const { newlyErased, unreferencedAttachments } = await projectTreeViewTx(tx, spaceId, view, now, authorId);
+    const { newlyErased, unreferencedAttachments } = await projectTreeViewTx(
+      tx,
+      spaceId,
+      view,
+      now,
+      authorId,
+      erasedFallbacks,
+    );
     return { view, newlyErased, unreferencedAttachments };
   });
 }
@@ -196,6 +204,7 @@ export async function projectTreeViewTx(
   view: TreeView,
   now: number,
   authorId?: string,
+  erasedFallbacks?: ReadonlyMap<string, ErasedNoteFallback>,
 ): Promise<ProjectionResult> {
   await tx.execute(`delete from folders where space_id = ?`, [spaceId]);
   for (const folder of view.folders) {
@@ -251,7 +260,7 @@ export async function projectTreeViewTx(
   const unreferencedAttachments = await findUnreferencedAfterEraseTx(tx, spaceId, newlyErased);
 
   for (const erasedId of newlyErased) {
-    await keepErasedEditsTx(tx, spaceId, erasedId, now);
+    await keepErasedEditsTx(tx, spaceId, erasedId, now, erasedFallbacks?.get(erasedId));
     await tx.execute(
       `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at,
                           erased, last_edited_by)

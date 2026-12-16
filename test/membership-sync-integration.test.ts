@@ -8,7 +8,7 @@ import {
   wrapUserKeys,
   type UserKeys,
 } from "@jukpo/core";
-import { NoteDoc } from "@jukpo/core/note-doc";
+import { attachmentBlockTypes, NoteDoc } from "@jukpo/core/note-doc";
 import { describe, expect } from "vitest";
 import type { MemberChange, SpaceSummary, WorkspaceBridge } from "../app/src/bridge";
 import { LEASE_MS } from "../app/src/client/lease";
@@ -47,6 +47,8 @@ type DeviceOptions = {
   now?: () => number;
   /** Rewrites a Server answer before the Device reads it, as a Server lying about keys would. */
   tamper?: (path: string, res: Response) => Promise<Response>;
+  /** Blocks matching requests as network failures even while the rest of the Device is online. */
+  block?: (method: string, path: string) => boolean;
 };
 
 function fetchToServer(server: TestServer): HttpClient {
@@ -56,13 +58,13 @@ function fetchToServer(server: TestServer): HttpClient {
     new Headers(init.headers).forEach((value, key) => {
       headers[key] = value;
     });
+    const path = `${parsed.pathname}${parsed.search}`;
+    const method = init.method ?? "GET";
+    if (init.body instanceof Uint8Array) {
+      return server.request(path, { method, headers, rawBody: Uint8Array.from(init.body), protocol: null });
+    }
     const body: unknown = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
-    return server.request(`${parsed.pathname}${parsed.search}`, {
-      method: init.method ?? "GET",
-      headers,
-      body,
-      protocol: null,
-    });
+    return server.request(path, { method, headers, body, protocol: null });
   };
 }
 
@@ -116,6 +118,7 @@ async function deviceOf(server: TestServer, users: readonly SignIn[], options: D
     const username = tokens.get(token) ?? "";
     if (offline === true || (offline !== false && offline.has(username))) throw new TypeError("fetch failed");
     const { pathname } = new URL(url);
+    if (options.block?.(init.method ?? "GET", pathname)) throw new TypeError("fetch failed");
     const res = await toServer(url, init);
     if (!res.ok && res.status !== 404) {
       const refusal = parseRefusal(
@@ -703,6 +706,256 @@ describe("membership sync against a real Server", () => {
         hasSpaceChanges: false,
       });
       expect(await spaceOn(samPhone, "sam", teamId)).toMatchObject({ hasRefusedEdits: false });
+    } finally {
+      await Promise.all([laptop.stop(), samPhone.stop()]);
+    }
+  });
+
+  test("multi-Account guards checkpoints, lost-drop revert, erased fallbacks, and Attachment reads", async ({
+    server,
+  }) => {
+    const alex = await setupAdmin(server, "alex");
+    const sam = await joinUser(server, alex, "sam");
+    const kim = await joinUser(server, alex, "kim");
+    const laptop = await deviceOf(server, [alex]);
+    const shared = await deviceOf(server, [sam, kim]);
+    try {
+      const alexId = laptop.accountOf("alex");
+      const samId = shared.accountOf("sam");
+      const kimId = shared.accountOf("kim");
+      const teamId = await shareSpace(laptop, "alex", [
+        { kind: "grant", username: "sam", role: "editor" },
+        { kind: "grant", username: "kim", role: "editor" },
+      ]);
+      const note = await laptop.bridge.notes.create(alexId, teamId, null, "Draft");
+      const doomed = await laptop.bridge.notes.create(alexId, teamId, null, "Doomed");
+      await waitFor(async () => (await spaceOn(shared, "kim", teamId))?.role === "editor");
+      await waitFor(async () => (await titleOn(shared, teamId, doomed.id)) === "Doomed");
+
+      // 1. Sam's read-only refused edit must never reach the Server through Kim's checkpoint.
+      shared.setOffline(["sam"]);
+      await retitle(shared, "sam", teamId, note.id, "Draft by Sam");
+      await laptop.bridge.spaces.updateMembers(alexId, teamId, [{ kind: "role", username: "sam", role: "reader" }]);
+      shared.setOffline(false);
+      await shared.sync.flushSpace(samId, teamId);
+      await waitFor(async () => (await spaceOn(shared, "sam", teamId))?.refusal === "read-only");
+
+      const loaded = await shared.bridge.notes.load(teamId, note.id);
+      if (loaded === undefined) throw new Error("Expected loaded note");
+      const doc = new NoteDoc(loaded.state);
+      let bigDelta: Uint8Array | undefined;
+      doc.onEdit((u) => {
+        bigDelta = u;
+      });
+      doc.setProperty("blob", { type: "text", value: "x".repeat(22_000) });
+      doc.destroy();
+      if (bigDelta === undefined) throw new Error("Expected property delta");
+      await shared.bridge.notes.saveUpdate(kimId, teamId, note.id, bigDelta);
+      const pushed = await shared.sync.flushSpace(kimId, teamId);
+      expect(pushed).toEqual({ ok: true, pushed: 1, checkpointsSent: 0 });
+      await laptop.sync.syncNow(alexId);
+      expect(await titleOn(laptop, teamId, note.id)).toBe("Draft");
+
+      // 2. Reverting Sam's read-only edits preserves Kim's unsent edit to a Page erased meanwhile.
+      shared.setOffline(["kim"]);
+      await retitle(shared, "kim", teamId, doomed.id, "Doomed by Kim");
+      await laptop.bridge.trash.add(alexId, teamId, { kind: "note", id: doomed.id });
+      await laptop.bridge.trash.erase(alexId, teamId, { kind: "note", id: doomed.id });
+      await shared.bridge.spaces.dropRefusedEdits(samId, teamId);
+      const kimRefused = await shared.bridge.spaces.refusedEdits(kimId, teamId);
+      expect(kimRefused.notes.map(({ noteId, title, reason }) => ({ noteId, title, reason }))).toEqual([
+        { noteId: doomed.id, title: "Doomed by Kim", reason: "erased" },
+      ]);
+      await shared.bridge.spaces.dropRefusedEdits(kimId, teamId, doomed.id);
+
+      // 3. Dropping Sam's lost Space reverts Kim's copy, and Attachment reads prefer live Kim over lost Sam.
+      await laptop.bridge.spaces.updateMembers(alexId, teamId, [{ kind: "role", username: "sam", role: "editor" }]);
+      await waitFor(async () => (await spaceOn(shared, "sam", teamId))?.role === "editor");
+      const att = await laptop.workspace.attachments.add(alexId, teamId, note.id, {
+        name: "hello.txt",
+        mime: "text/plain",
+        data: new TextEncoder().encode("hello world"),
+      });
+      const noteForAtt = await laptop.bridge.notes.load(teamId, note.id);
+      if (noteForAtt === undefined) throw new Error("Expected note for attachment");
+      const attDoc = new NoteDoc(noteForAtt.state);
+      let attDelta: Uint8Array | undefined;
+      attDoc.onEdit((u) => {
+        attDelta = u;
+      });
+      attDoc.blocks = [{ type: attachmentBlockTypes.file, attrs: { attachment: att.id } }];
+      attDoc.destroy();
+      if (attDelta === undefined) throw new Error("Expected attachment delta");
+      await laptop.bridge.notes.saveUpdate(alexId, teamId, note.id, attDelta);
+      await laptop.sync.flushSpace(alexId, teamId);
+      await waitFor(async () => (await laptop.store.attachments.get(teamId, att.id))?.state === "ready");
+      await waitFor(async () => (await shared.store.attachments.get(teamId, att.id)) !== undefined);
+
+      shared.setOffline(false);
+      shared.setOffline(["sam"]);
+      await retitle(shared, "sam", teamId, note.id, "Sam Lost Edit");
+      await shared.bridge.tree.createFolder(samId, teamId, null, "Sam Lost Folder");
+      await laptop.bridge.spaces.updateMembers(alexId, teamId, [{ kind: "remove", username: "sam" }]);
+      shared.setOffline(false);
+      await shared.sync.syncNow(samId);
+      expect(await spaceOn(shared, "sam", teamId)).toMatchObject({ refusal: "not-a-member" });
+
+      // Sam is signed in first and lost, yet reading the remote Attachment succeeds through live Kim.
+      const readAtt = await shared.workspace.attachments.read(teamId, att.id);
+      expect(new TextDecoder().decode(readAtt.data)).toBe("hello world");
+
+      // Dropping Sam's lost Space reverts Sam's refused title & folder so Kim sees clean Server state.
+      await shared.bridge.spaces.dropRefusedEdits(samId, teamId);
+      const kimContents = await shared.bridge.spaces.load(teamId);
+      expect(kimContents.folders).toEqual([]);
+      expect(await titleOn(shared, teamId, note.id)).toBe("Draft");
+    } finally {
+      await Promise.all([laptop.stop(), shared.stop()]);
+    }
+  });
+
+  test("protects held Spaces on read-only drop, survives offline drop, and filters recentPages", async ({ server }) => {
+    const alex = await setupAdmin(server, "alex");
+    const sam = await joinUser(server, alex, "sam");
+    const kim = await joinUser(server, alex, "kim");
+    let now = Date.parse("2026-12-16T00:00:00.000Z");
+    const laptop = await deviceOf(server, [alex]);
+    const phone = await deviceOf(server, [{ ...sam, password: "sam-password-123" }, kim], { now: () => now });
+    try {
+      const alexId = laptop.accountOf("alex");
+      const samId = phone.accountOf("sam");
+      const kimId = phone.accountOf("kim");
+      const personalId = (await phone.bridge.spaces.catalog())
+        .find((entry) => entry.accountId === samId)
+        ?.spaces.find((space) => !space.shared)?.id;
+      if (personalId === undefined) throw new Error("Expected Sam's Personal Space");
+
+      const p1 = await phone.bridge.notes.create(samId, personalId, null, "Personal 1");
+      await sleep(5);
+      const p2 = await phone.bridge.notes.create(samId, personalId, null, "Personal 2");
+      await sleep(5);
+
+      const teamId = await shareSpace(laptop, "alex", [
+        { kind: "grant", username: "sam", role: "editor" },
+        { kind: "grant", username: "kim", role: "editor" },
+      ]);
+      const plan = await laptop.bridge.notes.create(alexId, teamId, null, "Plan");
+      await waitFor(async () => (await spaceOn(phone, "sam", teamId))?.role === "editor");
+      await waitFor(async () => (await spaceOn(phone, "kim", teamId))?.role === "editor");
+      await waitFor(async () => (await titleOn(phone, teamId, plan.id)) === "Plan");
+
+      // Create 3 newer Pages in the shared Space so they outrank Personal 1 & 2, then expire the Lease.
+      for (const title of ["Team 1", "Team 2", "Team 3"]) {
+        now += 10;
+        await phone.bridge.notes.create(samId, teamId, null, title);
+      }
+      await phone.sync.flushSpace(samId, teamId);
+      const lockedClock = now + LEASE_MS + 1_000;
+      now = lockedClock;
+      const recent = await phone.bridge.index.recentPages(3);
+      expect(recent.map((page) => page.noteId).sort()).toEqual([p1.id, p2.id].sort());
+
+      // Refresh Lease by syncing, then make Sam read-only with refused edits.
+      await phone.sync.syncNow(samId);
+      await phone.sync.syncNow(kimId);
+      phone.setOffline(["sam"]);
+      await retitle(phone, "sam", teamId, plan.id, "Plan by Sam");
+      await laptop.bridge.spaces.updateMembers(alexId, teamId, [{ kind: "role", username: "sam", role: "reader" }]);
+      phone.setOffline(false);
+      await phone.sync.flushSpace(samId, teamId);
+      await waitFor(async () => (await spaceOn(phone, "sam", teamId))?.refusal === "read-only");
+
+      // Deleting Owner Alex holds the Space; dropping read-only edits while held must refuse rather than wipe.
+      const admin2 = await joinUser(server, alex, "admin2");
+      expect((await post(server, "/users/admin2/make-admin", alex)).status).toBe(200);
+      expect((await post(server, "/users/alex/delete", admin2)).status).toBe(200);
+      await waitFor(async () => (await spaceOn(phone, "sam", teamId))?.held === true);
+      await expect(phone.bridge.spaces.dropRefusedEdits(samId, teamId)).rejects.toThrow("owner's account is deleted");
+      expect(await titleOn(phone, teamId, plan.id)).toBe("Plan by Sam");
+
+      // After Undo reopens the Space, dropping Sam's read-only edits offline still preserves Kim's pending Page.
+      expect((await post(server, "/users/alex/restore", admin2)).status).toBe(200);
+      await waitFor(async () => (await spaceOn(phone, "sam", teamId))?.held === false);
+      phone.setOffline(true);
+      const kimOffline = await phone.bridge.notes.create(kimId, teamId, null, "Kim Offline Page");
+      await expect(phone.bridge.spaces.dropRefusedEdits(samId, teamId)).resolves.toBeUndefined();
+      expect(await titleOn(phone, teamId, kimOffline.id)).toBe("Kim Offline Page");
+    } finally {
+      await Promise.all([laptop.stop(), phone.stop()]);
+    }
+  });
+
+  test("preserves pending Attachments on read-only/loss and syncs live deleted User automatically", async ({
+    server,
+  }) => {
+    const alex = await setupAdmin(server, "alex");
+    const sam = await joinUser(server, alex, "sam");
+    const admin2 = await joinUser(server, alex, "admin2");
+    expect((await post(server, "/users/admin2/make-admin", alex)).status).toBe(200);
+
+    let blockUploads = true;
+    const laptop = await deviceOf(server, [alex]);
+    const samPhone = await deviceOf(server, [sam], {
+      block: (method, path) => blockUploads && method === "PUT" && path.includes("/attachments/"),
+    });
+    try {
+      const alexId = laptop.accountOf("alex");
+      const samId = samPhone.accountOf("sam");
+      const teamId = await shareSpace(laptop, "alex", [{ kind: "grant", username: "sam", role: "editor" }]);
+      const note = await laptop.bridge.notes.create(alexId, teamId, null, "With File");
+      await waitFor(async () => (await spaceOn(samPhone, "sam", teamId))?.role === "editor");
+      await waitFor(async () => (await titleOn(samPhone, teamId, note.id)) === "With File");
+
+      // Sam attaches a file; Note text syncs while Attachment upload stays blocked.
+      const att = await samPhone.workspace.attachments.add(samId, teamId, note.id, {
+        name: "photo.png",
+        mime: "image/png",
+        data: Uint8Array.of(1, 2, 3, 4),
+      });
+      const loaded = await samPhone.bridge.notes.load(teamId, note.id);
+      if (loaded === undefined) throw new Error("Expected note");
+      const doc = new NoteDoc(loaded.state);
+      let delta: Uint8Array | undefined;
+      doc.onEdit((u) => {
+        delta = u;
+      });
+      doc.blocks = [{ type: attachmentBlockTypes.file, attrs: { attachment: att.id } }];
+      doc.destroy();
+      if (delta === undefined) throw new Error("Expected delta");
+      await samPhone.bridge.notes.saveUpdate(samId, teamId, note.id, delta);
+      expect(await samPhone.sync.flushSpace(samId, teamId)).toMatchObject({ ok: true, pushed: 1 });
+      expect(await samPhone.store.outbox.hasPendingChanges(samId, teamId)).toBe(false);
+
+      // Demoting Sam + unblocking upload marks read-only AND lists the referencing Page in refusedEdits.
+      await laptop.bridge.spaces.updateMembers(alexId, teamId, [{ kind: "role", username: "sam", role: "reader" }]);
+      await waitFor(async () => (await spaceOn(samPhone, "sam", teamId))?.role === "reader");
+      blockUploads = false;
+      samPhone.sync.notifyAttachmentAdded(samId, teamId);
+      await waitFor(async () => (await spaceOn(samPhone, "sam", teamId))?.refusal === "read-only");
+      const readOnlyRefused = await samPhone.bridge.spaces.refusedEdits(samId, teamId);
+      expect(readOnlyRefused.notes.map(({ noteId, reason }) => ({ noteId, reason }))).toEqual([
+        { noteId: note.id, reason: "read-only" },
+      ]);
+
+      // Removing Sam while the Attachment is still pending keeps the Space as lost instead of deleting it.
+      await samPhone.store.spaces.setRefusal(samId, teamId, null);
+      await laptop.bridge.spaces.updateMembers(alexId, teamId, [{ kind: "remove", username: "sam" }]);
+      await waitFor(async () => (await spaceOn(samPhone, "sam", teamId))?.refusal === "not-a-member");
+      const lostRefused = await samPhone.bridge.spaces.refusedEdits(samId, teamId);
+      expect(lostRefused.notes.map(({ noteId, reason }) => ({ noteId, reason }))).toEqual([
+        { noteId: note.id, reason: "not-a-member" },
+      ]);
+
+      // Deleting Alex on a live Device marks owned Space held, drops removed Spaces, and sets deletedUntil.
+      const samOwned = await shareSpace(samPhone, "sam", [{ kind: "grant", username: "alex", role: "editor" }]);
+      await waitFor(async () => (await spaceOn(laptop, "alex", samOwned))?.role === "editor");
+      expect((await post(server, "/users/alex/delete", admin2)).status).toBe(200);
+      await waitFor(async () => {
+        const alexTeam = await spaceOn(laptop, "alex", teamId);
+        const alexSam = await spaceOn(laptop, "alex", samOwned);
+        const acct = await laptop.store.accounts.get(alexId);
+        return alexTeam?.held === true && alexSam === undefined && acct?.deletedUntil !== null;
+      });
     } finally {
       await Promise.all([laptop.stop(), samPhone.stop()]);
     }

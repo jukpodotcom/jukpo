@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { newUserKeys } from "@jukpo/core";
+import { applyEntry, writeEntry, writeOpenEntry } from "@jukpo/core/membership";
 import { NoteDoc } from "@jukpo/core/note-doc";
 import { nameDocument, treeDocument } from "@jukpo/core/record";
 import { SpaceTree } from "@jukpo/core/space-tree";
@@ -281,6 +282,100 @@ describe("membership state in the local store", () => {
       expect(await store.notes.list(spaceId)).toEqual([]);
       expect(await store.search.query(spaceId, "Kept", 10)).toEqual([]);
       expect(await store.spaces.readDocumentState(spaceId, nameDocument)).toMatchObject({ readTo: 0 });
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("replays stored membership logs into space_members on v9->v10 upgrade and keeps read-only on held", async () => {
+    const driver = createDesktopSqlDriver(":memory:");
+    const store = await openStore(driver);
+    try {
+      const alexKeys = await newUserKeys();
+      const samKeys = await newUserKeys();
+      const alex = await store.accounts.upsert(accountOf("alex"));
+      const sam = await store.accounts.upsert(accountOf("sam"));
+      const spaceId = randomUUID();
+      await store.spaces.create({ id: spaceId, accountId: alex.id, serverOrigin: origin, name: "Shared" });
+      await store.spaces.ensureRemote({ id: spaceId, accountId: sam.id, serverOrigin: origin, role: "editor" });
+
+      const opened = await writeOpenEntry(spaceId, { id: alex.userId, username: "alex", keys: alexKeys });
+      const first = await applyEntry(spaceId, undefined, opened.entry, () => opened.entry.newcomer ?? undefined);
+      if (!first.ok) throw new Error("Expected open to apply");
+      const granted = await writeEntry(
+        first.membership,
+        {
+          type: "grant",
+          member: {
+            id: sam.userId,
+            username: "sam",
+            signing: samKeys.signing.publicKey,
+            encryption: samKeys.encryption.publicKey,
+          },
+          role: "editor",
+        },
+        alexKeys,
+        opened.key,
+      );
+      await store.membership.append(spaceId, [
+        { number: 1, entry: opened.entry.bytes, signature: opened.entry.signature },
+        { number: 2, entry: granted.entry.bytes, signature: granted.entry.signature },
+      ]);
+
+      // Rewind to schema v9 layout with owner_gone=1 and unsaved_reason='read-only' on Sam.
+      await driver.execute(`drop table space_members`);
+      await driver.execute(`drop table refused_erased_notes`);
+      await driver.execute(`drop table account_spaces`);
+      await driver.execute(
+        `create table account_spaces (
+           account_id text not null references accounts (id) on delete cascade,
+           space_id text not null references spaces (id) on delete cascade,
+           role text not null check (role in ('owner', 'editor', 'reader')),
+           read_to integer,
+           unsaved_reason text check (unsaved_reason in ('read-only', 'not-a-member')),
+           owner_gone integer not null default 0 check (owner_gone in (0, 1)),
+           removed_at integer,
+           primary key (account_id, space_id)
+         ) strict`,
+      );
+      await driver.execute(
+        `insert into account_spaces (account_id, space_id, role, read_to, unsaved_reason, owner_gone, removed_at)
+         values (?, ?, 'owner', 2, null, 0, null), (?, ?, 'editor', 2, 'read-only', 1, null)`,
+        [alex.id, spaceId, sam.id, spaceId],
+      );
+      await driver.execute(`pragma user_version = 9`);
+
+      const upgraded = await openStore(driver);
+      expect((await upgraded.members.list(spaceId)).map((member) => `${member.username}:${member.role}`)).toEqual([
+        "alex:owner",
+        "sam:editor",
+      ]);
+      expect(await upgraded.spaces.getForAccount(sam.id, spaceId)).toMatchObject({
+        access: "held",
+        refusal: "read-only",
+        memberCount: 2,
+      });
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("refuses a checkpoint snapshot while any local Account has pending outbox rows for that document", async () => {
+    const store = await openStore(createDesktopSqlDriver(":memory:"));
+    try {
+      const alex = await store.accounts.upsert(accountOf("alex"));
+      const sam = await store.accounts.upsert(accountOf("sam"));
+      const spaceId = randomUUID();
+      await store.spaces.create({ id: spaceId, accountId: alex.id, serverOrigin: origin, name: "Team" });
+      await store.spaces.ensureRemote({ id: spaceId, accountId: sam.id, serverOrigin: origin, role: "editor" });
+      const note = await store.notes.create(alex.id, spaceId, { title: "Draft" });
+      await store.outbox.acknowledge((await store.outbox.listPending(alex.id, spaceId)).map((item) => item.id));
+
+      expect(await store.spaces.readCheckpointState(spaceId, note.id)).toBeDefined();
+      await retitle(store, sam.id, spaceId, note.id, "Sam unsent");
+      expect(await store.spaces.readCheckpointState(spaceId, note.id)).toBeUndefined();
+      await store.outbox.acknowledge((await store.outbox.listPending(sam.id, spaceId)).map((item) => item.id));
+      expect(await store.spaces.readCheckpointState(spaceId, note.id)).toBeDefined();
     } finally {
       await store.close();
     }

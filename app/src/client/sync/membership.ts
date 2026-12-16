@@ -141,7 +141,7 @@ export function planMemberChanges(
       }
       continue;
     }
-    if (change.kind === "role" || removed.some((gone) => gone.username === change.username)) continue;
+    if (change.kind === "role" || removing.has(change.username)) continue;
     const user = peopleByUsername.get(change.username);
     if (user === undefined || !isKnown(user)) {
       missing.push(change.username);

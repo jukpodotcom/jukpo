@@ -104,6 +104,8 @@ export type SpacesStore = {
   applyRemoteNameUpdate(spaceId: string, update: Uint8Array, now?: number): Promise<NameAndLook>;
   setReadTo(spaceId: string, readTo: number, accountId?: string): Promise<void>;
   readDocumentState(spaceId: string, document: string): Promise<{ state: Uint8Array; readTo: number } | undefined>;
+  /** Reads `document`'s state for a checkpoint only when no local Account has unsent or refused edits to it (N17). */
+  readCheckpointState(spaceId: string, document: string): Promise<{ state: Uint8Array; readTo: number } | undefined>;
 };
 
 export function createSpacesStore(driver: SqlDriver): SpacesStore {
@@ -169,11 +171,22 @@ export function createSpacesStore(driver: SqlDriver): SpacesStore {
         );
         await tx.execute(
           input.role === undefined
-            ? `insert into account_spaces (account_id, space_id, role) values (?, ?, 'reader')
+            ? `insert into account_spaces (account_id, space_id, role)
+               values (
+                 ?, ?,
+                 coalesce(
+                   (select m.role from space_members m
+                    join accounts acc on acc.id = ?
+                    where m.space_id = ? and m.user_id = acc.user_id),
+                   'reader'
+                 )
+               )
                on conflict (account_id, space_id) do nothing`
             : `insert into account_spaces (account_id, space_id, role) values (?, ?, ?)
                on conflict (account_id, space_id) do update set role = excluded.role`,
-          input.role === undefined ? [input.accountId, input.id] : [input.accountId, input.id, input.role],
+          input.role === undefined
+            ? [input.accountId, input.id, input.accountId, input.id]
+            : [input.accountId, input.id, input.role],
         );
         const rows = await tx.query(
           `select id, server_origin, name, color, icon, read_to, created_at, updated_at from spaces where id = ?`,
@@ -358,24 +371,38 @@ export function createSpacesStore(driver: SqlDriver): SpacesStore {
     },
 
     async readDocumentState(spaceId, document) {
+      return driver.transaction((tx) => readDocumentStateTx(tx, spaceId, document));
+    },
+
+    async readCheckpointState(spaceId, document) {
       return driver.transaction(async (tx) => {
-        const spaceRows = await tx.query(`select tree_state, name_state, read_to from spaces where id = ?`, [spaceId]);
-        const spaceRow = spaceRows[0];
-        if (!spaceRow) return undefined;
-        const readTo = numberCol(spaceRow, "read_to");
-        if (document === treeDocument) return { state: bytesCol(spaceRow, "tree_state"), readTo };
-        if (document === nameDocument) return { state: bytesCol(spaceRow, "name_state"), readTo };
-        const noteRows = await tx.query(`select state, erased from notes where space_id = ? and id = ?`, [
+        const pending = await tx.query(`select 1 as found from outbox where space_id = ? and document = ? limit 1`, [
           spaceId,
           document,
         ]);
-        const noteRow = noteRows[0];
-        if (!noteRow || boolCol(noteRow, "erased")) return undefined;
-        const state = nullableBytesCol(noteRow, "state");
-        return state === null ? undefined : { state, readTo };
+        if (pending.length > 0) return undefined;
+        return readDocumentStateTx(tx, spaceId, document);
       });
     },
   };
+}
+
+async function readDocumentStateTx(
+  tx: Parameters<Parameters<SqlDriver["transaction"]>[0]>[0],
+  spaceId: string,
+  document: string,
+): Promise<{ state: Uint8Array; readTo: number } | undefined> {
+  const spaceRows = await tx.query(`select tree_state, name_state, read_to from spaces where id = ?`, [spaceId]);
+  const spaceRow = spaceRows[0];
+  if (!spaceRow) return undefined;
+  const readTo = numberCol(spaceRow, "read_to");
+  if (document === treeDocument) return { state: bytesCol(spaceRow, "tree_state"), readTo };
+  if (document === nameDocument) return { state: bytesCol(spaceRow, "name_state"), readTo };
+  const noteRows = await tx.query(`select state, erased from notes where space_id = ? and id = ?`, [spaceId, document]);
+  const noteRow = noteRows[0];
+  if (!noteRow || boolCol(noteRow, "erased")) return undefined;
+  const state = nullableBytesCol(noteRow, "state");
+  return state === null ? undefined : { state, readTo };
 }
 
 function toStoredSpace(row: SqlRow): StoredSpace {

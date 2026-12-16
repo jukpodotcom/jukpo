@@ -16,15 +16,10 @@ export async function sendCheckpoints(
   const keyState = await loadSpaceKeys(store, account, spaceId);
   if (!keyState) return 0;
 
-  const pending = await store.outbox.listPending(account.accountId, spaceId);
-  const pendingDocs = new Set(pending.map((item) => item.document));
-
   let sent = 0;
   for (const document of documents) {
-    // N17: only send a checkpoint when this document has no unsent outbox entries.
-    if (pendingDocs.has(document)) continue;
-
-    const snapshot = await store.spaces.readDocumentState(spaceId, document);
+    // N17: only send a checkpoint when no local Account has unsent or refused outbox entries for this document.
+    const snapshot = await store.spaces.readCheckpointState(spaceId, document);
     if (!snapshot) continue;
 
     const sealed = await sealRecord(

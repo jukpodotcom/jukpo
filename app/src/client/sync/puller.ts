@@ -1,7 +1,7 @@
 // Paginated Space record puller: verifies membership & records before persisting or advancing readTo.
 import type { RefusalCode } from "@jukpo/core";
 import { nameDocument, openRecord, treeDocument } from "@jukpo/core/record";
-import type { AttachmentFile, Store } from "../store";
+import type { AttachmentFile, ErasedNoteFallback, Store } from "../store";
 import type { SyncHttp } from "./http";
 import { loadSpaceKeys, verifyAndAppendMembership, type SyncAccountContext } from "./keys";
 
@@ -14,6 +14,8 @@ export type PullOptions = {
   onNoteUpdated?: (noteId: string, update: Uint8Array) => void;
   /** Called with Attachment files whose metadata rows were removed after remote Page erasures. */
   onAttachmentsRemoved?: (files: readonly AttachmentFile[]) => Promise<void> | void;
+  /** Pre-revert Page states for other local Accounts' pending edits, preserved if a tree erasure lands during pull. */
+  erasedFallbacks?: ReadonlyMap<string, ErasedNoteFallback>;
 };
 
 export async function pullSpace(
@@ -21,7 +23,7 @@ export async function pullSpace(
   http: Pick<SyncHttp, "getRecords">,
   account: SyncAccountContext,
   spaceId: string,
-  { shouldStop, onNoteUpdated, onAttachmentsRemoved }: PullOptions = {},
+  { shouldStop, onNoteUpdated, onAttachmentsRemoved, erasedFallbacks }: PullOptions = {},
 ): Promise<PullResult> {
   if (shouldStop?.()) return { ok: false, status: 0 };
   const existingSpace = await store.spaces.get(spaceId);
@@ -93,6 +95,7 @@ export async function pullSpace(
           opened.content,
           record.at,
           record.kind === "change" ? record.author : undefined,
+          erasedFallbacks,
         );
         for (const id of unreferencedAttachments) unreferencedCandidates.add(id);
       } else {
