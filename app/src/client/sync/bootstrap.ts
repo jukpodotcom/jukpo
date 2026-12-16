@@ -6,7 +6,7 @@ import { emptyNameAndLook, SpaceNameAndLook } from "@jukpo/core/space-name";
 import type { Store } from "../store";
 import type { SyncHttp } from "./http";
 import type { SyncAccountContext } from "./keys";
-import { pullSpace } from "./puller";
+import type { PullSpaceFn } from "./puller";
 
 export type BootstrapResult = { ok: true; spaceId: string } | { ok: false; refusal?: RefusalCode; status: number };
 
@@ -15,6 +15,7 @@ export async function bootstrapPersonalSpace(
   store: Store,
   http: SyncHttp,
   account: SyncAccountContext,
+  pull: PullSpaceFn,
   defaultName = "Personal",
 ): Promise<BootstrapResult> {
   const candidateId = crypto.randomUUID();
@@ -63,7 +64,7 @@ export async function bootstrapPersonalSpace(
     serverOrigin: account.serverOrigin,
     role: "owner",
   });
-  const pulled = await pullSpace(store, http, account, keptSpaceId);
+  const pulled = await pull(account, keptSpaceId);
   if (!pulled.ok) {
     return pulled;
   }

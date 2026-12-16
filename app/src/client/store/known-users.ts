@@ -22,7 +22,8 @@ export type PinKnownUserInput = {
   serverOrigin: string;
   userId: string;
   username: string;
-  displayName: string;
+  /** Left out where only a membership log names the User, so it keeps a Display name `GET /people` gave. */
+  displayName?: string;
   signingKey: SigningPublicKey;
   encryptionKey: EncryptionPublicKey;
   now?: number;
@@ -54,14 +55,12 @@ export function createKnownUsersStore(driver: SqlDriver): KnownUsersStore {
           ) {
             return { ok: false, reason: "key-mismatch" };
           }
+          const displayName = input.displayName ?? existing.displayName;
           await tx.execute(
             `update known_users set username = ?, display_name = ? where server_origin = ? and user_id = ?`,
-            [input.username, input.displayName, input.serverOrigin, input.userId],
+            [input.username, displayName, input.serverOrigin, input.userId],
           );
-          return {
-            ok: true,
-            user: { ...existing, username: input.username, displayName: input.displayName },
-          };
+          return { ok: true, user: { ...existing, username: input.username, displayName } };
         }
 
         await tx.execute(
@@ -72,7 +71,7 @@ export function createKnownUsersStore(driver: SqlDriver): KnownUsersStore {
             input.serverOrigin,
             input.userId,
             input.username,
-            input.displayName,
+            input.displayName ?? "",
             input.signingKey,
             input.encryptionKey,
             now,
@@ -84,7 +83,7 @@ export function createKnownUsersStore(driver: SqlDriver): KnownUsersStore {
             serverOrigin: input.serverOrigin,
             userId: input.userId,
             username: input.username,
-            displayName: input.displayName,
+            displayName: input.displayName ?? "",
             signingKey: input.signingKey,
             encryptionKey: input.encryptionKey,
             pinnedAt: now,

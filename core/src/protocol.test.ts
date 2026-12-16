@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { encodeBase64 } from "./bytes";
 import {
   PROTOCOL_HEADER,
   PROTOCOL_VERSION,
@@ -228,8 +229,8 @@ describe("response and refusal parsers", () => {
       displayName: "Sam",
       role: "user",
       disabled: false,
-      signingKey: "AAAA",
-      encryptionKey: "BBBB",
+      signingKey: encodeBase64(new Uint8Array(32).fill(1)),
+      encryptionKey: encodeBase64(new Uint8Array(32).fill(2)),
     };
     const people = {
       state: "user",
@@ -246,6 +247,12 @@ describe("response and refusal parsers", () => {
     expect(parsePeopleAnswer({ ...people, users: [{ ...person, id: "sam" }] })).toBeUndefined();
     expect(parsePeopleAnswer({ ...people, users: [{ ...person, disabled: "no" }] })).toBeUndefined();
     expect(parsePeopleAnswer({ ...people, deleted: [{ username: "kim" }] })).toBeUndefined();
+    // A grant names a User by these keys, so each must be a 32-byte base64 key.
+    const short = encodeBase64(new Uint8Array(31));
+    for (const bad of [short, "not base64!", "", 7]) {
+      expect(parsePeopleAnswer({ ...people, users: [{ ...person, signingKey: bad }] })).toBeUndefined();
+      expect(parsePeopleAnswer({ ...people, users: [{ ...person, encryptionKey: bad }] })).toBeUndefined();
+    }
     expect(parsePeopleAnswer({ ...people, state: "admin" })).toBeUndefined();
 
     expect(parseMembershipAnswer({ numbers: [2, 3] })).toEqual({ numbers: [2, 3] });

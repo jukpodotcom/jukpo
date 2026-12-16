@@ -15,6 +15,7 @@ import { dropNoteTagsTx, listSpaceTags, storeNoteTagsTx } from "./note-tags";
 import { dropNoteReferencesTx, storeNoteReferencesTx, type ReferenceChanges } from "./note-references";
 import { dropNoteTasksTx, listSpaceTasks, reindexTaskLinksTx, storeNoteTasksTx, type StoredTask } from "./note-tasks";
 import { enqueueChangeTx } from "./outbox";
+import type { ErasedNoteFallback } from "./refused-edits";
 import { forgetPageTx, indexPageTx } from "./search";
 import { boolCol, nullableBytesCol, nullableNumberCol, nullableStringCol, numberCol, stringCol } from "./schema";
 import {
@@ -71,7 +72,12 @@ export type NotesStore = {
   /** Distinct tags across live Pages in the Space (frontmatter + inline), ordered by total uses. */
   tags(spaceId: string, excludeNoteId?: string): Promise<string[]>;
   /** Most recently updated Pages across all Spaces held by `accountIds`, deduplicated per Page. */
-  recentAcrossSpaces(accountIds: readonly string[], limit: number, filter?: RecentPageFilter): Promise<RecentPage[]>;
+  recentAcrossSpaces(
+    accountIds: readonly string[],
+    limit: number,
+    filter?: RecentPageFilter,
+    excludedSpaceIds?: readonly string[],
+  ): Promise<RecentPage[]>;
   saveLocalUpdate(
     accountId: string,
     spaceId: string,
@@ -92,6 +98,7 @@ export type NotesStore = {
     update: Uint8Array,
     now?: number,
     authorId?: string,
+    erasedFallbacks?: ReadonlyMap<string, ErasedNoteFallback>,
   ): Promise<{ newlyErased: string[]; unreferencedAttachments: string[] }>;
   listTrash(spaceId: string): Promise<TrashListingItem[]>;
   previewErase(spaceId: string, edit: TrashErasure): Promise<ErasePlan | undefined>;
@@ -206,16 +213,18 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
       return listSpaceTags(driver, spaceId, excludeNoteId);
     },
 
-    async recentAcrossSpaces(accountIds, limit, filter = "all") {
+    async recentAcrossSpaces(accountIds, limit, filter = "all", excludedSpaceIds = []) {
       if (accountIds.length === 0 || limit <= 0) return [];
       const placeholders = accountIds.map(() => "?").join(", ");
+      const excludedClause =
+        excludedSpaceIds.length > 0 ? `and n.space_id not in (${excludedSpaceIds.map(() => "?").join(", ")})` : "";
       const editorClause =
         filter === "you"
           ? `and n.last_edited_by is not null and exists (
                select 1 from account_spaces asp
                join accounts a on a.id = asp.account_id
                where asp.space_id = n.space_id
-                 and asp.removed_at is null
+                 and asp.access != 'lost'
                  and asp.account_id in (${placeholders})
                  and a.user_id = n.last_edited_by
              )`
@@ -224,7 +233,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
                  select 1 from account_spaces asp
                  join accounts a on a.id = asp.account_id
                  where asp.space_id = n.space_id
-                   and asp.removed_at is null
+                   and asp.access != 'lost'
                    and asp.account_id in (${placeholders})
                    and a.user_id = n.last_edited_by
                )`
@@ -232,6 +241,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
       const params: (string | number)[] = [
         ...accountIds,
         ...accountIds,
+        ...excludedSpaceIds,
         ...(filter === "all" ? [] : accountIds),
         ...accountIds,
         limit,
@@ -266,7 +276,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
                  from account_spaces asp
                  join accounts acc on acc.id = asp.account_id
                  where asp.space_id = n.space_id
-                   and asp.removed_at is null
+                   and asp.access != 'lost'
                    and asp.account_id in (${placeholders})
                    and acc.user_id = n.last_edited_by
                  order by asp.account_id asc
@@ -277,7 +287,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
                  from account_spaces asp
                  join accounts acc on acc.id = asp.account_id
                  where asp.space_id = n.space_id
-                   and asp.removed_at is null
+                   and asp.access != 'lost'
                    and asp.account_id in (${placeholders})
                  order by asp.account_id asc
                  limit 1
@@ -286,11 +296,12 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
            from notes n
            where n.deleted_at is null
              and n.erased = 0
+             ${excludedClause}
              ${editorClause}
              and exists (
                select 1 from account_spaces asp
                where asp.space_id = n.space_id
-                 and asp.removed_at is null
+                 and asp.access != 'lost'
                  and asp.account_id in (${placeholders})
              )
            order by n.updated_at desc, n.space_id asc, n.id asc
@@ -461,9 +472,9 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
       });
     },
 
-    async applyRemoteTreeUpdate(spaceId, update, now = Date.now(), authorId) {
+    async applyRemoteTreeUpdate(spaceId, update, now = Date.now(), authorId, erasedFallbacks) {
       const { newlyErased, unreferencedAttachments } = await driver.transaction((tx) =>
-        applyRemoteTreeUpdateTx(tx, spaceId, update, now, authorId),
+        applyRemoteTreeUpdateTx(tx, spaceId, update, now, authorId, erasedFallbacks),
       );
       return { newlyErased, unreferencedAttachments };
     },

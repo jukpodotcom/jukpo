@@ -8,7 +8,7 @@ import type { AttachmentStore } from "../ports";
 import type { PendingUpload, StoredAttachment, Store } from "../store";
 import type { SyncHttp, SyncHttpResult } from "./http";
 import { loadSpaceKeys, type SyncAccountContext } from "./keys";
-import { pullSpace, type PullResult } from "./puller";
+import type { PullResult, PullSpaceFn } from "./puller";
 
 export type UploadResult = { ok: true; uploaded: number } | { ok: false; refusal?: RefusalCode; status: number };
 
@@ -33,7 +33,10 @@ export type FileLane = {
 };
 
 export type FileLaneCallbacks = {
+  pullSpace: PullSpaceFn;
   onSpaceUpdated?: (accountId: string, spaceId: string) => void;
+  /** The Server refused the Account's uploads to the Space because it became a Reader or lost the Space (N13). */
+  onRefused?: (accountId: string, spaceId: string, refusal: "read-only" | "not-a-member") => Promise<void> | void;
   onNoteUpdated?: (accountId: string, spaceId: string, noteId: string, update: Uint8Array) => void;
   onError?: (accountId: string, spaceId: string, error: unknown) => void;
 };
@@ -44,6 +47,8 @@ type UploadFailure = Extract<UploadResult, { ok: false }>;
 type AttachmentUpload = { kind: "uploaded" } | { kind: "refused" | "stopped"; failure: UploadFailure };
 
 const cancelled = { ok: false, status: 0 } as const;
+/** Rotations an upload follows before giving up for this run, re-sealing under the newest key each time (N12). */
+const maxKeyRetries = 3;
 const uploaded: AttachmentUpload = { kind: "uploaded" };
 const stoppedByCancel: AttachmentUpload = { kind: "stopped", failure: cancelled };
 
@@ -57,7 +62,7 @@ export function createFileLane(
   store: Store,
   files: AttachmentStore,
   http: Pick<SyncHttp, "getRecords" | "getAttachment" | "putAttachment">,
-  callbacks: FileLaneCallbacks = {},
+  callbacks: FileLaneCallbacks,
 ): FileLane {
   const uploads = new Map<string, Promise<UploadResult>>();
   const dirtyUploads = new Set<string>();
@@ -73,7 +78,7 @@ export function createFileLane(
   };
 
   async function pullUpdates(account: SyncAccountContext, spaceId: string, signal: AbortSignal): Promise<PullResult> {
-    const pulled = await pullSpace(store, http, account, spaceId, {
+    const pulled = await callbacks.pullSpace(account, spaceId, {
       shouldStop: () => signal.aborted,
       onNoteUpdated: (noteId, update) => callbacks.onNoteUpdated?.(account.accountId, spaceId, noteId, update),
     });
@@ -101,7 +106,7 @@ export function createFileLane(
     data: Uint8Array,
     signal: AbortSignal,
   ): Promise<AttachmentUpload> {
-    let retriedOldKey = false;
+    let keyRetries = 0;
     for (;;) {
       const keyState = await loadSpaceKeys(store, account, spaceId);
       if (signal.aborted) return stoppedByCancel;
@@ -137,8 +142,8 @@ export function createFileLane(
         await store.attachments.markUploaded(spaceId, pending.id, res.data.number);
         return signal.aborted ? stoppedByCancel : uploaded;
       }
-      if (res.refusal === "old-key" && !retriedOldKey && (await pullUpdates(account, spaceId, signal)).ok) {
-        retriedOldKey = true;
+      if (res.refusal === "old-key" && keyRetries < maxKeyRetries && (await pullUpdates(account, spaceId, signal)).ok) {
+        keyRetries++;
         continue;
       }
       if (signal.aborted) return stoppedByCancel;
@@ -162,6 +167,9 @@ export function createFileLane(
       const pending = await store.attachments.listPendingUploads(account.accountId, spaceId);
       const next = pending.find((upload) => !refused.has(upload.id));
       if (next === undefined) return { ok: true, uploaded: count };
+      // Uploads the Server refused, or a Space it holds, wait for the User or Undo rather than being sent again.
+      const hold = await store.spaces.getForAccount(account.accountId, spaceId);
+      if (hold === undefined || hold.access !== "live" || hold.refusal !== null) return { ok: true, uploaded: count };
       const data = await files.read(spaceId, next.id);
       if (signal.aborted) return cancelled;
       if (data === undefined) {
@@ -170,7 +178,13 @@ export function createFileLane(
         continue;
       }
       const outcome = await uploadOne(account, spaceId, next, data, signal);
-      if (outcome.kind === "stopped") return outcome.failure;
+      if (outcome.kind === "stopped") {
+        const { refusal } = outcome.failure;
+        if (refusal === "read-only" || refusal === "not-a-member") {
+          await callbacks.onRefused?.(account.accountId, spaceId, refusal);
+        }
+        return outcome.failure;
+      }
       if (outcome.kind === "refused") {
         refused.add(next.id);
         const reason = outcome.failure.refusal ?? `status ${outcome.failure.status}`;

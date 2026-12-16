@@ -9,6 +9,22 @@ export function mergeDocumentUpdates(updates: readonly Uint8Array[]): Uint8Array
   return Y.mergeUpdates([...updates]);
 }
 
+/**
+ * Whether applying `update` onto `baseState` leaves Yjs structs or deletes waiting on missing causal dependencies,
+ * such as an edit made on top of another Account's dropped refused edits.
+ */
+export function hasUnappliedDependencies(baseState: Uint8Array, update: Uint8Array): boolean {
+  const doc = new Y.Doc();
+  try {
+    if (baseState.length > 0) Y.applyUpdate(doc, baseState);
+    Y.applyUpdate(doc, update);
+    const pending = doc.store.pendingStructs;
+    return (pending !== null && pending.missing.size > 0) || doc.store.pendingDs !== null;
+  } finally {
+    doc.destroy();
+  }
+}
+
 /** Block types that link to another Note via a string `note` attribute. */
 export const noteLinkTypes = { block: "noteLink", mention: "noteMention" } as const;
 

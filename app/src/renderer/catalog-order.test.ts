@@ -14,6 +14,11 @@ const space = (id: string, name: string): SpaceSummary => ({
   noteCount: 0,
   createdAt: 100,
   updatedAt: 100,
+  shared: false,
+  locked: false,
+  held: false,
+  refusal: null,
+  hasRefusedEdits: false,
 });
 
 const entry = (accountId: string, serverName: string): AccountCatalog => ({

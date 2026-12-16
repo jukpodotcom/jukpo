@@ -58,6 +58,12 @@ async function makeHarness() {
       stopped.push(accountId);
     }),
     stopAll: vi.fn(() => {}),
+    listPeople: vi.fn(async () => []),
+    updateMembers: vi.fn(async () => ({ missing: [] })),
+    handOverSpace: vi.fn(async () => {}),
+    leaveSpace: vi.fn(async () => {}),
+    deleteSpace: vi.fn(async () => {}),
+    dropRefusedEdits: vi.fn(async () => {}),
   };
 
   const events: WorkspaceEvent[] = [];

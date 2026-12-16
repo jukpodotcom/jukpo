@@ -1,17 +1,21 @@
-// Debounced (250 ms) outbox pusher: drains pending CRDT edits without stranding concurrent updates,
-// handles old-key, and triggers checkpoints.
+// Debounced (250 ms) outbox pusher: drains pending CRDT edits without stranding concurrent updates, re-seals them
+// under a rotated key (N12), sets aside edits the Server refuses (N13), and triggers checkpoints.
 import type { RefusalCode } from "@jukpo/core";
 import { recordToWire, sealRecord, type WireRecord } from "@jukpo/core/record";
 import type { AttachmentFile, Store } from "../store";
 import { sendCheckpoints } from "./checkpoint";
 import type { SyncHttp } from "./http";
 import { loadSpaceKeys, type SyncAccountContext } from "./keys";
-import { pullSpace } from "./puller";
+import type { PullSpaceFn } from "./puller";
 
 export const PUSH_DEBOUNCE_MS = 250;
 
+/** Rotations a push follows before giving up for this run; each re-seals the outbox under the newest key (N12). */
+const maxKeyRetries = 3;
+
 export type PushResult =
-  { ok: true; pushed: number; checkpointsSent: number } | { ok: false; refusal?: RefusalCode; status: number };
+  | { ok: true; pushed: number; checkpointsSent: number }
+  | { ok: false; refusal?: RefusalCode; status: number; waiting?: true };
 
 export type OutboxPusher = {
   schedule(account: SyncAccountContext, spaceId: string): void;
@@ -21,13 +25,18 @@ export type OutboxPusher = {
 };
 
 type PusherCallbacks = {
+  pullSpace: PullSpaceFn;
   onSpaceUpdated?: (accountId: string, spaceId: string) => void;
+  /** Called after pending records are acknowledged so another Account waiting on the same document can push. */
+  onPushed?: (accountId: string, spaceId: string) => void;
+  /** The Server refused the Account's writes to the Space because it became a Reader or lost the Space (N13). */
+  onRefused?: (accountId: string, spaceId: string, refusal: "read-only" | "not-a-member") => Promise<void> | void;
   onNoteUpdated?: (accountId: string, spaceId: string, noteId: string, update: Uint8Array) => void;
   onAttachmentsRemoved?: (files: readonly AttachmentFile[]) => Promise<void> | void;
   onError?: (accountId: string, spaceId: string, error: unknown) => void;
 };
 
-export function createOutboxPusher(store: Store, http: SyncHttp, callbacks: PusherCallbacks = {}): OutboxPusher {
+export function createOutboxPusher(store: Store, http: SyncHttp, callbacks: PusherCallbacks): OutboxPusher {
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const inFlight = new Map<string, Promise<PushResult>>();
   const dirty = new Set<string>();
@@ -142,20 +151,31 @@ async function drainOutbox(
   http: SyncHttp,
   account: SyncAccountContext,
   spaceId: string,
-  { onSpaceUpdated, onNoteUpdated, onAttachmentsRemoved }: PusherCallbacks,
+  callbacks: PusherCallbacks,
 ): Promise<PushResult> {
+  const { pullSpace: pull, onSpaceUpdated, onPushed, onNoteUpdated, onAttachmentsRemoved, onRefused } = callbacks;
+  // Edits the Server refused, or a Space it holds, wait for the User or Undo rather than being sent again.
+  const hold = await store.spaces.getForAccount(account.accountId, spaceId);
+  if (hold === undefined || hold.access !== "live" || hold.refusal !== null) {
+    return { ok: true, pushed: 0, checkpointsSent: 0 };
+  }
   const pullOptions = {
     onNoteUpdated: (noteId: string, update: Uint8Array) => onNoteUpdated?.(account.accountId, spaceId, noteId, update),
     ...(onAttachmentsRemoved ? { onAttachmentsRemoved } : {}),
   };
   let totalPushed = 0;
   let totalCheckpoints = 0;
-  let retriedOldKey = false;
+  let keyRetries = 0;
   let retriedErased = false;
 
   for (;;) {
-    const pending = await store.outbox.listPending(account.accountId, spaceId);
-    if (pending.length === 0) return { ok: true, pushed: totalPushed, checkpointsSent: totalCheckpoints };
+    const pending = await store.outbox.listSendable(account.accountId, spaceId);
+    if (pending.length === 0) {
+      if ((await store.outbox.countPending(account.accountId, spaceId)) > 0) {
+        return { ok: false, status: 0, waiting: true };
+      }
+      return { ok: true, pushed: totalPushed, checkpointsSent: totalCheckpoints };
+    }
 
     const keyState = await loadSpaceKeys(store, account, spaceId);
     if (!keyState) return { ok: false, status: 409 };
@@ -181,9 +201,9 @@ async function drainOutbox(
 
     const res = await http.postRecords(account.serverOrigin, account.token, spaceId, wireRecords);
     if (!res.ok) {
-      if (res.refusal === "old-key" && !retriedOldKey) {
-        retriedOldKey = true;
-        const pulled = await pullSpace(store, http, account, spaceId, pullOptions);
+      if (res.refusal === "old-key" && keyRetries < maxKeyRetries) {
+        keyRetries++;
+        const pulled = await pull(account, spaceId, pullOptions);
         if (pulled.ok) {
           if (pulled.applied > 0) onSpaceUpdated?.(account.accountId, spaceId);
           continue;
@@ -192,26 +212,30 @@ async function drainOutbox(
       }
       if (res.refusal === "erased" && !retriedErased) {
         retriedErased = true;
-        const pulled = await pullSpace(store, http, account, spaceId, pullOptions);
+        const pulled = await pull(account, spaceId, pullOptions);
         if (pulled.ok) {
           const dropped = await store.notes.dropErasedOutbox(account.accountId, spaceId);
           if (pulled.applied > 0 || dropped > 0) onSpaceUpdated?.(account.accountId, spaceId);
-          const remaining = await store.outbox.listPending(account.accountId, spaceId);
+          const remaining = await store.outbox.listSendable(account.accountId, spaceId);
           const remainingIds = new Set(remaining.map((item) => item.id));
           if (pending.some((item) => !remainingIds.has(item.id))) continue;
         }
         return { ok: false, status: res.status, refusal: "erased" };
       }
+      if (res.refusal === "read-only" || res.refusal === "not-a-member") {
+        await onRefused?.(account.accountId, spaceId, res.refusal);
+      }
       return { ok: false, status: res.status, ...(res.refusal ? { refusal: res.refusal } : {}) };
     }
 
-    retriedOldKey = false;
+    keyRetries = 0;
     retriedErased = false;
     await store.outbox.acknowledge(pending.map((item) => item.id));
+    onPushed?.(account.accountId, spaceId);
     totalPushed += pending.length;
 
     if (res.data.checkpoints.length > 0) {
-      const pulled = await pullSpace(store, http, account, spaceId, pullOptions);
+      const pulled = await pull(account, spaceId, pullOptions);
       if (pulled.ok) {
         if (pulled.applied > 0) onSpaceUpdated?.(account.accountId, spaceId);
         totalCheckpoints += await sendCheckpoints(store, http, account, spaceId, res.data.checkpoints);

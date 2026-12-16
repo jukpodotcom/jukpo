@@ -1,6 +1,7 @@
 // Local Account metadata persistence (server identity, display name, sync timestamps, deletion lease).
 import type { SqlDriver, SqlRow } from "../ports";
 import { toAttachmentFile, type DroppedFiles } from "./attachments";
+import { prepareSharedRevertTx } from "./refused-edits";
 import { nullableNumberCol, nullableStringCol, stringCol } from "./schema";
 
 export type StoredAccountRole = "admin" | "user";
@@ -118,6 +119,15 @@ export function createAccountsStore(driver: SqlDriver): AccountsStore {
 
     async remove(id) {
       return driver.transaction(async (tx): Promise<DroppedFiles> => {
+        const sharedWithPending = await tx.query(
+          `select distinct o.space_id from outbox o
+           where o.account_id = ?
+             and exists (select 1 from account_spaces a where a.space_id = o.space_id and a.account_id != ?)`,
+          [id, id],
+        );
+        for (const row of sharedWithPending) {
+          await prepareSharedRevertTx(tx, id, stringCol(row, "space_id"));
+        }
         const pending = await tx.query(`select space_id, id from attachments where account_id = ?`, [id]);
         await tx.execute(`delete from accounts where id = ?`, [id]);
         const orphaned = await tx.query(

@@ -18,6 +18,7 @@ import {
 } from "electron";
 import {
   CLOSE_FLUSH_BUDGET_MS,
+  isMemberChanges,
   isNewAttachment,
   isNewcomer,
   isNonEmptyBytes,
@@ -126,6 +127,34 @@ function registerBridge(bridge: IpcBridge, window: BrowserWindow): void {
           parse(change, isSpaceLookChange),
         ),
       load: (spaceId) => bridge.spaces.load(parse(spaceId, isNonEmptyString)),
+      members: (spaceId) => bridge.spaces.members(parse(spaceId, isNonEmptyString)),
+      people: (accountId) => bridge.spaces.people(parse(accountId, isNonEmptyString)),
+      updateMembers: (accountId, spaceId, changes) =>
+        bridge.spaces.updateMembers(
+          parse(accountId, isNonEmptyString),
+          parse(spaceId, isNonEmptyString),
+          parse(changes, isMemberChanges),
+        ),
+      handOver: (accountId, spaceId, toUsername) =>
+        bridge.spaces.handOver(
+          parse(accountId, isNonEmptyString),
+          parse(spaceId, isNonEmptyString),
+          parse(toUsername, isValidUsername),
+        ),
+      leave: (accountId, spaceId) =>
+        bridge.spaces.leave(parse(accountId, isNonEmptyString), parse(spaceId, isNonEmptyString)),
+      remove: (accountId, spaceId) =>
+        bridge.spaces.remove(parse(accountId, isNonEmptyString), parse(spaceId, isNonEmptyString)),
+      unlockOffline: (accountId, password) =>
+        bridge.spaces.unlockOffline(parse(accountId, isNonEmptyString), parse(password, isString)),
+      refusedEdits: (accountId, spaceId) =>
+        bridge.spaces.refusedEdits(parse(accountId, isNonEmptyString), parse(spaceId, isNonEmptyString)),
+      dropRefusedEdits: (accountId, spaceId, noteId) =>
+        bridge.spaces.dropRefusedEdits(
+          parse(accountId, isNonEmptyString),
+          parse(spaceId, isNonEmptyString),
+          parse(noteId, isOptionalNonEmptyString),
+        ),
     },
     notes: {
       create: (accountId, spaceId, parentId, title) =>

@@ -1,5 +1,5 @@
 // Typed Bridge contract shared by Desktop (Electron IPC), Mobile (Capacitor in-process), and Renderer UI.
-import { hasExactKeys } from "@jukpo/core";
+import { hasExactKeys, isUsername as isUsernameText } from "@jukpo/core";
 import type { PropertyType } from "@jukpo/core/note-doc";
 import { isServerOrigin } from "./server-address";
 import { isNullableItemIcon, isSpaceColor, type SpaceColor, type SpaceLook } from "./space-look";
@@ -81,6 +81,9 @@ export type CreatedInvite = { token: string; expiresAt: number };
 
 export type SpaceRole = "owner" | "editor" | "reader";
 
+/** Why the Server refused an Account's unsent edits to a Space: it became a Reader, or lost the Space (N13). */
+export type SpaceRefusal = "read-only" | "not-a-member";
+
 export type SpaceSummary = {
   id: string;
   accountId: string;
@@ -93,7 +96,39 @@ export type SpaceSummary = {
   noteCount: number;
   createdAt: number;
   updatedAt: number;
+  /** Its roster names someone besides the Owner, so it locks after a Lease without sync (D7). */
+  shared: boolean;
+  /** Locked until a sync or the Account's Password unlocks it (D7). */
+  locked: boolean;
+  /** The Server holds it for its deleted Owner, so it is read-only until Undo or the Lease ends (D4). */
+  held: boolean;
+  /** Set while the Account has refused edits to export or drop; a `not-a-member` Space is no longer theirs. */
+  refusal: SpaceRefusal | null;
+  hasRefusedEdits: boolean;
 };
+
+/** A Member of a Space as its member list shows them (M11). */
+export type SpaceMember = { userId: string; username: string; displayName: string; role: SpaceRole };
+
+/** A User on the Server the Owner can grant a Space to (U21). */
+export type ShareablePerson = { id: string; username: string; displayName: string };
+
+/** One change an Owner makes to a Space's Members, naming each User by username. */
+export type MemberChange =
+  | { kind: "grant"; username: string; role: "editor" | "reader" }
+  | { kind: "role"; username: string; role: "editor" | "reader" }
+  | { kind: "remove"; username: string };
+
+/** The usernames a grant could not name because the Server no longer has them (M22); the other changes saved. */
+export type MemberUpdateResult = { missing: string[] };
+
+export type RefusedEditReason = SpaceRefusal | "erased" | "reverted";
+
+/** A Page whose unsent edits the Server refused, with its last local state to export (N13). */
+export type RefusedNoteEdit = { noteId: string; title: string; state: Uint8Array; reason: RefusedEditReason };
+
+/** What dropping refused edits would lose: Pages, and changes to the Space's tree, name, or Look. */
+export type RefusedEdits = { refusal: SpaceRefusal | null; notes: RefusedNoteEdit[]; hasSpaceChanges: boolean };
 
 export type ConnectionState =
   "connected" | "connecting" | "offline" | "unauthorized" | "app-too-old" | "server-too-old" | "disabled" | "deleted";
@@ -239,6 +274,23 @@ export type SpacesBridge = {
   create(accountId: string, name: string, look?: Partial<SpaceLook>): Promise<SpaceSummary>;
   updateLook(accountId: string, spaceId: string, change: SpaceLookChange): Promise<void>;
   load(spaceId: string): Promise<SpaceContents>;
+  /** The Space's Owner and Members with their roles and current Display names (M11). */
+  members(spaceId: string): Promise<SpaceMember[]>;
+  /** The Users the Account can grant Spaces to, refreshed from the Server. */
+  people(accountId: string): Promise<ShareablePerson[]>;
+  /** As the Space's Owner, grants, recasts, and removes Members, rotating the key when anyone leaves (M5 to M13). */
+  updateMembers(accountId: string, spaceId: string, changes: readonly MemberChange[]): Promise<MemberUpdateResult>;
+  /** As the Space's Owner, hands it to a current Member and leaves it (M16). */
+  handOver(accountId: string, spaceId: string, toUsername: string): Promise<void>;
+  /** Leaves a Space the Account does not own (M15). */
+  leave(accountId: string, spaceId: string): Promise<void>;
+  /** As the Space's Owner, deletes it for every Member (D1). */
+  remove(accountId: string, spaceId: string): Promise<void>;
+  /** Opens the Account's Spaces the Lease locked, checking the Password on this Device alone (D7). */
+  unlockOffline(accountId: string, password: string): Promise<boolean>;
+  refusedEdits(accountId: string, spaceId: string): Promise<RefusedEdits>;
+  /** Drops refused edits, or one erased Page's, and reverts to the Server's state (N13). */
+  dropRefusedEdits(accountId: string, spaceId: string, noteId?: string): Promise<void>;
 };
 
 /** A Page's content: creating it, opening its Yjs state, and saving local edits. */
@@ -454,6 +506,25 @@ export function isOptionalSpaceLook(value: unknown): value is Partial<SpaceLook>
   if (icon !== undefined && !isNullableItemIcon(icon)) return false;
   return true;
 }
+
+const maxMemberChanges = 500;
+
+export function isMemberChanges(value: unknown): value is MemberChange[] {
+  return Array.isArray(value) && value.length <= maxMemberChanges && value.every(isMemberChange);
+}
+
+function isMemberChange(value: unknown): value is MemberChange {
+  const role = (candidate: object) => {
+    const named = Reflect.get(candidate, "role");
+    return named === "editor" || named === "reader";
+  };
+  const kind = typeof value === "object" && value !== null ? Reflect.get(value, "kind") : undefined;
+  if (kind === "remove") return hasExactKeys(value, ["kind", "username"]) && isUsername(Reflect.get(value, "username"));
+  if (kind !== "grant" && kind !== "role") return false;
+  return hasExactKeys(value, ["kind", "username", "role"]) && isUsername(Reflect.get(value, "username")) && role(value);
+}
+
+const isUsername = (value: unknown): value is string => typeof value === "string" && isUsernameText(value);
 
 export function isNewAttachment(value: unknown): value is NewAttachment {
   if (!hasExactKeys(value, ["name", "mime", "data"])) return false;
