@@ -63,7 +63,7 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **A1** Only Admins can rename the Server (`POST /server/name`), create and revoke Invites, and make, remove, disable, enable, delete, and restore Users (`POST /users/{username}/{change}`). Anyone else is refused with `not-admin`. Each change answers with `GET /people`'s view.
 - **A3** The Server refuses an Admin's change to their own User with `own-user`.
 - **A4** Changes to Users and to the Server's name take turns under a lock on the server row and read the acting Admin after taking it, so the Server always keeps at least one enabled Admin.
-- **A5** A disabled User is omitted from other Users' `GET /people` and cannot be granted (`M7`). They stay a Member and Owner of their Spaces, which keep working for other Members.
+- **A5** A disabled User is omitted from non-Admins' `GET /people` and cannot be granted (`M7`). They stay a Member and Owner of their Spaces, which keep working for other Members.
 - **A6** Deleting a User keeps their record (ID, keys, role, disabled state, and Display name) for one Lease, counted from the deletion.
 - **A7** During the Lease, the Server holds the deleted User's username (`U4`), treats them as unknown on login and reset (`U8`), and refuses to grant them Spaces (`M7`).
 - **A8** Deleting a User takes them out of every Space at once. A shared Space they owned passes to the successor its log names (`M17`), or stays without an Owner if that successor has left (`M23`). A Space nobody else is in is deleted with them (`D4`).
@@ -74,7 +74,7 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **A13** A Space deleted with its only Member returns only when that User, restored, sends its opening entry again with a new key (`PUT /spaces/{id}`); its log numbers on from where it stopped, and the Server refuses a record sealed under the old key 1 with `old-key`. The Server refuses anyone else with `not-a-member`, and the User's Devices learn of the loss from `GET /spaces` (`D6`).
 - **A14** When a deleted User's 7-day Lease expires, a periodic background sweeper erases the User record and prunes expired rate-limit entries. If a new User claims the username before the sweeper ticks, `POST /join` reclaims it atomically and assigns a new User ID.
 - **A15** `GET /people` lists deleted Users still within their Lease, with their undo deadlines, to Admins only.
-- **A16** The Server refuses every request from a disabled User's Devices with `disabled`, and disabling a User closes their open `GET /events` streams.
+- **A16** The Server refuses every request from a disabled User's Devices with `disabled`, and disabling or deleting a User closes their open `GET /events` streams.
 
 ## Invites
 
@@ -91,11 +91,11 @@ Rules are added to this contract in the slice that implements and tests them, so
 ## Spaces and single-user records
 
 - **M1** A Space belongs to one Server and has one key, one history, one Owner, and one membership log.
-- **M2** Any non-deleted User can create a Space (`PUT /spaces/{id}`) at any time. Creating a Space the sender already belongs to is idempotent (`204`), while claiming another User's Space fails with `not-a-member`.
+- **M2** Any non-deleted User can create a Space (`PUT /spaces/{id}`) at any time. Resending the opening entry of a Space the sender already belongs to is idempotent (`204`), a different one fails with `outdated`, and claiming another User's Space fails with `not-a-member`.
 - **M3** The User who creates a Space signs its opening membership entry naming themselves Owner with their Server-held public keys.
 - **M4** `GET /spaces` lists the Spaces in which the User is a current Member, along with `serverName`, `history`, the IDs of the Users the Server lets in, `ownerGone` (`M23`), the Spaces the User lost (`D6`), and `deletedUntil` (for deleted Users within their Lease, per `A10`).
 - **M5** Only a Space's Owner sends its membership changes (`POST /spaces/{id}/membership`) and deletes it. The Server refuses anyone else in the Space with `not-owner`, and anyone outside it with `not-a-member`.
-- **M6** A Member role is Editor or Reader. The Owner is stored separately, so every Space has at most one Owner.
+- **M6** A Member role is Editor or Reader. The Server lets in at most one Owner per Space.
 - **M7** An Owner can grant only Users the Server has, neither deleted nor disabled, under the username and public keys it holds for them; the Server refuses any other grant with `unknown-user`. It refuses role changes and hand-overs naming someone it no longer lets in with `outdated`.
 - **M8** The Server checks each entry against the Space's stored membership head with the shared rules in `core/` (signature, signer, hash chain, keys), numbers it in the Space log (`N15`), and refuses an entry that does not follow the head with `outdated` and any other invalid entry with `bad-request`.
 - **M9** `POST /spaces/{id}/membership` takes a batch of entries, numbered all or none. An entry the log already holds answers with its number, so a Device can resend a batch safely.
@@ -129,7 +129,7 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **D3** A deleted Space's ID is never reused (`N14`); opening it again is refused with `not-a-member`, except under `A13`.
 - **D4** When an Admin deletes the last Member a Space still lets in, whatever their role, the Server deletes the Space with them; so it does when that Member leaves a Space without an Owner (`M23`).
 - **D5** The Server refuses leave or delete requests for a Space already deleted with `not-a-member`.
-- **D6** `GET /spaces` lists every Space the User lost and why: `removed`, `left`, `handed-over`, `deleted`, or `deleted-with-user`. Each loss also reaches their connected Devices as a Space event with `members: true`.
+- **D6** `GET /spaces` lists every Space the User lost and why: `removed`, `left`, `handed-over`, `deleted`, or `deleted-with-user`. Each loss also reaches their connected Devices as a Space event with `members: true`, except a deleted User's, whose streams end (`A16`).
 
 ## Attachments
 

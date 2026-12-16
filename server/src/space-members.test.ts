@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { newUserKeys } from "@jukpo/core";
-import { entryToWire, writeOpenEntry } from "@jukpo/core/membership";
+import { entryToWire, writeOpenEntry, type UnverifiedMembershipEntry } from "@jukpo/core/membership";
 import { nameDocument, recordToWire, sealRecord, treeDocument } from "@jukpo/core/record";
 import { describe, expect } from "vitest";
 import { test } from "./test-app";
@@ -274,14 +274,16 @@ describe("deleting a User from their Spaces", () => {
 
     expect((await post(server, `/users/${alex.username}/delete`, admin)).status).toBe(200);
     expect((await spacesOf(server, alex)).lost).toEqual([{ id: space.id, reason: "deleted-with-user" }]);
-    const putBack = async (by: typeof alex) => {
-      const { entry } = await writeOpenEntry(space.id, by);
+    const put = async (by: typeof alex, entry: UnverifiedMembershipEntry) => {
       const body = { entry: entryToWire(entry) };
       return (await server.request(`/spaces/${space.id}`, { method: "PUT", token: by.token, body })).status;
     };
-    expect(await putBack(sam)).toBe(403);
+    expect(await put(sam, (await writeOpenEntry(space.id, sam)).entry)).toBe(403);
     expect((await post(server, `/users/${alex.username}/restore`, admin)).status).toBe(200);
-    expect(await putBack(alex)).toBe(204);
+    const [laptop, phone] = [await writeOpenEntry(space.id, alex), await writeOpenEntry(space.id, alex)];
+    expect(await put(alex, laptop.entry)).toBe(204);
+    expect(await put(alex, laptop.entry)).toBe(204);
+    expect(await put(alex, phone.entry)).toBe(409);
     const listed = await spacesOf(server, alex);
     expect(listed.spaces.map(({ id, latest }) => ({ id, latest }))).toEqual([{ id: space.id, latest: 3 }]);
     expect(listed.lost).toEqual([]);

@@ -134,8 +134,13 @@ export async function openSpace(
   await tx`insert into spaces (id, created_at) values (${space}, ${at}) on conflict do nothing`;
   const [log] = await tx<{ latest: string }[]>`select latest from spaces where id = ${space} for update`;
   if (!log) throw new Error(`Space ${space} missing after insert`);
-  const [held] = await tx`select from members where space_id = ${space} and user_id = ${sender.id}`;
-  if (held) return "held";
+  const [member] = await tx`select from members where space_id = ${space} and user_id = ${sender.id}`;
+  if (member) {
+    // Only a resend of the same entry is held; a second Device's own put-back carries a key nobody else has (A13).
+    await headOf(tx, space);
+    const [held] = await tx`select from membership where space_id = ${space} and hash = ${entry.hash}`;
+    return held ? "held" : "outdated";
+  }
   const [lost] = await tx<{ reason: LostReason }[]>`
     select reason from lost_spaces where space_id = ${space} and user_id = ${sender.id}`;
   const latest = Number(log.latest);

@@ -344,6 +344,20 @@ describe("GET /events (N18, U20)", () => {
     expect(await events.next()).toBeUndefined();
   });
 
+  test("tells every Member of a deleted Space it is gone, at the number it stopped at (D1, D6)", async ({ server }) => {
+    const alex = await members.setupAdmin(server);
+    const sam = await members.joinUser(server, alex, "sam");
+    const opened = await members.openTestSpace(server, alex);
+    const grant = { type: "grant", member: members.memberOf(sam), role: "reader" } as const;
+    const space = await members.change(server, opened, alex, grant);
+    const events = await openEvents(server, sam.token);
+
+    expect((await server.request(`/spaces/${space.id}`, { method: "DELETE", token: alex.token })).status).toBe(204);
+    const event = { space: space.id, latest: space.number, members: true };
+    expect(parseSpaceEvent(JSON.parse((await events.next()) ?? ""))).toEqual(event);
+    await events.close();
+  });
+
   test("ends a deleted User's streams and tells the Members left of the Spaces deleting them took (A8, A16)", async ({
     server,
   }) => {
