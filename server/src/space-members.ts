@@ -150,6 +150,9 @@ export async function openSpace(
  * everyone taken out as `owner-deleted`, so Undo can let them all back in (A11, D4).
  */
 export async function takeOutDeleted(tx: ISql, user: string, at: Date): Promise<void> {
+  // A User waiting in another Owner's held Space loses it for good, as they would a live one, so Undo of either
+  // deletion never lets them back in (A11, A12).
+  await tx`update lost_spaces set reason = 'removed' where user_id = ${user} and reason = 'owner-deleted'`;
   const held = await tx<{ space_id: string }[]>`
     select space_id from members where user_id = ${user} order by space_id`;
   for (const { space_id: space } of held) {
@@ -172,7 +175,7 @@ export async function takeOutDeleted(tx: ISql, user: string, at: Date): Promise<
   }
 }
 
-/** Lets back in everyone deleting `user` took out of the Spaces they own, except Users deleted since (A11, A12). */
+/** Lets back in everyone deleting `user` took out of the Spaces they own and who is not deleted since (A11, A12). */
 export async function restoreHeld(tx: ISql, user: string): Promise<void> {
   const held = await tx<{ id: string }[]>`select id from spaces where held_for = ${user} order by id`;
   for (const { id: space } of held) {
@@ -181,8 +184,7 @@ export async function restoreHeld(tx: ISql, user: string): Promise<void> {
       select l.user_id, m.role
       from lost_spaces l
       join log_members m on m.space_id = l.space_id and m.user_id = l.user_id
-      join users u on u.id = l.user_id
-      where l.space_id = ${space} and l.reason = 'owner-deleted' and u.deleted_at is null`;
+      where l.space_id = ${space} and l.reason = 'owner-deleted'`;
     for (const { user_id: member, role } of back) {
       await tx`insert into members (space_id, user_id, role) values (${space}, ${member}, ${role})`;
       await tx`delete from lost_spaces where space_id = ${space} and user_id = ${member}`;
@@ -196,11 +198,22 @@ export async function restoreHeld(tx: ISql, user: string): Promise<void> {
   }
 }
 
-/** Deletes every Space whose Owner's Lease ran out unrestored, as if they had deleted it themselves (A14, D4). */
+/**
+ * Deletes every Space whose Owner's Lease ran out unrestored, as if they had deleted it themselves, and erases that
+ * Owner with it (A14, D4). Their row locks first, as Undo takes it, so an Undo racing the purge either wins or finds
+ * nobody to restore (A11).
+ */
 export async function purgeLapsedHolds(sql: Sql, now: Date): Promise<number> {
-  const lapsed = await sql<{ id: string }[]>`select id from spaces where held_until <= ${now} order by id`;
-  for (const { id: space } of lapsed) {
+  const lapsed = await sql<{ id: string; held_for: string | null }[]>`
+    select id, held_for from spaces where held_until <= ${now} order by id`;
+  for (const { id: space, held_for: owner } of lapsed) {
     await sql.begin(async (tx) => {
+      if (owner !== null) {
+        const [user] = await tx<
+          { deleted_at: Date | null }[]
+        >`select deleted_at from users where id = ${owner} for update`;
+        if (user && user.deleted_at === null) return;
+      }
       const [log] = await tx<{ held_until: Date | null }[]>`
         select held_until from spaces where id = ${space} for update`;
       if (!log?.held_until || log.held_until > now) return;
@@ -208,6 +221,7 @@ export async function purgeLapsedHolds(sql: Sql, now: Date): Promise<number> {
         update lost_spaces set reason = 'deleted' where space_id = ${space} and reason = 'owner-deleted'
         returning user_id`;
       await dropContent(tx, space);
+      if (owner !== null) await tx`delete from users where id = ${owner} and deleted_at is not null`;
       await announceMembers(
         tx,
         space,
@@ -235,8 +249,10 @@ async function appendEntries(
   for (const { entry, newcomer } of joining.sort((a, b) => a.newcomer.id.localeCompare(b.newcomer.id))) {
     newcomers.set(entry, await activeUserKeys(tx, newcomer));
   }
-  const [log] = await tx<{ latest: string }[]>`select latest from spaces where id = ${space} for update`;
-  if (!log) return "not-a-member";
+  const [log] = await tx<{ latest: string; held_until: Date | null }[]>`
+    select latest, held_until from spaces where id = ${space} for update`;
+  // A held Space answers nobody, not even with the number of an entry they resend (A13).
+  if (!log || log.held_until !== null) return "not-a-member";
   let role = await roleOf(tx, space, sender.id);
   let membership = await headOf(tx, space);
   if (membership === undefined) return "not-a-member";

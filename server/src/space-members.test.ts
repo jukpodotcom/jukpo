@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { newUserKeys, parseRefusal, type RefusalCode } from "@jukpo/core";
 import { entryToWire, writeOpenEntry } from "@jukpo/core/membership";
 import { describe, expect } from "vitest";
+import { purgeLapsedHolds } from "./space-members";
 import { sweepExpired } from "./sweeper";
 import { test } from "./test-app";
 import {
@@ -215,6 +216,71 @@ describe("deleting a User from their Spaces", () => {
     expect(listed.lost).toEqual([]);
     expect(await writeRecord(server, space.id, sam, space.key, 1)).toBe(5);
     expect((await change(server, space, alex, { type: "remove", user: kim.id })).number).toBe(6);
+  });
+
+  test("never lets back in a Member deleted while the Space was held, in any order of Undos (A11, A12)", async ({
+    server,
+  }) => {
+    const admin = await setupAdmin(server, "root");
+    const alex = await joinUser(server, admin, "alex");
+    const sam = await joinUser(server, admin, "sam");
+    let space = await openTestSpace(server, alex);
+    space = await change(server, space, alex, { type: "grant", member: memberOf(sam), role: "editor" });
+    const act = async (user: typeof alex, change: "delete" | "restore") =>
+      expect((await post(server, `/users/${user.username}/${change}`, admin)).status).toBe(200);
+
+    await act(alex, "delete");
+    await act(sam, "delete");
+    await act(sam, "restore");
+    await act(alex, "restore");
+    expect(await spacesOf(server, sam)).toMatchObject({ spaces: [], lost: [{ id: space.id, reason: "removed" }] });
+    await act(alex, "delete");
+    await act(alex, "restore");
+    expect(await spacesOf(server, sam)).toMatchObject({ spaces: [], lost: [{ id: space.id, reason: "removed" }] });
+    expect(await writeRecord(server, space.id, sam, space.key, 1)).toBe("not-a-member");
+  });
+
+  test.for([
+    ["Undo", 200],
+    ["purge", "unknown-user"],
+  ] as const)(
+    "settles an Undo racing the purge at the Lease's end, %s first, with one winner (A11, A14)",
+    async ([first, undo], { server, sql, connect }) => {
+      const admin = await setupAdmin(server, "root");
+      const alex = await joinUser(server, admin, "alex");
+      const sam = await joinUser(server, admin, "sam");
+      let space = await openTestSpace(server, alex);
+      space = await change(server, space, alex, { type: "grant", member: memberOf(sam), role: "editor" });
+      expect((await post(server, `/users/${alex.username}/delete`, admin)).status).toBe(200);
+      server.wait(leaseMs - 1);
+
+      const row = await holdRow(connect, "users", alex.id);
+      const inspector = connect();
+      const restore = () => post(server, `/users/${alex.username}/restore`, admin);
+      const purge = () => purgeLapsedHolds(sql, new Date(server.now().getTime() + 1));
+      const restoring = first === "Undo" ? restore() : undefined;
+      const purging = purge();
+      await lockWaiters(inspector, 1);
+      const late = restoring ?? restore();
+      await lockWaiters(inspector, 2);
+      await row.release();
+      await purging;
+      const answer = await late;
+      expect(answer.status === 200 ? 200 : answer.refusal).toBe(undo);
+      const records = await sql`select from membership where space_id = ${space.id}`;
+      expect(records.length > 0).toBe(undo === 200);
+    },
+  );
+
+  test("answers nobody about a held Space, not even with a resent entry's number (A13)", async ({ server }) => {
+    const admin = await setupAdmin(server, "root");
+    const alex = await joinUser(server, admin, "alex");
+    const sam = await joinUser(server, admin, "sam");
+    const space = await openTestSpace(server, alex);
+    const grant = await writeChange(space, alex, { type: "grant", member: memberOf(sam), role: "editor" });
+    expect(await sendEntries(server, space.id, alex, [grant.entry])).toEqual([2]);
+    expect((await post(server, `/users/${alex.username}/delete`, admin)).status).toBe(200);
+    expect(await sendEntries(server, space.id, sam, [grant.entry])).toBe("not-a-member");
   });
 
   test("deletes a held Space for good once its Owner's Lease runs out unrestored (A14, D2, D3, D4)", async ({
