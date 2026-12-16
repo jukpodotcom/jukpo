@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { newUserKeys } from "@jukpo/core";
+import { newUserKeys, parseRefusal, type RefusalCode } from "@jukpo/core";
 import { entryToWire, writeOpenEntry, type UnverifiedMembershipEntry } from "@jukpo/core/membership";
 import { nameDocument, recordToWire, sealRecord, treeDocument } from "@jukpo/core/record";
 import { describe, expect } from "vitest";
@@ -19,6 +19,11 @@ import {
   writeRecord,
   type TestSpace,
 } from "./test-members";
+
+/** A 204's status, or the refusal code of any other answer. */
+async function answerOf(res: Response): Promise<204 | RefusalCode | undefined> {
+  return res.status === 204 ? 204 : parseRefusal(await res.json())?.error;
+}
 
 describe("POST /spaces/{id}/membership", () => {
   test("numbers each change in the Space log it shares with records and lets in whom the log says (M8, N15)", async ({
@@ -160,12 +165,12 @@ describe("leaving and deleting a Space", () => {
     const sam = await joinUser(server, alex, "sam");
     let space = await openTestSpace(server, alex);
     space = await change(server, space, alex, { type: "grant", member: memberOf(sam), role: "editor" });
-    const remove = (user: typeof alex) =>
-      server.request(`/spaces/${space.id}`, { method: "DELETE", token: user.token });
+    const remove = async (user: typeof alex) =>
+      answerOf(await server.request(`/spaces/${space.id}`, { method: "DELETE", token: user.token }));
 
-    expect((await remove(sam)).status).toBe(403);
-    expect((await remove(alex)).status).toBe(204);
-    expect((await remove(alex)).status).toBe(403);
+    expect(await remove(sam)).toBe("not-owner");
+    expect(await remove(alex)).toBe(204);
+    expect(await remove(alex)).toBe("not-a-member");
     expect((await spacesOf(server, sam)).lost).toEqual([{ id: space.id, reason: "deleted" }]);
     expect((await spacesOf(server, alex)).spaces).toEqual([]);
     expect((await post(server, `/spaces/${space.id}/leave`, sam)).refusal).toBe("not-a-member");
@@ -176,7 +181,7 @@ describe("leaving and deleting a Space", () => {
       token: alex.token,
       body: { entry: entryToWire(entry) },
     });
-    expect(reopen.status).toBe(403);
+    expect(await answerOf(reopen)).toBe("not-a-member");
   });
 });
 
@@ -276,14 +281,14 @@ describe("deleting a User from their Spaces", () => {
     expect((await spacesOf(server, alex)).lost).toEqual([{ id: space.id, reason: "deleted-with-user" }]);
     const put = async (by: typeof alex, entry: UnverifiedMembershipEntry) => {
       const body = { entry: entryToWire(entry) };
-      return (await server.request(`/spaces/${space.id}`, { method: "PUT", token: by.token, body })).status;
+      return answerOf(await server.request(`/spaces/${space.id}`, { method: "PUT", token: by.token, body }));
     };
-    expect(await put(sam, (await writeOpenEntry(space.id, sam)).entry)).toBe(403);
+    expect(await put(sam, (await writeOpenEntry(space.id, sam)).entry)).toBe("not-a-member");
     expect((await post(server, `/users/${alex.username}/restore`, admin)).status).toBe(200);
     const [laptop, phone] = [await writeOpenEntry(space.id, alex), await writeOpenEntry(space.id, alex)];
     expect(await put(alex, laptop.entry)).toBe(204);
     expect(await put(alex, laptop.entry)).toBe(204);
-    expect(await put(alex, phone.entry)).toBe(409);
+    expect(await put(alex, phone.entry)).toBe("outdated");
     const listed = await spacesOf(server, alex);
     expect(listed.spaces.map(({ id, latest }) => ({ id, latest }))).toEqual([{ id: space.id, latest: 3 }]);
     expect(listed.lost).toEqual([]);
@@ -366,7 +371,7 @@ describe("deleting a User while their Spaces change", () => {
 
     expect(await writeRecord(server, space.id, kim, space.key, 1)).toBe("read-only");
     const deleted = await server.request(`/spaces/${space.id}`, { method: "DELETE", token: kim.token });
-    expect(deleted.status).toBe(403);
+    expect(await answerOf(deleted)).toBe("not-owner");
     expect((await post(server, `/spaces/${space.id}/leave`, kim)).status).toBe(204);
     expect((await spacesOf(server, bob)).spaces[0]?.ownerGone).toBe(true);
   });

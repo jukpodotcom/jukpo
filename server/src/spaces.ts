@@ -589,7 +589,7 @@ function lockOf(space: string): SpaceLock {
 
 /**
  * Locks the Space row (N15), then checks that `sender` may write to its log (N5, M23). Their role is read after the
- * lock is held, so a membership change committed while waiting judges this write, as Devices will (S4.1).
+ * lock is held, so a membership change committed while waiting judges this write, as Devices will (N15).
  */
 async function lockWritableLog(tx: ISql, space: string, sender: string): Promise<WritableLog | WriteRefusal> {
   const [log] = await tx<{ latest: string; key: number; owner_gone: boolean; reopened_at: string | null }[]>`

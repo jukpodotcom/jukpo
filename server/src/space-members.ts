@@ -113,7 +113,7 @@ export function membershipRoutes(sql: Sql, now: () => Date): Hono {
 }
 
 /**
- * Makes `space` with the opening entry its maker signed as Owner (M2, M3), answering "held" for a Space they are in.
+ * Makes `space` with the opening entry its maker signed as Owner (M2, M3); a Member's resend of it is "held" (M2).
  * A Space ID once used is refused (D3), except by the last Member it was deleted with, back after Undo (A13).
  */
 export async function openSpace(
@@ -137,9 +137,7 @@ export async function openSpace(
   const [member] = await tx`select from members where space_id = ${space} and user_id = ${sender.id}`;
   if (member) {
     // Only a resend of the same entry is held; a second Device's own put-back carries a key nobody else has (A13).
-    await headOf(tx, space);
-    const [held] = await tx`select from membership where space_id = ${space} and hash = ${entry.hash}`;
-    return held ? "held" : "outdated";
+    return (await numberOf(tx, space, entry.hash)) === undefined ? "outdated" : "held";
   }
   const [lost] = await tx<{ reason: LostReason }[]>`
     select reason from lost_spaces where space_id = ${space} and user_id = ${sender.id}`;
@@ -217,10 +215,9 @@ async function appendEntries(
   const affected: string[] = [];
   for (const entry of entries) {
     // A resent entry answers with its number even after it took its sender out, as a hand-over does (M9).
-    const [held] = await tx<{ number: string }[]>`
-      select number from membership where space_id = ${space} and hash = ${entry.hash}`;
-    if (held) {
-      numbers.push(Number(held.number));
+    const held = await numberOf(tx, space, entry.hash);
+    if (held !== undefined) {
+      numbers.push(held);
       continue;
     }
     if (role === undefined) return "not-a-member";
@@ -404,6 +401,15 @@ async function replayHead(tx: ISql, space: string): Promise<Membership | undefin
   }
   if (membership) await keepHead(tx, membership);
   return membership;
+}
+
+/** The number the log gave the entry hashing to `hash`, replaying a log kept before hashes were stored (M9). */
+async function numberOf(tx: ISql, space: string, hash: string): Promise<number | undefined> {
+  const [log] = await tx<{ head: string | null }[]>`select head from spaces where id = ${space}`;
+  if (log?.head === null) await replayHead(tx, space);
+  const [held] = await tx<{ number: string }[]>`
+    select number from membership where space_id = ${space} and hash = ${hash}`;
+  return held ? Number(held.number) : undefined;
 }
 
 /** Stores `membership` as the head its log reached, with the key every write is judged by (N12). */
