@@ -8,11 +8,15 @@ import {
   isKeyNumber,
   isUuid,
   parseEraseAnswer,
+  parseMembershipAnswer,
+  parsePeopleAnswer,
   parsePersonalAnswer,
   parseRecordsAnswer,
   parseRefusal,
   parseSpacesAnswer,
   type EraseAnswer,
+  type MembershipAnswer,
+  type PeopleAnswer,
   type PersonalAnswer,
   type RecordsAnswer,
   type RefusalCode,
@@ -33,6 +37,15 @@ export type ParsedPage = {
 
 export type SyncHttp = {
   listSpaces(origin: string, token: string): Promise<SyncHttpResult<SpacesAnswer>>;
+  getPeople(origin: string, token: string): Promise<SyncHttpResult<PeopleAnswer>>;
+  postMembership(
+    origin: string,
+    token: string,
+    spaceId: string,
+    entries: readonly WireMembershipEntry[],
+  ): Promise<SyncHttpResult<MembershipAnswer>>;
+  leaveSpace(origin: string, token: string, spaceId: string): Promise<SyncHttpResult<void>>;
+  deleteSpace(origin: string, token: string, spaceId: string): Promise<SyncHttpResult<void>>;
   putSpace(origin: string, token: string, spaceId: string, entry: WireMembershipEntry): Promise<SyncHttpResult<void>>;
   createPersonal(
     origin: string,
@@ -95,21 +108,48 @@ export function createSyncHttp(fetch: HttpClient): SyncHttp {
     return { ok: true, data: parsed };
   }
 
+  /** Sends a request the Server answers with no body (204) when it succeeds. */
+  async function requestEmpty(url: string, init: RequestInit): Promise<SyncHttpResult<void>> {
+    const res = await fetch(url, init);
+    if (res.ok) return { ok: true, data: undefined };
+    const json: unknown = await res.json().catch(() => undefined);
+    const refusal = parseRefusal(json);
+    return { ok: false, status: res.status, ...(refusal ? { refusal: refusal.error } : {}) };
+  }
+
+  const spaceUrl = (origin: string, spaceId: string): string => `${origin}/spaces/${encodeURIComponent(spaceId)}`;
+
   return {
     listSpaces(origin, token) {
       return requestJson(`${origin}/spaces`, { method: "GET", headers: headersFor(token, false) }, parseSpacesAnswer);
     },
 
-    async putSpace(origin, token, spaceId, entry) {
-      const res = await fetch(`${origin}/spaces/${encodeURIComponent(spaceId)}`, {
+    getPeople(origin, token) {
+      return requestJson(`${origin}/people`, { method: "GET", headers: headersFor(token, false) }, parsePeopleAnswer);
+    },
+
+    postMembership(origin, token, spaceId, entries) {
+      return requestJson(
+        `${spaceUrl(origin, spaceId)}/membership`,
+        { method: "POST", headers: headersFor(token, true), body: JSON.stringify({ entries }) },
+        parseMembershipAnswer,
+      );
+    },
+
+    leaveSpace(origin, token, spaceId) {
+      return requestEmpty(`${spaceUrl(origin, spaceId)}/leave`, { method: "POST", headers: headersFor(token, false) });
+    },
+
+    deleteSpace(origin, token, spaceId) {
+      return requestEmpty(spaceUrl(origin, spaceId), { method: "DELETE", headers: headersFor(token, false) });
+    },
+
+    putSpace(origin, token, spaceId, entry) {
+      return requestEmpty(spaceUrl(origin, spaceId), {
         method: "PUT",
         headers: headersFor(token, true),
         body: JSON.stringify({ entry }),
       });
-      if (res.ok) return { ok: true, data: undefined };
-      const json: unknown = await res.json().catch(() => undefined);
-      const refusal = parseRefusal(json);
-      return { ok: false, status: res.status, ...(refusal ? { refusal: refusal.error } : {}) };
     },
 
     createPersonal(origin, token, body) {

@@ -1,4 +1,5 @@
-// Replays and verifies a Space's membership log with TOFU key pinning (E11) to derive SpaceKeys and a RecordReader.
+// Replays and verifies a Space's membership log with TOFU key pinning (E11) to derive SpaceKeys, a RecordReader, and
+// the roster the store keeps for member lists and roles.
 import type { SpaceKey, UserKeys } from "@jukpo/core";
 import {
   applyEntry,
@@ -14,7 +15,7 @@ import {
   type UnverifiedMembershipEntry,
 } from "@jukpo/core/membership";
 import type { RecordReader } from "@jukpo/core/record";
-import type { Store } from "../store";
+import type { KnownUser, Store } from "../store";
 
 export type SpaceKeyState = {
   membership: Membership;
@@ -68,23 +69,63 @@ export async function verifyAndAppendMembership(
     toAppend.push({ number: entry.number, entry: entry.bytes, signature: entry.signature });
   }
 
-  // Persist pins only after signature + chain verification succeeded.
+  // Persist pins only after signature + chain verification succeeded. A log knows no Display name, so it keeps one
+  // `GET /people` gave.
   for (const user of toPin) {
     const res = await store.knownUsers.pin({
       serverOrigin: account.serverOrigin,
       userId: user.id,
       username: user.username,
-      displayName: user.username,
       signingKey: user.signing,
       encryptionKey: user.encryption,
     });
     if (!res.ok) return false;
   }
 
-  if (toAppend.length > 0) {
+  if (toAppend.length > 0 && membership !== undefined) {
     await store.membership.append(spaceId, toAppend);
+    await store.members.replace(spaceId, membership.owner, membership.members);
   }
   return true;
+}
+
+/**
+ * Replays the Space's stored log into the roster and local roles, as for a second Account on this Device that holds a
+ * Space whose log the first already stored. Undefined when the log is missing or no longer verifies.
+ */
+export async function syncStoredRoster(
+  store: Store,
+  account: SyncAccountContext,
+  spaceId: string,
+): Promise<Membership | undefined> {
+  const membership = (await replayStored(store, spaceId, await trustFor(store, account)))?.at(-1)?.membership;
+  if (membership !== undefined) await store.members.replace(spaceId, membership.owner, membership.members);
+  return membership;
+}
+
+/**
+ * Whether this Device pinned exactly `member`'s keys, or they are the Account's own (E11). A key rotation keeps only
+ * Members this holds for, so the new key never reaches keys a Server could have swapped in.
+ */
+export function isPinnedMemberKeys(
+  knownByUserId: ReadonlyMap<string, KnownUser>,
+  ownAccount: SyncAccountContext,
+  member: MemberUser,
+): boolean {
+  if (member.id === ownAccount.userId) {
+    const own = ownAccount.keys;
+    return bytesEqual(own.signing.publicKey, member.signing) && bytesEqual(own.encryption.publicKey, member.encryption);
+  }
+  const known = knownByUserId.get(member.id);
+  return (
+    known !== undefined &&
+    bytesEqual(known.signingKey, member.signing) &&
+    bytesEqual(known.encryptionKey, member.encryption)
+  );
+}
+
+function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && a.every((byte, index) => byte === b[index]);
 }
 
 /**

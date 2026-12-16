@@ -296,7 +296,7 @@ describe("Attachment sync against a real Server", () => {
     }
   });
 
-  test("pulls the Space and retries once when the Server answers old-key (N12)", async ({ server }) => {
+  test("pulls the Space and retries when the Server answers old-key, up to three times (N12)", async ({ server }) => {
     const user = await setUpUser(server);
     const toServer = fetchToServer(server);
     const requests: string[] = [];
@@ -324,13 +324,13 @@ describe("Attachment sync against a real Server", () => {
       const firstPut = requests.indexOf("PUT attachment");
       expect(requests.slice(firstPut + 1, requests.lastIndexOf("PUT attachment"))).toContain("GET records");
 
-      // A second old-key in a row is reported rather than retried forever.
-      refuseOldKey = 2;
+      // A fourth old-key in a row is reported rather than retried forever.
+      refuseOldKey = 4;
       requests.length = 0;
       const stuck = await attach(laptop, note.id, photo());
-      await waitFor(async () => requests.filter((request) => request === "PUT attachment").length === 2);
+      await waitFor(async () => requests.filter((request) => request === "PUT attachment").length === 4);
       await sleep(100);
-      expect(requests.filter((request) => request === "PUT attachment")).toHaveLength(2);
+      expect(requests.filter((request) => request === "PUT attachment")).toHaveLength(4);
       expect((await laptop.store.attachments.get(spaceId, stuck.id))?.state).toBe("pending-upload");
     } finally {
       await laptop.stop();
