@@ -451,11 +451,13 @@ export function createWorkspaceClient({
 
       async refusedEdits(accountId: string, spaceId: string): Promise<RefusedEdits> {
         await requireHold(accountId, spaceId);
+        if (await lease.isSpaceLocked(spaceId)) throw new Error(lockedMessage);
         return store.refusedEdits.list(accountId, spaceId);
       },
 
       async dropRefusedEdits(accountId: string, spaceId: string, noteId?: string): Promise<void> {
         await requireHold(accountId, spaceId);
+        if (await lease.isSpaceLocked(spaceId)) throw new Error(lockedMessage);
         await sync.dropRefusedEdits(accountId, spaceId, noteId);
         emitEvent({ kind: "catalog-changed" });
         emitEvent({ kind: "space-changed", spaceId });

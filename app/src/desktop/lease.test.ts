@@ -125,6 +125,13 @@ describe("the Lease lock (D7)", () => {
       expect(await lease.unlock(alex.id, "pw")).toBe(true);
       expect(await lease.isSpaceLocked(shared)).toBe(false);
 
+      // A lost shared Space held alone still locks once its Account's Lease expires.
+      active.delete(alex.id);
+      await store.accounts.updateSyncState(sam.id, { lastSyncedAt: clock - 10 * day });
+      expect(await lease.isSpaceLocked(shared)).toBe(true);
+      expect(await lease.unlock(sam.id, "pw")).toBe(true);
+      expect(await lease.isSpaceLocked(shared)).toBe(false);
+
       // A Space no signed-in Account holds has nothing to lock.
       active.clear();
       expect(await lease.isSpaceLocked(shared)).toBe(false);

@@ -27,8 +27,10 @@ export function createLeaseGuard({ store, isPassword, activeAccountIds, now = Da
       const { shared, holders } = await store.spaces.listHolders(spaceId);
       if (!shared) return false;
       const active = activeAccountIds();
-      const keeping = holders.filter((holder) => active.has(holder.accountId) && holder.access !== "lost");
-      if (keeping.length === 0) return false;
+      const activeHolders = holders.filter((holder) => active.has(holder.accountId));
+      if (activeHolders.length === 0) return false;
+      const nonLost = activeHolders.filter((holder) => holder.access !== "lost");
+      const keeping = nonLost.length > 0 ? nonLost : activeHolders;
       const isOpen = (holder: (typeof keeping)[number]) =>
         unlocked.has(holder.accountId) || (holder.lastSyncedAt !== null && now() - holder.lastSyncedAt <= LEASE_MS);
       return !keeping.some(isOpen);
