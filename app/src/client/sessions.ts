@@ -37,6 +37,9 @@ export type Session = {
   keys: UserKeys;
 };
 
+/** What the Server says about an Account that the App shows: its Server name, Display name, and role. */
+export type AccountMetadata = { serverName?: string; displayName?: string; role?: Role };
+
 export type SessionVault = {
   list(): Promise<Account[]>;
   tokenOf(origin: string, username: string): Promise<string | undefined>;
@@ -45,6 +48,11 @@ export type SessionVault = {
   keep(entry: StoredSession): Promise<string | undefined>;
   rewrap(origin: string, username: string, wrapped: WrappedKeys): Promise<void>;
   take(origin: string, username: string): Promise<string | undefined>;
+  /**
+   * Saves the Account's latest metadata, a Server name for every Account on `origin`, and says whether anything
+   * changed. An Account no longer kept is left alone.
+   */
+  updateMetadata(origin: string, username: string, update: AccountMetadata): Promise<boolean>;
 };
 
 const storedFields = [
@@ -177,6 +185,28 @@ export function createSessionVault(secrets: SecretStore): SessionVault {
         if (current === undefined) return;
         all.set(key, { ...current, ...wrapped });
         await writeAll(all);
+      });
+    },
+
+    updateMetadata(origin: string, username: string, update: AccountMetadata): Promise<boolean> {
+      return serialized(async () => {
+        const all = await readAll();
+        let changed = false;
+        for (const [key, current] of all) {
+          if (current.origin !== origin) continue;
+          const own = current.username === username;
+          const next: StoredSession = {
+            ...current,
+            serverName: update.serverName ?? current.serverName,
+            displayName: (own ? update.displayName : undefined) ?? current.displayName,
+            role: (own ? update.role : undefined) ?? current.role,
+          };
+          if (storedFields.every((field) => next[field] === current[field])) continue;
+          all.set(key, next);
+          changed = true;
+        }
+        if (changed) await writeAll(all);
+        return changed;
       });
     },
 

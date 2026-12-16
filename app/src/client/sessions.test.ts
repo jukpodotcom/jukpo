@@ -63,6 +63,46 @@ describe("createSessionVault", () => {
     expect(await vault.tokenOf("http://notes.example.com", "bad")).toBeUndefined();
   });
 
+  it("updates Account metadata, the Server name for every Account on it, and says what changed", async () => {
+    let writes = 0;
+    const secrets = delayedSecrets();
+    const counted: SecretStore = {
+      read: () => secrets.read(),
+      async write(next) {
+        writes++;
+        await secrets.write(next);
+      },
+    };
+    const vault = createSessionVault(counted);
+    await vault.keep(makeEntry("ada"));
+    await vault.keep(makeEntry("sam"));
+    await vault.keep(makeEntry("lin", "https://other.example.com"));
+    writes = 0;
+
+    const origin = "https://notes.example.com";
+    expect(
+      await vault.updateMetadata(origin, "ada", { serverName: "Workshop", displayName: "Ada L.", role: "admin" }),
+    ).toBe(true);
+    expect(await vault.list()).toEqual([
+      { serverAddress: origin, serverName: "Workshop", username: "ada", displayName: "Ada L.", role: "admin" },
+      { serverAddress: origin, serverName: "Workshop", username: "sam", displayName: "sam", role: "user" },
+      {
+        serverAddress: "https://other.example.com",
+        serverName: "Studio",
+        username: "lin",
+        displayName: "lin",
+        role: "user",
+      },
+    ]);
+    expect(writes).toBe(1);
+
+    expect(await vault.updateMetadata(origin, "ada", { serverName: "Workshop", role: "admin" })).toBe(false);
+    expect(await vault.updateMetadata(origin, "nobody", { displayName: "Nobody" })).toBe(false);
+    expect(await vault.updateMetadata("https://gone.example.com", "ada", { serverName: "Gone" })).toBe(false);
+    expect(writes).toBe(1);
+    expect(await vault.tokenOf(origin, "ada")).toBe("tok-ada");
+  });
+
   it("throws instead of silently wiping when vault payload is corrupt or has an unsupported version", async () => {
     const corrupt = createSessionVault(delayedSecrets("not-json"));
     await expect(corrupt.list()).rejects.toThrow(/corrupted/i);
