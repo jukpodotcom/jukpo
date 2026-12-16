@@ -34,6 +34,7 @@
     if (!owner) {
       heirs = [];
       heir = "";
+      if (clearError) errorMessage = undefined;
       return;
     }
     try {

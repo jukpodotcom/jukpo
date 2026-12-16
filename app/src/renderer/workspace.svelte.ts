@@ -74,7 +74,7 @@ function readSidebarWidth(): number {
 export function createWorkspaceController(
   bridge: Bridge,
   catalog: CatalogStore,
-  onSpaceReverted?: (spaceId: string) => void,
+  onSpaceReverted?: (accountId: string, spaceId: string) => void,
 ) {
   const initialPersisted = readPersistedLayout();
 
@@ -452,22 +452,22 @@ export function createWorkspaceController(
     },
     /** Drops refused edits, or one Page's, reverting to the Server's state; a lost Space goes with them (N13). */
     async dropRefusedEdits(accountId: string, spaceId: string, noteId?: string): Promise<void> {
+      const markReverted = () => {
+        onSpaceReverted?.(accountId, spaceId);
+        spaceRevisions.set(spaceId, (spaceRevisions.get(spaceId) ?? 0) + 1);
+      };
       const space = catalog.entries
         .find((entry) => entry.accountId === accountId)
         ?.spaces.find((each) => each.id === spaceId);
       if (space?.refusal === "not-a-member" && noteId === undefined) {
         await removeSpace(accountId, spaceId, async () => {
           await bridge.spaces.dropRefusedEdits(accountId, spaceId);
-          onSpaceReverted?.(spaceId);
-          spaceRevisions.set(spaceId, (spaceRevisions.get(spaceId) ?? 0) + 1);
+          markReverted();
         });
         return;
       }
       await bridge.spaces.dropRefusedEdits(accountId, spaceId, noteId);
-      if (noteId === undefined) {
-        onSpaceReverted?.(spaceId);
-        spaceRevisions.set(spaceId, (spaceRevisions.get(spaceId) ?? 0) + 1);
-      }
+      if (noteId === undefined) markReverted();
       await refreshCatalog();
       await loadSpaceContents(spaceId);
     },

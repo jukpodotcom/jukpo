@@ -1,4 +1,5 @@
 // Reactive localStorage-backed Account-group and per-Account Space ordering store.
+import { createSubscriber } from "svelte/reactivity";
 import type { AccountCatalog } from "../bridge";
 import { moveIdInOrder, parseSavedOrder, sortByIds, type SavedCatalogOrder } from "./catalog-order";
 
@@ -20,10 +21,18 @@ function saveOrder(next: SavedCatalogOrder): void {
   }
 }
 
-let saved = $state<SavedCatalogOrder>(loadOrder());
+let saved: SavedCatalogOrder = loadOrder();
+let notify: (() => void) | undefined;
+const subscribe = createSubscriber((update) => {
+  notify = update;
+  return () => {
+    notify = undefined;
+  };
+});
 
 export const catalogOrder = {
   orderedEntries(entries: readonly AccountCatalog[]): AccountCatalog[] {
+    subscribe();
     return sortByIds(entries, (entry) => entry.accountId, saved.accounts).map((entry) => ({
       ...entry,
       spaces: sortByIds(entry.spaces, (space) => space.id, saved.spaces[entry.accountId]),
@@ -33,6 +42,7 @@ export const catalogOrder = {
     const nextAccounts = moveIdInOrder(currentIds, fromId, targetId, position);
     saved = { ...saved, accounts: nextAccounts };
     saveOrder(saved);
+    notify?.();
   },
   moveSpace(
     accountId: string,
@@ -44,5 +54,6 @@ export const catalogOrder = {
     const nextIds = moveIdInOrder(currentIds, fromId, targetId, position);
     saved = { ...saved, spaces: { ...saved.spaces, [accountId]: nextIds } };
     saveOrder(saved);
+    notify?.();
   },
 };

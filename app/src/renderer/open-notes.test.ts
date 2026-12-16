@@ -1,6 +1,6 @@
 import { emptyNoteState, mergeDocumentUpdates, NoteDoc } from "@jukpo/core/note-doc";
 import { describe, expect, it, vi } from "vitest";
-import { saveRefusalMessages, type NoteSnapshot } from "../bridge";
+import { spaceRefusalMessages, type NoteSnapshot } from "../bridge";
 import { createOpenNotes } from "./open-notes";
 
 type Save = { noteId: string; update: Uint8Array; done: PromiseWithResolvers<void>; stored: Promise<void> };
@@ -276,10 +276,10 @@ describe("createOpenNotes", () => {
 
   it.each([
     "Error invoking remote method: That page no longer exists.",
-    saveRefusalMessages.notSignedIn,
-    saveRefusalMessages.noAccess,
-    saveRefusalMessages.refusedEdits,
-    saveRefusalMessages.noPermission,
+    spaceRefusalMessages.notSignedIn,
+    spaceRefusalMessages.noAccess,
+    spaceRefusalMessages.refusedEdits,
+    spaceRefusalMessages.noPermission,
   ])("stops after one attempt when the save is refused for good: %s", async (refusal) => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     try {
@@ -302,13 +302,14 @@ describe("createOpenNotes", () => {
   });
 
   it.each([
-    ["Lease lock", saveRefusalMessages.locked],
-    ["Held space", saveRefusalMessages.held],
-  ])("keeps an edit queued across a temporary %s and saves it once cleared", async (_label, message) => {
+    ["Lease lock", spaceRefusalMessages.locked],
+    ["Held space", spaceRefusalMessages.held],
+  ])("keeps an edit queued across a temporary %s, reports once, and saves it once cleared", async (_label, message) => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     try {
       const fake = fakeNotesBridge();
-      const notes = createOpenNotes(fake.notes, () => {});
+      const errors: unknown[] = [];
+      const notes = createOpenNotes(fake.notes, (error) => errors.push(error));
       const handle = await notes.acquire("a1", "s1", "n1");
       if (handle === undefined) throw new Error("Expected the Note to open");
 
@@ -316,9 +317,15 @@ describe("createOpenNotes", () => {
       fake.saves[0]?.done.reject(new Error(message));
       handle.release();
 
-      await vi.advanceTimersByTimeAsync(500);
-      expect(fake.saves).toHaveLength(2);
-      fake.saves[1]?.done.resolve();
+      // Reject multiple retry attempts across 60 seconds and confirm the alert is not spammed.
+      for (const delay of [500, 1_000, 2_000, 4_000, 8_000, 16_000, 30_000]) {
+        await vi.advanceTimersByTimeAsync(delay);
+        fake.saves[fake.saves.length - 1]?.done.reject(new Error(message));
+      }
+      expect(errors).toHaveLength(1);
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      fake.saves[fake.saves.length - 1]?.done.resolve();
       await notes.flushAll();
 
       expect(fake.stateOf("n1").title).toBe("Typed just before the state flipped");
@@ -352,7 +359,7 @@ describe("createOpenNotes", () => {
       fake.saves[2]?.done.resolve();
       await flushing;
 
-      expect(errors).toHaveLength(2);
+      expect(errors).toHaveLength(1);
       expect(fake.stateOf("n1").title).toBe("Closing");
     } finally {
       vi.useRealTimers();
@@ -426,7 +433,7 @@ describe("createOpenNotes", () => {
       reverted.doc.title = "Refused";
       fake.saves[0]?.done.reject(new Error("database is locked"));
       await vi.advanceTimersByTimeAsync(0);
-      notes.evictSpace("s1");
+      notes.evictSpace("a1", "s1");
       await vi.advanceTimersByTimeAsync(60_000);
       reverted.release();
 
@@ -441,6 +448,43 @@ describe("createOpenNotes", () => {
       fake.saves[1]?.done.resolve();
       await notes.flushAll();
       expect(fake.stateOf("n2").title).toBe("Kept");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("evicts every holder's open NoteDocs on evictSpace while keeping other Accounts' queued saves", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const fake = fakeNotesBridge({ n1: emptyNoteState, n2: emptyNoteState });
+      const notes = createOpenNotes(fake.notes, () => {});
+      const alice = await notes.acquire("alice", "s1", "n1");
+      const bob = await notes.acquire("bob", "s1", "n2");
+      if (alice === undefined || bob === undefined) throw new Error("Expected both handles");
+
+      alice.doc.title = "Alice refused";
+      fake.saves[0]?.done.reject(new Error("offline"));
+      bob.doc.title = "Bob locked";
+      fake.saves[1]?.done.reject(new Error(spaceRefusalMessages.locked));
+
+      notes.evictSpace("alice", "s1");
+      alice.release();
+      bob.release();
+
+      // Alice's queued edit was dropped even while in flight, while Bob's queued edit retries and lands once cleared.
+      await vi.advanceTimersByTimeAsync(500);
+      expect(fake.saves).toHaveLength(3);
+      expect(fake.notes.saveUpdate.mock.calls[2]?.[0]).toBe("bob");
+      fake.saves[2]?.done.resolve();
+      await notes.flushAll();
+      expect(fake.stateOf("n1").title).toBe("");
+      expect(fake.stateOf("n2").title).toBe("Bob locked");
+
+      // Both holders' NoteDocs were evicted, so Bob reopens a fresh doc from storage.
+      const reopenedBob = await notes.acquire("bob", "s1", "n2");
+      expect(reopenedBob?.doc).not.toBe(bob.doc);
+      expect(reopenedBob?.doc.title).toBe("Bob locked");
+      reopenedBob?.release();
     } finally {
       vi.useRealTimers();
     }

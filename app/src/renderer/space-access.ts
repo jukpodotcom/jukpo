@@ -24,13 +24,11 @@ export type SpaceBanner =
   { kind: "lost" } | { kind: "held" } | { kind: "refused-read-only" } | { kind: "refused-notes" } | undefined;
 
 /** The compact state badge shown on Space tiles and Home cards, loudest first. */
-export type SpaceBadge = "locked" | "unsaved" | "read-only" | undefined;
-
-export const spaceBadgeLabels: Record<NonNullable<SpaceBadge>, string> = {
-  locked: "Locked",
-  unsaved: "Unsaved changes",
-  "read-only": "Read-only",
-};
+export type SpaceBadge =
+  | { kind: "locked"; label: string }
+  | { kind: "unsaved"; label: string }
+  | { kind: "read-only"; label: string }
+  | undefined;
 
 export function spaceCapabilities(space: SpaceSummary): SpaceCapabilities {
   const { role, locked, held, refusal } = space;
@@ -56,9 +54,9 @@ export function spaceBannerFor(space: SpaceSummary): SpaceBanner {
 }
 
 export function spaceBadgeFor(space: SpaceSummary): SpaceBadge {
-  if (space.locked) return "locked";
-  if (space.hasRefusedEdits) return "unsaved";
-  if (space.held) return "read-only";
+  if (space.locked) return { kind: "locked", label: "Locked" };
+  if (space.hasRefusedEdits) return { kind: "unsaved", label: "Unsaved changes" };
+  if (space.held) return { kind: "read-only", label: "Read-only" };
   return undefined;
 }
 

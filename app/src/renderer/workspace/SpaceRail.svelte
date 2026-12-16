@@ -3,7 +3,7 @@
   import type { AccountCatalog, SpaceSummary } from "../../bridge";
   import { catalogOrder } from "../catalog-order.svelte";
   import { TOOLTIP_SHOW_DELAY_MS } from "../tooltip.svelte";
-  import { spaceBadgeFor, spaceBadgeLabels } from "../space-access";
+  import { spaceBadgeFor } from "../space-access";
   import ContextMenu from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
   import { spaceMenuActions, type SpaceAction } from "./space-actions";
@@ -117,24 +117,19 @@
   function tipForSpace(entry: AccountCatalog, space: SpaceSummary, target: HTMLElement): Tip {
     const place = order.indexOf(tileKey(entry.accountId, space.id));
     const rect = target.getBoundingClientRect();
+    const badge = spaceBadgeFor(space);
     return {
       name: space.name,
       detail: [
         catalog.length > 1
           ? `${entry.account.displayName} · ${entry.account.serverName}`
           : `${space.noteCount} ${space.noteCount === 1 ? "page" : "pages"}`,
-        ...spaceStatus(space),
+        ...(badge === undefined ? [] : [badge.label]),
       ].join(" · "),
       keys: place >= 0 && place < 9 ? `${command}${place + 1}` : undefined,
       y: rect.top + rect.height / 2,
       owner: target,
     };
-  }
-
-  // What a tile's badge means, said in its tooltip and accessible name so it isn't told by color alone.
-  function spaceStatus(space: SpaceSummary): string[] {
-    const badge = spaceBadgeFor(space);
-    return badge === undefined ? [] : [spaceBadgeLabels[badge]];
   }
 
   function tipForAction(name: string, target: HTMLElement): Tip {
@@ -383,7 +378,7 @@
                   class:drop-after={dropAt?.accountId === entry.accountId &&
                     dropAt.spaceId === space.id &&
                     dropAt.pos === "after"}
-                  aria-label={[space.name, ...spaceStatus(space)].join(", ")}
+                  aria-label={badge === undefined ? space.name : `${space.name}, ${badge.label}`}
                   aria-current={current ? "page" : undefined}
                   draggable={canDrag}
                   onpointerenter={(event) => showTip(tipForSpace(entry, space, event.currentTarget))}
@@ -406,11 +401,11 @@
                   onkeydown={(event) => reorderByKey(event, entry, index)}
                 >
                   <SpaceTile name={space.name} color={space.color} icon={space.icon} size={28} />
-                  {#if badge === "locked"}
+                  {#if badge?.kind === "locked"}
                     <span class="status-badge" aria-hidden="true"><Icon name="lock" /></span>
-                  {:else if badge === "unsaved"}
+                  {:else if badge?.kind === "unsaved"}
                     <span class="status-dot attention" aria-hidden="true"></span>
-                  {:else if badge === "read-only"}
+                  {:else if badge?.kind === "read-only"}
                     <span class="status-dot held" aria-hidden="true"></span>
                   {/if}
                 </button>

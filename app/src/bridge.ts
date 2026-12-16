@@ -171,8 +171,8 @@ export type NoteSnapshot = {
 /** What a Page with a blank title is called wherever it is listed, so search finds it by that word too. */
 export const untitledPageTitle = "Untitled";
 
-/** Shared refusal messages emitted by the client and checked by the save queue so wording cannot drift. */
-export const saveRefusalMessages = {
+/** Shared Space refusal messages emitted by the client and checked by the save queue so wording cannot drift. */
+export const spaceRefusalMessages = {
   notSignedIn: "This account is not signed in.",
   noAccess: "This account does not have access to that space.",
   locked: "Unlock this space with your password to open it.",

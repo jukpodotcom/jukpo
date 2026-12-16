@@ -1,7 +1,7 @@
 // Platform-free workspace service coordinating SQLite store, SessionVault, SyncEngine, and local Attachment files.
 import { attachmentFits } from "@jukpo/core/attachment";
 import {
-  saveRefusalMessages,
+  spaceRefusalMessages,
   type Account,
   type AccountCatalog,
   type AttachmentSummary,
@@ -132,20 +132,20 @@ export function createWorkspaceClient({
     allowed: readonly SpaceRole[],
   ): Promise<AccountSpaceSummary> {
     if (!isActiveAccountId(accountId)) {
-      throw new Error(saveRefusalMessages.notSignedIn);
+      throw new Error(spaceRefusalMessages.notSignedIn);
     }
     const match = await store.spaces.getForAccount(accountId, spaceId);
     if (!isActiveAccountId(accountId)) {
-      throw new Error(saveRefusalMessages.notSignedIn);
+      throw new Error(spaceRefusalMessages.notSignedIn);
     }
     if (match === undefined || match.access === "lost") {
-      throw new Error(saveRefusalMessages.noAccess);
+      throw new Error(spaceRefusalMessages.noAccess);
     }
-    if (await lease.isLockedFor(accountId, spaceId)) throw new Error(saveRefusalMessages.locked);
-    if (match.access === "held") throw new Error(saveRefusalMessages.held);
-    if (match.refusal !== null) throw new Error(saveRefusalMessages.refusedEdits);
+    if (await lease.isLockedFor(accountId, spaceId)) throw new Error(spaceRefusalMessages.locked);
+    if (match.access === "held") throw new Error(spaceRefusalMessages.held);
+    if (match.refusal !== null) throw new Error(spaceRefusalMessages.refusedEdits);
     if (!allowed.includes(match.role)) {
-      throw new Error(saveRefusalMessages.noPermission);
+      throw new Error(spaceRefusalMessages.noPermission);
     }
     return match;
   }
@@ -158,27 +158,27 @@ export function createWorkspaceClient({
       const hold = await store.spaces.getForAccount(accountId, spaceId);
       if (!isActiveAccountId(accountId) || hold === undefined) continue;
       if (hold.access === "live") {
-        if (await lease.isLockedFor(accountId, spaceId)) throw new Error(saveRefusalMessages.locked);
+        if (await lease.isLockedFor(accountId, spaceId)) throw new Error(spaceRefusalMessages.locked);
         return accountId;
       }
       if (hold.access === "held") fallbackHeld ??= accountId;
       else fallbackLost ??= accountId;
     }
     const chosen = fallbackHeld ?? fallbackLost;
-    if (chosen === undefined) throw new Error("This account does not have access to that space.");
-    if (await lease.isLockedFor(chosen, spaceId)) throw new Error(saveRefusalMessages.locked);
+    if (chosen === undefined) throw new Error(spaceRefusalMessages.noAccess);
+    if (await lease.isLockedFor(chosen, spaceId)) throw new Error(spaceRefusalMessages.locked);
     return chosen;
   }
 
   function requireSignedIn(accountId: string): void {
-    if (!isActiveAccountId(accountId)) throw new Error("This account is not signed in.");
+    if (!isActiveAccountId(accountId)) throw new Error(spaceRefusalMessages.notSignedIn);
   }
 
   /** Resolves the signed-in Account `accountId` and its hold on the Space, or throws. */
   async function requireHold(accountId: string, spaceId: string): Promise<AccountSpaceSummary> {
-    if (!isActiveAccountId(accountId)) throw new Error("This account is not signed in.");
+    if (!isActiveAccountId(accountId)) throw new Error(spaceRefusalMessages.notSignedIn);
     const hold = await store.spaces.getForAccount(accountId, spaceId);
-    if (hold === undefined) throw new Error("This account does not have access to that space.");
+    if (hold === undefined) throw new Error(spaceRefusalMessages.noAccess);
     return hold;
   }
 
@@ -375,7 +375,7 @@ export function createWorkspaceClient({
         void sync.syncNow(accountId).catch(() => {});
         emitEvent({ kind: "catalog-changed" });
         const hold = await store.spaces.getForAccount(accountId, created.id);
-        if (hold === undefined) throw new Error("This account does not have access to that space.");
+        if (hold === undefined) throw new Error(spaceRefusalMessages.noAccess);
         return toSpaceSummary(hold);
       },
 
@@ -438,7 +438,7 @@ export function createWorkspaceClient({
 
       async leave(accountId: string, spaceId: string): Promise<void> {
         const hold = await requireHold(accountId, spaceId);
-        if (await lease.isLockedFor(accountId, spaceId)) throw new Error(saveRefusalMessages.locked);
+        if (await lease.isLockedFor(accountId, spaceId)) throw new Error(spaceRefusalMessages.locked);
         if (hold.role === "owner") throw new Error("Hand this space to another member before leaving it.");
         await sync.leaveSpace(accountId, spaceId);
         emitEvent({ kind: "catalog-changed" });
@@ -446,7 +446,7 @@ export function createWorkspaceClient({
 
       async remove(accountId: string, spaceId: string): Promise<void> {
         const hold = await requireHold(accountId, spaceId);
-        if (await lease.isLockedFor(accountId, spaceId)) throw new Error(saveRefusalMessages.locked);
+        if (await lease.isLockedFor(accountId, spaceId)) throw new Error(spaceRefusalMessages.locked);
         if (hold.role !== "owner") throw new Error("Only the space's owner can delete it.");
         await sync.deleteSpace(accountId, spaceId);
         emitEvent({ kind: "catalog-changed" });
@@ -461,13 +461,13 @@ export function createWorkspaceClient({
 
       async refusedEdits(accountId: string, spaceId: string): Promise<RefusedEdits> {
         await requireHold(accountId, spaceId);
-        if (await lease.isLockedFor(accountId, spaceId)) throw new Error(saveRefusalMessages.locked);
+        if (await lease.isLockedFor(accountId, spaceId)) throw new Error(spaceRefusalMessages.locked);
         return store.refusedEdits.list(accountId, spaceId);
       },
 
       async dropRefusedEdits(accountId: string, spaceId: string, noteId?: string): Promise<void> {
         await requireHold(accountId, spaceId);
-        if (await lease.isLockedFor(accountId, spaceId)) throw new Error(saveRefusalMessages.locked);
+        if (await lease.isLockedFor(accountId, spaceId)) throw new Error(spaceRefusalMessages.locked);
         await sync.dropRefusedEdits(accountId, spaceId, noteId);
         emitEvent({ kind: "catalog-changed" });
         emitEvent({ kind: "space-changed", spaceId });
@@ -728,7 +728,7 @@ function toAttachmentSummary(row: StoredAttachment): AttachmentSummary {
 
 function downloadFailure(result: Exclude<DownloadResult, { ok: true }>): string {
   if (result.rejected !== undefined) return "That attachment failed verification, so it was not saved.";
-  if (result.refusal === "not-a-member") return "This account does not have access to that space.";
+  if (result.refusal === "not-a-member") return spaceRefusalMessages.noAccess;
   if (result.status === 404) return "That attachment is not on the Server.";
   return "Couldn't download that attachment. Check your connection and try again.";
 }

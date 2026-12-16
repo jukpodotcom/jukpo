@@ -3,7 +3,7 @@
   import type { AccountCatalog, Bridge } from "../../bridge";
   import { roleLabels } from "../format";
   import type { OpenNotes } from "../open-notes";
-  import { spaceBadgeFor, spaceBadgeLabels } from "../space-access";
+  import { spaceBadgeFor } from "../space-access";
   import type { OpenMode } from "../tabs";
   import Icon from "./Icon.svelte";
   import RecentPagesSection from "./RecentPagesSection.svelte";
@@ -77,12 +77,12 @@
                     : roleLabels[item.space.role]}
                 </span>
               </span>
-              {#if badge === "locked"}
-                <span class="state-chip"><Icon name="lock" /> {spaceBadgeLabels[badge]}</span>
-              {:else if badge === "unsaved"}
-                <span class="state-chip attention"><Icon name="warning" /> {spaceBadgeLabels[badge]}</span>
-              {:else if badge === "read-only"}
-                <span class="state-chip">{spaceBadgeLabels[badge]}</span>
+              {#if badge?.kind === "locked"}
+                <span class="state-chip"><Icon name="lock" /> {badge.label}</span>
+              {:else if badge?.kind === "unsaved"}
+                <span class="state-chip attention"><Icon name="warning" /> {badge.label}</span>
+              {:else if badge?.kind === "read-only"}
+                <span class="state-chip">{badge.label}</span>
               {/if}
             </button>
           </li>

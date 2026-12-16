@@ -17,21 +17,6 @@ export type RefusedMarkdownPage = {
   markdown: string;
 };
 
-/** Returns the Page's title, a safe file name for it, and the Page as one Markdown document. */
-export function noteStateToMarkdown(
-  state: Uint8Array,
-  fallbackTitle?: string,
-  noteTitles?: ReadonlyMap<string, string>,
-): { title: string; filename: string; markdown: string } {
-  const page = renderPage(state, fallbackTitle, noteTitles);
-  const frontmatter = page.properties === "" ? "" : `---\n${page.properties}\n---`;
-  return {
-    title: page.title,
-    filename: safeMarkdownFilename(page.title),
-    markdown: `${joinSections([frontmatter, pageHeading(page.title), page.body])}\n`,
-  };
-}
-
 /**
  * Renders every refused Page of a Space once with shared title resolution for wikilinks, returning both individual
  * Markdown documents (with YAML frontmatter) and a combined bundle (with fenced `yaml` property blocks).
@@ -50,14 +35,8 @@ export function refusedEditsMarkdown(
   const bundled: string[] = [];
   for (const edit of edits) {
     const page = renderPage(edit.state, edit.title, titles);
-    const frontmatter = page.properties === "" ? "" : `---\n${page.properties}\n---`;
     const heading = pageHeading(page.title);
-    pages.push({
-      edit,
-      title: page.title,
-      filename: safeMarkdownFilename(page.title),
-      markdown: `${joinSections([frontmatter, heading, page.body])}\n`,
-    });
+    pages.push({ edit, ...pageDocument(page, heading) });
     const fencedProps = page.properties === "" ? "" : fenced(page.properties, "yaml");
     bundled.push(joinSections([heading, fencedProps, page.body]));
   }
@@ -67,6 +46,15 @@ export function refusedEditsMarkdown(
       filename: safeMarkdownFilename(`${spaceName.trim()} unsaved pages`.trim()),
       markdown: bundled.length === 0 ? "" : `${bundled.join("\n\n---\n\n")}\n`,
     },
+  };
+}
+
+function pageDocument(page: RenderedPage, heading: string): { title: string; filename: string; markdown: string } {
+  const frontmatter = page.properties === "" ? "" : `---\n${page.properties}\n---`;
+  return {
+    title: page.title,
+    filename: safeMarkdownFilename(page.title),
+    markdown: `${joinSections([frontmatter, heading, page.body])}\n`,
   };
 }
 

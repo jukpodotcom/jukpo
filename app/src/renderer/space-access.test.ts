@@ -124,9 +124,15 @@ describe("spaceBadgeFor and showsReadOnlyTag", () => {
   it("orders tile and card badges as locked, unsaved changes, then held read-only", () => {
     expect(spaceBadgeFor(space())).toBeUndefined();
     expect(spaceBadgeFor(space({ role: "reader" }))).toBeUndefined();
-    expect(spaceBadgeFor(space({ held: true }))).toBe("read-only");
-    expect(spaceBadgeFor(space({ held: true, hasRefusedEdits: true }))).toBe("unsaved");
-    expect(spaceBadgeFor(space({ locked: true, held: true, hasRefusedEdits: true }))).toBe("locked");
+    expect(spaceBadgeFor(space({ held: true }))).toEqual({ kind: "read-only", label: "Read-only" });
+    expect(spaceBadgeFor(space({ held: true, hasRefusedEdits: true }))).toEqual({
+      kind: "unsaved",
+      label: "Unsaved changes",
+    });
+    expect(spaceBadgeFor(space({ locked: true, held: true, hasRefusedEdits: true }))).toEqual({
+      kind: "locked",
+      label: "Locked",
+    });
   });
 
   it("shows the Read-only tag only for a plain Reader with no louder banner or lock", () => {

@@ -57,7 +57,9 @@
   // svelte-ignore state_referenced_locally
   const catalog = createCatalogStore(bridge);
   // svelte-ignore state_referenced_locally
-  const workspace = createWorkspaceController(bridge, catalog, (spaceId) => openNotes.evictSpace(spaceId));
+  const workspace = createWorkspaceController(bridge, catalog, (accountId, spaceId) =>
+    openNotes.evictSpace(accountId, spaceId),
+  );
   // svelte-ignore state_referenced_locally
   const openNotes = createOpenNotes(bridge.notes, (error) => workspace.reportError(error));
   // svelte-ignore state_referenced_locally

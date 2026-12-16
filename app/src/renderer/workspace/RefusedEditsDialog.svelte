@@ -41,7 +41,6 @@
   let cancelConfirmBtn = $state<HTMLButtonElement>();
   let discardBtn = $state<HTMLButtonElement>();
 
-  // Each refused Page rendered once with shared wikilink title resolution, for preview, export, copy, and bundle alike.
   const rendered = $derived(refusedEditsMarkdown(space.name, edits?.notes ?? [], noteTitles));
   const pages = $derived(rendered.pages);
   const refusal = $derived(edits?.refusal ?? space.refusal);

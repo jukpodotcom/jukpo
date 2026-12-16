@@ -1,7 +1,7 @@
 import { emptyNoteState, NoteDoc, type BlockJson } from "@jukpo/core/note-doc";
 import { describe, expect, it } from "vitest";
 import type { RefusedNoteEdit } from "../bridge";
-import { noteStateToMarkdown, refusedEditsMarkdown } from "./export-markdown";
+import { refusedEditsMarkdown } from "./export-markdown";
 
 function pageState(edit: (doc: NoteDoc) => void): Uint8Array {
   const doc = new NoteDoc(emptyNoteState);
@@ -29,8 +29,22 @@ const node = (type: string, content: BlockJson[] = [], attrs?: Record<string, un
 const item = (...content: BlockJson[]) => node("listItem", content);
 const toDo = (checked: boolean, ...content: BlockJson[]) => node("taskItem", content, { checked });
 
+function renderOne(
+  state: Uint8Array,
+  fallbackTitle = "",
+  noteTitles?: ReadonlyMap<string, string>,
+): { title: string; filename: string; markdown: string } {
+  const [page] = refusedEditsMarkdown(
+    "Notes",
+    [{ noteId: "n0", title: fallbackTitle, state, reason: "read-only" }],
+    noteTitles,
+  ).pages;
+  if (page === undefined) throw new Error("Expected rendered page");
+  return { title: page.title, filename: page.filename, markdown: page.markdown };
+}
+
 function body(...blocks: BlockJson[]): string {
-  const { markdown } = noteStateToMarkdown(
+  const { markdown } = renderOne(
     pageState((doc) => {
       doc.title = "T";
       doc.blocks = blocks;
@@ -39,13 +53,13 @@ function body(...blocks: BlockJson[]): string {
   return markdown.replace(/^# T\n\n?/, "").replace(/\n$/, "");
 }
 
-describe("noteStateToMarkdown", () => {
+describe("refusedEditsMarkdown single-page rendering", () => {
   it("writes the title as a heading and leaves frontmatter out without properties", () => {
     const state = pageState((doc) => {
       doc.title = "  Trip plan ";
       doc.blocks = [paragraph(text("Pack light."))];
     });
-    expect(noteStateToMarkdown(state)).toEqual({
+    expect(renderOne(state)).toEqual({
       title: "Trip plan",
       filename: "Trip plan.md",
       markdown: "# Trip plan\n\nPack light.\n",
@@ -53,13 +67,13 @@ describe("noteStateToMarkdown", () => {
   });
 
   it("falls back to the given title, then to Untitled", () => {
-    expect(noteStateToMarkdown(emptyNoteState, " Saved title ")).toEqual({
+    expect(renderOne(emptyNoteState, " Saved title ")).toEqual({
       title: "Saved title",
       filename: "Saved title.md",
       markdown: "# Saved title\n",
     });
-    expect(noteStateToMarkdown(emptyNoteState, "  ").title).toBe("Untitled");
-    expect(noteStateToMarkdown(emptyNoteState).filename).toBe("Untitled.md");
+    expect(renderOne(emptyNoteState, "  ").title).toBe("Untitled");
+    expect(renderOne(emptyNoteState).filename).toBe("Untitled.md");
   });
 
   it("writes every property type as YAML frontmatter", () => {
@@ -79,7 +93,7 @@ describe("noteStateToMarkdown", () => {
       doc.setProperty("parent", { type: "page", value: "note-1" });
       doc.setProperty("Due date", { type: "text", value: "" });
     });
-    expect(noteStateToMarkdown(state).markdown).toBe(
+    expect(renderOne(state).markdown).toBe(
       [
         "---",
         "aliases:",
@@ -247,7 +261,7 @@ describe("noteStateToMarkdown", () => {
         node("heading", [text("C#")], { level: 2 }),
       ];
     });
-    expect(noteStateToMarkdown(state).markdown).toBe("# Issue \\#\n\n## Iteration \\###\n\n## C#\n");
+    expect(renderOne(state).markdown).toBe("# Issue \\#\n\n## Iteration \\###\n\n## C#\n");
   });
 
   it("resolves Page links, mentions, and page properties to titles when known", () => {
@@ -265,7 +279,7 @@ describe("noteStateToMarkdown", () => {
       ];
     });
     const titles = new Map([["n-ref", "Reference material"]]);
-    expect(noteStateToMarkdown(state, undefined, titles).markdown).toBe(
+    expect(renderOne(state, undefined, titles).markdown).toBe(
       [
         "---",
         'parent: "[[Reference material]]"',
