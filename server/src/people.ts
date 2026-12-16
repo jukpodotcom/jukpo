@@ -15,7 +15,7 @@ import { Hono, type Context } from "hono";
 import type { Fragment, ISql, Sql } from "postgres";
 import { heldUntil, sessionOf, type SignedIn } from "./accounts";
 import { endUserEvents } from "./events";
-import { takeOutDeleted } from "./space-members";
+import { restoreHeld, takeOutDeleted } from "./space-members";
 import { bodyOf, Refused, refuse } from "./wire";
 
 type UserUpdate = {
@@ -40,11 +40,17 @@ const userUpdates: Record<UserChange, UserUpdate> = {
     names: "live",
     apply: async (tx, user, at) => {
       await set(tx, user, tx`deleted_at = ${at}`);
-      await takeOutDeleted(tx, user);
+      await takeOutDeleted(tx, user, at);
       await endUserEvents(tx, user);
     },
   },
-  restore: { names: "deleted", apply: (tx, user) => set(tx, user, tx`deleted_at = null`) },
+  restore: {
+    names: "deleted",
+    apply: async (tx, user) => {
+      await set(tx, user, tx`deleted_at = null`);
+      await restoreHeld(tx, user);
+    },
+  },
 };
 
 async function set(tx: ISql, user: string, columns: Fragment): Promise<void> {

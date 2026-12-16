@@ -1,15 +1,17 @@
-// Periodic background sweeper that erases lapsed deleted Users (A14), prunes expired rate-limit rows,
-// and removes orphan Attachment bytes (F6).
+// Periodic background sweeper that erases lapsed deleted Users and the Spaces held for them (A14, D4), prunes expired
+// rate-limit rows, and removes orphan Attachment bytes (F6).
 import type { Sql } from "postgres";
 import { eraseLapsedUsers } from "./accounts";
 import type { AttachmentVolume } from "./attachment-volume";
 import { sweepAttachments } from "./attachments";
+import { purgeLapsedHolds } from "./space-members";
 import type { Logger } from "./log";
 import { pruneExpiredTries } from "./tries";
 
 const defaultIntervalMs = 5 * 60 * 1000;
 
 export async function sweepExpired(sql: Sql, now: Date): Promise<{ users: number }> {
+  await purgeLapsedHolds(sql, now);
   const users = await eraseLapsedUsers(sql, now);
   await pruneExpiredTries(sql, now);
   return { users };

@@ -133,9 +133,14 @@ export async function usernameAvailability(tx: ISql, username: string, at: Date)
   return until === undefined ? { state: "free" } : { state: "held", until: until.toISOString() };
 }
 
+/** When the Lease of a User deleted at `deletedAt` ends (A6, A14). */
+export function leaseEnd(deletedAt: Date): Date {
+  return new Date(deletedAt.getTime() + leaseMs);
+}
+
 /** When a User deleted at `deletedAt` is erased (A6, A14), or undefined once that has passed by `at`. */
 export function heldUntil(deletedAt: Date, at: Date): Date | undefined {
-  const until = new Date(deletedAt.getTime() + leaseMs);
+  const until = leaseEnd(deletedAt);
   return until.getTime() <= at.getTime() ? undefined : until;
 }
 

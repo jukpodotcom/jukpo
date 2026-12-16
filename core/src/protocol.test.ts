@@ -261,7 +261,7 @@ describe("response and refusal parsers", () => {
     const spaces = {
       serverName: "Home",
       history,
-      spaces: [{ id: spaceId, latest: 3, members: [userId], ownerGone: false }],
+      spaces: [{ id: spaceId, latest: 3, members: [userId] }],
       lost: [{ id: spaceId, reason: "left" }],
       deletedUntil: null,
     };
@@ -271,10 +271,10 @@ describe("response and refusal parsers", () => {
       deletedUntil: "2026-12-19T00:00:00Z",
     });
     expect(parseSpacesAnswer({ ...spaces, history: "not-a-uuid" })).toBeUndefined();
-    const summary = { id: spaceId, latest: 1, members: [userId], ownerGone: true };
+    const summary = { id: spaceId, latest: 1, members: [userId] };
     expect(parseSpacesAnswer({ ...spaces, spaces: [{ ...summary, latest: -1 }] })).toBeUndefined();
     expect(parseSpacesAnswer({ ...spaces, spaces: [{ ...summary, members: ["bad"] }] })).toBeUndefined();
-    expect(parseSpacesAnswer({ ...spaces, spaces: [{ ...summary, ownerGone: "yes" }] })).toBeUndefined();
+    expect(parseSpacesAnswer({ ...spaces, spaces: [{ ...summary, extra: true }] })).toBeUndefined();
     expect(parseSpacesAnswer({ ...spaces, lost: [{ id: spaceId, reason: "gone" }] })).toBeUndefined();
     expect(parseSpacesAnswer({ ...spaces, lost: undefined })).toBeUndefined();
 

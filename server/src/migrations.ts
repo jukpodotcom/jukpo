@@ -151,17 +151,22 @@ export const migrations: readonly Migration[] = [
   {
     name: "0006_membership_heads",
     sql: `
+      -- Membership entry format 2 dropped the successor, so no format 1 log can be replayed into a head.
+      do $$ begin
+        if exists (select from membership) then
+          raise exception 'Membership entries of format 1 cannot be migrated; start from an empty database';
+        end if;
+      end $$;
+
       alter table spaces
         add column head text,
-        add column successor uuid,
         add column rekey_owed boolean not null default false,
-        add column owner_state text not null default 'present'
-          check (owner_state in ('present', 'awaiting-take-over', 'gone')),
-        add column reopened_at bigint;
+        add column held_for uuid references users (id) on delete set null,
+        add column held_until timestamptz;
 
       create unique index members_one_owner_idx on members (space_id) where role = 'owner';
 
-      alter table membership add column hash text;
+      alter table membership add column hash text not null;
       create unique index membership_space_hash_idx on membership (space_id, hash);
 
       create table log_members (
@@ -178,7 +183,7 @@ export const migrations: readonly Migration[] = [
       create table lost_spaces (
         user_id uuid not null references users (id) on delete cascade,
         space_id uuid not null references spaces (id) on delete cascade,
-        reason text not null check (reason in ('removed', 'left', 'handed-over', 'deleted', 'deleted-with-user')),
+        reason text not null check (reason in ('removed', 'left', 'handed-over', 'deleted', 'owner-deleted')),
         primary key (user_id, space_id)
       );
     `,

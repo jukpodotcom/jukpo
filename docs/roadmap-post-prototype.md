@@ -191,20 +191,20 @@ Add multi-user sharing, cryptographic key rotation, offline lease protection, in
 ### Issues
 
 - **S4.1. `core/` full membership state machine.**
-  - Scope. Implement `grant`, `role`, `remove`, `hand-over`, `rekey`, and `take-over`, recipient-bound `wrapSpaceKey`, strict entry validation, and chain-verified `openKeys` unwrapping.
+  - Scope. Implement `grant`, `role`, `remove`, `hand-over`, and `rekey`, recipient-bound `wrapSpaceKey`, strict entry validation, and chain-verified `openKeys` unwrapping.
   - Depends on. S2.2.
   - Done when. Full lifecycle, branching and forgery refusal, and forward and backward key-access tests pass.
 - **S4.2. `server/` membership routes, people directory, and admin user actions.**
-  - Scope. Persist verified membership head state on `spaces` to eliminate O(N) log replay under row locks, add `POST /spaces/:id/membership`, `POST /spaces/:id/leave`, `DELETE /spaces/:id`, `GET /people`, `POST /me/display-name`, `POST /server/name`, and admin user routes (`make-admin`, `remove-admin`, `disable`, `enable`, `delete`, `restore`) with the 7-day lease and `takeOutDeleted` successor handover.
+  - Scope. Persist verified membership head state on `spaces` to eliminate O(N) log replay under row locks, add `POST /spaces/:id/membership`, `POST /spaces/:id/leave`, `DELETE /spaces/:id`, `GET /people`, `POST /me/display-name`, `POST /server/name`, and admin user routes (`make-admin`, `remove-admin`, `disable`, `enable`, `delete`, `restore`) with the 7-day lease, during which a deleted Owner's Spaces are held for Undo.
   - Depends on. S1.5, S2.4, S4.1.
   - Note. Devices judge each record's author by the membership entries numbered below it (S4.1), so `POST /spaces/:id/membership` must number the entry and update `members` and `spaces.key` in one transaction under the Space row lock; a concurrent remove-plus-write test covers it.
   - Done when. Contract tests (`A1` to `A16`, `M1` to `M23`, `D1` to `D8`) and concurrency tests pass.
 - **S4.3. `app/` membership sync, TOFU pinning, rekeying, lease lock, and refused edits.**
-  - Scope. Add TOFU public-key verification, automatic owner rekeys and successor takeover, removed-member local cleanup, 7-day offline lease locking and password unlock, and refused-edit capture (`read-only`, `not-a-member`, `erased`).
+  - Scope. Add TOFU public-key verification, automatic owner rekeys, removed-member local cleanup, 7-day offline lease locking and password unlock, and refused-edit capture (`read-only`, `not-a-member`, `erased`).
   - Depends on. S2.6, S4.2.
   - Done when. Real-server sync integration tests cover every membership transition, rekeying under offline edits (`N12`), lease lock (`D7`), and refused edits (`N13`).
 - **S4.4a. `app/` Desktop sharing, roles, and edge-state UI plus multi-user E2E.**
-  - Scope. Build Desktop **ShareSpace**, **SpaceMembers**, **LeaveSpace**, **DeleteSpace**, **UnlockSpaces**, strict Reader mode, owner-gone and deleted-with-user banners, and the refused-edits export and discard flow.
+  - Scope. Build Desktop **ShareSpace**, **SpaceMembers**, **LeaveSpace**, **DeleteSpace**, **UnlockSpaces**, strict Reader mode, owner-deleted and deleted-Space banners, and the refused-edits export and discard flow.
   - Depends on. S4.3, S2.8a.
   - Done when. Multi-user Desktop Playwright end-to-end suites pass for sharing, role changes, member removal, ownership handover, lease unlock, and refused-edit export.
 - **S4.4b. `app/` Mobile sharing, roles, and edge-state UI plus E2E.**

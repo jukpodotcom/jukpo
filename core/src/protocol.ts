@@ -117,11 +117,11 @@ export type InviteAnswer = {
 export type AvailabilityAnswer = { state: "free" } | { state: "taken" } | { state: "held"; until: string };
 export type CreatedInviteAnswer = { token: string; expiresAt: string };
 
-/** A Space the User is in: `members` are the Users the Server lets in now, and `ownerGone` marks M23. */
-export type SpaceSummary = { id: string; latest: number; members: string[]; ownerGone: boolean };
+/** A Space the User is in: `members` are the Users the Server lets in now. */
+export type SpaceSummary = { id: string; latest: number; members: string[] };
 
 /** Why the Server no longer gives a User a Space they were in (D6). */
-export const lostReasons = ["removed", "left", "handed-over", "deleted", "deleted-with-user"] as const;
+export const lostReasons = ["removed", "left", "handed-over", "deleted", "owner-deleted"] as const;
 export type LostReason = (typeof lostReasons)[number];
 export type LostSpace = { id: string; reason: LostReason };
 
@@ -275,18 +275,16 @@ export function parseSpacesAnswer(json: unknown): SpacesAnswer | undefined {
   if (lost === undefined) return undefined;
   const spaces: SpaceSummary[] = [];
   for (const item of spacesRaw) {
-    if (!hasExactKeys(item, ["id", "latest", "members", "ownerGone"])) return undefined;
+    if (!hasExactKeys(item, ["id", "latest", "members"])) return undefined;
     const id: unknown = Reflect.get(item, "id");
     const latest: unknown = Reflect.get(item, "latest");
     const membersRaw: unknown = Reflect.get(item, "members");
-    const ownerGone: unknown = Reflect.get(item, "ownerGone");
     if (
       !isUuid(id) ||
       typeof latest !== "number" ||
       !Number.isSafeInteger(latest) ||
       latest < 0 ||
-      !Array.isArray(membersRaw) ||
-      typeof ownerGone !== "boolean"
+      !Array.isArray(membersRaw)
     ) {
       return undefined;
     }
@@ -295,7 +293,7 @@ export function parseSpacesAnswer(json: unknown): SpacesAnswer | undefined {
       if (!isUuid(member)) return undefined;
       members.push(member);
     }
-    spaces.push({ id, latest, members, ownerGone });
+    spaces.push({ id, latest, members });
   }
   return { serverName, history, spaces, lost, deletedUntil };
 }

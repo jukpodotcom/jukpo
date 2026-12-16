@@ -1,6 +1,6 @@
-// Owns who is in each Space: the membership head its log has reached, kept so checking an entry replays a log at most
-// once, and the `members` table every read and write is judged by (M5 to M18, M23, A8, D1 to D6).
-// The two differ only while a User who left or was deleted waits for the Owner's Device to write their removal.
+// Owns who is in each Space: the membership head its log has reached, kept so checking an entry never replays the log,
+// and the `members` table every read and write is judged by (M5 to M18, A8, A11, A13, D1 to D6). The two differ while
+// a User who left waits for the Owner's Device to write their removal, and while a Space is held for a deleted Owner.
 import {
   hasExactKeys,
   isUuid,
@@ -13,7 +13,6 @@ import {
 import {
   applyEntry,
   parseEntry,
-  readEntry,
   type KnownUserKeys,
   type Member,
   type MemberUser,
@@ -24,7 +23,7 @@ import {
 } from "@jukpo/core/membership";
 import { Hono } from "hono";
 import type { ISql, Sql } from "postgres";
-import { requireSignedIn, type SignedIn } from "./accounts";
+import { leaseEnd, requireSignedIn, type SignedIn } from "./accounts";
 import { announceMembers, announceSpace } from "./events";
 import { Refused, refuse } from "./wire";
 
@@ -83,12 +82,8 @@ export function membershipRoutes(sql: Sql, now: () => Date): Hono {
       const role = await lockedRole(tx, space, sender.id);
       if (role === undefined) return "not-a-member";
       if (role === "owner") return "bad-request";
-      const [other] = await tx`select from members where space_id = ${space} and user_id <> ${sender.id} limit 1`;
-      // A Space without an Owner can lose every Member, and nobody would be left to delete it (D4).
-      if (other) {
-        await takeOut(tx, space, sender.id, "left");
-        await announceMembers(tx, space, [sender.id]);
-      } else await deleteSpace(tx, space, "left");
+      await takeOut(tx, space, sender.id, "left");
+      await announceMembers(tx, space, [sender.id]);
       return undefined;
     });
     return refusal ? refuse(c, refusal) : c.body(null, 204);
@@ -103,7 +98,7 @@ export function membershipRoutes(sql: Sql, now: () => Date): Hono {
       const role = await lockedRole(tx, space, sender.id);
       if (role === undefined) return "not-a-member";
       if (role !== "owner") return "not-owner";
-      await deleteSpace(tx, space, "deleted");
+      await deleteSpace(tx, space);
       return undefined;
     });
     return refusal ? refuse(c, refusal) : c.body(null, 204);
@@ -114,7 +109,7 @@ export function membershipRoutes(sql: Sql, now: () => Date): Hono {
 
 /**
  * Makes `space` with the opening entry its maker signed as Owner (M2, M3); a Member's resend of it is "held" (M2).
- * A Space ID once used is refused (D3), except by the last Member it was deleted with, back after Undo (A13).
+ * A Space ID once used is refused (D3).
  */
 export async function openSpace(
   tx: ISql,
@@ -136,59 +131,96 @@ export async function openSpace(
   if (!log) throw new Error(`Space ${space} missing after insert`);
   const [member] = await tx`select from members where space_id = ${space} and user_id = ${sender.id}`;
   if (member) {
-    // Only a resend of the same entry is held; a second Device's own put-back carries a key nobody else has (A13).
+    // Only a resend of the same opening entry is held; any other carries a key nobody else has (M2).
     return (await numberOf(tx, space, entry.hash)) === undefined ? "outdated" : "held";
   }
-  const [lost] = await tx<{ reason: LostReason }[]>`
-    select reason from lost_spaces where space_id = ${space} and user_id = ${sender.id}`;
-  const latest = Number(log.latest);
-  if (latest > 0 && lost?.reason !== "deleted-with-user") return "not-a-member";
+  if (Number(log.latest) > 0) return "not-a-member";
 
-  const number = latest + 1;
-  await tx`delete from lost_spaces where space_id = ${space} and user_id = ${sender.id}`;
+  const number = 1;
   await tx`insert into members (space_id, user_id, role) values (${space}, ${owner.id}, 'owner')`;
   await keepEntry(tx, space, number, entry, at);
   await keepHead(tx, applied.membership);
-  // Records written before a put-back were sealed under the Space's old key 1, so they are refused as `old-key` (N12).
-  const reopenedAt = latest > 0 ? number : null;
-  await tx`update spaces set latest = ${number}, reopened_at = ${reopenedAt} where id = ${space}`;
+  await tx`update spaces set latest = ${number} where id = ${space}`;
   await announceSpace(tx, space);
   return "made";
 }
 
 /**
- * Takes a User an Admin just deleted out of every Space at once (A8), deleting any Space nobody else is in (D4). An
- * Owner's shared Space then awaits its successor's take-over (M17), or has no Owner if that successor left (M23).
+ * Takes a User an Admin just deleted out of every Space at once (A8). Each Space they own is held for the Lease with
+ * everyone taken out as `owner-deleted`, so Undo can let them all back in (A11, D4).
  */
-export async function takeOutDeleted(tx: ISql, user: string): Promise<void> {
+export async function takeOutDeleted(tx: ISql, user: string, at: Date): Promise<void> {
   const held = await tx<{ space_id: string }[]>`
     select space_id from members where user_id = ${user} order by space_id`;
   for (const { space_id: space } of held) {
-    // Read after the lock, so a hand-over or leave committed while waiting decides what this User held (N15). A log not
-    // yet replayed holds only its opening entry, which names no successor.
-    const [log] = await tx<{ successor: string | null }[]>`select successor from spaces where id = ${space} for update`;
-    const role = await roleOf(tx, space, user);
-    if (!log || role === undefined) continue;
-    const others = await tx<{ user_id: string }[]>`
-      select user_id from members where space_id = ${space} and user_id <> ${user}`;
-    if (others.length === 0) {
-      await deleteSpace(tx, space, "deleted-with-user");
+    // Read after the lock, so a hand-over committed while waiting decides what this User held (N15).
+    const role = await lockedRole(tx, space, user);
+    if (role === undefined) continue;
+    if (role !== "owner") {
+      await takeOut(tx, space, user, "removed");
+      await announceMembers(tx, space, [user]);
       continue;
     }
-    if (role === "owner") {
-      const succeeded = others.some((other) => other.user_id === log.successor);
-      const state = succeeded ? "awaiting-take-over" : "gone";
-      await tx`update spaces set owner_state = ${state} where id = ${space}`;
-    }
-    await takeOut(tx, space, user, "removed");
-    await announceMembers(tx, space, [user]);
+    const everyone = await tx<{ user_id: string }[]>`select user_id from members where space_id = ${space}`;
+    for (const { user_id: member } of everyone) await takeOut(tx, space, member, "owner-deleted");
+    await tx`update spaces set held_for = ${user}, held_until = ${leaseEnd(at)} where id = ${space}`;
+    await announceMembers(
+      tx,
+      space,
+      everyone.map((member) => member.user_id),
+    );
   }
+}
+
+/** Lets back in everyone deleting `user` took out of the Spaces they own, except Users deleted since (A11, A12). */
+export async function restoreHeld(tx: ISql, user: string): Promise<void> {
+  const held = await tx<{ id: string }[]>`select id from spaces where held_for = ${user} order by id`;
+  for (const { id: space } of held) {
+    await tx`select from spaces where id = ${space} for update`;
+    const back = await tx<{ user_id: string; role: SpaceRole }[]>`
+      select l.user_id, m.role
+      from lost_spaces l
+      join log_members m on m.space_id = l.space_id and m.user_id = l.user_id
+      join users u on u.id = l.user_id
+      where l.space_id = ${space} and l.reason = 'owner-deleted' and u.deleted_at is null`;
+    for (const { user_id: member, role } of back) {
+      await tx`insert into members (space_id, user_id, role) values (${space}, ${member}, ${role})`;
+      await tx`delete from lost_spaces where space_id = ${space} and user_id = ${member}`;
+    }
+    await tx`update spaces set held_for = null, held_until = null where id = ${space}`;
+    await announceMembers(
+      tx,
+      space,
+      back.map((member) => member.user_id),
+    );
+  }
+}
+
+/** Deletes every Space whose Owner's Lease ran out unrestored, as if they had deleted it themselves (A14, D4). */
+export async function purgeLapsedHolds(sql: Sql, now: Date): Promise<number> {
+  const lapsed = await sql<{ id: string }[]>`select id from spaces where held_until <= ${now} order by id`;
+  for (const { id: space } of lapsed) {
+    await sql.begin(async (tx) => {
+      const [log] = await tx<{ held_until: Date | null }[]>`
+        select held_until from spaces where id = ${space} for update`;
+      if (!log?.held_until || log.held_until > now) return;
+      const lost = await tx<{ user_id: string }[]>`
+        update lost_spaces set reason = 'deleted' where space_id = ${space} and reason = 'owner-deleted'
+        returning user_id`;
+      await dropContent(tx, space);
+      await announceMembers(
+        tx,
+        space,
+        lost.map((row) => row.user_id),
+      );
+    });
+  }
+  return lapsed.length;
 }
 
 /**
  * Numbers `entries` after the Space's latest, all or none, once each follows the stored head, and gives an entry the
- * log already holds the number it has (M8, M9). Only the Owner the Server lets in sends them (M5), except the
- * take-over the log's successor sends once an Admin deleted the Owner, which makes them Owner (A8, M17).
+ * log already holds the number it has (M8, M9). Only the Owner the Server lets in sends them (M5).
  */
 async function appendEntries(
   tx: ISql,
@@ -203,8 +235,7 @@ async function appendEntries(
   for (const { entry, newcomer } of joining.sort((a, b) => a.newcomer.id.localeCompare(b.newcomer.id))) {
     newcomers.set(entry, await activeUserKeys(tx, newcomer));
   }
-  const [log] = await tx<{ latest: string; owner_state: string; successor: string | null }[]>`
-    select latest, owner_state, successor from spaces where id = ${space} for update`;
+  const [log] = await tx<{ latest: string }[]>`select latest from spaces where id = ${space} for update`;
   if (!log) return "not-a-member";
   let role = await roleOf(tx, space, sender.id);
   let membership = await headOf(tx, space);
@@ -221,11 +252,8 @@ async function appendEntries(
       continue;
     }
     if (role === undefined) return "not-a-member";
-    const takingOver =
-      entry.change.type === "take-over" && log.owner_state === "awaiting-take-over" && log.successor === sender.id;
-    if (role !== "owner" && !takingOver) return "not-owner";
-    // The rest of a batch comes from whoever its take-over or hand-over leaves as Owner (M16, M17).
-    if (takingOver) role = "owner";
+    if (role !== "owner") return "not-owner";
+    // A hand-over takes its sender out, so the rest of its batch is no longer theirs to send (M16).
     if (entry.change.type === "hand-over") role = undefined;
     const newcomer = entry.newcomer === null ? undefined : newcomers.get(entry);
     if (entry.newcomer !== null && newcomer === undefined) return "unknown-user";
@@ -293,11 +321,6 @@ async function follow(
       affected.push(change.to, ...(outgoing ? [outgoing.user_id] : []));
       return undefined;
     }
-    case "take-over":
-      await tx`update members set role = 'owner' where space_id = ${space} and user_id = ${sender}`;
-      await tx`update spaces set owner_state = 'present' where id = ${space}`;
-      affected.push(sender);
-      return undefined;
     case "rekey":
       return undefined;
     case "open":
@@ -323,43 +346,38 @@ async function roleOf(tx: ISql, space: string, user: string): Promise<SpaceRole 
  */
 async function takeOut(tx: ISql, space: string, user: string, reason: LostReason): Promise<void> {
   await tx`delete from members where space_id = ${space} and user_id = ${user}`;
-  // Nobody is left to take over from a deleted Owner once their successor is out (M23).
-  await tx`
-    update spaces set owner_state = 'gone'
-    where id = ${space} and owner_state = 'awaiting-take-over' and successor = ${user}`;
   await tx`
     insert into lost_spaces (user_id, space_id, reason) values (${user}, ${space}, ${reason})
     on conflict (user_id, space_id) do update set reason = excluded.reason`;
 }
 
-/**
- * Deletes `space` for everyone the Server lets in, who each lose it for `reason`, and drops its log. Its row and latest
- * number stay, so its ID never names another Space (D3) and a put-back Space numbers on (A13).
- */
-async function deleteSpace(tx: ISql, space: string, reason: "deleted" | "deleted-with-user" | "left"): Promise<void> {
+/** Deletes `space` for everyone the Server lets in, who each lose it as `deleted` (D1, D2). */
+async function deleteSpace(tx: ISql, space: string): Promise<void> {
   const members = await tx<{ user_id: string }[]>`select user_id from members where space_id = ${space}`;
-  for (const { user_id: user } of members) await takeOut(tx, space, user, reason);
+  for (const { user_id: user } of members) await takeOut(tx, space, user, "deleted");
+  await dropContent(tx, space);
   await announceMembers(
     tx,
     space,
     members.map((member) => member.user_id),
   );
+}
+
+/** Drops a Space's records and log for good, keeping its row and latest number so its ID never names another (D3). */
+async function dropContent(tx: ISql, space: string): Promise<void> {
   await tx`delete from records where space_id = ${space}`;
   await tx`delete from erased_notes where space_id = ${space}`;
   await tx`delete from membership where space_id = ${space}`;
   await tx`delete from log_members where space_id = ${space}`;
   await tx`
-    update spaces
-    set head = null, successor = null, rekey_owed = false, owner_state = 'present', key = 1
-    where id = ${space}`;
+    update spaces set head = null, rekey_owed = false, key = 1, held_for = null, held_until = null where id = ${space}`;
 }
 
 /** The membership head of a held Space, or undefined for one never opened or since deleted. */
 async function headOf(tx: ISql, space: string): Promise<Membership | undefined> {
-  const [log] = await tx<{ head: string | null; successor: string | null; rekey_owed: boolean; key: number }[]>`
-    select head, successor, rekey_owed, key from spaces where id = ${space}`;
-  if (!log) return undefined;
-  if (log.head === null) return replayHead(tx, space);
+  const [log] = await tx<{ head: string | null; rekey_owed: boolean; key: number }[]>`
+    select head, rekey_owed, key from spaces where id = ${space}`;
+  if (!log?.head) return undefined;
   const rows = await tx<LogMemberRow[]>`
     select user_id, username, signing_key, encryption_key, role
     from log_members where space_id = ${space} order by position`;
@@ -375,38 +393,14 @@ async function headOf(tx: ISql, space: string): Promise<Membership | undefined> 
     space,
     owner,
     members,
-    successor: log.successor,
     key: log.key,
     head: log.head,
     rekeyOwed: log.rekey_owed,
   };
 }
 
-/**
- * Replays a log kept before the Server stored heads, once, storing its head and each entry's hash; a Space with no log
- * gives undefined. The caller holds the Space row lock.
- */
-async function replayHead(tx: ISql, space: string): Promise<Membership | undefined> {
-  const rows = await tx<{ number: string; entry: Uint8Array; signature: Uint8Array }[]>`
-    select number, entry, signature from membership where space_id = ${space} order by number`;
-  let membership: Membership | undefined;
-  for (const row of rows) {
-    const entry = await readEntry(row.entry, row.signature);
-    // Every stored entry passed `applyEntry` when it was numbered, so its own newcomer is the only key to trust.
-    const trusted = (id: string) => (id === entry?.newcomer?.id ? entry.newcomer : undefined);
-    const applied = entry && (await applyEntry(space, membership, entry, trusted));
-    if (!entry || !applied?.ok) throw new Error(`Entry ${row.number} of Space ${space} does not replay`);
-    membership = applied.membership;
-    await tx`update membership set hash = ${entry.hash} where space_id = ${space} and number = ${row.number}`;
-  }
-  if (membership) await keepHead(tx, membership);
-  return membership;
-}
-
-/** The number the log gave the entry hashing to `hash`, replaying a log kept before hashes were stored (M9). */
+/** The number the log gave the entry hashing to `hash`, if it holds it (M9). */
 async function numberOf(tx: ISql, space: string, hash: string): Promise<number | undefined> {
-  const [log] = await tx<{ head: string | null }[]>`select head from spaces where id = ${space}`;
-  if (log?.head === null) await replayHead(tx, space);
   const [held] = await tx<{ number: string }[]>`
     select number from membership where space_id = ${space} and hash = ${hash}`;
   return held ? Number(held.number) : undefined;
@@ -414,7 +408,7 @@ async function numberOf(tx: ISql, space: string, hash: string): Promise<number |
 
 /** Stores `membership` as the head its log reached, with the key every write is judged by (N12). */
 async function keepHead(tx: ISql, membership: Membership): Promise<void> {
-  const { space, owner, members, successor, key, head, rekeyOwed } = membership;
+  const { space, owner, members, key, head, rekeyOwed } = membership;
   await tx`delete from log_members where space_id = ${space}`;
   const rows = [{ ...owner, role: "owner" as const }, ...members].map((user, position) => ({
     space_id: space,
@@ -429,7 +423,7 @@ async function keepHead(tx: ISql, membership: Membership): Promise<void> {
   await tx`insert into log_members ${tx(rows, columns)}`;
   await tx`
     update spaces
-    set head = ${head}, successor = ${successor}, rekey_owed = ${rekeyOwed}, key = ${key}
+    set head = ${head}, rekey_owed = ${rekeyOwed}, key = ${key}
     where id = ${space}`;
 }
 
