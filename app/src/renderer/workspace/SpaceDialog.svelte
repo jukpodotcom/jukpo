@@ -203,6 +203,14 @@
   }
 
   /* A phone shows the dialog as a full screen above the keyboard, sized for touch like the theme's controls. */
+  @media (pointer: coarse) {
+    .close {
+      width: 44px;
+      height: 44px;
+      margin-right: 0;
+    }
+  }
+
   @media (max-width: 520px) {
     .backdrop {
       place-items: stretch;

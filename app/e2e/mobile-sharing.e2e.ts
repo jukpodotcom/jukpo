@@ -51,11 +51,12 @@ async function expectNoOverflow(page: Page): Promise<void> {
 /** Runs `body` with a mobile bundle server and a browser, closing both however it ends. */
 async function withPhones(body: (browser: Browser, bundle: MobileBundleServer) => Promise<void>): Promise<void> {
   const bundle = await startMobileBundleServer();
-  const browser = await chromium.launch();
+  let browser: Browser | undefined;
   try {
+    browser = await chromium.launch();
     await body(browser, bundle);
   } finally {
-    await browser.close();
+    await browser?.close();
     await bundle.stop();
   }
 }

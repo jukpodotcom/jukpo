@@ -89,4 +89,11 @@
   .review:hover {
     background: color-mix(in srgb, currentColor 10%, transparent);
   }
+
+  @media (max-width: 520px), (pointer: coarse) {
+    .review {
+      min-height: 44px;
+      padding-inline: 12px;
+    }
+  }
 </style>

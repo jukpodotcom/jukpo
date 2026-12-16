@@ -86,7 +86,8 @@ export async function setRoleOnPhone(page: Page, displayName: string, role: "edi
 
 /** Opens `space` from the Spaces list, then its Page `title`. */
 export async function openPageOnPhone(page: Page, space: string, title: string): Promise<void> {
-  await page.getByRole("button", { name: new RegExp(`^${space}`) }).click();
+  const escaped = space.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  await page.getByRole("button", { name: new RegExp(`^${escaped}`) }).click();
   await page.getByRole("button", { name: title, exact: true }).click();
   await expect(page.getByLabel("Page title")).toHaveValue(title);
 }

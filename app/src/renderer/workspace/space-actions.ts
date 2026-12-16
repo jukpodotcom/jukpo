@@ -25,10 +25,8 @@ export function allowsSpaceAction(space: SpaceSummary, action: SpaceAction): boo
 
 /** Whether any Space action applies, so a Space with none shows no options button. */
 export function hasSpaceActions(space: SpaceSummary): boolean {
-  return spaceActions.some((action) => allowsSpaceAction(space, action));
+  return spaceMenuActions(space, () => {}).length > 0;
 }
-
-const spaceActions: readonly SpaceAction[] = ["refused", "share", "edit", "leave", "delete"];
 
 export function spaceMenuActions(space: SpaceSummary, run: (action: SpaceAction) => void): MenuAction[] {
   const manages = spaceCapabilities(space).canManageSpace;

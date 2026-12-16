@@ -65,8 +65,10 @@
     | { kind: "contents"; active: ActiveSpace; folder: FolderSummary | undefined }
     | { kind: "note"; active: ActiveSpace; note: NoteSummary };
 
+  type SheetScope = { spaceId: string; needs: "view" | "edit" };
+
   type Sheet =
-    | { kind: "actions"; label: string; actions: MenuAction[]; spaceId?: string; requiresEdit?: boolean }
+    | { kind: "actions"; label: string; actions: MenuAction[]; scope?: SheetScope }
     | { kind: "space-options"; accountId: string; spaceId: string }
     | {
         kind: "name";
@@ -74,8 +76,7 @@
         label: string;
         confirm: string;
         initial?: string;
-        spaceId?: string;
-        requiresEdit?: boolean;
+        scope?: SheetScope;
         submit: (name: string) => void;
       };
 
@@ -141,7 +142,7 @@
   );
   const connectionAlert = $derived(connectionAlerts.current);
 
-  const viewedSpaceId = $derived(view.kind === "spaces" ? undefined : view.active.space.id);
+  const openSpaceId = $derived(view.kind === "spaces" || view.kind === "locked" ? undefined : view.active.space.id);
   const canEdit = $derived(view.kind !== "spaces" && spaceCapabilities(view.active.space).canEdit);
 
   const spaceSheetView = $derived.by(() => {
@@ -177,8 +178,8 @@
       showTrash = false;
       undoToast.clear();
     }
-    if (sheet !== undefined && sheet.kind !== "space-options" && sheet.spaceId !== undefined) {
-      if (sheet.spaceId !== viewedSpaceId || (sheet.requiresEdit === true && !canEdit)) {
+    if (sheet !== undefined && sheet.kind !== "space-options" && sheet.scope !== undefined) {
+      if (sheet.scope.spaceId !== openSpaceId || (sheet.scope.needs === "edit" && !canEdit)) {
         sheet = undefined;
       }
     }
@@ -303,7 +304,7 @@
     sheet = {
       kind: "actions",
       label: "Sort pages",
-      spaceId,
+      scope: { spaceId, needs: "view" },
       actions: noteSortOptions.map((option) => ({
         label: option.label,
         checked: noteSort.current === option.value,
@@ -321,7 +322,7 @@
     if (findReadme(workspace.items.notes, folderId) === undefined) {
       actions.push({ label: "Add README", icon: "note", run: () => void createNote(folderId, "README") });
     }
-    sheet = { kind: "actions", label: "New", spaceId, requiresEdit: true, actions };
+    sheet = { kind: "actions", label: "New", scope: { spaceId, needs: "edit" }, actions };
   }
 
   function showSpaceOptions(accountId: string, space: SpaceSummary): void {
@@ -354,8 +355,7 @@
       title: "New folder",
       label: "Folder name",
       confirm: "Create folder",
-      spaceId,
-      requiresEdit: true,
+      scope: { spaceId, needs: "edit" },
       submit: (name) => {
         if (workspace.active?.space.id !== spaceId || !canEdit) return;
         void workspace.items.createFolder(parentId, name);
@@ -422,8 +422,7 @@
             label: "Folder name",
             confirm: "Rename",
             initial: name,
-            spaceId,
-            requiresEdit: true,
+            scope: { spaceId, needs: "edit" },
             submit: (next) => {
               if (workspace.active?.space.id !== spaceId || !canEdit) return;
               void workspace.items.renameFolder(item.id, next);
@@ -437,11 +436,12 @@
       actions.push({
         label: "Move to…",
         icon: "folder",
-        run: () => (sheet = { kind: "actions", label: `Move ${name} to`, spaceId, requiresEdit: true, actions: moves }),
+        run: () =>
+          (sheet = { kind: "actions", label: `Move ${name} to`, scope: { spaceId, needs: "edit" }, actions: moves }),
       });
     }
     actions.push({ label: "Delete", icon: "trash", destructive: true, run: () => void deleteWithUndo(item, name) });
-    sheet = { kind: "actions", label: name, spaceId, requiresEdit: true, actions };
+    sheet = { kind: "actions", label: name, scope: { spaceId, needs: "edit" }, actions };
   }
 
   function openSpaceDialog(active: ActiveSpace, action: SpaceAction): void {
