@@ -10,9 +10,9 @@
   import { createUndoToast } from "../undo-toast.svelte";
   import { canSplitPane, type PaneId } from "../split-layout";
   import { ancestorsOf, noteDisplayTitle } from "../tree";
+  import type { SettingsTab } from "../server-admin";
   import { createWorkspaceController } from "../workspace.svelte";
   import { modKeyLabel, tooltip } from "../tooltip.svelte";
-  import AccountsDialog from "./AccountsDialog.svelte";
   import DeleteSpaceDialog from "./DeleteSpaceDialog.svelte";
   import { desktopShortcut, type DesktopShortcut } from "./desktop-shortcuts";
   import DropPreview from "./DropPreview.svelte";
@@ -29,6 +29,7 @@
   import { createOverviewNav } from "./overview-nav.svelte";
   import { createPaneDrop } from "./pane-drop.svelte";
   import SearchPanel from "./SearchPanel.svelte";
+  import SettingsDialog from "./SettingsDialog.svelte";
   import ShareSpaceDialog from "./ShareSpaceDialog.svelte";
   import Sidebar from "./Sidebar.svelte";
   import SpaceOverview from "./SpaceOverview.svelte";
@@ -44,12 +45,10 @@
 
   let {
     bridge,
-    accounts,
     onadd,
     onaccountschange,
   }: {
     bridge: Bridge;
-    accounts: readonly Account[];
     onadd: () => void;
     onaccountschange: (next: Account[]) => void;
   } = $props();
@@ -70,7 +69,8 @@
   let iconTarget = $state.raw<{ item: TreeItem; current: string | null; at: { x: number; y: number } } | undefined>(
     undefined,
   );
-  let showAccounts = $state(false);
+  // Settings while open, with the pane it opened on.
+  let settings = $state.raw<{ initial: SettingsTab | undefined }>();
   let showSearch = $state(false);
   let showTrash = $state(false);
   let searchFolderId = $state<string | undefined>(undefined);
@@ -144,7 +144,7 @@
     if (dialogTarget === undefined) spaceDialog = undefined;
   });
   const covered = $derived(
-    showAccounts || showSearch || showTrash || spaceDialog !== undefined || iconTarget !== undefined,
+    settings !== undefined || showSearch || showTrash || spaceDialog !== undefined || iconTarget !== undefined,
   );
 
   // Search, Trash, popovers, and the Undo toast belong to one Space, so they close when another Space becomes active.
@@ -240,8 +240,17 @@
     if (shortcut !== undefined && runShortcut(shortcut)) event.preventDefault();
   }
 
+  function openSettings(initial?: SettingsTab): void {
+    nav.close();
+    settings = { initial };
+  }
+
   // Runs a shortcut that applies to the workspace as it stands, and says whether it did.
   function runShortcut(shortcut: DesktopShortcut): boolean {
+    if (shortcut.kind === "settings") {
+      openSettings();
+      return true;
+    }
     if (shortcut.kind === "enter-space") {
       const target = flatSpaces[shortcut.index];
       if (target === undefined) return false;
@@ -313,7 +322,7 @@
           ondismiss: () => workspace.spaces.dismissVanished(),
         }}
     connection={connectionAlerts}
-    onaccounts={() => (showAccounts = true)}
+    onsettings={(accountId) => openSettings({ kind: "account", accountId })}
   />
 {/snippet}
 
@@ -349,7 +358,7 @@
       void workspace.spaces.create(accountId, name);
     }}
     onspaceaction={(accountId, space, action) => openSpaceDialog(accountId, space.id, action)}
-    onaccounts={() => (showAccounts = true)}
+    onsettings={() => openSettings()}
   />
 
   {#if workspace.active !== undefined && workspace.sidebar.open}
@@ -397,7 +406,7 @@
           : undefined}
         ondragnote={(noteId) => drop.dragNote(noteId)}
         onspaceaction={(action) => openSpaceDialog(active.entry.accountId, active.space.id, action)}
-        onaccounts={() => (showAccounts = true)}
+        onaccount={() => openSettings({ kind: "account", accountId: active.entry.accountId })}
         onsearch={() => {
           nav.close();
           searchFolderId = undefined;
@@ -845,16 +854,14 @@
   onrestore={(item) => void workspace.items.restore(item).catch((err: unknown) => workspace.reportError(err))}
 />
 
-{#if showAccounts}
-  <AccountsDialog
+{#if settings !== undefined}
+  <SettingsDialog
     {bridge}
-    {accounts}
-    onadd={() => {
-      showAccounts = false;
-      onadd();
-    }}
+    catalog={catalog.entries}
+    initial={settings.initial}
+    {onadd}
     {onaccountschange}
-    onclose={() => (showAccounts = false)}
+    onclose={() => (settings = undefined)}
   />
 {/if}
 

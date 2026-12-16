@@ -6,6 +6,7 @@ import {
   filterServerUsers,
   formatShortDate,
   groupCatalogByServer,
+  managesServer,
   orderServerUsers,
   personDisplayName,
   resolveSettingsTab,
@@ -66,6 +67,7 @@ describe("adminAccountFor", () => {
       ["b", directory([user("ada"), user("bo", "admin")])],
     ]);
     expect(adminAccountFor(groupOf(demoted, promoted), directories)).toBe(promoted);
+    expect([managesServer(demoted, directories), managesServer(promoted, directories)]).toEqual([false, true]);
     expect(adminAccountFor(groupOf(demoted), new Map([["a", directory([user("ada")])]]))).toBeUndefined();
   });
 

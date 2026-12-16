@@ -7,14 +7,15 @@
     ondismisserror,
     notice,
     connection,
-    onaccounts,
+    onsettings,
   }: {
     error: string | undefined;
     ondismisserror: () => void;
     /** News that needs no action, such as a Space taken away, shown until dismissed. */
     notice?: { message: string; ondismiss: () => void } | undefined;
     connection: ReturnType<typeof createConnectionAlerts>;
-    onaccounts: () => void;
+    /** Opens Settings on the Account whose connection the alert is about. */
+    onsettings: (accountId: string) => void;
   } = $props();
 </script>
 
@@ -34,7 +35,9 @@
     <span>{alert.message}</span>
     <span class="alert-actions">
       {#if alert.showAccounts}
-        <button type="button" class="inline-action" onclick={onaccounts}>Accounts</button>
+        <button type="button" class="inline-action" onclick={() => onsettings(alert.accountId)}>
+          Account settings
+        </button>
       {/if}
       <button type="button" class="inline-action" onclick={() => connection.dismiss()}> Dismiss </button>
     </span>

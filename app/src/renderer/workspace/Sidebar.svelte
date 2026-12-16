@@ -42,7 +42,7 @@
     trashCount,
     ontrash,
     onspaceaction,
-    onaccounts,
+    onaccount,
     onsearch,
   }: {
     account: Account;
@@ -73,7 +73,8 @@
     trashCount: number;
     ontrash: () => void;
     onspaceaction: (action: SpaceAction) => void;
-    onaccounts: () => void;
+    /** Opens Settings on this Space's Account. */
+    onaccount: () => void;
     onsearch: () => void;
   } = $props();
 
@@ -216,8 +217,8 @@
       type="button"
       class="who"
       aria-label="Account ({account.displayName})"
-      {@attach tooltip("Accounts")}
-      onclick={onaccounts}
+      {@attach tooltip("Account settings")}
+      onclick={onaccount}
     >
       <span class="who-name">{account.displayName}</span>
       <span class="who-meta">{account.serverName} · {roleLabels[space.role]}</span>

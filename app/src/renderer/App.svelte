@@ -46,6 +46,21 @@
     }
   }
 
+  // An Account's Server name, Display name, or role can change while signed in, as when an Admin renames the Server.
+  $effect(() => {
+    if (bridge === undefined) return;
+    const listing = bridge.accounts;
+    return bridge.onWorkspaceEvent((event) => {
+      if (event.kind !== "catalog-changed" || screen.kind !== "signed-in") return;
+      void listing.list().then(
+        (next) => {
+          if (screen.kind === "signed-in" && next.length > 0) accounts = next;
+        },
+        () => undefined,
+      );
+    });
+  });
+
   function handleAccountsChange(next: Account[]): void {
     accounts = next;
     screen = next.length > 0 ? { kind: "signed-in" } : { kind: "connect" };
@@ -53,14 +68,17 @@
 </script>
 
 {#if accounts.length > 0 && bridge !== undefined}
-  {@const Workspace = platform === "desktop" ? DesktopWorkspace : MobileWorkspace}
   <div class="workspace-host" class:hidden={screen.kind !== "signed-in"}>
-    <Workspace
-      {bridge}
-      {accounts}
-      onadd={() => (screen = { kind: "connect" })}
-      onaccountschange={handleAccountsChange}
-    />
+    {#if platform === "desktop"}
+      <DesktopWorkspace {bridge} onadd={() => (screen = { kind: "connect" })} onaccountschange={handleAccountsChange} />
+    {:else}
+      <MobileWorkspace
+        {bridge}
+        {accounts}
+        onadd={() => (screen = { kind: "connect" })}
+        onaccountschange={handleAccountsChange}
+      />
+    {/if}
   </div>
 {/if}
 

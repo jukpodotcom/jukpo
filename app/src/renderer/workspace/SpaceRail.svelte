@@ -18,7 +18,7 @@
     onenter,
     oncreatespace,
     onspaceaction,
-    onaccounts,
+    onsettings,
   }: {
     catalog: readonly AccountCatalog[];
     activeAccountId: string | undefined;
@@ -28,7 +28,7 @@
     onenter: (accountId: string, spaceId: string) => void;
     oncreatespace: (accountId: string, name: string) => void;
     onspaceaction: (accountId: string, space: SpaceSummary, action: SpaceAction) => void;
-    onaccounts: () => void;
+    onsettings: () => void;
   } = $props();
 
   type Tip = { name: string; detail?: string; keys?: string; y: number; owner: HTMLElement };
@@ -132,9 +132,9 @@
     };
   }
 
-  function tipForAction(name: string, target: HTMLElement): Tip {
+  function tipForAction(name: string, target: HTMLElement, keys?: string): Tip {
     const rect = target.getBoundingClientRect();
-    return { name, y: rect.top + rect.height / 2, owner: target };
+    return { name, keys, y: rect.top + rect.height / 2, owner: target };
   }
 
   function openSpaceMenu(entry: AccountCatalog, space: SpaceSummary, event: MouseEvent): void {
@@ -435,18 +435,19 @@
 
     <button
       type="button"
-      class="icon accounts-btn"
-      aria-label="Accounts"
-      onpointerenter={(event) => showTip(tipForAction("Accounts", event.currentTarget))}
+      class="icon settings-btn"
+      aria-label="Settings"
+      aria-keyshortcuts={mac ? "Meta+Comma" : "Control+Comma"}
+      onpointerenter={(event) => showTip(tipForAction("Settings", event.currentTarget, `${command},`))}
       onpointerleave={() => hideTip()}
-      onfocus={(event) => showTip(tipForAction("Accounts", event.currentTarget))}
+      onfocus={(event) => showTip(tipForAction("Settings", event.currentTarget, `${command},`))}
       onblur={() => clearTip()}
       onclick={() => {
         clearTip();
-        onaccounts();
+        onsettings();
       }}
     >
-      <Icon name="person" />
+      <Icon name="settings" />
     </button>
   </div>
 </aside>
@@ -788,7 +789,7 @@
     background: color-mix(in srgb, var(--tx) 6%, transparent);
   }
 
-  .accounts-btn {
+  .settings-btn {
     margin-top: auto;
     margin-bottom: 8px;
   }

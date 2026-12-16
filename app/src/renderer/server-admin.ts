@@ -26,19 +26,21 @@ export function groupCatalogByServer(catalog: readonly AccountCatalog[]): Server
 }
 
 /**
- * The Account that manages the group's Server: an Admin by its latest directory, or by its role at login until one
- * loads. A disabled or deleted Account manages nothing.
+ * Whether the Account may manage its Server: it is an Admin by its latest directory, or by its role at login until
+ * one loads. A disabled or deleted Account manages nothing.
  */
-export function adminAccountFor(group: ServerGroup, directories: Directories): AccountCatalog | undefined {
-  return group.entries.find((entry) => {
-    if (entry.connection === "disabled" || entry.connection === "deleted") return false;
-    const directory = directories.get(entry.accountId);
-    if (directory === undefined) return entry.account.role === "admin";
-    if (directory.kind === "deleted") return false;
-    const me = directory.users.find((user) => user.username === entry.account.username);
-    return me !== undefined && me.role === "admin" && !me.disabled;
-  });
+export function managesServer(entry: AccountCatalog, directories: Directories): boolean {
+  if (entry.connection === "disabled" || entry.connection === "deleted") return false;
+  const directory = directories.get(entry.accountId);
+  if (directory === undefined) return entry.account.role === "admin";
+  if (directory.kind === "deleted") return false;
+  const me = directory.users.find((user) => user.username === entry.account.username);
+  return me !== undefined && me.role === "admin" && !me.disabled;
 }
+
+/** The first of the group's Accounts that manages its Server. */
+export const adminAccountFor = (group: ServerGroup, directories: Directories): AccountCatalog | undefined =>
+  group.entries.find((entry) => managesServer(entry, directories));
 
 /**
  * The pane to show for `tab`: itself while it still applies, else its Server's first Account, else the first

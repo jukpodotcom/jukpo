@@ -1,0 +1,611 @@
+<!--
+  Where an Admin looks after their Server inside Settings: its name, its Users, Users deleted within the Lease, and
+  open Invites. Each change answers with the Server's new directory, handed to `ondirectory`; only deleting asks first.
+-->
+<script lang="ts">
+  import { tick } from "svelte";
+  import { initialOf, type Account, type Bridge, type ServerDirectory, type ServerUser } from "../../bridge";
+  import { formatInviteLink } from "../../server-address";
+  import { rememberOpener, scheduleFocusReturn } from "../focus-return";
+  import {
+    countEnabledAdmins,
+    filterServerUsers,
+    formatShortDate,
+    orderServerUsers,
+    personDisplayName,
+    userActionsFor,
+    type UserAction,
+  } from "../server-admin";
+  import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
+  import Icon from "./Icon.svelte";
+
+  type UserDirectory = Extract<ServerDirectory, { kind: "user" }>;
+
+  let {
+    bridge,
+    account,
+    directory,
+    ondirectory,
+    onrefresh,
+  }: {
+    bridge: Pick<Bridge, "accounts">;
+    /** The Admin Account acting on the Server. */
+    account: Account;
+    /** Undefined until the Server first answers. */
+    directory: UserDirectory | undefined;
+    ondirectory: (next: ServerDirectory) => void;
+    /** Reads the directory again, as after a change that does not answer with it. */
+    onrefresh: () => Promise<void>;
+  } = $props();
+
+  const leaseMs = 7 * 24 * 60 * 60 * 1000;
+  const filterThreshold = 7;
+  const actionLabels: Record<UserAction, string> = {
+    "make-admin": "Make admin",
+    "remove-admin": "Remove admin",
+    disable: "Disable",
+    enable: "Enable",
+    delete: "Delete",
+  };
+  const actionIcons = {
+    "make-admin": "shield",
+    "remove-admin": "shield",
+    disable: "block",
+    enable: "check",
+    delete: "trash",
+  } as const satisfies Record<UserAction, MenuAction["icon"]>;
+
+  const serverName = $derived(directory?.serverName ?? account.serverName);
+  let name = $derived(serverName);
+  let busy = $state(false);
+  let problem = $state<string>();
+  let query = $state("");
+  let menu = $state.raw<{ user: ServerUser; at: { x: number; y: number; edge: "right" }; trigger: HTMLElement }>();
+  let deleting = $state.raw<ServerUser>();
+  let copied = $state<string>();
+  let copiedTimer: number | undefined;
+  let confirmEl = $state<HTMLDivElement>();
+
+  const users = $derived(orderServerUsers(directory?.users ?? [], account.username));
+  const shownUsers = $derived(filterServerUsers(users, query));
+  const enabledAdmins = $derived(countEnabledAdmins(users));
+  const renamable = $derived(!busy && name.trim() !== "" && name.trim() !== serverName);
+
+  $effect(() => () => {
+    if (copiedTimer !== undefined) window.clearTimeout(copiedTimer);
+  });
+
+  // Each change runs alone; a refusal is shown and the directory read again, as another Admin may have changed it.
+  async function attempt(change: () => Promise<ServerDirectory | undefined>): Promise<void> {
+    if (busy) return;
+    busy = true;
+    problem = undefined;
+    try {
+      const next = await change();
+      if (next !== undefined) ondirectory(next);
+      else await onrefresh();
+    } catch (error: unknown) {
+      problem = error instanceof Error ? error.message : String(error);
+      await onrefresh().catch(() => undefined);
+    } finally {
+      busy = false;
+    }
+  }
+
+  const changeUser = (user: { username: string }, change: UserAction | "restore") =>
+    attempt(() => bridge.accounts.changeUser(account.serverAddress, account.username, user.username, change));
+
+  function rename(event: SubmitEvent): void {
+    event.preventDefault();
+    if (!renamable) return;
+    const renamed = name.trim();
+    void attempt(() => bridge.accounts.renameServer(account.serverAddress, account.username, renamed));
+  }
+
+  function openMenu(user: ServerUser, event: MouseEvent & { currentTarget: HTMLButtonElement }): void {
+    const rect = event.currentTarget.getBoundingClientRect();
+    menu = { user, at: { x: rect.right, y: rect.bottom + 4, edge: "right" }, trigger: event.currentTarget };
+  }
+
+  function menuActions(user: ServerUser): MenuAction[] {
+    return userActionsFor(user, account.username, enabledAdmins).map((action) => ({
+      label: actionLabels[action],
+      icon: actionIcons[action],
+      destructive: action === "delete",
+      dividerBefore: action === "delete",
+      run: () => {
+        if (action === "delete") deleting = user;
+        else void changeUser(user, action);
+      },
+    }));
+  }
+
+  async function confirmDelete(user: ServerUser): Promise<void> {
+    await changeUser(user, "delete");
+    deleting = undefined;
+  }
+
+  async function createInvite(): Promise<undefined> {
+    await bridge.accounts.createInvite(account.serverAddress, account.username);
+    return undefined;
+  }
+
+  async function revokeInvite(token: string): Promise<undefined> {
+    await bridge.accounts.revokeInvite(account.serverAddress, account.username, token);
+    return undefined;
+  }
+
+  async function copy(token: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(formatInviteLink(account.serverAddress, token));
+    } catch {
+      problem = "Couldn't copy the link. Select it and copy it yourself.";
+      return;
+    }
+    copied = token;
+    if (copiedTimer !== undefined) window.clearTimeout(copiedTimer);
+    copiedTimer = window.setTimeout(() => {
+      copied = undefined;
+      copiedTimer = undefined;
+    }, 1800);
+  }
+
+  // The confirmation holds Escape and Tab before Settings hears them, so they act on it alone.
+  function confirmKeydown(event: KeyboardEvent): void {
+    if (deleting === undefined || confirmEl === undefined) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!busy) deleting = undefined;
+      return;
+    }
+    if (event.key !== "Tab") return;
+    event.stopPropagation();
+    const buttons = [...confirmEl.querySelectorAll<HTMLButtonElement>("button:not([disabled])")];
+    const first = buttons[0];
+    const last = buttons[buttons.length - 1];
+    if (first === undefined || last === undefined) return;
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || !confirmEl.contains(active))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (active === last || !confirmEl.contains(active))) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  function trapConfirm(node: HTMLDivElement): () => void {
+    const previous = document.activeElement;
+    rememberOpener(node, previous);
+    void tick().then(() => node.querySelector<HTMLButtonElement>("button.quiet")?.focus());
+    return () => scheduleFocusReturn(previous);
+  }
+</script>
+
+<svelte:window onkeydowncapture={confirmKeydown} />
+
+<div class="manage">
+  {#if problem !== undefined}
+    <p class="alert" role="alert">{problem}</p>
+  {/if}
+
+  <section aria-labelledby="server-heading">
+    <h3 id="server-heading">Server</h3>
+    <form class="rename" onsubmit={rename}>
+      <input type="text" aria-label="Server name" bind:value={name} maxlength="200" />
+      <button type="submit" class="secondary" disabled={!renamable}>Rename</button>
+    </form>
+  </section>
+
+  <section aria-labelledby="people-heading">
+    <div class="section-head">
+      <h3 id="people-heading">People ({users.length})</h3>
+      {#if users.length >= filterThreshold}
+        <span class="filter">
+          <Icon name="search" />
+          <input type="search" aria-label="Filter people" placeholder="Filter people" bind:value={query} />
+        </span>
+      {/if}
+    </div>
+    {#if directory === undefined}
+      <p class="hint">Loading people…</p>
+    {:else if shownUsers.length === 0}
+      <p class="hint">No one matches “{query.trim()}”.</p>
+    {:else}
+      <ul class="rows people" aria-label="People">
+        {#each shownUsers as user (user.id)}
+          {@const isYou = user.username === account.username}
+          {@const label = personDisplayName(user)}
+          <li class="row">
+            <span class="avatar" aria-hidden="true">{initialOf(user.displayName, initialOf(user.username, "?"))}</span>
+            <span class="who">
+              <span class="name">{label}</span>
+              <span class="sub">@{user.username}{isYou ? " · You" : ""}</span>
+            </span>
+            <span class="badges">
+              {#if user.role === "admin"}<span class="tag admin">Admin</span>{/if}
+              {#if user.disabled}<span class="tag disabled">Disabled</span>{/if}
+            </span>
+            <span class="slot">
+              {#if userActionsFor(user, account.username, enabledAdmins).length > 0}
+                <button
+                  type="button"
+                  class="more"
+                  aria-label="More for {label}"
+                  aria-haspopup="menu"
+                  aria-expanded={menu?.user.id === user.id}
+                  disabled={busy}
+                  onclick={(event) => openMenu(user, event)}
+                >
+                  <Icon name="more" />
+                </button>
+              {/if}
+            </span>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </section>
+
+  {#if directory !== undefined && directory.deleted.length > 0}
+    <section aria-labelledby="deleted-heading">
+      <h3 id="deleted-heading">Recently deleted</h3>
+      <p class="hint">You can undo deleting someone for 7 days. Until then, nobody else can take their username.</p>
+      <ul class="rows" aria-label="Recently deleted">
+        {#each directory.deleted as user (user.username)}
+          {@const label = personDisplayName(user)}
+          <li class="row">
+            <span class="avatar" aria-hidden="true">{initialOf(user.displayName, initialOf(user.username, "?"))}</span>
+            <span class="who">
+              <span class="name">{label}</span>
+              <span class="sub">@{user.username} · Until {formatShortDate(user.heldUntil)}</span>
+            </span>
+            <button
+              type="button"
+              class="secondary"
+              aria-label="Undo deleting {label}"
+              disabled={busy}
+              onclick={() => void changeUser(user, "restore")}
+            >
+              Undo
+            </button>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+
+  <section aria-labelledby="invites-heading">
+    <div class="section-head">
+      <div>
+        <h3 id="invites-heading">Invites</h3>
+        <p class="hint">Single-use links that expire after 7 days.</p>
+      </div>
+      <button type="button" class="secondary" disabled={busy} onclick={() => void attempt(createInvite)}>
+        Create invite
+      </button>
+    </div>
+    {#if directory !== undefined && directory.invites.length > 0}
+      <ul class="rows" aria-label="Open invites">
+        {#each directory.invites as invite (invite.token)}
+          <li class="row invite">
+            <span class="who">
+              <code class="mono link">{formatInviteLink(account.serverAddress, invite.token)}</code>
+              <span class="sub">
+                Expires {formatShortDate(invite.expiresAt)} · Created by {personDisplayName(invite.createdBy)}
+              </span>
+            </span>
+            <span class="invite-actions">
+              <button type="button" class="quiet" onclick={() => void copy(invite.token)}>
+                {copied === invite.token ? "Copied" : "Copy link"}
+              </button>
+              <button
+                type="button"
+                class="quiet revoke"
+                disabled={busy}
+                onclick={() => void attempt(() => revokeInvite(invite.token))}
+              >
+                Revoke
+              </button>
+            </span>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </section>
+</div>
+
+{#if menu !== undefined}
+  {@const open = menu}
+  <ContextMenu
+    label="Actions for {personDisplayName(open.user)}"
+    at={open.at}
+    trigger={open.trigger}
+    actions={menuActions(open.user)}
+    onclose={() => (menu = undefined)}
+  />
+{/if}
+
+{#if deleting !== undefined}
+  {@const user = deleting}
+  {@const label = personDisplayName(user)}
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div
+    class="confirm-backdrop"
+    onclick={(event) => {
+      if (event.target === event.currentTarget && !busy) deleting = undefined;
+    }}
+  >
+    <div
+      class="confirm"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Delete {label}?"
+      tabindex="-1"
+      bind:this={confirmEl}
+      {@attach trapConfirm}
+    >
+      <h3 class="confirm-title">Delete {label}?</h3>
+      <p>
+        {label} can no longer use {serverName}. You can undo this until {formatShortDate(Date.now() + leaseMs)}.
+      </p>
+      <p class="hint">
+        Until then, the spaces they own are held and nobody can open them. Shared spaces they don't own stay with the
+        people in them, and Undo won't add them back.
+      </p>
+      <div class="confirm-actions">
+        <button type="button" class="quiet" disabled={busy} onclick={() => (deleting = undefined)}>Cancel</button>
+        <button type="button" class="danger" disabled={busy} onclick={() => void confirmDelete(user)}>Delete</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<style>
+  .manage {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+
+  .alert {
+    margin: 0;
+  }
+
+  section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  h3 {
+    margin: 0;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--tx-3);
+  }
+
+  .hint {
+    margin: 2px 0 0;
+  }
+
+  .section-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .rename {
+    display: flex;
+    gap: 8px;
+  }
+
+  .rename button {
+    flex: none;
+  }
+
+  .filter {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: min(220px, 50%);
+    color: var(--tx-4);
+  }
+
+  .filter :global(svg) {
+    position: absolute;
+    left: 8px;
+    pointer-events: none;
+  }
+
+  .filter input {
+    width: 100%;
+    height: 26px;
+    padding: 0 8px 0 28px;
+    font: inherit;
+    font-size: 12px;
+    color: var(--tx);
+    background: var(--bg-3);
+    border: 1px solid transparent;
+    border-radius: 6px;
+  }
+
+  .filter input:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+
+  .rows {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .people {
+    max-height: 320px;
+    overflow-y: auto;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 6px 8px 6px 10px;
+    background: var(--bg-3);
+    border-radius: 8px;
+  }
+
+  .avatar {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 26px;
+    height: 26px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--tx-2);
+    background: var(--bg-4);
+    border-radius: 50%;
+  }
+
+  .who {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .name,
+  .sub,
+  .link {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .name {
+    font-weight: 500;
+    color: var(--tx);
+  }
+
+  .sub {
+    font-size: 11.5px;
+    color: var(--tx-3);
+  }
+
+  .link {
+    font-size: 12px;
+    color: var(--tx-2);
+    user-select: all;
+  }
+
+  .badges {
+    display: flex;
+    flex: none;
+    gap: 4px;
+  }
+
+  .tag {
+    padding: 2px 8px;
+    font-size: 11.5px;
+    font-weight: 500;
+    border-radius: 5px;
+  }
+
+  .tag.admin {
+    color: var(--accent-text);
+    background: var(--accent-tint);
+  }
+
+  .tag.disabled {
+    color: var(--clay-text);
+    background: var(--clay-tint);
+  }
+
+  /* Rows keep their ⋯ in line whether or not the person has one. */
+  .slot {
+    flex: none;
+    width: 28px;
+  }
+
+  .more {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    color: var(--tx-3);
+    background: transparent;
+  }
+
+  .more:hover:not(:disabled),
+  .more[aria-expanded="true"] {
+    color: var(--tx);
+    background: var(--bg-4);
+  }
+
+  .invite-actions {
+    display: flex;
+    flex: none;
+    gap: 2px;
+  }
+
+  .revoke {
+    color: var(--ember-text);
+  }
+
+  .revoke:hover:not(:disabled) {
+    color: var(--ember-on-tint);
+    background: var(--ember-tint);
+  }
+
+  .confirm-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    display: grid;
+    place-items: center;
+    background: var(--modal-backdrop);
+  }
+
+  .confirm {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: min(400px, 100% - 32px);
+    padding: 16px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--tx-2);
+    background: var(--bg-2);
+    border-radius: 10px;
+    box-shadow: var(--dialog-shadow);
+    outline: none;
+  }
+
+  .confirm p {
+    margin: 0;
+  }
+
+  .confirm-title {
+    font-size: 14px;
+    letter-spacing: -0.015em;
+    text-transform: none;
+    color: var(--tx);
+  }
+
+  .confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-top: 4px;
+  }
+</style>
