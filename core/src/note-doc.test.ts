@@ -7,6 +7,7 @@ import {
   defaultPropertyValue,
   emptyNoteState,
   findInlineTags,
+  hasUnappliedDependencies,
   isPropertyType,
   normalizePropertyKey,
   NoteDoc,
@@ -589,5 +590,37 @@ describe("NoteDoc properties", () => {
     } finally {
       doc.destroy();
     }
+  });
+
+  it("detects when an update depends on missing Yjs causal items or deletes", () => {
+    const base = new NoteDoc(emptyNoteState);
+    base.title = "Draft";
+    const baseState = base.state;
+
+    // A standalone edit on top of `baseState` has no missing dependencies.
+    const independent = new NoteDoc(baseState);
+    let independentUpdate = emptyNoteState;
+    independent.onEdit((u) => {
+      independentUpdate = u;
+    });
+    independent.title = "Draft (independent)";
+    expect(hasUnappliedDependencies(baseState, independentUpdate)).toBe(false);
+
+    // An edit that appends after an intermediate dropped edit depends on missing causal structs.
+    const intermediate = new NoteDoc(baseState);
+    intermediate.title = "Draft by Sam";
+    const dependent = new NoteDoc(intermediate.state);
+    let dependentUpdate = emptyNoteState;
+    dependent.onEdit((u) => {
+      dependentUpdate = u;
+    });
+    dependent.title = "Draft by Sam + Kim";
+    expect(hasUnappliedDependencies(baseState, dependentUpdate)).toBe(true);
+    expect(hasUnappliedDependencies(intermediate.state, dependentUpdate)).toBe(false);
+
+    base.destroy();
+    independent.destroy();
+    intermediate.destroy();
+    dependent.destroy();
   });
 });

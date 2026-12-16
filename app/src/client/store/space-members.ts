@@ -18,7 +18,7 @@ export type SpaceMembersStore = {
     spaceId: string,
     owner: RosterUser,
     members: readonly (RosterUser & { role: "editor" | "reader" })[],
-    atNumber?: number,
+    atNumber: number,
   ): Promise<void>;
   /** Sets each local Account's role in `spaceId` from its current stored roster. */
   syncRoles(spaceId: string): Promise<void>;
@@ -45,7 +45,7 @@ export function createSpaceMembersStore(driver: SqlDriver): SpaceMembersStore {
           [spaceId],
         );
         const latest = latestRow === undefined ? 0 : numberCol(latestRow, "latest");
-        if (atNumber === undefined || atNumber >= latest) {
+        if (atNumber >= latest) {
           await tx.execute(`delete from space_members where space_id = ?`, [spaceId]);
           for (const [position, member] of roster.entries()) {
             await tx.execute(

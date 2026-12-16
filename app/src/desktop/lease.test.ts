@@ -30,9 +30,12 @@ async function deviceWith(usernames: string[]) {
 async function sharedSpace(store: Store, owner: { id: string; userId: string; username: string }) {
   const spaceId = randomUUID();
   await store.spaces.create({ id: spaceId, accountId: owner.id, serverOrigin: origin, name: "Team" });
-  await store.members.replace(spaceId, { id: owner.userId, username: owner.username }, [
-    { id: randomUUID(), username: "kim", role: "editor" },
-  ]);
+  await store.members.replace(
+    spaceId,
+    { id: owner.userId, username: owner.username },
+    [{ id: randomUUID(), username: "kim", role: "editor" }],
+    1,
+  );
   return spaceId;
 }
 
@@ -57,28 +60,28 @@ describe("the Lease lock (D7)", () => {
       await store.spaces.create({ id: personal, accountId: alex.id, serverOrigin: origin, name: "Personal" });
       const shared = await sharedSpace(store, alex);
       // Never synced: a shared Space opens only once a sync or Password vouches for it.
-      expect(await lease.isSpaceLocked(shared)).toBe(true);
+      expect(await lease.isLockedFor(alex.id, shared)).toBe(true);
       await store.accounts.updateSyncState(alex.id, { lastSyncedAt: clock });
-      expect(await lease.isSpaceLocked(shared)).toBe(false);
+      expect(await lease.isLockedFor(alex.id, shared)).toBe(false);
 
       clock += LEASE_MS;
-      expect(await lease.isSpaceLocked(shared)).toBe(false);
+      expect(await lease.isLockedFor(alex.id, shared)).toBe(false);
       clock += 1;
-      expect(await lease.isSpaceLocked(shared)).toBe(true);
-      expect(await lease.isSpaceLocked(personal)).toBe(false);
+      expect(await lease.isLockedFor(alex.id, shared)).toBe(true);
+      expect(await lease.isLockedFor(alex.id, personal)).toBe(false);
 
       expect(await lease.unlock(alex.id, "wrong")).toBe(false);
-      expect(await lease.isSpaceLocked(shared)).toBe(true);
+      expect(await lease.isLockedFor(alex.id, shared)).toBe(true);
       expect(await lease.unlock(alex.id, "correct horse")).toBe(true);
       expect(passwords).toEqual([`${origin} alex`, `${origin} alex`]);
-      expect(await lease.isSpaceLocked(shared)).toBe(false);
+      expect(await lease.isLockedFor(alex.id, shared)).toBe(false);
       expect(await lease.unlock(randomUUID(), "correct horse")).toBe(false);
 
       // Logging out locks it again, and a sync starts a new Lease.
       lease.forget(alex.id);
-      expect(await lease.isSpaceLocked(shared)).toBe(true);
+      expect(await lease.isLockedFor(alex.id, shared)).toBe(true);
       await store.accounts.updateSyncState(alex.id, { lastSyncedAt: clock });
-      expect(await lease.isSpaceLocked(shared)).toBe(false);
+      expect(await lease.isLockedFor(alex.id, shared)).toBe(false);
       clock += 8 * day;
 
       // Unlocks live only in memory, so a restart locks the Space again.
@@ -89,7 +92,7 @@ describe("the Lease lock (D7)", () => {
         activeAccountIds: () => new Set([alex.id]),
         now: () => clock,
       });
-      expect(await restarted.isSpaceLocked(shared)).toBe(true);
+      expect(await restarted.isLockedFor(alex.id, shared)).toBe(true);
     } finally {
       await store.close();
     }
@@ -112,36 +115,35 @@ describe("the Lease lock (D7)", () => {
       await store.spaces.ensureRemote({ id: shared, accountId: sam.id, serverOrigin: origin });
       await store.accounts.updateSyncState(alex.id, { lastSyncedAt: clock - 10 * day });
       await store.accounts.updateSyncState(sam.id, { lastSyncedAt: clock - day });
-      expect(await lease.isSpaceLocked(shared)).toBe(false);
+      expect(await lease.isLockedFor(alex.id, shared)).toBe(false);
 
       // A logged-out Account keeps nothing open, however recently it synced.
       active.delete(sam.id);
-      expect(await lease.isSpaceLocked(shared)).toBe(true);
+      expect(await lease.isLockedFor(alex.id, shared)).toBe(true);
       active.add(sam.id);
 
       // A Space Sam lost does not stay open through Sam, but Sam's own fresh Lease still opens Sam's lost view.
       await store.spaces.setAccess(sam.id, shared, "lost");
-      expect(await lease.isSpaceLocked(shared)).toBe(true);
-      expect(await lease.isSpaceLocked(shared, alex.id)).toBe(true);
-      expect(await lease.isSpaceLocked(shared, sam.id)).toBe(false);
+      expect(await lease.isLockedFor(alex.id, shared)).toBe(true);
+      expect(await lease.isLockedFor(sam.id, shared)).toBe(false);
       await store.accounts.updateSyncState(sam.id, { lastSyncedAt: clock - 10 * day });
-      expect(await lease.isSpaceLocked(shared, sam.id)).toBe(true);
+      expect(await lease.isLockedFor(sam.id, shared)).toBe(true);
       expect(await lease.unlock(sam.id, "pw")).toBe(true);
-      expect(await lease.isSpaceLocked(shared, sam.id)).toBe(false);
-      expect(await lease.isSpaceLocked(shared, alex.id)).toBe(true);
+      expect(await lease.isLockedFor(sam.id, shared)).toBe(false);
+      expect(await lease.isLockedFor(alex.id, shared)).toBe(true);
       lease.forget(sam.id);
       expect(await lease.unlock(alex.id, "pw")).toBe(true);
-      expect(await lease.isSpaceLocked(shared)).toBe(false);
+      expect(await lease.isLockedFor(alex.id, shared)).toBe(false);
 
       // A lost shared Space held alone still locks once its Account's Lease expires.
       active.delete(alex.id);
-      expect(await lease.isSpaceLocked(shared)).toBe(true);
+      expect(await lease.isLockedFor(sam.id, shared)).toBe(true);
       expect(await lease.unlock(sam.id, "pw")).toBe(true);
-      expect(await lease.isSpaceLocked(shared)).toBe(false);
+      expect(await lease.isLockedFor(sam.id, shared)).toBe(false);
 
       // A Space no signed-in Account holds has nothing to lock.
       active.clear();
-      expect(await lease.isSpaceLocked(shared)).toBe(false);
+      expect(await lease.isLockedFor(alex.id, shared)).toBe(false);
     } finally {
       await store.close();
     }

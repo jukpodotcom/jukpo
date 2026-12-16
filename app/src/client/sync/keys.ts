@@ -1,6 +1,6 @@
 // Replays and verifies a Space's membership log with TOFU key pinning (E11) to derive SpaceKeys, a RecordReader, and
 // the roster the store keeps for member lists and roles.
-import type { SpaceKey, UserKeys } from "@jukpo/core";
+import type { ParsedPersonKeys, SpaceKey, UserKeys } from "@jukpo/core";
 import {
   applyEntry,
   openKeys,
@@ -104,6 +104,12 @@ export async function syncStoredRoster(
   return last.membership;
 }
 
+/** Whether `keys` match the signed-in Account's own authentic public keys. */
+export function matchesAccountKeys(account: SyncAccountContext, keys: ParsedPersonKeys): boolean {
+  const own = account.keys;
+  return bytesEqual(own.signing.publicKey, keys.signing) && bytesEqual(own.encryption.publicKey, keys.encryption);
+}
+
 /**
  * Whether this Device pinned exactly `member`'s keys, or they are the Account's own (E11). A key rotation keeps only
  * Members this holds for, so the new key never reaches keys a Server could have swapped in.
@@ -113,10 +119,7 @@ export function isPinnedMemberKeys(
   ownAccount: SyncAccountContext,
   member: MemberUser,
 ): boolean {
-  if (member.id === ownAccount.userId) {
-    const own = ownAccount.keys;
-    return bytesEqual(own.signing.publicKey, member.signing) && bytesEqual(own.encryption.publicKey, member.encryption);
-  }
+  if (member.id === ownAccount.userId) return matchesAccountKeys(ownAccount, member);
   const known = knownByUserId.get(member.id);
   return (
     known !== undefined &&

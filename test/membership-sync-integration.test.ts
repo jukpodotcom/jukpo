@@ -960,4 +960,107 @@ describe("membership sync against a real Server", () => {
       await Promise.all([laptop.stop(), samPhone.stop()]);
     }
   });
+
+  test("flushes before leave/hand-over, resets lost copies for logged-out holders, and keeps reverted edits", async ({
+    server,
+  }) => {
+    const alex = await setupAdmin(server, "alex");
+    const sam = await joinUser(server, alex, "sam");
+    const kim = await joinUser(server, alex, "kim");
+    const laptop = await deviceOf(server, [alex]);
+    const shared = await deviceOf(server, [sam, kim]);
+    try {
+      const alexId = laptop.accountOf("alex");
+      const samId = shared.accountOf("sam");
+      const kimId = shared.accountOf("kim");
+
+      // M2: Editor edits inside the debounce window and leaves; Owner edits and hands over -> both flush first.
+      const leaveSpaceId = await shareSpace(laptop, "alex", [
+        { kind: "grant", username: "sam", role: "editor" },
+        { kind: "grant", username: "kim", role: "editor" },
+      ]);
+      const leaveNote = await laptop.bridge.notes.create(alexId, leaveSpaceId, null, "Before Leave");
+      await waitFor(async () => (await titleOn(shared, leaveSpaceId, leaveNote.id)) === "Before Leave");
+      await retitle(shared, "sam", leaveSpaceId, leaveNote.id, "Saved Before Leave");
+      await shared.bridge.spaces.leave(samId, leaveSpaceId);
+      await waitFor(async () => (await titleOn(laptop, leaveSpaceId, leaveNote.id)) === "Saved Before Leave");
+      expect(await spaceOn(shared, "sam", leaveSpaceId)).toBeUndefined();
+
+      await retitle(laptop, "alex", leaveSpaceId, leaveNote.id, "Saved Before Hand-Over");
+      await laptop.bridge.spaces.handOver(alexId, leaveSpaceId, "kim");
+      await waitFor(async () => (await titleOn(shared, leaveSpaceId, leaveNote.id)) === "Saved Before Hand-Over");
+      await waitFor(async () => (await spaceOn(shared, "kim", leaveSpaceId))?.role === "owner");
+      expect(await spaceOn(laptop, "alex", leaveSpaceId)).toBeUndefined();
+
+      // M3: Kim appends to Sam's refused title -> Sam reverts -> Kim gets a `reverted` refused edit instead of loss.
+      const teamId = await shareSpace(laptop, "alex", [
+        { kind: "grant", username: "sam", role: "editor" },
+        { kind: "grant", username: "kim", role: "editor" },
+      ]);
+      const note = await laptop.bridge.notes.create(alexId, teamId, null, "Draft");
+      await waitFor(async () => (await spaceOn(shared, "kim", teamId))?.role === "editor");
+      await waitFor(async () => (await titleOn(shared, teamId, note.id)) === "Draft");
+
+      shared.setOffline(["sam", "kim"]);
+      await retitle(shared, "sam", teamId, note.id, "Draft by Sam");
+      await retitle(shared, "kim", teamId, note.id, "Draft by Sam + Kim");
+      await laptop.bridge.spaces.updateMembers(alexId, teamId, [{ kind: "role", username: "sam", role: "reader" }]);
+      shared.setOffline(["kim"]);
+      await shared.sync.flushSpace(samId, teamId);
+      await waitFor(async () => (await spaceOn(shared, "sam", teamId))?.refusal === "read-only");
+
+      await shared.bridge.spaces.dropRefusedEdits(samId, teamId);
+      expect(await titleOn(shared, teamId, note.id)).toBe("Draft");
+      const kimRefused = await shared.bridge.spaces.refusedEdits(kimId, teamId);
+      expect(kimRefused.notes.map(({ noteId, title, reason }) => ({ noteId, title, reason }))).toEqual([
+        { noteId: note.id, title: "Draft by Sam + Kim", reason: "reverted" },
+      ]);
+      expect(new NoteDoc(kimRefused.notes[0]?.state ?? new Uint8Array()).title).toBe("Draft by Sam + Kim");
+      expect(await shared.store.outbox.hasPendingChanges(kimId, teamId)).toBe(false);
+      await shared.bridge.spaces.dropRefusedEdits(kimId, teamId, note.id);
+      expect(await shared.bridge.spaces.refusedEdits(kimId, teamId)).toEqual({
+        refusal: null,
+        notes: [],
+        hasSpaceChanges: false,
+      });
+
+      // B1: Sam drops a lost Space while Kim is stopped/logged out -> shared copy resets immediately so Kim never
+      // sees or checkpoints Sam's refused edit after logging back in.
+      shared.setOffline(false);
+      await laptop.bridge.spaces.updateMembers(alexId, teamId, [{ kind: "role", username: "sam", role: "editor" }]);
+      await waitFor(async () => (await spaceOn(shared, "sam", teamId))?.role === "editor");
+      shared.setOffline(["sam"]);
+      await retitle(shared, "sam", teamId, note.id, "Leaked Lost Title");
+      await laptop.bridge.spaces.updateMembers(alexId, teamId, [{ kind: "remove", username: "sam" }]);
+      shared.setOffline(false);
+      await shared.sync.syncNow(samId);
+      expect(await spaceOn(shared, "sam", teamId)).toMatchObject({ refusal: "not-a-member" });
+
+      // Log Kim out (stops sync, keeps SQLite rows) before Sam drops the lost Space.
+      shared.workspace.stopAccount(origin, "kim");
+      await shared.bridge.spaces.dropRefusedEdits(samId, teamId);
+      expect((await shared.store.spaces.get(teamId))?.readTo).toBe(0);
+      expect(await shared.store.notes.get(teamId, note.id)).toBeUndefined();
+
+      // Kim logs back in and syncs; Server state returns cleanly and checkpointing never leaks Sam's title.
+      await shared.bridge.spaces.catalog();
+      await waitFor(async () => (await titleOn(shared, teamId, note.id)) === "Draft");
+      const reloaded = await shared.bridge.notes.load(teamId, note.id);
+      if (reloaded === undefined) throw new Error("Expected reloaded note");
+      const doc = new NoteDoc(reloaded.state);
+      let bigDelta: Uint8Array | undefined;
+      doc.onEdit((u) => {
+        bigDelta = u;
+      });
+      doc.setProperty("blob", { type: "text", value: "y".repeat(22_000) });
+      doc.destroy();
+      if (bigDelta === undefined) throw new Error("Expected property delta");
+      await shared.bridge.notes.saveUpdate(kimId, teamId, note.id, bigDelta);
+      expect(await shared.sync.flushSpace(kimId, teamId)).toMatchObject({ ok: true, pushed: 1, checkpointsSent: 1 });
+      await laptop.sync.syncNow(alexId);
+      expect(await titleOn(laptop, teamId, note.id)).toBe("Draft");
+    } finally {
+      await Promise.all([laptop.stop(), shared.stop()]);
+    }
+  });
 });

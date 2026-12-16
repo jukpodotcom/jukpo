@@ -247,7 +247,7 @@ const v9Statements: readonly string[] = [
 ];
 
 // The verified roster each Space's membership log reached, so member lists and Lease checks never replay the log,
-// and the last state of each erased Page an Account still had unsent edits for, so they can be exported (N13).
+// and kept Page states for unsent edits lost to a Server erasure or another Account's revert, for export (N13).
 // `account_spaces` is rebuilt in `initializeStoreSchema` below, after the backfills that read its older columns.
 const v10Statements: readonly string[] = [
   `create table if not exists space_members (
@@ -259,10 +259,11 @@ const v10Statements: readonly string[] = [
     primary key (space_id, user_id)
   ) strict`,
 
-  `create table if not exists refused_erased_notes (
+  `create table if not exists refused_notes (
     account_id text not null references accounts (id) on delete cascade,
     space_id text not null references spaces (id) on delete cascade,
     note_id text not null,
+    reason text not null check (reason in ('erased', 'reverted')),
     title text not null,
     state blob not null,
     created_at integer not null,
@@ -511,5 +512,11 @@ export function roleCol(row: SqlRow, column: string): LocalSpaceRole {
 export function refusalCol(row: SqlRow, column: string): SpaceRefusal | null {
   const value = nullableStringCol(row, column);
   if (value !== null && value !== "read-only" && value !== "not-a-member") throw new Error(`Invalid refusal: ${value}`);
+  return value;
+}
+
+export function keptRefusalCol(row: SqlRow, column: string): "erased" | "reverted" {
+  const value = stringCol(row, column);
+  if (value !== "erased" && value !== "reverted") throw new Error(`Invalid refused note reason: ${value}`);
   return value;
 }

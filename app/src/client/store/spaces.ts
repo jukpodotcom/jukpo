@@ -3,7 +3,7 @@ import { nameDocument, treeDocument } from "@jukpo/core/record";
 import { emptyNameAndLook, SpaceNameAndLook, type NameAndLook } from "@jukpo/core/space-name";
 import { emptyTreeState } from "@jukpo/core/space-tree";
 import type { SpaceRefusal } from "../../bridge";
-import type { SqlDriver, SqlRow } from "../ports";
+import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 import { toAttachmentFile, type DroppedFiles } from "./attachments";
 import { enqueueChangeTx } from "./outbox";
 import { seedOwnerTx } from "./space-members";
@@ -51,8 +51,8 @@ export type AccountSpaceSummary = StoredSpace & {
   refusal: SpaceRefusal | null;
   /** Members in the verified roster, the Owner included; above 1 the Space is shared. */
   memberCount: number;
-  /** Erased Pages whose unsent edits this Account can still export (N13). */
-  refusedErasedCount: number;
+  /** Kept Pages whose unsent edits this Account can still export after an erasure or revert (N13). */
+  refusedNoteCount: number;
   folderCount: number;
   noteCount: number;
 };
@@ -216,23 +216,7 @@ export function createSpacesStore(driver: SqlDriver): SpacesStore {
     },
 
     async detachAccount(accountId, spaceId) {
-      return driver.transaction(async (tx): Promise<DroppedFiles> => {
-        const pending = await tx.query(`select space_id, id from attachments where account_id = ? and space_id = ?`, [
-          accountId,
-          spaceId,
-        ]);
-        await tx.execute(`delete from attachments where account_id = ? and space_id = ?`, [accountId, spaceId]);
-        await tx.execute(`delete from outbox where account_id = ? and space_id = ?`, [accountId, spaceId]);
-        await tx.execute(`delete from refused_erased_notes where account_id = ? and space_id = ?`, [
-          accountId,
-          spaceId,
-        ]);
-        await tx.execute(`delete from account_spaces where account_id = ? and space_id = ?`, [accountId, spaceId]);
-        const remaining = await tx.query(`select 1 as ok from account_spaces where space_id = ? limit 1`, [spaceId]);
-        if (remaining.length > 0) return { spaceIds: [], attachments: pending.map(toAttachmentFile) };
-        await tx.execute(`delete from spaces where id = ?`, [spaceId]);
-        return { spaceIds: [spaceId], attachments: [] };
-      });
+      return driver.transaction((tx) => detachAccountTx(tx, accountId, spaceId));
     },
 
     async listIds() {
@@ -387,8 +371,24 @@ export function createSpacesStore(driver: SqlDriver): SpacesStore {
   };
 }
 
+/** Drops one Account's hold on `spaceId`, and the whole Space once no Account holds it. */
+export async function detachAccountTx(tx: SqlConnection, accountId: string, spaceId: string): Promise<DroppedFiles> {
+  const pending = await tx.query(`select space_id, id from attachments where account_id = ? and space_id = ?`, [
+    accountId,
+    spaceId,
+  ]);
+  await tx.execute(`delete from attachments where account_id = ? and space_id = ?`, [accountId, spaceId]);
+  await tx.execute(`delete from outbox where account_id = ? and space_id = ?`, [accountId, spaceId]);
+  await tx.execute(`delete from refused_notes where account_id = ? and space_id = ?`, [accountId, spaceId]);
+  await tx.execute(`delete from account_spaces where account_id = ? and space_id = ?`, [accountId, spaceId]);
+  const remaining = await tx.query(`select 1 as ok from account_spaces where space_id = ? limit 1`, [spaceId]);
+  if (remaining.length > 0) return { spaceIds: [], attachments: pending.map(toAttachmentFile) };
+  await tx.execute(`delete from spaces where id = ?`, [spaceId]);
+  return { spaceIds: [spaceId], attachments: [] };
+}
+
 async function readDocumentStateTx(
-  tx: Parameters<Parameters<SqlDriver["transaction"]>[0]>[0],
+  tx: SqlConnection,
   spaceId: string,
   document: string,
 ): Promise<{ state: Uint8Array; readTo: number } | undefined> {
@@ -422,8 +422,8 @@ const summarySelect = `select
     s.id, s.server_origin, s.name, s.color, s.icon, s.read_to, s.created_at, s.updated_at,
     a.account_id, a.role, a.read_to as account_read_to, a.access, a.refusal,
     (select count(*) from space_members m where m.space_id = s.id) as member_count,
-    (select count(*) from refused_erased_notes r
-     where r.account_id = a.account_id and r.space_id = s.id) as refused_erased_count,
+    (select count(*) from refused_notes r
+     where r.account_id = a.account_id and r.space_id = s.id) as refused_note_count,
     (select count(*) from folders f where f.space_id = s.id and f.deleted_at is null) as folder_count,
     (select count(*) from notes n
      where n.space_id = s.id and n.deleted_at is null and n.erased = 0) as note_count
@@ -444,7 +444,7 @@ function toAccountSpaceSummary(row: SqlRow): AccountSpaceSummary {
     access: accessOf(stringCol(row, "access")),
     refusal: refusalCol(row, "refusal"),
     memberCount: numberCol(row, "member_count"),
-    refusedErasedCount: numberCol(row, "refused_erased_count"),
+    refusedNoteCount: numberCol(row, "refused_note_count"),
     folderCount: numberCol(row, "folder_count"),
     noteCount: numberCol(row, "note_count"),
   };

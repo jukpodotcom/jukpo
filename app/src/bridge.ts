@@ -122,7 +122,7 @@ export type MemberChange =
 /** The usernames a grant could not name because the Server no longer has them (M22); the other changes saved. */
 export type MemberUpdateResult = { missing: string[] };
 
-export type RefusedEditReason = SpaceRefusal | "erased";
+export type RefusedEditReason = SpaceRefusal | "erased" | "reverted";
 
 /** A Page whose unsent edits the Server refused, with its last local state to export (N13). */
 export type RefusedNoteEdit = { noteId: string; title: string; state: Uint8Array; reason: RefusedEditReason };
@@ -507,8 +507,10 @@ export function isOptionalSpaceLook(value: unknown): value is Partial<SpaceLook>
   return true;
 }
 
+const maxMemberChanges = 500;
+
 export function isMemberChanges(value: unknown): value is MemberChange[] {
-  return Array.isArray(value) && value.every(isMemberChange);
+  return Array.isArray(value) && value.length <= maxMemberChanges && value.every(isMemberChange);
 }
 
 function isMemberChange(value: unknown): value is MemberChange {

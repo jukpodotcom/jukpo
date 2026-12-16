@@ -47,7 +47,7 @@ describe("membership state in the local store", () => {
       }
       // A version 9 store kept refusals and losses in three columns and had no roster.
       await driver.execute(`drop table space_members`);
-      await driver.execute(`drop table refused_erased_notes`);
+      await driver.execute(`drop table refused_notes`);
       await driver.execute(`drop table account_spaces`);
       await driver.execute(
         `create table account_spaces (
@@ -164,10 +164,15 @@ describe("membership state in the local store", () => {
         signingKey: keys.signing.publicKey,
         encryptionKey: keys.encryption.publicKey,
       });
-      await store.members.replace(spaceId, { id: alex.userId, username: "alex" }, [
-        { id: sam.userId, username: "sam", role: "editor" },
-        { id: kimId, username: "kim", role: "reader" },
-      ]);
+      await store.members.replace(
+        spaceId,
+        { id: alex.userId, username: "alex" },
+        [
+          { id: sam.userId, username: "sam", role: "editor" },
+          { id: kimId, username: "kim", role: "reader" },
+        ],
+        2,
+      );
       await store.spaces.ensureRemote({ id: spaceId, accountId: sam.id, serverOrigin: origin });
       expect(await store.members.list(spaceId)).toEqual([
         { userId: alex.userId, username: "alex", displayName: "ALEX", role: "owner" },
@@ -178,7 +183,7 @@ describe("membership state in the local store", () => {
       expect((await store.spaces.listHolders(spaceId)).shared).toBe(true);
 
       // A roster that no longer names a local Account leaves its role for the loss to settle.
-      await store.members.replace(spaceId, { id: sam.userId, username: "sam" }, []);
+      await store.members.replace(spaceId, { id: sam.userId, username: "sam" }, [], 3);
       expect((await store.spaces.getForAccount(sam.id, spaceId))?.role).toBe("owner");
       expect((await store.spaces.getForAccount(alex.id, spaceId))?.role).toBe("owner");
     } finally {
@@ -251,8 +256,8 @@ describe("membership state in the local store", () => {
         { noteId: doomed.id, title: "Doomed offline", reason: "erased" },
       ]);
       expect(new NoteDoc(erased.notes[0]?.state ?? new Uint8Array()).title).toBe("Doomed offline");
-      expect((await store.spaces.getForAccount(alex.id, spaceId))?.refusedErasedCount).toBe(1);
-      expect((await store.spaces.getForAccount(sam.id, spaceId))?.refusedErasedCount).toBe(0);
+      expect((await store.spaces.getForAccount(alex.id, spaceId))?.refusedNoteCount).toBe(1);
+      expect((await store.spaces.getForAccount(sam.id, spaceId))?.refusedNoteCount).toBe(0);
 
       // Demoted, Alex's unsent edits are refused, then dropped with the local copy so a pull restores the Server's.
       await store.spaces.updateNameAndLook(alex.id, spaceId, { name: "Renamed" });
@@ -264,7 +269,7 @@ describe("membership state in the local store", () => {
         { noteId: kept.id, reason: "read-only" },
         { noteId: doomed.id, reason: "erased" },
       ]);
-      await store.refusedEdits.dropErased(alex.id, spaceId, doomed.id);
+      await store.refusedEdits.dropNote(alex.id, spaceId, doomed.id);
       expect((await store.refusedEdits.list(alex.id, spaceId)).notes).toHaveLength(1);
 
       expect(await store.refusedEdits.revert(alex.id, spaceId)).toEqual({ spaceIds: [], attachments: [] });
@@ -324,7 +329,7 @@ describe("membership state in the local store", () => {
 
       // Rewind to schema v9 layout with owner_gone=1 and unsaved_reason='read-only' on Sam.
       await driver.execute(`drop table space_members`);
-      await driver.execute(`drop table refused_erased_notes`);
+      await driver.execute(`drop table refused_notes`);
       await driver.execute(`drop table account_spaces`);
       await driver.execute(
         `create table account_spaces (

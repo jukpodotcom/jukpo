@@ -6,11 +6,10 @@ export const LEASE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type LeaseGuard = {
   /**
-   * Whether `spaceId` is locked by the Lease (D7). When `forAccountId` is given and that Account's hold is `lost`,
-   * only that Account's own Lease decides, so a lost Account can export its own refused edits without unlocking
-   * another Account's Space.
+   * Whether `spaceId` is locked for `accountId` by the Lease (D7). A `lost` hold is judged by that Account's own Lease
+   * alone, so a lost Account can export its own refused edits without unlocking another Account's Space.
    */
-  isSpaceLocked(spaceId: string, forAccountId?: string): Promise<boolean>;
+  isLockedFor(accountId: string, spaceId: string): Promise<boolean>;
   /** Opens every Space the Account holds when `password` unlocks its stored keys; needs no Server. */
   unlock(accountId: string, password: string): Promise<boolean>;
   /** Locks the Account's Spaces again, as when it logs out. */
@@ -28,7 +27,7 @@ export type LeaseGuardDeps = {
 export function createLeaseGuard({ store, isPassword, activeAccountIds, now = Date.now }: LeaseGuardDeps): LeaseGuard {
   const unlocked = new Set<string>();
   return {
-    async isSpaceLocked(spaceId, forAccountId) {
+    async isLockedFor(accountId, spaceId) {
       const { shared, holders } = await store.spaces.listHolders(spaceId);
       if (!shared) return false;
       const active = activeAccountIds();
@@ -36,10 +35,8 @@ export function createLeaseGuard({ store, isPassword, activeAccountIds, now = Da
       if (activeHolders.length === 0) return false;
       const isOpen = (holder: (typeof activeHolders)[number]) =>
         unlocked.has(holder.accountId) || (holder.lastSyncedAt !== null && now() - holder.lastSyncedAt <= LEASE_MS);
-      if (forAccountId !== undefined) {
-        const self = activeHolders.find((holder) => holder.accountId === forAccountId);
-        if (self?.access === "lost") return !isOpen(self);
-      }
+      const self = activeHolders.find((holder) => holder.accountId === accountId);
+      if (self?.access === "lost") return !isOpen(self);
       const nonLost = activeHolders.filter((holder) => holder.access !== "lost");
       const keeping = nonLost.length > 0 ? nonLost : activeHolders;
       return !keeping.some(isOpen);

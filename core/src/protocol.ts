@@ -2,7 +2,7 @@
 import { decodeBase64 } from "./bytes";
 import type { NumberedWireMembershipEntry } from "./membership";
 import type { WirePageItem } from "./record";
-import { parseEncryptionKey, parseSigningKey } from "./user-keys";
+import { parseEncryptionKey, parseSigningKey, type EncryptionPublicKey, type SigningPublicKey } from "./user-keys";
 
 export const PROTOCOL_VERSION = 1;
 export const PROTOCOL_HEADER = "Jukpo-Protocol";
@@ -330,9 +330,8 @@ export function parsePeopleAnswer(json: unknown): PeopleAnswer | undefined {
     );
     if (!isUuid(id) || typeof username !== "string" || typeof displayName !== "string") return undefined;
     if ((role !== "admin" && role !== "user") || typeof disabled !== "boolean") return undefined;
-    if (!isPublicKeyText(signingKey, parseSigningKey) || !isPublicKeyText(encryptionKey, parseEncryptionKey)) {
-      return undefined;
-    }
+    if (typeof signingKey !== "string" || typeof encryptionKey !== "string") return undefined;
+    if (parsePersonKeys({ signingKey, encryptionKey }) === undefined) return undefined;
     users.push({ id, username, displayName, role, disabled, signingKey, encryptionKey });
   }
   const deleted: (PersonAnswer & { until: string })[] = [];
@@ -343,9 +342,20 @@ export function parsePeopleAnswer(json: unknown): PeopleAnswer | undefined {
   return { state: "user", serverName, users, deleted };
 }
 
-function isPublicKeyText(value: unknown, parse: (bytes: Uint8Array) => Uint8Array | undefined): value is string {
-  const bytes = typeof value === "string" ? decodeBase64(value) : undefined;
-  return bytes !== undefined && parse(bytes) !== undefined;
+export type ParsedPersonKeys = {
+  signing: SigningPublicKey;
+  encryption: EncryptionPublicKey;
+};
+
+/** Decodes and validates a User's base64 signing and encryption public keys from `GET /people`. */
+export function parsePersonKeys(
+  person: Pick<PersonOnServer, "signingKey" | "encryptionKey">,
+): ParsedPersonKeys | undefined {
+  const signingBytes = decodeBase64(person.signingKey);
+  const encryptionBytes = decodeBase64(person.encryptionKey);
+  const signing = signingBytes !== undefined ? parseSigningKey(signingBytes) : undefined;
+  const encryption = encryptionBytes !== undefined ? parseEncryptionKey(encryptionBytes) : undefined;
+  return signing !== undefined && encryption !== undefined ? { signing, encryption } : undefined;
 }
 
 export function parseMembershipAnswer(json: unknown): MembershipAnswer | undefined {

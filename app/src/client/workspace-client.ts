@@ -142,7 +142,7 @@ export function createWorkspaceClient({
     if (match === undefined || match.access === "lost") {
       throw new Error("This account does not have access to that space.");
     }
-    if (await lease.isSpaceLocked(spaceId)) throw new Error(lockedMessage);
+    if (await lease.isLockedFor(accountId, spaceId)) throw new Error(lockedMessage);
     if (match.access === "held") throw new Error("This space is read-only while its owner's account is deleted.");
     if (match.refusal !== null) throw new Error("Export or drop your unsaved changes to edit this space again.");
     if (!allowed.includes(match.role)) {
@@ -159,7 +159,7 @@ export function createWorkspaceClient({
       const hold = await store.spaces.getForAccount(accountId, spaceId);
       if (!isActiveAccountId(accountId) || hold === undefined) continue;
       if (hold.access === "live") {
-        if (await lease.isSpaceLocked(spaceId, accountId)) throw new Error(lockedMessage);
+        if (await lease.isLockedFor(accountId, spaceId)) throw new Error(lockedMessage);
         return accountId;
       }
       if (hold.access === "held") fallbackHeld ??= accountId;
@@ -167,7 +167,7 @@ export function createWorkspaceClient({
     }
     const chosen = fallbackHeld ?? fallbackLost;
     if (chosen === undefined) throw new Error("This account does not have access to that space.");
-    if (await lease.isSpaceLocked(spaceId, chosen)) throw new Error(lockedMessage);
+    if (await lease.isLockedFor(chosen, spaceId)) throw new Error(lockedMessage);
     return chosen;
   }
 
@@ -197,10 +197,10 @@ export function createWorkspaceClient({
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
       shared: row.memberCount > 1,
-      locked: await lease.isSpaceLocked(row.id, row.accountId),
+      locked: await lease.isLockedFor(row.accountId, row.id),
       held: row.access === "held",
       refusal: row.refusal,
-      hasRefusedEdits: row.refusal !== null || row.refusedErasedCount > 0,
+      hasRefusedEdits: row.refusal !== null || row.refusedNoteCount > 0,
     };
   }
 
@@ -439,6 +439,7 @@ export function createWorkspaceClient({
 
       async leave(accountId: string, spaceId: string): Promise<void> {
         const hold = await requireHold(accountId, spaceId);
+        if (await lease.isLockedFor(accountId, spaceId)) throw new Error(lockedMessage);
         if (hold.role === "owner") throw new Error("Hand this space to another member before leaving it.");
         await sync.leaveSpace(accountId, spaceId);
         emitEvent({ kind: "catalog-changed" });
@@ -446,6 +447,7 @@ export function createWorkspaceClient({
 
       async remove(accountId: string, spaceId: string): Promise<void> {
         const hold = await requireHold(accountId, spaceId);
+        if (await lease.isLockedFor(accountId, spaceId)) throw new Error(lockedMessage);
         if (hold.role !== "owner") throw new Error("Only the space's owner can delete it.");
         await sync.deleteSpace(accountId, spaceId);
         emitEvent({ kind: "catalog-changed" });
@@ -460,13 +462,13 @@ export function createWorkspaceClient({
 
       async refusedEdits(accountId: string, spaceId: string): Promise<RefusedEdits> {
         await requireHold(accountId, spaceId);
-        if (await lease.isSpaceLocked(spaceId, accountId)) throw new Error(lockedMessage);
+        if (await lease.isLockedFor(accountId, spaceId)) throw new Error(lockedMessage);
         return store.refusedEdits.list(accountId, spaceId);
       },
 
       async dropRefusedEdits(accountId: string, spaceId: string, noteId?: string): Promise<void> {
         await requireHold(accountId, spaceId);
-        if (await lease.isSpaceLocked(spaceId, accountId)) throw new Error(lockedMessage);
+        if (await lease.isLockedFor(accountId, spaceId)) throw new Error(lockedMessage);
         await sync.dropRefusedEdits(accountId, spaceId, noteId);
         emitEvent({ kind: "catalog-changed" });
         emitEvent({ kind: "space-changed", spaceId });
@@ -637,15 +639,15 @@ export function createWorkspaceClient({
         const wanted = Number.isFinite(limit) ? Math.trunc(limit) : defaultRecentLimit;
         const bounded = Math.min(Math.max(wanted, 1), maxRecentLimit);
         const accountIds = [...followed.values()];
-        const spaceIds = new Set<string>();
+        const spaceHolders = new Map<string, string>();
         for (const accountId of accountIds) {
           for (const space of await store.spaces.listForAccount(accountId)) {
-            if (space.access !== "lost") spaceIds.add(space.id);
+            if (space.access !== "lost" && !spaceHolders.has(space.id)) spaceHolders.set(space.id, accountId);
           }
         }
         const lockedSpaces: string[] = [];
-        for (const spaceId of spaceIds) {
-          if (await lease.isSpaceLocked(spaceId)) lockedSpaces.push(spaceId);
+        for (const [spaceId, accountId] of spaceHolders) {
+          if (await lease.isLockedFor(accountId, spaceId)) lockedSpaces.push(spaceId);
         }
         const pages = await store.notes.recentAcrossSpaces(accountIds, bounded, filter, lockedSpaces);
         const activeAccountIds = new Set(followed.values());

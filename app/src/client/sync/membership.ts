@@ -1,6 +1,6 @@
 // Changes to who is in a Space, as its Owner's Device makes them: the people directory it pins keys from (E11), the
 // plans that turn wanted changes and Server losses into log entries (M5 to M16, M22), and sending those entries.
-import { decodeBase64, type RefusalCode } from "@jukpo/core";
+import { parsePersonKeys, type RefusalCode } from "@jukpo/core";
 import {
   applyEntry,
   entryToWire,
@@ -10,12 +10,11 @@ import {
   type MembershipChange,
   type WireMembershipEntry,
 } from "@jukpo/core/membership";
-import { parseEncryptionKey, parseSigningKey } from "@jukpo/core/user-keys";
 import type { MemberChange, ShareablePerson } from "../../bridge";
 import type { KnownUser, Store } from "../store";
 import type { SyncHttp } from "./http";
-import { isPinnedMemberKeys, loadSpaceKeys, type SyncAccountContext } from "./keys";
-import { pullSpace, type PullOptions } from "./puller";
+import { isPinnedMemberKeys, loadSpaceKeys, matchesAccountKeys, type SyncAccountContext } from "./keys";
+import { pullSpace, type PullOptions, type PullResult } from "./puller";
 
 export type LaterChange = Exclude<MembershipChange, { type: "open" }>;
 
@@ -28,8 +27,6 @@ export type People =
       shareable: ShareablePerson[];
       /** The Users a grant can name, by username, with their pinned keys. */
       grantable: ReadonlyMap<string, MemberUser>;
-      /** Users whose keys differ from what this Device pinned for them, so it never names them (E11). */
-      mismatchedIds: ReadonlySet<string>;
     };
 
 export type MembershipFailure = { ok: false; refusal?: RefusalCode; status: number };
@@ -49,39 +46,25 @@ export async function syncPeople(
   if (res.data.state === "deleted") return { state: "deleted", until: res.data.until };
   const shareable: ShareablePerson[] = [];
   const grantable = new Map<string, MemberUser>();
-  const mismatchedIds = new Set<string>();
   for (const person of res.data.users) {
-    const signingBytes = decodeBase64(person.signingKey);
-    const encryptionBytes = decodeBase64(person.encryptionKey);
-    const signing = signingBytes && parseSigningKey(signingBytes);
-    const encryption = encryptionBytes && parseEncryptionKey(encryptionBytes);
-    if (!signing || !encryption) {
-      mismatchedIds.add(person.id);
-      continue;
-    }
-    const user: MemberUser = { id: person.id, username: person.username, signing, encryption };
+    const keys = parsePersonKeys(person);
+    if (keys === undefined) continue;
     const own = person.id === account.userId;
-    if (own && !isPinnedMemberKeys(new Map(), account, user)) {
-      mismatchedIds.add(person.id);
-      continue;
-    }
+    if (own && !matchesAccountKeys(account, keys)) continue;
     const pinned = await store.knownUsers.pin({
       serverOrigin: account.serverOrigin,
       userId: person.id,
       username: person.username,
       displayName: person.displayName,
-      signingKey: signing,
-      encryptionKey: encryption,
+      signingKey: keys.signing,
+      encryptionKey: keys.encryption,
     });
-    if (!pinned.ok) {
-      mismatchedIds.add(person.id);
-      continue;
-    }
+    if (!pinned.ok) continue;
     if (own || person.disabled) continue;
-    grantable.set(person.username, user);
+    grantable.set(person.username, { id: person.id, username: person.username, ...keys });
     shareable.push({ id: person.id, username: person.username, displayName: person.displayName });
   }
-  return { state: "user", shareable, grantable, mismatchedIds };
+  return { state: "user", shareable, grantable };
 }
 
 /**
@@ -191,11 +174,12 @@ export async function updateMembers(
   spaceId: string,
   wanted: readonly MemberChange[],
   pullOptions: PullOptions = {},
+  pull: (options: PullOptions) => Promise<PullResult> = (options) => pullSpace(store, http, account, spaceId, options),
 ): Promise<{ ok: true; missing: string[] } | MembershipFailure | { ok: false; reason: "not-owner" }> {
   const missing = new Set<string>();
   let failure: MembershipFailure = { ok: false, status: 409, refusal: "outdated" };
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    const pulled = await pullSpace(store, http, account, spaceId, pullOptions);
+    const pulled = await pull(pullOptions);
     if (!pulled.ok) return failureOf(pulled);
     const people = await syncPeople(store, http, account);
     const listed = await http.listSpaces(account.serverOrigin, account.token);
@@ -216,7 +200,7 @@ export async function updateMembers(
     if (plan.changes.length === 0) return { ok: true, missing: [...missing] };
     const posted = await writeAndPostMembership(store, http, account, spaceId, plan.changes);
     if (posted.ok) {
-      await pullSpace(store, http, account, spaceId, pullOptions);
+      await pull(pullOptions);
       return { ok: true, missing: [...missing] };
     }
     if (!rebased.includes(posted.refusal)) return posted;
@@ -233,10 +217,11 @@ export async function handOverSpace(
   spaceId: string,
   toUsername: string,
   pullOptions: PullOptions = {},
+  pull: (options: PullOptions) => Promise<PullResult> = (options) => pullSpace(store, http, account, spaceId, options),
 ): Promise<{ ok: true } | MembershipFailure | { ok: false; reason: "not-owner" | "not-a-member" }> {
   let failure: MembershipFailure = { ok: false, status: 409, refusal: "outdated" };
   for (let attempt = 0; attempt < 2; attempt++) {
-    const pulled = await pullSpace(store, http, account, spaceId, pullOptions);
+    const pulled = await pull(pullOptions);
     if (!pulled.ok) return failureOf(pulled);
     const membership = (await loadSpaceKeys(store, account, spaceId))?.membership;
     if (membership?.owner.id !== account.userId) return { ok: false, reason: "not-owner" };
