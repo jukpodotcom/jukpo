@@ -235,29 +235,19 @@ export type NumberedAppliedEntry = AppliedEntry & { number: number };
 /**
  * Looks up, in a verified log ordered by number, the signing key that verifies `author`'s record numbered `number`
  * under Space key `key`: defined only when, as of the last entry numbered below the record, `key` was current and
- * `author` was Owner or Editor. So no record numbered after a removal, demotion, hand-over, or rotation counts.
+ * `author` was Owner or Editor. So nobody removed, demoted, or handed over from writes past that entry, even under a
+ * key they still hold.
  */
 export function writersOf(
   log: readonly NumberedAppliedEntry[],
 ): (author: string, key: number, number: number) => SigningPublicKey | undefined {
   return (author, key, number) => {
-    const membership = log[lastBelow(log, number)]?.membership;
+    const membership = log.findLast((entry) => entry.number < number)?.membership;
     if (membership?.key !== key) return undefined;
     if (membership.owner.id === author) return membership.owner.signing;
     const member = membership.members.find((candidate) => candidate.id === author);
     return member?.role === "editor" ? member.signing : undefined;
   };
-}
-
-/** The index of the last entry numbered below `number`, or -1 when there is none. */
-function lastBelow(log: readonly NumberedAppliedEntry[], number: number): number {
-  let [low, high] = [0, log.length];
-  while (low < high) {
-    const middle = (low + high) >>> 1;
-    if ((log[middle]?.number ?? number) < number) low = middle + 1;
-    else high = middle;
-  }
-  return low - 1;
 }
 
 /** Encodes a membership entry's raw bytes and signature to wire JSON. */

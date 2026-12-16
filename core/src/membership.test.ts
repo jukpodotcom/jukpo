@@ -519,7 +519,7 @@ describe("writersOf", () => {
     expect(writers(chain)(sam.id, 1, after(4))).toBeUndefined();
   });
 
-  it("never admits a Reader, a record under a key no longer current, or one numbered before the log", async () => {
+  it("never admits a Reader, a key not current at the record, or a record numbered before the log", async () => {
     const chain = await append(team, { type: "rekey" });
     expect(writers(chain)(kim.id, 1, after(3))).toBeUndefined();
     expect(writers(chain)(bob.id, 1, after(3))).toBeUndefined();

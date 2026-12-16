@@ -154,11 +154,13 @@ describe("membership sync on a Device", () => {
           latest: 7,
         },
       });
-      return pullSpace(store, { getRecords }, account, spaceId);
+      const pulled = await pullSpace(store, { getRecords }, account, spaceId);
+      return { pulled, readTo: (await store.spaces.get(spaceId))?.readTo };
     };
 
-    expect(await pull([await nameRecord(5)])).toMatchObject({ ok: true, latest: 7 });
-    expect(await pull([await nameRecord(5), await nameRecord(7)])).toEqual({ ok: false, status: 502 });
+    expect(await pull([await nameRecord(5)])).toMatchObject({ pulled: { ok: true }, readTo: 7 });
+    const refused = await pull([await nameRecord(5), await nameRecord(7)]);
+    expect(refused).toEqual({ pulled: { ok: false, status: 502 }, readTo: 0 });
   });
 
   it("refuses an entry numbered below one it holds, so the stored log always replays", async () => {
