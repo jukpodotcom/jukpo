@@ -180,7 +180,14 @@ describe("GET /events (N18, U20)", () => {
       ).status,
     ).toBe(400);
 
+    // An event carries the latest number when it is delivered, so each write waits for the last one's event.
+    const alexEvents = async (latest: number) => {
+      for (const device of [laptop, phone]) {
+        expect(parseSpaceEvent(JSON.parse((await device.next()) ?? ""))).toEqual({ space: alexSpace.space, latest });
+      }
+    };
     const alexSpace = await createSpace(server, alex);
+    await alexEvents(1);
     await server.request(`/spaces/${alexSpace.space}/records`, {
       method: "POST",
       token: alex.token,
@@ -191,21 +198,14 @@ describe("GET /events (N18, U20)", () => {
         ],
       },
     });
+    await alexEvents(3);
     const samSpace = await createSpace(server, sam);
     await server.request(`/spaces/${alexSpace.space}/records`, {
       method: "POST",
       token: alex.token,
       body: { records: [await makeChange(alex, alexSpace.space, alexSpace.key, 3)] },
     });
-
-    for (const device of [laptop, phone]) {
-      const lines = [await device.next(), await device.next(), await device.next()];
-      expect(lines.map((line) => parseSpaceEvent(JSON.parse(line ?? "")))).toEqual([
-        { space: alexSpace.space, latest: 1 },
-        { space: alexSpace.space, latest: 3 },
-        { space: alexSpace.space, latest: 4 },
-      ]);
-    }
+    await alexEvents(4);
     expect(parseSpaceEvent(JSON.parse((await samsPhone.next()) ?? ""))).toEqual({
       space: samSpace.space,
       latest: 1,

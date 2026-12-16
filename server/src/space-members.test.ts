@@ -4,7 +4,7 @@ import { entryToWire, writeOpenEntry } from "@jukpo/core/membership";
 import { describe, expect } from "vitest";
 import { purgeLapsedHolds } from "./space-members";
 import { sweepExpired } from "./sweeper";
-import { test } from "./test-app";
+import { test, type TestServer } from "./test-app";
 import {
   change,
   holdRow,
@@ -19,6 +19,7 @@ import {
   writeChange,
   writeRecord,
   type TestSpace,
+  type TestUser,
 } from "./test-members";
 
 /** A 204's status, or the refusal code of any other answer. */
@@ -27,6 +28,12 @@ async function answerOf(res: Response): Promise<204 | RefusalCode | undefined> {
 }
 
 const leaseMs = 7 * 24 * 60 * 60 * 1000;
+
+/** Reads `space`'s log as `user`, answering 200 or the refusal code. */
+async function readLog(server: TestServer, space: string, user: TestUser): Promise<200 | RefusalCode | undefined> {
+  const res = await server.request(`/spaces/${space}/records?after=0`, { token: user.token });
+  return res.status === 200 ? 200 : parseRefusal(await res.json())?.error;
+}
 
 describe("POST /spaces/{id}/membership", () => {
   test("numbers each change in the Space log it shares with records and lets in whom the log says (M8, N15)", async ({
@@ -122,6 +129,7 @@ describe("POST /spaces/{id}/membership", () => {
     expect(space.membership.owner.id).toBe(sam.id);
     expect((await spacesOf(server, alex)).lost).toEqual([{ id: space.id, reason: "handed-over" }]);
     expect(await writeRecord(server, space.id, alex, space.key, 1)).toBe("not-a-member");
+    expect(await readLog(server, space.id, alex)).toBe("not-a-member");
     expect(await sendEntries(server, space.id, alex, [toLeft.entry])).toEqual([handed.number]);
     space = await change(server, space, sam, { type: "rekey" });
     expect(await writeRecord(server, space.id, sam, space.key, 2)).toBeTypeOf("number");
@@ -149,6 +157,7 @@ describe("leaving and deleting a Space", () => {
     expect((await post(server, `/spaces/${space.id}/leave`, sam)).status).toBe(204);
     expect((await post(server, `/spaces/${space.id}/leave`, sam)).refusal).toBe("not-a-member");
     expect(await writeRecord(server, space.id, sam, space.key, 1)).toBe("not-a-member");
+    expect(await readLog(server, space.id, sam)).toBe("not-a-member");
     expect((await spacesOf(server, sam)).lost).toEqual([{ id: space.id, reason: "left" }]);
     expect((await spacesOf(server, alex)).spaces[0]?.members).toEqual([alex.id]);
 
@@ -205,6 +214,7 @@ describe("deleting a User from their Spaces", () => {
       lost: [{ id: space.id, reason: "owner-deleted" }],
     });
     expect(await writeRecord(server, space.id, sam, space.key, 1)).toBe("not-a-member");
+    expect(await readLog(server, space.id, sam)).toBe("not-a-member");
     expect((await post(server, `/spaces/${space.id}/leave`, sam)).refusal).toBe("not-a-member");
     expect((await post(server, `/users/${kim.username}/delete`, admin)).status).toBe(200);
 
@@ -213,6 +223,7 @@ describe("deleting a User from their Spaces", () => {
     expect(listed.spaces).toEqual([{ id: space.id, latest: 4, members: [alex.id, sam.id].sort() }]);
     expect(listed.lost).toEqual([]);
     expect(await writeRecord(server, space.id, sam, space.key, 1)).toBe(5);
+    expect(await readLog(server, space.id, sam)).toBe(200);
     expect((await change(server, space, alex, { type: "remove", user: kim.id })).number).toBe(6);
   });
 
