@@ -1,5 +1,6 @@
-// Owns Space creation, gapless per-Space record numbering, checkpoint pruning, and paginated log reads (M1–M4, M20–M21,
-// N1–N17, F3). Hides row-locking discipline, wire-weight checkpoint thresholds, and idempotent retry handling.
+// Owns Space creation, the gapless log numbering a Space's membership entries and records share, checkpoint
+// pruning, and paginated log reads (M1–M4, M20–M21, N1–N17, F3). Hides row-locking discipline, wire-weight checkpoint
+// thresholds, and idempotent retry handling.
 import { timingSafeEqual } from "node:crypto";
 import {
   hasExactKeys,

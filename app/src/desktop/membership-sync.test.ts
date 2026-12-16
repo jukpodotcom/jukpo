@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { newUserKeys, type SpaceKey, type UserKeys } from "@jukpo/core";
+import { sealAttachment, type NumberedAttachment } from "@jukpo/core/attachment";
 import {
   applyEntry,
   writeEntry,
@@ -14,6 +15,8 @@ import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { openStore } from "../client/store";
 import { loadSpaceKeys, verifyAndAppendMembership, type SyncAccountContext } from "../client/sync/keys";
+import type { AttachmentStore } from "../client/ports";
+import { createFileLane } from "../client/sync/file-lane";
 import type { SyncHttp } from "../client/sync/http";
 import { pullSpace } from "../client/sync/puller";
 import { createDesktopSqlDriver } from "./sql-driver";
@@ -161,6 +164,43 @@ describe("membership sync on a Device", () => {
     expect(await pull([await nameRecord(5)])).toMatchObject({ pulled: { ok: true }, readTo: 7 });
     const refused = await pull([await nameRecord(5), await nameRecord(7)]);
     expect(refused).toEqual({ pulled: { ok: false, status: 502 }, readTo: 0 });
+  });
+
+  it("pulls the membership numbered below a downloaded Attachment before judging its author", async () => {
+    const { spaceId, sam, first, removeKim } = await setup();
+    const entries = numbered([...first, removeKim], [1, 2, 3, 6]);
+    const { store, account } = await deviceOf(sam, spaceId);
+    expect(await verifyAndAppendMembership(store, account, spaceId, entries.slice(0, 3))).toBe(true);
+    await store.spaces.setReadTo(spaceId, 3, account.accountId);
+    const key = (await loadSpaceKeys(store, account, spaceId))?.keys.get(1);
+    if (key === undefined) throw new Error("Expected key 1");
+
+    const attachmentId = randomUUID();
+    const header = { space: spaceId, document: attachmentId, id: randomUUID(), key: 1, author: sam.id, read: 3 };
+    const payload = { name: "a.txt", mime: "text/plain", data: Uint8Array.of(1) };
+    const sealed = await sealAttachment(header, payload, key, sam.keys.signing);
+    const attachment: NumberedAttachment = { ...sealed, kind: "attachment", number: 7, at: 1 };
+    const http: Pick<SyncHttp, "getRecords" | "getAttachment" | "putAttachment"> = {
+      getRecords: async (_origin, _token, _space, after) => ({
+        ok: true,
+        data: { entries: entries.filter((entry) => entry.number > after), items: [], latest: 7 },
+      }),
+      getAttachment: async () => ({ ok: true, data: attachment }),
+      putAttachment: async () => ({ ok: false, status: 500 }),
+    };
+    const held = new Map<string, Uint8Array>();
+    const files: AttachmentStore = {
+      write: async (_space, id, bytes) => void held.set(id, bytes),
+      read: async (_space, id) => held.get(id),
+      has: async (_space, id) => held.has(id),
+      remove: async (_space, id) => void held.delete(id),
+      removeSpace: async () => held.clear(),
+      listSpaces: async () => [],
+    };
+
+    const downloaded = await createFileLane(store, files, http).ensureDownloaded(account, spaceId, attachmentId);
+    expect(downloaded).toEqual({ ok: false, status: 502, rejected: "not-a-writer" });
+    expect(held.size).toBe(0);
   });
 
   it("refuses an entry numbered below one it holds, so the stored log always replays", async () => {

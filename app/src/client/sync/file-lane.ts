@@ -56,7 +56,7 @@ const failureOf = (res: { status: number; refusal?: RefusalCode }): UploadFailur
 export function createFileLane(
   store: Store,
   files: AttachmentStore,
-  http: SyncHttp,
+  http: Pick<SyncHttp, "getRecords" | "getAttachment" | "putAttachment">,
   callbacks: FileLaneCallbacks = {},
 ): FileLane {
   const uploads = new Map<string, Promise<UploadResult>>();
@@ -257,12 +257,12 @@ export function createFileLane(
     if (signal.aborted) return cancelled;
     if (!res.ok) return failureOf(res);
 
-    let opened = await openDownloaded(account, spaceId, res.data);
-    // A newer key or writer may be in membership entries this Device has not pulled yet.
-    const staleMembership = !opened.ok && (opened.reason === "unknown-key" || opened.reason === "not-a-writer");
-    if (staleMembership && (await pullUpdates(account, spaceId, signal))) {
-      opened = await openDownloaded(account, spaceId, res.data);
+    // Its author is judged by every membership entry numbered below it, which a pull up to its number brings in (N1).
+    const readTo = (await store.spaces.get(spaceId))?.readTo ?? 0;
+    if (res.data.number > readTo && !(await pullUpdates(account, spaceId, signal))) {
+      return signal.aborted ? cancelled : { ok: false, status: 502 };
     }
+    const opened = await openDownloaded(account, spaceId, res.data);
     if (signal.aborted) return cancelled;
     if (!opened.ok) return { ok: false, status: 502, rejected: opened.reason };
 
