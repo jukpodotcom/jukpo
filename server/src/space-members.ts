@@ -1,5 +1,5 @@
 // Owns who is in each Space: the membership head its log has reached, kept so checking an entry never replays the log,
-// and the `members` table every read and write is judged by (M5 to M18, A8, A11, A13, D1 to D6). The two differ while
+// and the `members` table every read and write is judged by (M2 to M18, A8, A11, A13, D1 to D6). The two differ while
 // a User who left waits for the Owner's Device to write their removal, and while a Space is held for a deleted Owner.
 import {
   hasExactKeys,
