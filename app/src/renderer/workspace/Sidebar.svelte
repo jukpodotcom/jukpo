@@ -7,7 +7,7 @@
   import type { OpenMode } from "../tabs";
   import { SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "../workspace.svelte";
   import { tooltip } from "../tooltip.svelte";
-  import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
+  import ContextMenu from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
   import NoteTree from "./NoteTree.svelte";
   import { spaceMenuActions, type SpaceAction } from "./space-actions";
@@ -81,9 +81,7 @@
   const searchKeys = mac ? "⌘K" : "Ctrl+K";
   const sidebarKeys = mac ? "⌘B" : "Ctrl+B";
 
-  let menu = $state<{ label: string; at: { x: number; y: number; edge?: "right" }; actions: MenuAction[] } | undefined>(
-    undefined,
-  );
+  let menu = $state<{ label: string; at: { x: number; y: number; edge?: "right" } } | undefined>(undefined);
   let stopResize: (() => void) | undefined;
 
   const can = $derived(spaceCapabilities(space));
@@ -97,7 +95,7 @@
 
   function openSpaceOptions(event: MouseEvent & { currentTarget: HTMLElement }): void {
     const { right, top } = event.currentTarget.getBoundingClientRect();
-    menu = { label: space.name, at: { x: right, y: top - 4, edge: "right" }, actions: spaceActions };
+    menu = { label: space.name, at: { x: right, y: top - 4, edge: "right" } };
   }
 
   function startResize(event: PointerEvent & { currentTarget: HTMLElement }): void {
@@ -264,8 +262,8 @@
   ></div>
 </nav>
 
-{#if menu !== undefined}
-  <ContextMenu label={menu.label} at={menu.at} actions={menu.actions} onclose={() => (menu = undefined)} />
+{#if menu !== undefined && spaceActions.length > 0}
+  <ContextMenu label={menu.label} at={menu.at} actions={spaceActions} onclose={() => (menu = undefined)} />
 {/if}
 
 <style>

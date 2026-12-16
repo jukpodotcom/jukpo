@@ -3,20 +3,23 @@
   them so the Space reverts to the Server's state, or leaves this device with a lost Space.
 -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import type { Bridge, RefusedEditReason, RefusedEdits, RefusedNoteEdit, SpaceSummary } from "../../bridge";
-  import { bundleRefusedMarkdown, noteStateToMarkdown } from "../export-markdown";
+  import { bundleRefusedMarkdown, collectRefusedNoteTitles, noteStateToMarkdown } from "../export-markdown";
   import Icon from "./Icon.svelte";
   import SpaceDialog from "./SpaceDialog.svelte";
 
   let {
     bridge,
     space,
+    noteTitles,
     ondrop,
     onclose,
   }: {
     bridge: Pick<Bridge, "spaces" | "files">;
     space: SpaceSummary;
+    /** Titles of Pages currently known in the Space, so exported links resolve to titles instead of IDs. */
+    noteTitles?: ReadonlyMap<string, string>;
     /** Drops every refused edit, or with `noteId` one erased or reverted Page's kept copy. */
     ondrop: (noteId?: string) => Promise<void>;
     onclose: () => void;
@@ -35,10 +38,15 @@
   let confirming = $state(false);
   let errorMessage = $state<string>();
   let status = $state<string>();
+  let cancelConfirmBtn = $state<HTMLButtonElement>();
+  let discardBtn = $state<HTMLButtonElement>();
+
+  // Combines known Space titles with the refused Pages' own titles so wikilinks match exported filenames.
+  const resolvedTitles = $derived(collectRefusedNoteTitles(edits?.notes ?? [], noteTitles));
 
   // Each refused Page rendered once as Markdown, for its preview, export, and copy alike.
   const pages = $derived(
-    (edits?.notes ?? []).map((edit) => ({ edit, ...noteStateToMarkdown(edit.state, edit.title) })),
+    (edits?.notes ?? []).map((edit) => ({ edit, ...noteStateToMarkdown(edit.state, edit.title, resolvedTitles) })),
   );
   type Page = (typeof pages)[number];
   const refusal = $derived(edits?.refusal ?? space.refusal);
@@ -79,7 +87,7 @@
 
   function exportAll(notes: readonly RefusedNoteEdit[]): Promise<void> {
     return run(async () => {
-      const bundle = bundleRefusedMarkdown(space.name, notes);
+      const bundle = bundleRefusedMarkdown(space.name, notes, resolvedTitles);
       const saved = await bridge.files.saveMarkdown(bundle.filename, bundle.markdown);
       if (saved.kind === "saved") status = `Exported ${notes.length} pages.`;
     });
@@ -106,9 +114,19 @@
     });
   }
 
+  function startConfirm(): void {
+    confirming = true;
+    void tick().then(() => cancelConfirmBtn?.focus());
+  }
+
+  function stopConfirm(): void {
+    confirming = false;
+    void tick().then(() => discardBtn?.focus());
+  }
+
   function cancelConfirm(): boolean {
     if (!confirming) return false;
-    confirming = false;
+    stopConfirm();
     return true;
   }
 </script>
@@ -210,7 +228,9 @@
     {#if blocked}
       <span class="blocked">You can discard these once the space's owner is restored.</span>
     {:else if confirming}
-      <button type="button" class="quiet" disabled={busy} onclick={() => (confirming = false)}>Cancel</button>
+      <button type="button" class="quiet" bind:this={cancelConfirmBtn} disabled={busy} onclick={stopConfirm}>
+        Cancel
+      </button>
       <button type="button" class="danger" disabled={busy} onclick={() => void discardAll()}>
         Confirm {discardLabel.toLowerCase()}
       </button>
@@ -219,8 +239,9 @@
       <button
         type="button"
         class={refusal === null ? "secondary" : "danger"}
+        bind:this={discardBtn}
         disabled={busy || edits === undefined}
-        onclick={() => (confirming = true)}
+        onclick={startConfirm}
       >
         {discardLabel}
       </button>

@@ -52,7 +52,8 @@ type SaveQueue = NoteRef & {
 const firstRetryMs = 500;
 const longestRetryMs = 30_000;
 const flushRetryMs = 150;
-// A Reader, a Held or Lease-locked Space, and edits waiting to be exported never take a save until the User acts.
+// A Reader, a Held Space, and edits waiting to be exported never take a save until the User acts; a Lease lock is
+// temporary, so its edits stay queued until the User unlocks the Space or reconnects.
 const permanentSaveRefusals = [
   "no longer exists",
   "not signed in",
@@ -60,7 +61,6 @@ const permanentSaveRefusals = [
   "permission",
   "read-only",
   "unsaved changes",
-  "unlock this space",
 ];
 
 export function createOpenNotes(

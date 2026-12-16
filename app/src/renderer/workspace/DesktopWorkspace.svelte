@@ -144,22 +144,24 @@
   );
   const activeCan = $derived(workspace.active === undefined ? undefined : spaceCapabilities(workspace.active.space));
 
-  // Search, Trash, and the Undo toast belong to one Space, so they close when another Space, or none, becomes active.
+  // Search, Trash, popovers, and the Undo toast belong to one Space, so they close when another Space becomes active.
   $effect(() => {
     void activeSpaceId;
     showSearch = false;
     showTrash = false;
     searchFolderId = undefined;
     spaceDialog = undefined;
+    iconTarget = undefined;
     undoToast.clear();
   });
 
-  // A Lease lock hides the Space's Pages, so its search and Trash close with them.
+  // A Lease lock hides the Space's Pages, and losing edit permission dismisses the icon picker.
   $effect(() => {
     if (activeCan?.canBrowse === false) {
       showSearch = false;
       showTrash = false;
     }
+    if (activeCan?.canEdit === false) iconTarget = undefined;
   });
 
   function openSpaceDialog(accountId: string, spaceId: string, action: SpaceAction): void {
@@ -597,7 +599,11 @@
           <UnlockSpacesGate
             account={active.entry.account}
             spaceName={active.space.name}
-            onunlock={(password) => workspace.spaces.unlock(active.entry.accountId, password)}
+            onunlock={async (password) => {
+              const unlocked = await workspace.spaces.unlock(active.entry.accountId, password);
+              if (unlocked) void openNotes.flushAll();
+              return unlocked;
+            }}
           />
         </div>
       {:else if !nav.isOpen}
@@ -795,6 +801,9 @@
     <RefusedEditsDialog
       {bridge}
       {space}
+      noteTitles={space.id === activeSpaceId
+        ? new Map(workspace.items.notes.map((note) => [note.id, note.title]))
+        : undefined}
       ondrop={(noteId) => dropRefusedEdits(entry.accountId, space.id, noteId)}
       onclose={close}
     />

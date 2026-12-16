@@ -14,8 +14,9 @@ type InlineRun = { lead: string; core: string; trail: string };
 export function noteStateToMarkdown(
   state: Uint8Array,
   fallbackTitle?: string,
+  noteTitles?: ReadonlyMap<string, string>,
 ): { title: string; filename: string; markdown: string } {
-  const page = renderPage(state, fallbackTitle);
+  const page = renderPage(state, fallbackTitle, noteTitles);
   const frontmatter = page.properties === "" ? "" : `---\n${page.properties}\n---`;
   return {
     title: page.title,
@@ -35,15 +36,32 @@ export function safeMarkdownFilename(title: string): string {
 }
 
 /**
+ * Collects Page titles for wikilink resolution, giving each refused Page's local title precedence over `knownTitles`.
+ */
+export function collectRefusedNoteTitles(
+  edits: readonly RefusedNoteEdit[],
+  knownTitles?: ReadonlyMap<string, string>,
+): Map<string, string> {
+  const titles = new Map(knownTitles);
+  for (const edit of edits) {
+    const title = readPageTitle(edit.state, edit.title);
+    if (title !== "") titles.set(edit.noteId, title);
+  }
+  return titles;
+}
+
+/**
  * Every refused Page of a Space in one Markdown file. Frontmatter is only read at the top of a file, so each Page's
  * properties become a fenced `yaml` block under its heading instead.
  */
 export function bundleRefusedMarkdown(
   spaceName: string,
   edits: readonly RefusedNoteEdit[],
+  noteTitles?: ReadonlyMap<string, string>,
 ): { filename: string; markdown: string } {
+  const mergedTitles = collectRefusedNoteTitles(edits, noteTitles);
   const pages = edits.map((edit) => {
-    const page = renderPage(edit.state, edit.title);
+    const page = renderPage(edit.state, edit.title, mergedTitles);
     const properties = page.properties === "" ? "" : fenced(page.properties, "yaml");
     return joinSections([pageHeading(page.title), properties, page.body]);
   });
@@ -53,65 +71,82 @@ export function bundleRefusedMarkdown(
   };
 }
 
-function renderPage(state: Uint8Array, fallbackTitle = ""): RenderedPage {
+function readPageTitle(state: Uint8Array, fallbackTitle = ""): string {
+  const doc = new NoteDoc(state);
+  try {
+    return doc.title.trim() || fallbackTitle.trim();
+  } finally {
+    doc.destroy();
+  }
+}
+
+function renderPage(state: Uint8Array, fallbackTitle = "", noteTitles?: ReadonlyMap<string, string>): RenderedPage {
   const doc = new NoteDoc(state);
   try {
     const title = doc.title.trim() || fallbackTitle.trim() || untitledPageTitle;
-    return { title, properties: doc.properties.map(yamlProperty).join("\n"), body: blocks(doc.blocks) };
+    return {
+      title,
+      properties: doc.properties.map((property) => yamlProperty(property, noteTitles)).join("\n"),
+      body: blocks(doc.blocks, noteTitles),
+    };
   } finally {
     doc.destroy();
   }
 }
 
 function pageHeading(title: string): string {
-  return `# ${escapeText(title.replace(/\s+/g, " "), false)}`;
+  return `# ${escapeAtxHeading(escapeText(title.replace(/\s+/g, " "), false))}`;
+}
+
+function escapeAtxHeading(text: string): string {
+  return text.replace(/(^|\s)(#+)(\s*)$/, "$1\\$2$3");
 }
 
 function joinSections(sections: readonly string[]): string {
   return sections.filter((section) => section !== "").join("\n\n");
 }
 
-function blocks(content: readonly BlockJson[]): string {
-  return joinSections(content.map(block));
+function blocks(content: readonly BlockJson[], noteTitles?: ReadonlyMap<string, string>): string {
+  return joinSections(content.map((node) => block(node, noteTitles)));
 }
 
-function block(node: BlockJson): string {
+function block(node: BlockJson, noteTitles?: ReadonlyMap<string, string>): string {
   const children = node.content ?? [];
   switch (node.type) {
     case "paragraph":
-      return inline(children);
+      return inline(children, undefined, noteTitles);
     case "heading": {
-      const text = inline(children, " ");
+      const text = escapeAtxHeading(inline(children, " ", noteTitles));
       const level = Math.min(Math.max(integerAttr(node, "level") ?? 1, 1), 6);
       return text === "" ? "" : `${"#".repeat(level)} ${text}`;
     }
     case "bulletList":
     case "taskList":
-      return list(children, () => "- ");
+      return list(children, () => "- ", noteTitles);
     case "orderedList": {
       const start = integerAttr(node, "start") ?? 1;
-      return list(children, (index) => `${start + index}. `);
+      return list(children, (index) => `${start + index}. `, noteTitles);
     }
     case "blockquote":
-      return prefixLines(blocks(children), "> ");
+      return prefixLines(blocks(children, noteTitles), "> ");
     case "callout":
-      return callout(node);
+      return callout(node, noteTitles);
     case "codeBlock":
       return fenced(plainText(children), (stringAttr(node, "language") ?? "").replace(/[\s`]/g, ""));
     case "horizontalRule":
       return "---";
     case "table":
-      return table(children);
+      return table(children, noteTitles);
     case attachmentBlockTypes.image:
       return image(node);
     case attachmentBlockTypes.file:
       return `![[${wikiTarget(sanitizeAttachmentFilename(stringAttr(node, "name") ?? ""))}]]`;
     case noteLinkTypes.block:
-      return noteLink(node);
+      return noteLink(node, noteTitles);
     default:
       // A Block this exporter does not know still keeps its words.
-      if (isInline(node)) return inline([node]);
-      return children.some(isInline) ? inline(children) : blocks(children);
+      if (isInline(node)) return inline([node], undefined, noteTitles);
+      return children.some(isInline) ? inline(children, undefined, noteTitles) : blocks(children, noteTitles);
   }
 }
 
@@ -121,17 +156,21 @@ function isInline(node: BlockJson): boolean {
 
 const listTypes: ReadonlySet<string> = new Set(["bulletList", "orderedList", "taskList"]);
 
-function list(items: readonly BlockJson[], marker: (index: number) => string): string {
-  return items.map((item, index) => listItem(item, marker(index))).join("\n");
+function list(
+  items: readonly BlockJson[],
+  marker: (index: number) => string,
+  noteTitles?: ReadonlyMap<string, string>,
+): string {
+  return items.map((item, index) => listItem(item, marker(index), noteTitles)).join("\n");
 }
 
 // Continuation lines indent by the list marker's width, which a to-do's checkbox is not part of.
-function listItem(item: BlockJson, marker: string): string {
+function listItem(item: BlockJson, marker: string, noteTitles?: ReadonlyMap<string, string>): string {
   const checkbox = item.type === "taskItem" ? (item.attrs?.checked === true ? "[x] " : "[ ] ") : "";
   const children = item.content ?? [];
   const content = children
     .map((child, index) => {
-      const text = block(child);
+      const text = block(child, noteTitles);
       if (index === 0 || text === "") return text;
       return `${listTypes.has(child.type) ? "\n" : "\n\n"}${text}`;
     })
@@ -158,11 +197,11 @@ const calloutTypes: ReadonlyMap<string, string> = new Map([
   ["🔥", "caution"],
 ]);
 
-function callout(node: BlockJson): string {
+function callout(node: BlockJson, noteTitles?: ReadonlyMap<string, string>): string {
   const icon = (stringAttr(node, "icon") ?? "").replace(/\s+/g, " ").trim();
   const type = calloutTypes.get(icon);
   const header = type === undefined ? `[!note] ${escapeText(icon, false)}`.trimEnd() : `[!${type}]`;
-  return prefixLines(joinLines([header, blocks(node.content ?? [])]), "> ");
+  return prefixLines(joinLines([header, blocks(node.content ?? [], noteTitles)]), "> ");
 }
 
 function joinLines(lines: readonly string[]): string {
@@ -187,8 +226,8 @@ function plainText(nodes: readonly BlockJson[]): string {
     .join("");
 }
 
-function table(rows: readonly BlockJson[]): string {
-  const cells = rows.map((row) => (row.content ?? []).map(tableCell));
+function table(rows: readonly BlockJson[], noteTitles?: ReadonlyMap<string, string>): string {
+  const cells = rows.map((row) => (row.content ?? []).map((cell) => tableCell(cell, noteTitles)));
   const width = Math.max(0, ...cells.map((row) => row.length));
   if (width === 0) return "";
   const line = (row: readonly string[]) =>
@@ -199,8 +238,8 @@ function table(rows: readonly BlockJson[]): string {
 }
 
 // A pipe-table cell is one line, so its hard breaks and Block breaks become `<br>`.
-function tableCell(cell: BlockJson): string {
-  return blocks(cell.content ?? [])
+function tableCell(cell: BlockJson, noteTitles?: ReadonlyMap<string, string>): string {
+  return blocks(cell.content ?? [], noteTitles)
     .replace(/\\\n/g, "<br>")
     .replace(/\n+/g, "<br>")
     .replace(/\|/g, "\\|");
@@ -215,10 +254,15 @@ function image(node: BlockJson): string {
   return attachment === undefined ? "" : `![[${wikiTarget(alt || attachment)}]]`;
 }
 
-// A link stores only the linked Page's ID, not its title, so the wikilink names the ID.
-function noteLink(node: BlockJson): string {
+function resolvedNoteTarget(noteId: string, noteTitles?: ReadonlyMap<string, string>): string {
+  const title = wikiTarget(noteTitles?.get(noteId) ?? "");
+  return title !== "" ? title : wikiTarget(noteId);
+}
+
+// Uses the linked Page's title when known so exported files match each other's Obsidian filenames, else its ID.
+function noteLink(node: BlockJson, noteTitles?: ReadonlyMap<string, string>): string {
   const note = stringAttr(node, "note");
-  return note === undefined ? "" : `[[${wikiTarget(note)}]]`;
+  return note === undefined ? "" : `[[${resolvedNoteTarget(note, noteTitles)}]]`;
 }
 
 function wikiTarget(name: string): string {
@@ -229,7 +273,7 @@ function wikiTarget(name: string): string {
 }
 
 function linkDestination(href: string): string {
-  return href.replace(/[\s()<>]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`);
+  return href.replace(/[\s()<>]/g, (char) => (char === "(" ? "%28" : char === ")" ? "%29" : encodeURIComponent(char)));
 }
 
 const markOrder = ["link", "bold", "italic", "strike", "highlight", "underline"];
@@ -257,7 +301,7 @@ function wrappersOf(marks: readonly Mark[]): Wrapper[] {
 
 // Marks stay open across runs that share them, and whitespace moves outside a mark's delimiters, since Markdown does
 // not read `** bold **` as bold.
-function inline(nodes: readonly BlockJson[], lineBreak = "\\\n"): string {
+function inline(nodes: readonly BlockJson[], lineBreak = "\\\n", noteTitles?: ReadonlyMap<string, string>): string {
   const out: string[] = [];
   let open: readonly Wrapper[] = [];
   let pending = "";
@@ -284,7 +328,7 @@ function inline(nodes: readonly BlockJson[], lineBreak = "\\\n"): string {
     const kept = open.filter((wrapper) => keys.has(wrapper.key));
     const keptKeys = new Set(kept.map((wrapper) => wrapper.key));
     const wanted = [...kept, ...wrappers.filter((wrapper) => !keptKeys.has(wrapper.key))];
-    const run = inlineRun(node, lineStart && wanted.length === 0);
+    const run = inlineRun(node, lineStart && wanted.length === 0, noteTitles);
     // Bare whitespace closes the marks it lacks but opens none, so no empty `****` is written.
     const next = run.core === "" ? kept : wanted;
     let depth = 0;
@@ -302,8 +346,8 @@ function inline(nodes: readonly BlockJson[], lineBreak = "\\\n"): string {
   return out.join("");
 }
 
-function inlineRun(node: BlockJson, atLineStart: boolean): InlineRun {
-  if (node.type === noteLinkTypes.mention) return { lead: "", core: noteLink(node), trail: "" };
+function inlineRun(node: BlockJson, atLineStart: boolean, noteTitles?: ReadonlyMap<string, string>): InlineRun {
+  if (node.type === noteLinkTypes.mention) return { lead: "", core: noteLink(node, noteTitles), trail: "" };
   const text = (node.text ?? plainText(node.content ?? [])).replace(/\r?\n/g, " ");
   if (node.marks?.some((mark) => mark.type === "code") === true) return { lead: "", core: codeSpan(text), trail: "" };
   const core = text.trim();
@@ -330,7 +374,7 @@ function escapeText(text: string, atLineStart: boolean): string {
     .replace(/&(?=#?[A-Za-z0-9]+;)/g, "\\&");
   if (!atLineStart) return escaped;
   return escaped
-    .replace(/^(?=#{1,6}(?:\s|$)|>|[+-](?:\s|$)|-{3,}\s*$)/, "\\")
+    .replace(/^(?=#{1,6}(?:\s|$)|>|[+-](?:\s|$)|-+\s*$|=+\s*$)/, "\\")
     .replace(/^(\d{1,9})(?=[.)](?:\s|$))/, "$1\\");
 }
 
@@ -344,7 +388,7 @@ function integerAttr(node: BlockJson, name: string): number | undefined {
   return typeof value === "number" && Number.isInteger(value) ? value : undefined;
 }
 
-function yamlProperty(property: NoteProperty): string {
+function yamlProperty(property: NoteProperty, noteTitles?: ReadonlyMap<string, string>): string {
   const key = `${yamlString(property.key)}:`;
   switch (property.type) {
     case "text":
@@ -361,8 +405,10 @@ function yamlProperty(property: NoteProperty): string {
       if (property.value.length === 0) return `${key} []`;
       return [key, ...property.value.map((item) => `  - ${yamlString(item)}`)].join("\n");
     case "page":
-      // Obsidian writes a page property as a quoted wikilink; only the linked Page's ID is stored.
-      return property.value === null ? key : `${key} ${yamlString(`[[${property.value}]]`)}`;
+      // Obsidian writes a page property as a quoted wikilink.
+      return property.value === null
+        ? key
+        : `${key} ${yamlString(`[[${resolvedNoteTarget(property.value, noteTitles)}]]`)}`;
   }
 }
 

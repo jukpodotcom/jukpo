@@ -3,7 +3,7 @@
   people, changes roles, and removes Members, told which grants named Users the Server no longer has (M22).
 -->
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import type {
     Account,
     Bridge,
@@ -45,6 +45,7 @@
   let chosen = $state("");
   let grantRole = $state<GrantRole>("editor");
   let confirmRemove = $state<string>();
+  let rosterEl = $state<HTMLUListElement>();
 
   const roster = $derived([...members].sort((a, b) => Number(b.role === "owner") - Number(a.role === "owner")));
   const candidates = $derived(
@@ -66,6 +67,9 @@
       members = nextMembers;
       people = nextPeople;
       if (chosen !== "" && !nextPeople.some((person) => person.username === chosen)) chosen = "";
+      if (confirmRemove !== undefined && !nextMembers.some((member) => member.username === confirmRemove)) {
+        confirmRemove = undefined;
+      }
     } catch (error: unknown) {
       errorMessage = error instanceof Error ? error.message : String(error);
     } finally {
@@ -96,18 +100,36 @@
     if (await apply([{ kind: "grant", username: chosen, role: grantRole }])) chosen = "";
   }
 
-  function recast(member: SpaceMember, role: string): void {
+  async function recast(member: SpaceMember, role: string, select: HTMLSelectElement): Promise<void> {
     if (role !== "editor" && role !== "reader") return;
-    void apply([{ kind: "role", username: member.username, role }]);
+    if (!(await apply([{ kind: "role", username: member.username, role }]))) {
+      select.value = member.role;
+    }
   }
 
   async function remove(member: SpaceMember): Promise<void> {
     if (await apply([{ kind: "remove", username: member.username }])) confirmRemove = undefined;
   }
 
+  function startRemove(username: string): void {
+    confirmRemove = username;
+    void tick().then(() => {
+      rosterEl?.querySelector<HTMLButtonElement>(".member.confirming button.quiet")?.focus();
+    });
+  }
+
+  function stopRemove(restoreFocus: boolean): void {
+    const target = confirmRemove;
+    confirmRemove = undefined;
+    if (!restoreFocus || target === undefined) return;
+    void tick().then(() => {
+      rosterEl?.querySelector<HTMLButtonElement>(`button[data-remove-user="${CSS.escape(target)}"]`)?.focus();
+    });
+  }
+
   function cancelConfirm(): boolean {
     if (confirmRemove === undefined) return false;
-    confirmRemove = undefined;
+    stopRemove(true);
     return true;
   }
 </script>
@@ -152,7 +174,7 @@
     </p>
   {/if}
 
-  <ul class="roster" aria-label="Members">
+  <ul class="roster" aria-label="Members" bind:this={rosterEl}>
     {#each roster as member (member.userId)}
       {@const isOwner = member.role === "owner"}
       {@const isYou = member.username === account.username}
@@ -172,9 +194,7 @@
             <button type="button" class="danger" disabled={busy} onclick={() => void remove(member)}>
               Confirm remove
             </button>
-            <button type="button" class="quiet" disabled={busy} onclick={() => (confirmRemove = undefined)}>
-              Cancel
-            </button>
+            <button type="button" class="quiet" disabled={busy} onclick={() => stopRemove(true)}> Cancel </button>
           </span>
         {:else if can.canManageSpace}
           <span class="member-actions">
@@ -183,7 +203,7 @@
               aria-label="Role for {member.displayName}"
               value={member.role}
               disabled={busy}
-              onchange={(event) => recast(member, event.currentTarget.value)}
+              onchange={(event) => void recast(member, event.currentTarget.value, event.currentTarget)}
             >
               <option value="editor">Editor</option>
               <option value="reader">Reader</option>
@@ -192,8 +212,9 @@
               type="button"
               class="inline-action remove"
               aria-label="Remove {member.displayName}"
+              data-remove-user={member.username}
               disabled={busy}
-              onclick={() => (confirmRemove = member.username)}
+              onclick={() => startRemove(member.username)}
             >
               Remove
             </button>

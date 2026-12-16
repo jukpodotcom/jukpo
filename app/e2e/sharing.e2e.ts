@@ -103,9 +103,25 @@ test.describe("Desktop sharing, roles, and edge states", () => {
       await expect(members.getByRole("button", { name: "Leave space" })).toBeVisible();
       await member.page.keyboard.press("Escape");
       await expect(members).toBeHidden();
+      await expect(member.page.getByRole("button", { name: "Space options" })).toBeFocused();
 
-      // Demoted while the Page is open, Sam drops into strict Reader mode at once.
+      // An open folder menu closes at once when the Editor is demoted to Reader.
+      const memberSidebar = member.page.getByRole("navigation", { name: "Space sidebar" });
+      await memberSidebar.getByRole("button", { name: "New", exact: true }).click();
+      await member.page.getByRole("menuitem", { name: "New folder" }).click();
+      await member.page.getByLabel("Folder name").fill("Ideas");
+      await member.page.getByLabel("Folder name").press("Enter");
+      await expect(
+        owner.page
+          .getByRole("navigation", { name: "Space sidebar" })
+          .getByRole("button", { name: "Ideas", exact: true }),
+      ).toBeVisible();
+      await memberSidebar.getByRole("button", { name: "Ideas", exact: true }).click({ button: "right" });
+      await expect(member.page.getByRole("menu", { name: "Ideas" })).toBeVisible();
+
+      // Demoted while the Page and folder menu are open, Sam drops into strict Reader mode at once.
       await setRole(owner.page, "Sam Rivera", "reader");
+      await expect(member.page.getByRole("menu", { name: "Ideas" })).toBeHidden();
       await expectEditing(member.page, false);
       await expect(member.page.getByRole("navigation", { name: "Page path" })).toContainText("Read-only");
       await member.page.getByRole("button", { name: "Trash" }).click();
@@ -117,14 +133,26 @@ test.describe("Desktop sharing, roles, and edge states", () => {
       await setRole(owner.page, "Sam Rivera", "editor");
       await expectEditing(member.page, true);
 
-      // Removed, Sam loses the Space live and is told why.
+      // Opening the icon picker before removal proves popovers dismiss when access is lost.
+      await member.page.getByRole("button", { name: "Change page icon" }).click();
+      await expect(member.page.getByRole("dialog", { name: "Change icon" })).toBeVisible();
+
+      // Removed, Sam loses the Space live and is told why; Remove confirmation keeps keyboard focus intact.
       await spaceOption(owner.page, "Share…");
       const shareDialog = owner.page.getByRole("dialog", { name: "Share space" });
-      await shareDialog.getByRole("button", { name: "Remove Sam Rivera" }).click();
+      const removeSam = shareDialog.getByRole("button", { name: "Remove Sam Rivera" });
+      await removeSam.focus();
+      await owner.page.keyboard.press("Enter");
+      await expect(shareDialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+      await owner.page.keyboard.press("Escape");
+      await expect(removeSam).toBeFocused();
+      await removeSam.click();
       await shareDialog.getByRole("button", { name: "Confirm remove" }).click();
       await expect(shareDialog.getByRole("list", { name: "Members" }).getByRole("listitem")).toHaveCount(1);
       await owner.page.keyboard.press("Escape");
+      await expect(owner.page.getByRole("button", { name: "Space options" })).toBeFocused();
 
+      await expect(member.page.getByRole("dialog", { name: "Change icon" })).toBeHidden();
       await expect(member.page.getByRole("button", { name: "Studio", exact: true })).toBeHidden();
       await expect(member.page.getByText("You no longer have access to “Studio”")).toBeVisible();
       await expect(member.page.getByRole("button", { name: "Open Personal overview" })).toBeVisible();
@@ -296,7 +324,12 @@ test.describe("Desktop sharing, roles, and edge states", () => {
       expect(markdown).toContain("Offline idea.");
       expect(markdown).toContain("```js\nconst week = 1;\n```");
 
-      await dialog.getByRole("button", { name: "Discard & revert" }).click();
+      const discardButton = dialog.getByRole("button", { name: "Discard & revert" });
+      await discardButton.click();
+      await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(discardButton).toBeFocused();
+      await discardButton.click();
       await dialog.getByRole("button", { name: "Confirm discard & revert" }).click();
       await expect(dialog).toBeHidden();
       await expect(banner).toBeHidden();

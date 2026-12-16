@@ -278,7 +278,6 @@ describe("createOpenNotes", () => {
     "Error invoking remote method: That page no longer exists.",
     "This space is read-only while its owner's account is deleted.",
     "Export or drop your unsaved changes to edit this space again.",
-    "Unlock this space with your password to open it.",
     "You don't have permission to make that change in this space.",
   ])("stops after one attempt when the save is refused for good: %s", async (refusal) => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
@@ -296,6 +295,29 @@ describe("createOpenNotes", () => {
 
       expect(fake.saves).toHaveLength(1);
       expect(errors).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps an edit queued across a temporary Lease lock and saves it once unlocked", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const fake = fakeNotesBridge();
+      const notes = createOpenNotes(fake.notes, () => {});
+      const handle = await notes.acquire("a1", "s1", "n1");
+      if (handle === undefined) throw new Error("Expected the Note to open");
+
+      handle.doc.title = "Typed as the lease ran out";
+      fake.saves[0]?.done.reject(new Error("Unlock this space with your password to open it."));
+      handle.release();
+
+      await vi.advanceTimersByTimeAsync(500);
+      expect(fake.saves).toHaveLength(2);
+      fake.saves[1]?.done.resolve();
+      await notes.flushAll();
+
+      expect(fake.stateOf("n1").title).toBe("Typed as the lease ran out");
     } finally {
       vi.useRealTimers();
     }

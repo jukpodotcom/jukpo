@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import { onMount, type Snippet } from "svelte";
-  import { scheduleFocusReturn } from "../focus-return";
+  import { rememberOpener, scheduleFocusReturn } from "../focus-return";
   import Icon from "./Icon.svelte";
 
   let {
@@ -31,6 +31,7 @@
   let dialogEl = $state<HTMLDivElement>();
 
   onMount(() => {
+    if (dialogEl !== undefined) rememberOpener(dialogEl, previous);
     const first = dialogEl?.querySelector<HTMLElement>("[data-autofocus]");
     (first ?? dialogEl)?.focus();
     return () => scheduleFocusReturn(previous);

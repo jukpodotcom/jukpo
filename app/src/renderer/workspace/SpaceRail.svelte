@@ -3,7 +3,7 @@
   import type { AccountCatalog, SpaceSummary } from "../../bridge";
   import { catalogOrder } from "../catalog-order.svelte";
   import { TOOLTIP_SHOW_DELAY_MS } from "../tooltip.svelte";
-  import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
+  import ContextMenu from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
   import { spaceMenuActions, type SpaceAction } from "./space-actions";
   import SpaceTile from "./SpaceTile.svelte";
@@ -37,7 +37,18 @@
   const tileKey = (accountId: string, spaceId: string) => `${accountId}:${spaceId}`;
   const order = $derived(catalog.flatMap((entry) => entry.spaces.map((space) => tileKey(entry.accountId, space.id))));
 
-  let menu = $state<{ label: string; at: { x: number; y: number }; actions: MenuAction[] } | undefined>(undefined);
+  let menu = $state<{ accountId: string; spaceId: string; at: { x: number; y: number } } | undefined>(undefined);
+  const menuView = $derived.by(() => {
+    if (menu === undefined) return undefined;
+    const entry = catalog.find((each) => each.accountId === menu?.accountId);
+    const space = entry?.spaces.find((each) => each.id === menu?.spaceId);
+    if (entry === undefined || space === undefined) return undefined;
+    const actions = spaceMenuActions(space, (action) => onspaceaction(entry.accountId, space, action));
+    return actions.length === 0 ? undefined : { label: space.name, at: menu.at, actions };
+  });
+  $effect(() => {
+    if (menuView === undefined) menu = undefined;
+  });
   let namingAccountId = $state<string | undefined>(undefined);
   let draft = $state("");
 
@@ -137,7 +148,7 @@
     if (actions.length === 0) return;
     event.preventDefault();
     clearTip();
-    menu = { label: space.name, at: { x: event.clientX, y: event.clientY }, actions };
+    menu = { accountId: entry.accountId, spaceId: space.id, at: { x: event.clientX, y: event.clientY } };
   }
 
   function focusInput(node: HTMLInputElement): void {
@@ -459,8 +470,8 @@
   </div>
 {/if}
 
-{#if menu !== undefined}
-  <ContextMenu label={menu.label} at={menu.at} actions={menu.actions} onclose={() => (menu = undefined)} />
+{#if menuView !== undefined}
+  <ContextMenu label={menuView.label} at={menuView.at} actions={menuView.actions} onclose={() => (menu = undefined)} />
 {/if}
 
 {#if namingAccountId !== undefined}

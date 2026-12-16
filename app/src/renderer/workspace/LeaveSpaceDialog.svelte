@@ -3,7 +3,7 @@
   since an Owner leaves only by handing the Space on (M16).
 -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { untrack } from "svelte";
   import type { Bridge, SpaceMember, SpaceSummary } from "../../bridge";
   import { roleLabels } from "../format";
   import SpaceDialog from "./SpaceDialog.svelte";
@@ -22,21 +22,32 @@
     onclose: () => void;
   } = $props();
 
-  // svelte-ignore state_referenced_locally
-  const owner = space.role === "owner";
+  const owner = $derived(space.role === "owner");
   let heirs = $state.raw<SpaceMember[]>([]);
   let heir = $state("");
   let busy = $state(false);
   let errorMessage = $state<string>();
 
-  onMount(() => {
-    if (!owner) return;
-    bridge.spaces.members(space.id).then(
-      (members) => {
-        heirs = members.filter((member) => member.role !== "owner");
-      },
-      (error: unknown) => (errorMessage = error instanceof Error ? error.message : String(error)),
-    );
+  async function loadHeirs(): Promise<void> {
+    if (!owner) {
+      heirs = [];
+      heir = "";
+      return;
+    }
+    try {
+      const members = await bridge.spaces.members(space.id);
+      const next = members.filter((member) => member.role !== "owner");
+      heirs = next;
+      if (heir !== "" && !next.some((member) => member.username === heir)) heir = "";
+    } catch (error: unknown) {
+      errorMessage = error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  $effect(() => {
+    void space;
+    void owner;
+    untrack(() => void loadHeirs());
   });
 
   async function confirm(): Promise<void> {
@@ -49,6 +60,7 @@
       onclose();
     } catch (error: unknown) {
       errorMessage = error instanceof Error ? error.message : String(error);
+      if (owner) await loadHeirs();
     } finally {
       busy = false;
     }

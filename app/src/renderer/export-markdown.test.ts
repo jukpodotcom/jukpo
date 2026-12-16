@@ -239,8 +239,57 @@ describe("noteStateToMarkdown", () => {
     );
   });
 
+  it("preserves literal trailing hashes in the page title and heading blocks", () => {
+    const state = pageState((doc) => {
+      doc.title = "Issue #";
+      doc.blocks = [
+        node("heading", [text("Iteration ###")], { level: 2 }),
+        node("heading", [text("C#")], { level: 2 }),
+      ];
+    });
+    expect(noteStateToMarkdown(state).markdown).toBe("# Issue \\#\n\n## Iteration \\###\n\n## C#\n");
+  });
+
+  it("resolves Page links, mentions, and page properties to titles when known", () => {
+    const state = pageState((doc) => {
+      doc.title = "Source";
+      doc.setProperty("parent", { type: "page", value: "n-ref" });
+      doc.blocks = [
+        node("noteLink", [], { note: "n-ref" }),
+        paragraph(
+          text("See "),
+          node("noteMention", [], { note: "n-ref" }),
+          text(" and "),
+          node("noteMention", [], { note: "n-unknown" }),
+        ),
+      ];
+    });
+    const titles = new Map([["n-ref", "Reference material"]]);
+    expect(noteStateToMarkdown(state, undefined, titles).markdown).toBe(
+      [
+        "---",
+        'parent: "[[Reference material]]"',
+        "---",
+        "",
+        "# Source",
+        "",
+        "[[Reference material]]",
+        "",
+        "See [[Reference material]] and [[n-unknown]]",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("percent-encodes Unicode whitespace in link destinations as UTF-8", () => {
+    const link = { type: "link", attrs: { href: "https://example.com/a\u2003b" } };
+    expect(body(paragraph(text("doc", link)))).toBe("[doc](https://example.com/a%E2%80%83b)");
+  });
+
   it("writes hard breaks as backslash breaks and escapes the line after", () => {
     expect(body(paragraph(text("one"), node("hardBreak"), text("# two")))).toBe("one\\\n\\# two");
+    expect(body(paragraph(text("Total"), node("hardBreak"), text("=")))).toBe("Total\\\n\\=");
+    expect(body(paragraph(text("Total"), node("hardBreak"), text("--")))).toBe("Total\\\n\\--");
   });
 
   it("keeps the words of Blocks it does not know", () => {
@@ -290,6 +339,22 @@ describe("bundleRefusedMarkdown", () => {
       filename: "Team _ Notes unsaved pages.md",
       markdown: "# First\n\n```yaml\ndone: false\n```\n\nOne\n\n---\n\n# Second\n\nTwo\n",
     });
+  });
+
+  it("resolves links between bundled refused Pages by their exported titles", () => {
+    const ref = pageState((doc) => {
+      doc.title = "Reference material";
+      doc.blocks = [paragraph(text("Details"))];
+    });
+    const source = pageState((doc) => {
+      doc.title = "Draft";
+      doc.blocks = [paragraph(text("See "), node("noteMention", [], { note: "n-ref" }))];
+    });
+    const edits: RefusedNoteEdit[] = [
+      { noteId: "n-ref", title: "Old ref", state: ref, reason: "read-only" },
+      { noteId: "n-src", title: "Draft", state: source, reason: "read-only" },
+    ];
+    expect(bundleRefusedMarkdown("Notes", edits).markdown).toContain("See [[Reference material]]");
   });
 
   it("names the file without a Space name and holds nothing without Pages", () => {

@@ -109,6 +109,15 @@
 
   $effect(() => () => clearExpandTimer());
 
+  // Live demotion to Reader or a held Space closes open edit menus and cancels inline folder creation or renaming.
+  $effect(() => {
+    if (canEdit) return;
+    menu = undefined;
+    naming = undefined;
+    renaming = undefined;
+    dropTarget = undefined;
+  });
+
   function focusInput(node: HTMLInputElement): void {
     node.focus();
     node.select();
@@ -135,7 +144,7 @@
     const pending = naming;
     naming = undefined;
     const trimmed = pending?.name.trim() ?? "";
-    if (pending === undefined || trimmed.length === 0) return;
+    if (!canEdit || pending === undefined || trimmed.length === 0) return;
     const created = await oncreatefolder(pending.parentId, trimmed);
     if (created !== undefined) pickedFolderId = created.id;
   }
@@ -145,7 +154,7 @@
     renaming = undefined;
     const trimmed = pending?.name.trim() ?? "";
     const previous = folders.find((folder) => folder.id === pending?.folderId)?.name;
-    if (pending !== undefined && trimmed.length > 0 && trimmed !== previous) {
+    if (canEdit && pending !== undefined && trimmed.length > 0 && trimmed !== previous) {
       onrenamefolder(pending.folderId, trimmed);
     }
   }
@@ -417,7 +426,7 @@
           ondragover={(event) => handleDragOver(event, folder.id, folder.id)}
           ondrop={handleDrop}
         >
-          {#if renaming?.folderId === folder.id}
+          {#if canEdit && renaming?.folderId === folder.id}
             <div class="row naming">
               <Icon name="folder" icon={folder.icon} />
               <input
