@@ -274,7 +274,13 @@ describe("createOpenNotes", () => {
     }
   });
 
-  it("stops after one attempt when the save is refused for good", async () => {
+  it.each([
+    "Error invoking remote method: That page no longer exists.",
+    "This space is read-only while its owner's account is deleted.",
+    "Export or drop your unsaved changes to edit this space again.",
+    "Unlock this space with your password to open it.",
+    "You don't have permission to make that change in this space.",
+  ])("stops after one attempt when the save is refused for good: %s", async (refusal) => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     try {
       const fake = fakeNotesBridge();
@@ -284,7 +290,7 @@ describe("createOpenNotes", () => {
       if (handle === undefined) throw new Error("Expected the Note to open");
 
       handle.doc.title = "Orphaned";
-      fake.saves[0]?.done.reject(new Error("Error invoking remote method: That page no longer exists."));
+      fake.saves[0]?.done.reject(new Error(refusal));
       await vi.advanceTimersByTimeAsync(60_000);
       await notes.flushAll({ retryBudgetMs: 2_000 });
 
@@ -380,6 +386,38 @@ describe("createOpenNotes", () => {
 
     expect(fake.notes.saveUpdate.mock.calls.map(([accountId]) => accountId)).toEqual(["owner", "owner"]);
     expect(fake.stateOf("n1").title).toBe("Owner final");
+  });
+
+  it("evicts a Space's open Pages and unsaved edits so the next acquire opens the stored state", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const fake = fakeNotesBridge({ n1: emptyNoteState, n2: emptyNoteState });
+      const notes = createOpenNotes(fake.notes, () => {});
+      const reverted = await notes.acquire("a1", "s1", "n1");
+      const other = await notes.acquire("a1", "s2", "n2");
+      if (reverted === undefined || other === undefined) throw new Error("Expected the Notes to open");
+
+      reverted.doc.title = "Refused";
+      fake.saves[0]?.done.reject(new Error("database is locked"));
+      await vi.advanceTimersByTimeAsync(0);
+      notes.evictSpace("s1");
+      await vi.advanceTimersByTimeAsync(60_000);
+      reverted.release();
+
+      expect(fake.saves).toHaveLength(1);
+      const reopened = await notes.acquire("a1", "s1", "n1");
+      expect(reopened?.doc).not.toBe(reverted.doc);
+      expect(reopened?.doc.title).toBe("");
+      expect(fake.notes.load).toHaveBeenCalledTimes(3);
+
+      other.doc.title = "Kept";
+      expect(fake.saves).toHaveLength(2);
+      fake.saves[1]?.done.resolve();
+      await notes.flushAll();
+      expect(fake.stateOf("n2").title).toBe("Kept");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("flushes pending edits on dispose and refuses later acquires", async () => {

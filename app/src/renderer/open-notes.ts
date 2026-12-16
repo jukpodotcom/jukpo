@@ -19,6 +19,11 @@ export type OpenNotes = {
    * (default 0: one fresh attempt), so a lock that lasts cannot hold up closing.
    */
   flushAll(options?: { retryBudgetMs?: number }): Promise<void>;
+  /**
+   * Closes the Space's open NoteDocs and drops its unsaved edits, as after dropping refused edits (N13), so the next
+   * acquire opens the Server's state; current holders must reopen their Pages.
+   */
+  evictSpace(spaceId: string): void;
   /** Closes every NoteDoc, refuses later acquires, and resolves as `flushAll` does. */
   dispose(): Promise<void>;
 };
@@ -47,7 +52,16 @@ type SaveQueue = NoteRef & {
 const firstRetryMs = 500;
 const longestRetryMs = 30_000;
 const flushRetryMs = 150;
-const permanentSaveRefusals = ["no longer exists", "not signed in", "does not have access", "permission"];
+// A Reader, a Held or Lease-locked Space, and edits waiting to be exported never take a save until the User acts.
+const permanentSaveRefusals = [
+  "no longer exists",
+  "not signed in",
+  "does not have access",
+  "permission",
+  "read-only",
+  "unsaved changes",
+  "unlock this space",
+];
 
 export function createOpenNotes(
   notes: Pick<NotesBridge, "load" | "saveUpdate">,
@@ -214,6 +228,19 @@ export function createOpenNotes(
 
     flushAll,
 
+    evictSpace(spaceId) {
+      for (const entry of [...entries.values()]) {
+        if (entry.spaceId === spaceId) evict(entry);
+      }
+      for (const [key, queue] of [...queues]) {
+        if (queue.spaceId !== spaceId) continue;
+        clearTimeout(queue.retry);
+        queue.retry = undefined;
+        queue.unsaved = [];
+        if (queue.running === undefined) queues.delete(key);
+      }
+    },
+
     async dispose() {
       closed = true;
       for (const entry of [...entries.values()]) evict(entry);
@@ -231,7 +258,7 @@ function pickRef({ accountId, spaceId, noteId }: NoteRef): NoteRef {
 }
 
 function isPermanentSaveError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
   return permanentSaveRefusals.some((refusal) => message.includes(refusal));
 }
 
