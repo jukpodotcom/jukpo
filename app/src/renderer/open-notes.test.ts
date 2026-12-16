@@ -1,6 +1,6 @@
 import { emptyNoteState, mergeDocumentUpdates, NoteDoc } from "@jukpo/core/note-doc";
 import { describe, expect, it, vi } from "vitest";
-import type { NoteSnapshot } from "../bridge";
+import { saveRefusalMessages, type NoteSnapshot } from "../bridge";
 import { createOpenNotes } from "./open-notes";
 
 type Save = { noteId: string; update: Uint8Array; done: PromiseWithResolvers<void>; stored: Promise<void> };
@@ -276,9 +276,10 @@ describe("createOpenNotes", () => {
 
   it.each([
     "Error invoking remote method: That page no longer exists.",
-    "This space is read-only while its owner's account is deleted.",
-    "Export or drop your unsaved changes to edit this space again.",
-    "You don't have permission to make that change in this space.",
+    saveRefusalMessages.notSignedIn,
+    saveRefusalMessages.noAccess,
+    saveRefusalMessages.refusedEdits,
+    saveRefusalMessages.noPermission,
   ])("stops after one attempt when the save is refused for good: %s", async (refusal) => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     try {
@@ -300,7 +301,10 @@ describe("createOpenNotes", () => {
     }
   });
 
-  it("keeps an edit queued across a temporary Lease lock and saves it once unlocked", async () => {
+  it.each([
+    ["Lease lock", saveRefusalMessages.locked],
+    ["Held space", saveRefusalMessages.held],
+  ])("keeps an edit queued across a temporary %s and saves it once cleared", async (_label, message) => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     try {
       const fake = fakeNotesBridge();
@@ -308,8 +312,8 @@ describe("createOpenNotes", () => {
       const handle = await notes.acquire("a1", "s1", "n1");
       if (handle === undefined) throw new Error("Expected the Note to open");
 
-      handle.doc.title = "Typed as the lease ran out";
-      fake.saves[0]?.done.reject(new Error("Unlock this space with your password to open it."));
+      handle.doc.title = "Typed just before the state flipped";
+      fake.saves[0]?.done.reject(new Error(message));
       handle.release();
 
       await vi.advanceTimersByTimeAsync(500);
@@ -317,7 +321,7 @@ describe("createOpenNotes", () => {
       fake.saves[1]?.done.resolve();
       await notes.flushAll();
 
-      expect(fake.stateOf("n1").title).toBe("Typed as the lease ran out");
+      expect(fake.stateOf("n1").title).toBe("Typed just before the state flipped");
     } finally {
       vi.useRealTimers();
     }

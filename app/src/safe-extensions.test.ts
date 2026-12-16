@@ -1,6 +1,11 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { isSafeOpenExtension, safeInlineMime, sanitizeAttachmentFilename } from "./safe-extensions";
+import {
+  isSafeOpenExtension,
+  safeInlineMime,
+  safeMarkdownFilename,
+  sanitizeAttachmentFilename,
+} from "./safe-extensions";
 
 describe("isSafeOpenExtension", () => {
   it.each([
@@ -158,5 +163,28 @@ describe("safeInlineMime", () => {
     "not a mime",
   ])("downgrades %j to a download", (input) => {
     expect(safeInlineMime(input)).toBe("application/octet-stream");
+  });
+});
+
+describe("safeMarkdownFilename", () => {
+  it.each([
+    ["Plan", "Plan.md"],
+    ["", "Untitled.md"],
+    ["   ", "Untitled.md"],
+    ["...", "Untitled.md"],
+    [".md", "Untitled.md"],
+    ["a/b\\c", "a_b_c.md"],
+    ["Notes.md", "Notes.md"],
+    ["Notes.MD.md", "Notes.md"],
+    ["Ends with dot.", "Ends with dot.md"],
+    ["CON", "_CON.md"],
+  ])("names %j as %j", (title, expected) => {
+    expect(safeMarkdownFilename(title)).toBe(expected);
+  });
+
+  it("keeps the .md extension when cutting a long title", () => {
+    const name = safeMarkdownFilename("x".repeat(400));
+    expect(name.endsWith(".md")).toBe(true);
+    expect(name.length).toBeLessThanOrEqual(200);
   });
 });

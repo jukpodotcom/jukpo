@@ -3,6 +3,7 @@
   import type { AccountCatalog, Bridge } from "../../bridge";
   import { roleLabels } from "../format";
   import type { OpenNotes } from "../open-notes";
+  import { spaceBadgeFor, spaceBadgeLabels } from "../space-access";
   import type { OpenMode } from "../tabs";
   import Icon from "./Icon.svelte";
   import RecentPagesSection from "./RecentPagesSection.svelte";
@@ -63,6 +64,7 @@
     {:else}
       <ul class="space-grid">
         {#each allSpaces as item (`${item.accountId}:${item.space.id}`)}
+          {@const badge = spaceBadgeFor(item.space)}
           <li>
             <button type="button" class="space-card" onclick={() => onopenspace(item.accountId, item.space.id)}>
               <SpaceTile name={item.space.name} color={item.space.color} icon={item.space.icon} size={32} />
@@ -75,12 +77,12 @@
                     : roleLabels[item.space.role]}
                 </span>
               </span>
-              {#if item.space.locked}
-                <span class="state-chip"><Icon name="lock" /> Locked</span>
-              {:else if item.space.hasRefusedEdits}
-                <span class="state-chip attention"><Icon name="warning" /> Unsaved changes</span>
-              {:else if item.space.held}
-                <span class="state-chip">Read-only</span>
+              {#if badge === "locked"}
+                <span class="state-chip"><Icon name="lock" /> {spaceBadgeLabels[badge]}</span>
+              {:else if badge === "unsaved"}
+                <span class="state-chip attention"><Icon name="warning" /> {spaceBadgeLabels[badge]}</span>
+              {:else if badge === "read-only"}
+                <span class="state-chip">{spaceBadgeLabels[badge]}</span>
               {/if}
             </button>
           </li>

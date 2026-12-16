@@ -5,7 +5,7 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import type { Bridge, RefusedEditReason, RefusedEdits, RefusedNoteEdit, SpaceSummary } from "../../bridge";
-  import { bundleRefusedMarkdown, collectRefusedNoteTitles, noteStateToMarkdown } from "../export-markdown";
+  import { refusedEditsMarkdown, type RefusedMarkdownPage } from "../export-markdown";
   import Icon from "./Icon.svelte";
   import SpaceDialog from "./SpaceDialog.svelte";
 
@@ -41,14 +41,9 @@
   let cancelConfirmBtn = $state<HTMLButtonElement>();
   let discardBtn = $state<HTMLButtonElement>();
 
-  // Combines known Space titles with the refused Pages' own titles so wikilinks match exported filenames.
-  const resolvedTitles = $derived(collectRefusedNoteTitles(edits?.notes ?? [], noteTitles));
-
-  // Each refused Page rendered once as Markdown, for its preview, export, and copy alike.
-  const pages = $derived(
-    (edits?.notes ?? []).map((edit) => ({ edit, ...noteStateToMarkdown(edit.state, edit.title, resolvedTitles) })),
-  );
-  type Page = (typeof pages)[number];
+  // Each refused Page rendered once with shared wikilink title resolution, for preview, export, copy, and bundle alike.
+  const rendered = $derived(refusedEditsMarkdown(space.name, edits?.notes ?? [], noteTitles));
+  const pages = $derived(rendered.pages);
   const refusal = $derived(edits?.refusal ?? space.refusal);
   const blocked = $derived(space.held && refusal === "read-only");
   const discardLabels = { "read-only": "Discard & revert", "not-a-member": "Discard & remove space" } as const;
@@ -78,22 +73,22 @@
     }
   }
 
-  function exportPage(page: Page): Promise<void> {
+  function exportPage(page: RefusedMarkdownPage): Promise<void> {
     return run(async () => {
       const saved = await bridge.files.saveMarkdown(page.filename, page.markdown);
       if (saved.kind === "saved") status = `Exported “${page.title}”.`;
     });
   }
 
-  function exportAll(notes: readonly RefusedNoteEdit[]): Promise<void> {
+  function exportAll(): Promise<void> {
     return run(async () => {
-      const bundle = bundleRefusedMarkdown(space.name, notes, resolvedTitles);
+      const { bundle } = rendered;
       const saved = await bridge.files.saveMarkdown(bundle.filename, bundle.markdown);
-      if (saved.kind === "saved") status = `Exported ${notes.length} pages.`;
+      if (saved.kind === "saved") status = `Exported ${pages.length} pages.`;
     });
   }
 
-  function copyPage(page: Page): Promise<void> {
+  function copyPage(page: RefusedMarkdownPage): Promise<void> {
     return run(async () => {
       await navigator.clipboard.writeText(page.markdown);
       status = `Copied “${page.title}” as Markdown.`;
@@ -219,9 +214,8 @@
   {/if}
 
   {#snippet footer()}
-    {#if edits !== undefined && edits.notes.length > 1}
-      {@const notes = edits.notes}
-      <button type="button" class="secondary export-all" disabled={busy} onclick={() => void exportAll(notes)}>
+    {#if pages.length > 1}
+      <button type="button" class="secondary export-all" disabled={busy} onclick={() => void exportAll()}>
         <Icon name="download" /> Export all .md
       </button>
     {/if}

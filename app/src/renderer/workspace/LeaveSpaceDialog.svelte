@@ -27,8 +27,10 @@
   let heir = $state("");
   let busy = $state(false);
   let errorMessage = $state<string>();
+  let loadVersion = 0;
 
-  async function loadHeirs(): Promise<void> {
+  async function loadHeirs({ clearError = false } = {}): Promise<void> {
+    const version = ++loadVersion;
     if (!owner) {
       heirs = [];
       heir = "";
@@ -36,10 +38,13 @@
     }
     try {
       const members = await bridge.spaces.members(space.id);
+      if (version !== loadVersion) return;
       const next = members.filter((member) => member.role !== "owner");
       heirs = next;
+      if (clearError) errorMessage = undefined;
       if (heir !== "" && !next.some((member) => member.username === heir)) heir = "";
     } catch (error: unknown) {
+      if (version !== loadVersion) return;
       errorMessage = error instanceof Error ? error.message : String(error);
     }
   }
@@ -47,7 +52,7 @@
   $effect(() => {
     void space;
     void owner;
-    untrack(() => void loadHeirs());
+    untrack(() => void loadHeirs({ clearError: true }));
   });
 
   async function confirm(): Promise<void> {

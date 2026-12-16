@@ -43,11 +43,11 @@ import {
   type WorkspaceEvent,
 } from "../bridge";
 import { createAppClient } from "../client/app-client";
+import { safeMarkdownFilename } from "../safe-extensions";
 import { createDesktopAttachmentStore } from "./attachment-store";
 import { createDesktopAttachments } from "./attachments";
 import { FILE_SCHEME, fileSchemePrivileges, registerFileProtocol } from "./file-protocol";
 import { guardImageRequests } from "./image-requests";
-import { sanitizeAttachmentFilename } from "../safe-extensions";
 import { createPdfPreview } from "./pdf-preview";
 import { createDesktopSecretStore } from "./secret-store";
 import { createDesktopSqlDriver } from "./sql-driver";
@@ -304,7 +304,7 @@ const isMarkdownText = (value: unknown): value is string =>
   typeof value === "string" && Buffer.byteLength(value, "utf8") <= maxMarkdownBytes;
 
 async function saveMarkdown(window: BrowserWindow, suggestedName: string, markdown: string): Promise<SaveFileResult> {
-  const name = sanitizeAttachmentFilename(`${suggestedName.replace(/\.md$/i, "")}.md`);
+  const name = safeMarkdownFilename(suggestedName);
   const chosen = await dialog.showSaveDialog(window, {
     defaultPath: name,
     filters: [{ name: "Markdown", extensions: ["md"] }],

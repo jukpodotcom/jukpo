@@ -15,23 +15,33 @@ export function createCatalogStore(bridge: Bridge): CatalogStore {
   let loading = $state(true);
   let error = $state<string | undefined>(undefined);
   let requestVersion = 0;
+  let latest: Promise<void> = Promise.resolve();
 
   const entries = $derived(catalogOrder.orderedEntries(rawEntries));
 
   async function refresh(): Promise<void> {
     const version = ++requestVersion;
-    try {
-      const next = await bridge.spaces.catalog();
-      if (version !== requestVersion) return;
-      rawEntries = next;
-      error = undefined;
-    } catch (err: unknown) {
-      if (version !== requestVersion) return;
-      error = err instanceof Error ? err.message : String(err);
-    } finally {
-      if (version === requestVersion) {
-        loading = false;
+    const run = (async () => {
+      try {
+        const next = await bridge.spaces.catalog();
+        if (version !== requestVersion) return;
+        rawEntries = next;
+        error = undefined;
+      } catch (err: unknown) {
+        if (version !== requestVersion) return;
+        error = err instanceof Error ? err.message : String(err);
+      } finally {
+        if (version === requestVersion) {
+          loading = false;
+        }
       }
+    })();
+    latest = run;
+    let awaited = run;
+    await awaited;
+    while (latest !== awaited) {
+      awaited = latest;
+      await awaited;
     }
   }
 

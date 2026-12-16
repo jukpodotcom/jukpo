@@ -1,7 +1,7 @@
 import { emptyNoteState, NoteDoc, type BlockJson } from "@jukpo/core/note-doc";
 import { describe, expect, it } from "vitest";
 import type { RefusedNoteEdit } from "../bridge";
-import { bundleRefusedMarkdown, noteStateToMarkdown, safeMarkdownFilename } from "./export-markdown";
+import { noteStateToMarkdown, refusedEditsMarkdown } from "./export-markdown";
 
 function pageState(edit: (doc: NoteDoc) => void): Uint8Array {
   const doc = new NoteDoc(emptyNoteState);
@@ -299,30 +299,8 @@ describe("noteStateToMarkdown", () => {
   });
 });
 
-describe("safeMarkdownFilename", () => {
-  it.each([
-    ["Plan", "Plan.md"],
-    ["", "Untitled.md"],
-    ["   ", "Untitled.md"],
-    ["...", "Untitled.md"],
-    ["a/b\\c", "a_b_c.md"],
-    ["Notes.md", "Notes.md"],
-    ["Notes.MD.md", "Notes.md"],
-    ["Ends with dot.", "Ends with dot.md"],
-    ["CON", "_CON.md"],
-  ])("names %j as %j", (title, expected) => {
-    expect(safeMarkdownFilename(title)).toBe(expected);
-  });
-
-  it("keeps the .md extension when cutting a long title", () => {
-    const name = safeMarkdownFilename("x".repeat(400));
-    expect(name.endsWith(".md")).toBe(true);
-    expect(name.length).toBeLessThanOrEqual(200);
-  });
-});
-
-describe("bundleRefusedMarkdown", () => {
-  it("joins every Page into one file, with properties as fenced YAML under each heading", () => {
+describe("refusedEditsMarkdown", () => {
+  it("renders individual pages and a combined bundle with fenced YAML properties", () => {
     const edit = (noteId: string, title: string, state: Uint8Array): RefusedNoteEdit => ({
       noteId,
       title,
@@ -335,29 +313,46 @@ describe("bundleRefusedMarkdown", () => {
       doc.blocks = [paragraph(text("One"))];
     });
     const second = pageState((doc) => (doc.blocks = [paragraph(text("Two"))]));
-    expect(bundleRefusedMarkdown("Team / Notes", [edit("n1", "Old", first), edit("n2", "Second", second)])).toEqual({
+    const result = refusedEditsMarkdown("Team / Notes", [edit("n1", "Old", first), edit("n2", "Second", second)]);
+    expect(result.pages.map((page) => ({ title: page.title, filename: page.filename }))).toEqual([
+      { title: "First", filename: "First.md" },
+      { title: "Second", filename: "Second.md" },
+    ]);
+    expect(result.bundle).toEqual({
       filename: "Team _ Notes unsaved pages.md",
       markdown: "# First\n\n```yaml\ndone: false\n```\n\nOne\n\n---\n\n# Second\n\nTwo\n",
     });
   });
 
-  it("resolves links between bundled refused Pages by their exported titles", () => {
+  it("resolves links between refused Pages and known Space Pages in both single-page and bundled output", () => {
     const ref = pageState((doc) => {
       doc.title = "Reference material";
       doc.blocks = [paragraph(text("Details"))];
     });
     const source = pageState((doc) => {
       doc.title = "Draft";
-      doc.blocks = [paragraph(text("See "), node("noteMention", [], { note: "n-ref" }))];
+      doc.blocks = [
+        paragraph(
+          text("See "),
+          node("noteMention", [], { note: "n-ref" }),
+          text(" and "),
+          node("noteMention", [], { note: "n-live" }),
+        ),
+      ];
     });
     const edits: RefusedNoteEdit[] = [
       { noteId: "n-ref", title: "Old ref", state: ref, reason: "read-only" },
       { noteId: "n-src", title: "Draft", state: source, reason: "read-only" },
     ];
-    expect(bundleRefusedMarkdown("Notes", edits).markdown).toContain("See [[Reference material]]");
+    const result = refusedEditsMarkdown("Notes", edits, new Map([["n-live", "Live page"]]));
+    expect(result.pages[1]?.markdown).toContain("See [[Reference material]] and [[Live page]]");
+    expect(result.bundle.markdown).toContain("See [[Reference material]] and [[Live page]]");
   });
 
-  it("names the file without a Space name and holds nothing without Pages", () => {
-    expect(bundleRefusedMarkdown(" ", [])).toEqual({ filename: "unsaved pages.md", markdown: "" });
+  it("names the bundle without a Space name and holds nothing without Pages", () => {
+    expect(refusedEditsMarkdown(" ", [])).toEqual({
+      pages: [],
+      bundle: { filename: "unsaved pages.md", markdown: "" },
+    });
   });
 });

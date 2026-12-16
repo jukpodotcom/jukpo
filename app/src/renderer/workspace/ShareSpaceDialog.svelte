@@ -46,6 +46,7 @@
   let grantRole = $state<GrantRole>("editor");
   let confirmRemove = $state<string>();
   let rosterEl = $state<HTMLUListElement>();
+  let loadVersion = 0;
 
   const roster = $derived([...members].sort((a, b) => Number(b.role === "owner") - Number(a.role === "owner")));
   const candidates = $derived(
@@ -55,25 +56,29 @@
   // A sync that changes the Space's summary may have changed its Members too, so the roster is read again.
   $effect(() => {
     void space;
-    untrack(() => void load());
+    untrack(() => void load({ clearError: true }));
   });
 
-  async function load(): Promise<void> {
+  async function load({ clearError = false } = {}): Promise<void> {
+    const version = ++loadVersion;
     try {
       const [nextMembers, nextPeople] = await Promise.all([
         bridge.spaces.members(space.id),
         can.canManageSpace ? bridge.spaces.people(space.accountId) : Promise.resolve([]),
       ]);
+      if (version !== loadVersion) return;
       members = nextMembers;
       people = nextPeople;
+      if (clearError) errorMessage = undefined;
       if (chosen !== "" && !nextPeople.some((person) => person.username === chosen)) chosen = "";
       if (confirmRemove !== undefined && !nextMembers.some((member) => member.username === confirmRemove)) {
         confirmRemove = undefined;
       }
     } catch (error: unknown) {
+      if (version !== loadVersion) return;
       errorMessage = error instanceof Error ? error.message : String(error);
     } finally {
-      loaded = true;
+      if (version === loadVersion) loaded = true;
     }
   }
 

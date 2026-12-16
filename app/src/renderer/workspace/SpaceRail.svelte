@@ -3,6 +3,7 @@
   import type { AccountCatalog, SpaceSummary } from "../../bridge";
   import { catalogOrder } from "../catalog-order.svelte";
   import { TOOLTIP_SHOW_DELAY_MS } from "../tooltip.svelte";
+  import { spaceBadgeFor, spaceBadgeLabels } from "../space-access";
   import ContextMenu from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
   import { spaceMenuActions, type SpaceAction } from "./space-actions";
@@ -130,12 +131,10 @@
     };
   }
 
-  // What a tile's badge means, said in its tooltip so it isn't told by color alone.
+  // What a tile's badge means, said in its tooltip and accessible name so it isn't told by color alone.
   function spaceStatus(space: SpaceSummary): string[] {
-    if (space.locked) return ["Locked"];
-    if (space.hasRefusedEdits) return ["Unsaved changes"];
-    if (space.held) return ["Read-only"];
-    return [];
+    const badge = spaceBadgeFor(space);
+    return badge === undefined ? [] : [spaceBadgeLabels[badge]];
   }
 
   function tipForAction(name: string, target: HTMLElement): Tip {
@@ -371,6 +370,7 @@
             {#each entry.spaces as space, index (space.id)}
               {@const current = !homeActive && activeAccountId === entry.accountId && activeSpaceId === space.id}
               {@const canDrag = entry.spaces.length > 1}
+              {@const badge = spaceBadgeFor(space)}
               <li>
                 <button
                   type="button"
@@ -383,7 +383,7 @@
                   class:drop-after={dropAt?.accountId === entry.accountId &&
                     dropAt.spaceId === space.id &&
                     dropAt.pos === "after"}
-                  aria-label={space.name}
+                  aria-label={[space.name, ...spaceStatus(space)].join(", ")}
                   aria-current={current ? "page" : undefined}
                   draggable={canDrag}
                   onpointerenter={(event) => showTip(tipForSpace(entry, space, event.currentTarget))}
@@ -406,11 +406,11 @@
                   onkeydown={(event) => reorderByKey(event, entry, index)}
                 >
                   <SpaceTile name={space.name} color={space.color} icon={space.icon} size={28} />
-                  {#if space.locked}
+                  {#if badge === "locked"}
                     <span class="status-badge" aria-hidden="true"><Icon name="lock" /></span>
-                  {:else if space.hasRefusedEdits}
+                  {:else if badge === "unsaved"}
                     <span class="status-dot attention" aria-hidden="true"></span>
-                  {:else if space.held}
+                  {:else if badge === "read-only"}
                     <span class="status-dot held" aria-hidden="true"></span>
                   {/if}
                 </button>

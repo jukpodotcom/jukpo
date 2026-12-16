@@ -71,7 +71,11 @@ function readSidebarWidth(): number {
   return SIDEBAR_DEFAULT_WIDTH;
 }
 
-export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore) {
+export function createWorkspaceController(
+  bridge: Bridge,
+  catalog: CatalogStore,
+  onSpaceReverted?: (spaceId: string) => void,
+) {
   const initialPersisted = readPersistedLayout();
 
   let selectedSpace = $state<{ accountId: string; spaceId: string } | undefined>(undefined);
@@ -88,6 +92,7 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     Object.entries(initialPersisted.collapsedFolders).map(([id, ids]) => [id, new SvelteSet(ids)]),
   );
   const liveTitles = createLiveTitles();
+  const spaceRevisions = new SvelteMap<string, number>();
   let spaceLoadVersion = 0;
 
   function persistWorkspaceLayout(): void {
@@ -211,7 +216,13 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
   async function refreshCatalog(): Promise<void> {
     const before = active;
     await catalog.refresh();
-    if (before === undefined || selectedSpace?.spaceId !== before.space.id) return;
+    if (
+      before === undefined ||
+      selectedSpace?.accountId !== before.entry.accountId ||
+      selectedSpace.spaceId !== before.space.id
+    ) {
+      return;
+    }
     if (active === undefined) {
       if (!removing.has(before.space.id)) vanishedName = before.space.name;
     } else if (active.space.locked !== before.space.locked) {
@@ -223,13 +234,12 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
     removing.add(spaceId);
     try {
       await task();
-    } catch (error: unknown) {
+      const wasSelected = selectedSpace?.spaceId === spaceId && selectedSpace.accountId === accountId;
+      await refreshCatalog();
+      if (wasSelected && active === undefined) ensureInitial();
+    } finally {
       removing.delete(spaceId);
-      throw error;
     }
-    const wasSelected = selectedSpace?.spaceId === spaceId && selectedSpace.accountId === accountId;
-    await refreshCatalog();
-    if (wasSelected && active === undefined) ensureInitial();
   }
 
   function ensureInitial(): void {
@@ -446,12 +456,23 @@ export function createWorkspaceController(bridge: Bridge, catalog: CatalogStore)
         .find((entry) => entry.accountId === accountId)
         ?.spaces.find((each) => each.id === spaceId);
       if (space?.refusal === "not-a-member" && noteId === undefined) {
-        await removeSpace(accountId, spaceId, () => bridge.spaces.dropRefusedEdits(accountId, spaceId));
+        await removeSpace(accountId, spaceId, async () => {
+          await bridge.spaces.dropRefusedEdits(accountId, spaceId);
+          onSpaceReverted?.(spaceId);
+          spaceRevisions.set(spaceId, (spaceRevisions.get(spaceId) ?? 0) + 1);
+        });
         return;
       }
       await bridge.spaces.dropRefusedEdits(accountId, spaceId, noteId);
+      if (noteId === undefined) {
+        onSpaceReverted?.(spaceId);
+        spaceRevisions.set(spaceId, (spaceRevisions.get(spaceId) ?? 0) + 1);
+      }
       await refreshCatalog();
       await loadSpaceContents(spaceId);
+    },
+    revisionOf(spaceId: string): number {
+      return spaceRevisions.get(spaceId) ?? 0;
     },
     /** Opens the Account's Lease-locked Spaces with its Password, checked on this Device (D7). */
     async unlock(accountId: string, password: string): Promise<boolean> {

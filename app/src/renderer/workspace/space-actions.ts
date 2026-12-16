@@ -19,7 +19,7 @@ export function allowsSpaceAction(space: SpaceSummary, action: SpaceAction): boo
     case "delete":
       return can.canDelete;
     case "refused":
-      return space.hasRefusedEdits && !space.locked;
+      return can.canReviewRefusedEdits;
   }
 }
 

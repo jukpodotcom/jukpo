@@ -1,7 +1,7 @@
 // Ref-counted cache sharing one live NoteDoc per open Note and Account: saves local edits in order, retries saves
 // that fail for a passing reason until they land, and merges remote updates in.
 import { mergeDocumentUpdates, NoteDoc } from "@jukpo/core/note-doc";
-import type { NotesBridge } from "../bridge";
+import { saveRefusalMessages, type NotesBridge } from "../bridge";
 
 /** One holder's claim on a shared NoteDoc; call `release` once when the holder closes. */
 export type OpenNote = {
@@ -52,16 +52,15 @@ type SaveQueue = NoteRef & {
 const firstRetryMs = 500;
 const longestRetryMs = 30_000;
 const flushRetryMs = 150;
-// A Reader, a Held Space, and edits waiting to be exported never take a save until the User acts; a Lease lock is
-// temporary, so its edits stay queued until the User unlocks the Space or reconnects.
+// Refusals that cannot clear on their own; Lease locks and Held Spaces stay queued because unlock or Admin Undo
+// can let the edit land later.
 const permanentSaveRefusals = [
   "no longer exists",
-  "not signed in",
-  "does not have access",
-  "permission",
-  "read-only",
-  "unsaved changes",
-];
+  saveRefusalMessages.notSignedIn,
+  saveRefusalMessages.noAccess,
+  saveRefusalMessages.refusedEdits,
+  saveRefusalMessages.noPermission,
+].map((message) => message.toLowerCase());
 
 export function createOpenNotes(
   notes: Pick<NotesBridge, "load" | "saveUpdate">,

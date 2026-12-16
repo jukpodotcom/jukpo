@@ -133,8 +133,6 @@
         <Icon name="search" />
         <span class="search-text">Search…</span>
       </button>
-    {:else}
-      <span></span>
     {/if}
     <button
       type="button"
@@ -297,9 +295,12 @@
     grid-column: 1 / -1;
   }
 
+  .hide-btn {
+    grid-column: 2;
+  }
+
   :global(:root[data-platform="mac"]) .hide-btn {
     grid-row: 1;
-    grid-column: 2;
     align-self: center;
   }
 

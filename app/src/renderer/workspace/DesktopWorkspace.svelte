@@ -1,11 +1,11 @@
 <!-- Desktop workspace shell framing the floating Page sheet beside SpaceRail and Sidebar. -->
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, type Snippet } from "svelte";
   import { CLOSE_FLUSH_BUDGET_MS, type Account, type Bridge, type SpaceSummary, type TreeItem } from "../../bridge";
   import { createCatalogStore } from "../catalog.svelte";
   import { createConnectionAlerts } from "../connection-alerts.svelte";
   import { createOpenNotes } from "../open-notes";
-  import { spaceBannerFor, spaceCapabilities } from "../space-access";
+  import { showsReadOnlyTag, spaceBannerFor, spaceCapabilities } from "../space-access";
   import { createSpaceSearch } from "../space-search";
   import { createUndoToast } from "../undo-toast.svelte";
   import { canSplitPane, type PaneId } from "../split-layout";
@@ -57,7 +57,7 @@
   // svelte-ignore state_referenced_locally
   const catalog = createCatalogStore(bridge);
   // svelte-ignore state_referenced_locally
-  const workspace = createWorkspaceController(bridge, catalog);
+  const workspace = createWorkspaceController(bridge, catalog, (spaceId) => openNotes.evictSpace(spaceId));
   // svelte-ignore state_referenced_locally
   const openNotes = createOpenNotes(bridge.notes, (error) => workspace.reportError(error));
   // svelte-ignore state_referenced_locally
@@ -65,8 +65,6 @@
 
   // The Space dialog open, named by IDs so it follows the catalog and closes once its action no longer applies.
   let spaceDialog = $state.raw<{ accountId: string; spaceId: string; action: SpaceAction } | undefined>(undefined);
-  // Bumped after refused edits are dropped, so open editors reopen the reverted Pages.
-  let revertCount = $state(0);
   let iconTarget = $state.raw<{ item: TreeItem; current: string | null; at: { x: number; y: number } } | undefined>(
     undefined,
   );
@@ -118,12 +116,16 @@
   }
 
   const activeSpaceId = $derived(workspace.active?.space.id);
+  const activeCan = $derived(workspace.active === undefined ? undefined : spaceCapabilities(workspace.active.space));
+  const showingUnlockGate = $derived(
+    workspace.active !== undefined && activeCan?.canBrowse === false && nav.current?.kind !== "home",
+  );
   const connectionAlerts = createConnectionAlerts(
     () => catalog.entries,
     () => {
       if (workspace.active === undefined) return [];
-      const { entry, space } = workspace.active;
-      if (space.locked && nav.current?.kind !== "home" && entry.connection === "offline") return [];
+      const { entry } = workspace.active;
+      if (showingUnlockGate && entry.connection === "offline") return [];
       return [entry];
     },
   );
@@ -142,7 +144,6 @@
   const covered = $derived(
     showAccounts || showSearch || showTrash || spaceDialog !== undefined || iconTarget !== undefined,
   );
-  const activeCan = $derived(workspace.active === undefined ? undefined : spaceCapabilities(workspace.active.space));
 
   // Search, Trash, popovers, and the Undo toast belong to one Space, so they close when another Space becomes active.
   $effect(() => {
@@ -167,13 +168,6 @@
   function openSpaceDialog(accountId: string, spaceId: string, action: SpaceAction): void {
     nav.cancelPending();
     spaceDialog = { accountId, spaceId, action };
-  }
-
-  async function dropRefusedEdits(accountId: string, spaceId: string, noteId?: string): Promise<void> {
-    await workspace.spaces.dropRefusedEdits(accountId, spaceId, noteId);
-    if (noteId !== undefined) return;
-    openNotes.evictSpace(spaceId);
-    revertCount++;
   }
 
   const flatSpaces = $derived(
@@ -418,9 +412,11 @@
       {@const canEdit = can.canEdit}
       {@const banner = spaceBannerFor(active.space)}
       {@const hasNotes = workspace.items.notes.length > 0}
+      {@const spaceRevision = workspace.spaces.revisionOf(active.space.id)}
+      {@const readOnlyTag = showsReadOnlyTag(active.space)}
 
       {#snippet stateBanner()}
-        {#if banner !== undefined && banner.kind !== "locked"}
+        {#if banner !== undefined}
           <SpaceStateBanner
             {banner}
             space={active.space}
@@ -429,7 +425,7 @@
         {/if}
       {/snippet}
 
-      {#snippet paneContent(paneId: PaneId, pathLabel: string, first: boolean)}
+      {#snippet paneContent(paneId: PaneId, pathLabel: string, bannerSlot?: Snippet)}
         {@const paneNote = workspace.tabs.openNoteFor(paneId)}
         {@const isActivePane = workspace.tabs.activePaneId === paneId}
         <PagePath
@@ -448,14 +444,14 @@
           }}
           crumbs={paneNote === undefined ? [] : pathTo(active.space, paneNote.parentId)}
           current={paneNote === undefined ? undefined : noteDisplayTitle(paneNote.title)}
-          readOnly={active.space.role === "reader" && banner === undefined}
+          readOnly={readOnlyTag}
         />
-        {#if first}{@render stateBanner()}{/if}
+        {@render bannerSlot?.()}
 
         {#if paneNote !== undefined}
           <div class="note-surface">
             <article class="note-sheet">
-              {#key `${active.entry.accountId}:${active.space.id}:${paneNote.id}:${revertCount}`}
+              {#key `${active.entry.accountId}:${active.space.id}:${paneNote.id}:${spaceRevision}`}
                 <NoteEditor
                   bind:this={paneEditors[paneId]}
                   active={isActivePane && !nav.isOpen}
@@ -575,12 +571,16 @@
           {@attach drop.target(pane.id)}
         >
           {#if isTopLeft}{@render alertBanner()}{/if}
-          {@render paneContent(pane.id, split ? `Page path (${label})` : "Page path", isTopLeft)}
+          {@render paneContent(
+            pane.id,
+            split ? `Page path (${label})` : "Page path",
+            isTopLeft ? stateBanner : undefined,
+          )}
           {#if preview !== undefined}<DropPreview {preview} />{/if}
         </div>
       {/snippet}
 
-      {#if !can.canBrowse && nav.current?.kind !== "home"}
+      {#if showingUnlockGate}
         <div class="top window-drag">
           {#if !workspace.sidebar.open}
             <button
@@ -680,7 +680,7 @@
             }}
             crumbs={nav.folder === undefined ? [] : pathTo(active.space, nav.folder.parentId)}
             current={nav.current?.kind === "home" ? "Home" : (nav.folder?.name ?? active.space.name)}
-            readOnly={nav.current?.kind !== "home" && active.space.role === "reader" && banner === undefined}
+            readOnly={nav.current?.kind !== "home" && readOnlyTag}
           />
           {#if nav.current?.kind !== "home"}{@render stateBanner()}{/if}
 
@@ -689,7 +689,7 @@
               {#if nav.current?.kind === "home"}
                 {@render homeOverview()}
               {:else}
-                {#key revertCount}
+                {#key spaceRevision}
                   <SpaceOverview
                     accountId={active.entry.accountId}
                     account={active.entry.account}
@@ -804,7 +804,7 @@
       noteTitles={space.id === activeSpaceId
         ? new Map(workspace.items.notes.map((note) => [note.id, note.title]))
         : undefined}
-      ondrop={(noteId) => dropRefusedEdits(entry.accountId, space.id, noteId)}
+      ondrop={(noteId) => workspace.spaces.dropRefusedEdits(entry.accountId, space.id, noteId)}
       onclose={close}
     />
   {/if}

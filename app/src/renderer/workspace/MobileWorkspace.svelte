@@ -15,6 +15,7 @@
   import { createConnectionAlerts } from "../connection-alerts.svelte";
   import { createNoteSortPreference } from "../note-sort-preference.svelte";
   import { createOpenNotes } from "../open-notes";
+  import { spaceCapabilities } from "../space-access";
   import { createSpaceSearch } from "../space-search";
   import { ancestorsOf, findReadme, isDescendant, noteSortOptions } from "../tree";
   import { createUndoToast } from "../undo-toast.svelte";
@@ -102,9 +103,7 @@
   );
   const connectionAlert = $derived(connectionAlerts.current);
 
-  const canEdit = $derived(
-    view.kind !== "spaces" && (view.active.space.role === "owner" || view.active.space.role === "editor"),
-  );
+  const canEdit = $derived(view.kind !== "spaces" && spaceCapabilities(view.active.space).canEdit);
 
   onMount(() => {
     void catalog.refresh();
@@ -527,7 +526,7 @@
       layout="mobile"
       spaceName={active.space.name}
       items={workspace.items.trash}
-      canEdit={active.space.role === "owner" || active.space.role === "editor"}
+      canEdit={spaceCapabilities(active.space).canEdit}
       onrestore={(item) => workspace.items.restore(item)}
       onerase={(item) => workspace.items.erase(item)}
       onempty={() => workspace.items.emptyTrash()}

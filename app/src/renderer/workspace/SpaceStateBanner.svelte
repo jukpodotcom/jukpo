@@ -18,7 +18,6 @@
   } = $props();
 
   const messages: Record<NonNullable<SpaceBanner>["kind"], string> = {
-    locked: "This space is locked until you unlock it with your password.",
     lost: "You no longer have access to this space. Save any unsaved changes before it's removed from this device.",
     held:
       "This space's owner was deleted, so it's read-only. An admin can undo that within 7 days; " +

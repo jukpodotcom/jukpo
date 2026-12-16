@@ -171,6 +171,16 @@ export type NoteSnapshot = {
 /** What a Page with a blank title is called wherever it is listed, so search finds it by that word too. */
 export const untitledPageTitle = "Untitled";
 
+/** Shared refusal messages emitted by the client and checked by the save queue so wording cannot drift. */
+export const saveRefusalMessages = {
+  notSignedIn: "This account is not signed in.",
+  noAccess: "This account does not have access to that space.",
+  locked: "Unlock this space with your password to open it.",
+  held: "This space is read-only while its owner's account is deleted.",
+  refusedEdits: "Export or drop your unsaved changes to edit this space again.",
+  noPermission: "You don't have permission to make that change in this space.",
+} as const;
+
 /** Text split into the runs a search matched and the runs around them, so a view marks matches without HTML. */
 export type HighlightedText = readonly { readonly text: string; readonly match: boolean }[];
 
