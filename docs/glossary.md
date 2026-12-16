@@ -56,7 +56,7 @@ A single-use, expiring link that lets one person create a **User** on a **Server
 _Avoid_: signup link, referral
 
 **Lease**:
-The 7 days after an **Admin** deletes a **User** during which the **Server** keeps their record, so the deletion can be undone.
+The 7 days counted from a named event, such as an **Admin** deleting a **User**, whose record the **Server** keeps that long so the deletion can be undone.
 _Avoid_: grace period, retention window
 
 **Log in**:

@@ -156,7 +156,7 @@ export async function takeOutDeleted(tx: ISql, user: string, at: Date): Promise<
   const spaces = await tx<{ space_id: string }[]>`
     select space_id from members where user_id = ${user} order by space_id`;
   for (const { space_id: space } of spaces) {
-    // Read after the lock, so a hand-over committed while waiting decides what this User was (N15).
+    // Read after the lock, so a hand-over committed while waiting decides what this User was (M16).
     const role = await lockedRole(tx, space, user);
     if (role === undefined) continue;
     if (role !== "owner") {

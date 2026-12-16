@@ -24,7 +24,7 @@ type UserUpdate = {
   apply: (tx: ISql, user: string, at: Date) => Promise<void>;
 };
 
-// Deleting keeps the whole record, so Undo brings the same one back (A6), and ends the User's streams like disabling.
+// Deleting keeps the whole record, so Undo brings the same one back (A6).
 const userUpdates: Record<UserChange, UserUpdate> = {
   "make-admin": { names: "live", apply: (tx, user) => set(tx, user, tx`role = 'admin'`) },
   "remove-admin": { names: "live", apply: (tx, user) => set(tx, user, tx`role = 'user'`) },
