@@ -73,7 +73,6 @@
     trashCount: number;
     ontrash: () => void;
     onspaceaction: (action: SpaceAction) => void;
-    /** Opens Settings on this Space's Account. */
     onaccount: () => void;
     onsearch: () => void;
   } = $props();

@@ -64,7 +64,6 @@
   function handleKeydown(event: KeyboardEvent): void {
     if (closed) return;
     if (event.key === "Escape") {
-      // The menu takes Escape before anything else hears it, so a dialog holding the menu stays open.
       event.preventDefault();
       event.stopPropagation();
       close();

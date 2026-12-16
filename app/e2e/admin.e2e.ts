@@ -13,7 +13,6 @@ const ada = { username: "ada", displayName: "Ada Lovelace", password: "ada-passw
 const sam: Member = { username: "sam", displayName: "Sam Rivera", password: "sam-password-123" };
 const bea: Member = { username: "bea", displayName: "Bea Okafor", password: "bea-password-123" };
 
-/** Sets up a fresh Server named `name` from the Connect screen, with Ada as its first Admin. */
 async function setUpAsAda(page: Page, server: RunningServer, name: string): Promise<void> {
   await page.getByLabel("Server address or invite link").fill(server.origin);
   await page.getByRole("button", { name: "Connect to Server" }).click();
@@ -37,7 +36,6 @@ async function openSettings(page: Page): Promise<Locator> {
   return settings;
 }
 
-/** Opens Settings on ManageServer for the Server the Device's Admin Account is on. */
 async function openManageServer(page: Page): Promise<Locator> {
   const settings = await openSettings(page);
   await settings.getByRole("navigation").getByRole("button", { name: "Manage server" }).click();
@@ -64,7 +62,6 @@ async function createInvite(settings: Locator): Promise<string> {
   return (await invites.last().locator("code").textContent()) ?? "";
 }
 
-/** Logs in from the Connect screen, expecting the workspace unless `refusal` names the problem shown instead. */
 async function logIn(page: Page, server: RunningServer, member: Member, serverName: string, refusal?: string) {
   await page.getByLabel("Server address or invite link").fill(server.origin);
   await page.getByRole("button", { name: "Connect to Server" }).click();
@@ -99,16 +96,13 @@ test.describe("Desktop server admin", () => {
       const { page } = first;
       await setUpAsAda(page, server, "Workshop");
 
-      // Cmd/Ctrl+, opens Settings on Ada's Account, an Admin who can manage the Server.
       await page.keyboard.press("ControlOrMeta+Comma");
       let settings = page.getByRole("dialog", { name: "Settings" });
       await expect(settings.getByRole("heading", { name: "Ada Lovelace" })).toBeVisible();
       await expect(settings.getByText("Connected to Workshop")).toBeVisible();
-      // The Account pane's own button, after the one in the sections list.
       await settings.getByRole("button", { name: "Manage server" }).last().click();
       await expect(settings.getByRole("heading", { name: "Manage Workshop" })).toBeVisible();
 
-      // Rename: blank and unchanged names can't be sent; the sent name is trimmed and reaches every view.
       const nameField = settings.getByLabel("Server name");
       const renameButton = settings.getByRole("button", { name: "Rename" });
       await expect(nameField).toHaveValue("Workshop");
@@ -122,12 +116,10 @@ test.describe("Desktop server admin", () => {
       await expect(nameField).toHaveValue("Atelier");
       await expect(renameButton).toBeDisabled();
 
-      // Ada is listed first as "You", with no actions on her own User.
       await expect(personRow(settings, "ada")).toContainText("@ada · You");
       await expect(personRow(settings, "ada")).toContainText("Admin");
       await expect(settings.getByRole("button", { name: "More for Ada Lovelace" })).toHaveCount(0);
 
-      // Invites: create two, copy one, revoke the other.
       const kept = await createInvite(settings);
       expect(kept).toContain(`${server.origin}/invite/`);
       const revoked = await createInvite(settings);
@@ -145,14 +137,12 @@ test.describe("Desktop server admin", () => {
       expect(first.errors).toEqual([]);
       await first.close({ keepUserData: true });
 
-      // The name and the open Invite survive a restart.
       const admin = await launchApp(first.userData);
       apps.push(admin);
       settings = await openManageServer(admin.page);
       await expect(settings.getByLabel("Server name")).toHaveValue("Atelier");
       await expect(settings.getByText(kept)).toBeVisible();
 
-      // A revoked Invite is refused; the kept one makes Sam a User who can't manage the Server.
       const newcomer = await launchApp();
       apps.push(newcomer);
       await newcomer.page.getByLabel("Server address or invite link").fill(revoked);
@@ -166,14 +156,12 @@ test.describe("Desktop server admin", () => {
       await expect(samSettings.getByText("Admin", { exact: true })).toHaveCount(0);
       await newcomer.page.keyboard.press("Escape");
 
-      // A used Invite leaves the list and can't be used again.
       await admin.page.keyboard.press("Escape");
       settings = await openManageServer(admin.page);
       await expect(settings.getByText(kept)).toHaveCount(0);
       await expect(personRow(settings, "sam")).toBeVisible();
       await expect(settings.getByRole("heading", { name: "People (2)" })).toBeVisible();
 
-      // Promote, then demote, Sam; a menu's Escape closes only the menu.
       await chooseUserAction(admin.page, settings, "Sam Rivera", "Make admin");
       await expect(personRow(settings, "sam")).toContainText("Admin");
       await settings.getByRole("button", { name: "More for Sam Rivera" }).click();
@@ -184,7 +172,6 @@ test.describe("Desktop server admin", () => {
       await chooseUserAction(admin.page, settings, "Sam Rivera", "Remove admin");
       await expect(personRow(settings, "sam")).not.toContainText("Admin");
 
-      // Disabling Sam stops their live Device's sync and their logins until enabled again.
       await chooseUserAction(admin.page, settings, "Sam Rivera", "Disable");
       await expect(personRow(settings, "sam")).toContainText("Disabled");
       await expect(newcomer.page.getByText("Your account is disabled on Atelier.")).toBeVisible({ timeout: 20_000 });
@@ -194,7 +181,6 @@ test.describe("Desktop server admin", () => {
       await expect(personRow(settings, "sam")).not.toContainText("Disabled");
       await logIn(newcomer.page, server, sam, "Atelier");
 
-      // Deleting asks first, with the undo deadline; Cancel and Escape keep Sam.
       await chooseUserAction(admin.page, settings, "Sam Rivera", "Delete");
       let confirm = admin.page.getByRole("dialog", { name: "Delete Sam Rivera?" });
       await expect(confirm).toContainText(`You can undo this until ${shortDate(Date.now() + leaseMs)}.`);
@@ -215,7 +201,6 @@ test.describe("Desktop server admin", () => {
       const deletedList = settings.getByRole("list", { name: "Recently deleted" });
       await expect(deletedList).toContainText(`@sam · Until ${shortDate(Date.now() + leaseMs)}`);
 
-      // Sam's Device learns the deadline, and Sam can't log in again until Undo.
       await expect(newcomer.page.getByText("Your account was removed from Atelier.")).toBeVisible({ timeout: 20_000 });
       await newcomer.page.getByRole("button", { name: "Account settings" }).click();
       samSettings = newcomer.page.getByRole("dialog", { name: "Settings" });
@@ -252,7 +237,6 @@ test.describe("Desktop server admin", () => {
       await joinWithInvite(beaApp.page, await createInvite(adaSettings), bea);
       await adaApp.page.keyboard.press("Escape");
 
-      // Ada promotes Bea; Bea's Settings picks up the role without logging in again.
       const reopened = await openManageServer(adaApp.page);
       await chooseUserAction(adaApp.page, reopened, "Bea Okafor", "Make admin");
       await expect(personRow(reopened, "bea")).toContainText("Admin");
@@ -265,7 +249,6 @@ test.describe("Desktop server admin", () => {
       await expect(personRow(beaSettings, "bea")).toContainText("@bea · You");
       await expect(beaSettings.getByRole("button", { name: "More for Bea Okafor" })).toHaveCount(0);
 
-      // Bea demotes Ada, leaving Bea the only Admin, who still can't change herself.
       await chooseUserAction(beaApp.page, beaSettings, "Ada Lovelace", "Remove admin");
       await expect(personRow(beaSettings, "ada")).not.toContainText("Admin");
       await expect(peopleList(beaSettings).getByText("Admin", { exact: true })).toHaveCount(1);
@@ -274,7 +257,6 @@ test.describe("Desktop server admin", () => {
       await expect(beaApp.page.getByRole("menuitem")).toHaveText(["Make admin", "Disable", "Delete"]);
       await beaApp.page.keyboard.press("Escape");
 
-      // Ada, still looking at ManageServer, is refused and loses it.
       await reopened.getByRole("button", { name: "Create invite" }).click();
       await expect(reopened.getByText("You're no longer an admin on Workshop.")).toBeVisible();
       await expect(reopened.getByRole("button", { name: "Manage server" })).toHaveCount(0);
@@ -306,7 +288,6 @@ test.describe("Desktop server admin", () => {
     try {
       const { page } = app;
       await joinWithInvite(page, await root.invite(), ada);
-      // Ada joins as a User; the directory Settings reads shows the Admin role she was given since.
       await root.act("ada", "make-admin");
       const settings = await openManageServer(page);
       await expect(settings.getByRole("heading", { name: "People (7)" })).toBeVisible();

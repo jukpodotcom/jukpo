@@ -1,7 +1,4 @@
-<!--
-  Where an Admin looks after their Server inside Settings: its name, its Users, Users deleted within the Lease, and
-  open Invites. Each change answers with the Server's new directory, handed to `ondirectory`; only deleting asks first.
--->
+<!-- Server administration pane inside Settings: Server rename, People, Recently deleted, and open Invites. -->
 <script lang="ts">
   import { tick } from "svelte";
   import { initialOf, type Account, type Bridge, type ServerDirectory, type ServerUser } from "../../bridge";
@@ -14,29 +11,30 @@
     orderServerUsers,
     personDisplayName,
     userActionsFor,
+    type DirectoryState,
     type UserAction,
   } from "../server-admin";
   import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
 
-  type UserDirectory = Extract<ServerDirectory, { kind: "user" }>;
-
   let {
     bridge,
     account,
-    directory,
+    directoryState,
     ondirectory,
     onrefresh,
   }: {
     bridge: Pick<Bridge, "accounts">;
-    /** The Admin Account acting on the Server. */
     account: Account;
-    /** Undefined until the Server first answers. */
-    directory: UserDirectory | undefined;
+    directoryState: DirectoryState;
     ondirectory: (next: ServerDirectory) => void;
-    /** Reads the directory again, as after a change that does not answer with it. */
     onrefresh: () => Promise<void>;
   } = $props();
+
+  const directory = $derived(
+    directoryState.kind === "ready" && directoryState.directory.kind === "user" ? directoryState.directory : undefined,
+  );
+  const loadError = $derived(directoryState.kind === "error" ? directoryState.message : undefined);
 
   const leaseMs = 7 * 24 * 60 * 60 * 1000;
   const filterThreshold = 7;
@@ -75,7 +73,6 @@
     if (copiedTimer !== undefined) window.clearTimeout(copiedTimer);
   });
 
-  // Each change runs alone; a refusal is shown and the directory read again, as another Admin may have changed it.
   async function attempt(change: () => Promise<ServerDirectory | undefined>): Promise<void> {
     if (busy) return;
     busy = true;
@@ -150,7 +147,6 @@
     }, 1800);
   }
 
-  // The confirmation holds Escape and Tab before Settings hears them, so they act on it alone.
   function confirmKeydown(event: KeyboardEvent): void {
     if (deleting === undefined || confirmEl === undefined) return;
     if (event.key === "Escape") {
@@ -208,7 +204,12 @@
         </span>
       {/if}
     </div>
-    {#if directory === undefined}
+    {#if loadError !== undefined}
+      <div class="load-error" role="alert">
+        <span>{loadError}</span>
+        <button type="button" class="secondary" disabled={busy} onclick={() => void onrefresh()}>Try again</button>
+      </div>
+    {:else if directory === undefined}
       <p class="hint">Loading people…</p>
     {:else if shownUsers.length === 0}
       <p class="hint">No one matches “{query.trim()}”.</p>
@@ -290,25 +291,25 @@
       <ul class="rows" aria-label="Open invites">
         {#each directory.invites as invite (invite.token)}
           <li class="row invite">
-            <span class="who">
-              <code class="mono link">{formatInviteLink(account.serverAddress, invite.token)}</code>
+            <code class="mono link">{formatInviteLink(account.serverAddress, invite.token)}</code>
+            <div class="invite-foot">
               <span class="sub">
                 Expires {formatShortDate(invite.expiresAt)} · Created by {personDisplayName(invite.createdBy)}
               </span>
-            </span>
-            <span class="invite-actions">
-              <button type="button" class="quiet" onclick={() => void copy(invite.token)}>
-                {copied === invite.token ? "Copied" : "Copy link"}
-              </button>
-              <button
-                type="button"
-                class="quiet revoke"
-                disabled={busy}
-                onclick={() => void attempt(() => revokeInvite(invite.token))}
-              >
-                Revoke
-              </button>
-            </span>
+              <span class="invite-actions">
+                <button type="button" class="quiet" onclick={() => void copy(invite.token)}>
+                  {copied === invite.token ? "Copied" : "Copy link"}
+                </button>
+                <button
+                  type="button"
+                  class="quiet revoke"
+                  disabled={busy}
+                  onclick={() => void attempt(() => revokeInvite(invite.token))}
+                >
+                  Revoke
+                </button>
+              </span>
+            </div>
           </li>
         {/each}
       </ul>
@@ -530,10 +531,40 @@
     background: var(--clay-tint);
   }
 
-  /* Rows keep their ⋯ in line whether or not the person has one. */
   .slot {
     flex: none;
     width: 28px;
+  }
+
+  .load-error {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+    font-size: 12px;
+    color: var(--ember-on-tint);
+    background: var(--ember-tint);
+    border-radius: 6px;
+  }
+
+  .load-error button {
+    flex: none;
+  }
+
+  .row.invite {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 8px 10px;
+  }
+
+  .invite-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
   }
 
   .more {

@@ -1,12 +1,8 @@
-<!--
-  Desktop Settings: every signed-in Account grouped under its Server, ManageServer for the Servers an Account is an
-  Admin on, and adding a Server. It reads each Account's Server directory as it opens, so roles shown are current, and
-  keeps the open pane valid as Accounts log out or lose their Admin role.
--->
+<!-- Unified Desktop Settings: signed-in Accounts grouped by Server and ManageServer for Admins. -->
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
-  import { initialOf, type Account, type AccountCatalog, type Bridge, type ServerDirectory } from "../../bridge";
+  import { initialOf, type Account, type AccountCatalog, type Bridge } from "../../bridge";
   import { rememberOpener, scheduleFocusReturn } from "../focus-return";
   import { describeConnection } from "../format";
   import {
@@ -16,6 +12,7 @@
     managesServer,
     personDisplayName,
     resolveSettingsTab,
+    type DirectoryState,
     type SettingsTab,
   } from "../server-admin";
   import Icon from "./Icon.svelte";
@@ -31,23 +28,29 @@
   }: {
     bridge: Pick<Bridge, "accounts">;
     catalog: readonly AccountCatalog[];
-    /** The pane to open on; the first Account's when undefined. */
     initial: SettingsTab | undefined;
     onaccountschange: (next: Account[]) => void;
     onadd: () => void;
     onclose: () => void;
   } = $props();
 
-  // svelte-ignore state_referenced_locally
-  let tab = $state.raw<SettingsTab | undefined>(initial);
-  const directories = new SvelteMap<string, ServerDirectory>();
+  let selectedTab = $state.raw<SettingsTab | undefined>(undefined);
+  const requestedTab = $derived(selectedTab ?? initial);
+  const directoryStates = new SvelteMap<string, DirectoryState>();
   let busy = $state(false);
   let problem = $state<string>();
   let dialogEl = $state<HTMLDivElement>();
   const previous = document.activeElement;
 
+  const directories = $derived(
+    new SvelteMap(
+      [...directoryStates].flatMap(([accountId, state]) =>
+        state.kind === "ready" ? [[accountId, state.directory] as const] : [],
+      ),
+    ),
+  );
   const groups = $derived(groupCatalogByServer(catalog));
-  const shown = $derived(resolveSettingsTab(tab, catalog, directories));
+  const shown = $derived(resolveSettingsTab(requestedTab, catalog, directories));
   const shownEntry = $derived(
     shown?.kind === "account" ? catalog.find((entry) => entry.accountId === shown.accountId) : undefined,
   );
@@ -55,24 +58,32 @@
     shown?.kind === "server" ? groups.find((group) => group.serverAddress === shown.serverAddress) : undefined,
   );
   const shownAdmin = $derived(shownGroup === undefined ? undefined : adminAccountFor(shownGroup, directories));
-  // The Server whose pane was asked for but is no longer this Device's to manage.
   const lostServer = $derived.by(() => {
-    const asked = tab;
-    if (asked?.kind !== "server" || shown?.kind === "server") return undefined;
-    return groups.find((group) => group.serverAddress === asked.serverAddress)?.serverName;
+    if (requestedTab?.kind !== "server" || shown?.kind === "server") return undefined;
+    return groups.find((group) => group.serverAddress === requestedTab.serverAddress)?.serverName;
   });
   const accountIds = $derived(catalog.map((entry) => entry.accountId).join(" "));
 
   async function loadDirectory(entry: AccountCatalog): Promise<void> {
+    if (!directoryStates.has(entry.accountId)) {
+      directoryStates.set(entry.accountId, { kind: "loading" });
+    }
     const { serverAddress, username } = entry.account;
-    directories.set(entry.accountId, await bridge.accounts.serverDirectory(serverAddress, username));
+    try {
+      const directory = await bridge.accounts.serverDirectory(serverAddress, username);
+      directoryStates.set(entry.accountId, { kind: "ready", directory });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (directoryStates.get(entry.accountId)?.kind !== "ready") {
+        directoryStates.set(entry.accountId, { kind: "error", message });
+      }
+    }
   }
 
-  // A directory that fails to load leaves the Account's role at login, and its connection status says why.
   $effect(() => {
     void accountIds;
     untrack(() => {
-      for (const entry of catalog) void loadDirectory(entry).catch(() => undefined);
+      for (const entry of catalog) void loadDirectory(entry);
     });
   });
 
@@ -83,7 +94,7 @@
   });
 
   function show(next: SettingsTab): void {
-    tab = next;
+    selectedTab = next;
     problem = undefined;
   }
 
@@ -258,13 +269,13 @@
           </div>
         {:else if shownAdmin !== undefined}
           {@const admin = shownAdmin}
-          {@const directory = directories.get(admin.accountId)}
+          {@const state = directoryStates.get(admin.accountId) ?? { kind: "loading" }}
           {#key admin.accountId}
             <ManageServer
               {bridge}
               account={admin.account}
-              directory={directory?.kind === "user" ? directory : undefined}
-              ondirectory={(next) => directories.set(admin.accountId, next)}
+              directoryState={state}
+              ondirectory={(next) => directoryStates.set(admin.accountId, { kind: "ready", directory: next })}
               onrefresh={() => loadDirectory(admin)}
             />
           {/key}

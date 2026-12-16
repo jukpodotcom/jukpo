@@ -14,7 +14,6 @@
     /** News that needs no action, such as a Space taken away, shown until dismissed. */
     notice?: { message: string; ondismiss: () => void } | undefined;
     connection: ReturnType<typeof createConnectionAlerts>;
-    /** Opens Settings on the Account whose connection the alert is about. */
     onsettings: (accountId: string) => void;
   } = $props();
 </script>

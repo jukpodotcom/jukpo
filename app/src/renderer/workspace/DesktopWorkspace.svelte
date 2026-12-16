@@ -69,8 +69,8 @@
   let iconTarget = $state.raw<{ item: TreeItem; current: string | null; at: { x: number; y: number } } | undefined>(
     undefined,
   );
-  // Settings while open, with the pane it opened on.
-  let settings = $state.raw<{ initial: SettingsTab | undefined }>();
+  type SettingsState = { open: false } | { open: true; initial?: SettingsTab };
+  let settings = $state.raw<SettingsState>({ open: false });
   let showSearch = $state(false);
   let showTrash = $state(false);
   let searchFolderId = $state<string | undefined>(undefined);
@@ -144,7 +144,7 @@
     if (dialogTarget === undefined) spaceDialog = undefined;
   });
   const covered = $derived(
-    settings !== undefined || showSearch || showTrash || spaceDialog !== undefined || iconTarget !== undefined,
+    settings.open || showSearch || showTrash || spaceDialog !== undefined || iconTarget !== undefined,
   );
 
   // Search, Trash, popovers, and the Undo toast belong to one Space, so they close when another Space becomes active.
@@ -242,7 +242,7 @@
 
   function openSettings(initial?: SettingsTab): void {
     nav.close();
-    settings = { initial };
+    settings = { open: true, initial };
   }
 
   // Runs a shortcut that applies to the workspace as it stands, and says whether it did.
@@ -854,14 +854,14 @@
   onrestore={(item) => void workspace.items.restore(item).catch((err: unknown) => workspace.reportError(err))}
 />
 
-{#if settings !== undefined}
+{#if settings.open}
   <SettingsDialog
     {bridge}
     catalog={catalog.entries}
     initial={settings.initial}
     {onadd}
     {onaccountschange}
-    onclose={() => (settings = undefined)}
+    onclose={() => (settings = { open: false })}
   />
 {/if}
 

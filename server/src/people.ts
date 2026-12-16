@@ -142,10 +142,6 @@ export function peopleRoutes(sql: Sql, now: () => Date): Hono {
   return routes;
 }
 
-/**
- * What the Server holds that User `me` may see: Users not deleted, and for an Admin, disabled and deleted ones too and
- * the Invites that still work (I8, I9).
- */
 async function peopleFor(tx: ISql, me: string, at: Date): Promise<PeopleAnswer> {
   const [mine] = await tx<{ name: string; role: SignedIn["role"] }[]>`
     select s.name, u.role from server s join users u on u.id = ${me}`;
@@ -170,7 +166,6 @@ async function peopleFor(tx: ISql, me: string, at: Date): Promise<PeopleAnswer> 
     ? await tx<{ username: string; display_name: string; deleted_at: Date }[]>`
         select username, display_name, deleted_at from users where deleted_at is not null order by deleted_at, username`
     : [];
-  // `admin-invite` links have no maker, so the join leaves them out (S10).
   const invites = admin
     ? await tx<{ token: string; expires_at: Date; username: string; display_name: string }[]>`
         select i.token, i.expires_at, m.username, m.display_name

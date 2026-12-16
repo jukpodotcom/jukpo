@@ -37,7 +37,6 @@ export type Session = {
   keys: UserKeys;
 };
 
-/** What the Server says about an Account that the App shows: its Server name, Display name, and role. */
 export type AccountMetadata = { serverName?: string; displayName?: string; role?: Role };
 
 export type SessionVault = {

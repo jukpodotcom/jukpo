@@ -71,7 +71,6 @@ describe("shared domain SQLite store", () => {
       expect(updatedAccount?.serverName).toBe("Updated House");
       expect(updatedAccount?.lastSyncedAt).toBe(1000);
 
-      // A Server rename reaches every Account on it; the Display name and role belong to one Account.
       const sam = await store.accounts.upsert(makeAccount(origin, "sam"));
       const lin = await store.accounts.upsert(makeAccount("https://elsewhere.example", "lin"));
       await store.accounts.updateServerName(origin, "Renamed House");

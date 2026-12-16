@@ -493,6 +493,8 @@ test.describe("Auth screenshots", () => {
       await expect(page.getByRole("dialog", { name: "Delete Sam Rivera?" })).toBeVisible();
       await captureThemes(page, dir, "04-delete-user-confirm");
       await page.getByRole("button", { name: "Cancel" }).click();
+      await settings.getByRole("list", { name: "Open invites" }).scrollIntoViewIfNeeded();
+      await captureThemes(page, dir, "05-deleted-and-invites");
       expect(app.errors).toEqual([]);
     } finally {
       await app.close();

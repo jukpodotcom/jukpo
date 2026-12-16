@@ -20,7 +20,6 @@ export function desktopShortcut(event: KeyboardEvent): DesktopShortcut | undefin
   if (target !== null && target.closest("dialog, [role='dialog']") !== null) return undefined;
   const mod = event.metaKey || event.ctrlKey;
   const plainMod = mod && !event.altKey && !event.shiftKey;
-  // Search, split, and Settings work even while writing, as Cmd/Ctrl+K, \, and , mean nothing in a text field.
   if (plainMod && event.key.toLowerCase() === "k") return { kind: "search" };
   if (plainMod && event.key === "\\") return { kind: "toggle-split" };
   if (plainMod && event.key === ",") return { kind: "settings" };

@@ -65,14 +65,17 @@ export async function createAppClient({
         if (stored === undefined) return;
         const { serverOrigin, username } = stored;
         if (await vault.updateMetadata(serverOrigin, username, metadata)) {
-          await keepAccountMetadata(serverOrigin, username, metadata);
+          await syncAccountMetadataToStore(serverOrigin, username, metadata);
         }
       })().catch((error: unknown) => onSyncError?.(accountId, error));
     },
     onError: onSyncError,
   });
-  // The vault names the Accounts the catalog shows, so once it saves new metadata, SQLite and the App follow.
-  async function keepAccountMetadata(origin: string, username: string, metadata: AccountMetadata): Promise<void> {
+  async function syncAccountMetadataToStore(
+    origin: string,
+    username: string,
+    metadata: AccountMetadata,
+  ): Promise<void> {
     if (metadata.serverName !== undefined) await store.accounts.updateServerName(origin, metadata.serverName);
     const own = (await store.accounts.list()).find((a) => a.serverOrigin === origin && a.username === username);
     if (own !== undefined) {
@@ -80,7 +83,7 @@ export async function createAppClient({
     }
     emit({ kind: "catalog-changed" });
   }
-  const auth = createAuthClient({ secrets, fetch, vault, onAccountChanged: keepAccountMetadata });
+  const auth = createAuthClient({ secrets, fetch, vault, onAccountChanged: syncAccountMetadataToStore });
   const workspace = createWorkspaceClient({ store, attachments, vault, sync, emitEvent: emit, onSpaceRemoved, now });
   // Runs before any sync can write files; a failed sweep only leaves orphan files for the next start.
   await workspace.sweepAbandoned().catch(() => undefined);

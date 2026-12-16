@@ -46,7 +46,6 @@
     }
   }
 
-  // An Account's Server name, Display name, or role can change while signed in, as when an Admin renames the Server.
   $effect(() => {
     if (bridge === undefined) return;
     const listing = bridge.accounts;

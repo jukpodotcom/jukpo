@@ -144,9 +144,7 @@ export function createAuthClient({
     return call(origin, method, route, body, token);
   }
 
-  // Every People answer refreshes the acting Account's Server name, Display name, and role, which may have changed
-  // since it logged in (S9, U5, A1).
-  async function directoryFrom(origin: string, username: string, answer: Answer): Promise<ServerDirectory> {
+  async function parseAndSyncDirectory(origin: string, username: string, answer: Answer): Promise<ServerDirectory> {
     const parsed = parsePeopleAnswer(answer.json);
     if (parsed === undefined) return misunderstood(origin);
     const directory = toDirectory(origin, parsed);
@@ -526,7 +524,7 @@ export function createAuthClient({
       async serverDirectory(origin: string, username: string): Promise<ServerDirectory> {
         const answer = await asUser(origin, username, "GET", "/people");
         if (answer.status !== 200) throwSignedInRefusal(origin, parseRefusal(answer.json)?.error);
-        return directoryFrom(origin, username, answer);
+        return parseAndSyncDirectory(origin, username, answer);
       },
 
       async renameServer(origin: string, username: string, name: string): Promise<ServerDirectory> {
@@ -534,7 +532,7 @@ export function createAuthClient({
         if (name.trim() === "") throw new RangeError(blank);
         const body: ServerNameBody = { name };
         const answer = await asUser(origin, username, "POST", "/server/name", body);
-        if (answer.status === 200) return directoryFrom(origin, username, answer);
+        if (answer.status === 200) return parseAndSyncDirectory(origin, username, answer);
         const refused = parseRefusal(answer.json)?.error;
         if (refused === "bad-request") throw new RangeError(blank);
         throwAdminRefusal(origin, refused);
@@ -546,15 +544,15 @@ export function createAuthClient({
         targetUsername: string,
         change: UserChange,
       ): Promise<ServerDirectory> {
+        assertOrigin(origin);
         const gone =
           change === "restore"
             ? `The 7 days to undo deleting @${targetUsername} have passed.`
             : `${hostOf(origin)} no longer has @${targetUsername}.`;
-        assertOrigin(origin);
         if (!isUsername(targetUsername)) throw new Error(gone);
         const route = `/users/${encodeURIComponent(targetUsername)}/${change}`;
         const answer = await asUser(origin, username, "POST", route);
-        if (answer.status === 200) return directoryFrom(origin, username, answer);
+        if (answer.status === 200) return parseAndSyncDirectory(origin, username, answer);
         const refused = parseRefusal(answer.json)?.error;
         if (refused === "unknown-user") throw new Error(gone);
         throwAdminRefusal(origin, refused);
