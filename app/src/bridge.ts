@@ -391,6 +391,14 @@ export type ClipboardBridge = {
   readText(): Promise<string>;
 };
 
+export type SaveFileResult = { kind: "saved" } | { kind: "cancelled" };
+
+/** Files the App hands the User to keep outside jukpo, such as refused Pages exported as Markdown (N13). */
+export type FilesBridge = {
+  /** Asks where to save `markdown`, offering `suggestedName` with a `.md` extension. */
+  saveMarkdown(suggestedName: string, markdown: string): Promise<SaveFileResult>;
+};
+
 export type WebBridge = {
   open(url: string): Promise<void>;
 };
@@ -407,6 +415,7 @@ export type Bridge = {
   index: IndexBridge;
   attachments: AttachmentsBridge;
   clipboard: ClipboardBridge;
+  files: FilesBridge;
   web: WebBridge;
   onWorkspaceEvent(listener: (event: WorkspaceEvent) => void): () => void;
   /**

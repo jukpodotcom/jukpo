@@ -3,6 +3,7 @@ import { Capacitor } from "@capacitor/core";
 import { CapacitorSQLite } from "@capacitor-community/sqlite";
 import { isWebAddress, type Bridge, type WorkspaceEvent } from "../bridge";
 import { createAppClient } from "../client/app-client";
+import { sanitizeAttachmentFilename } from "../safe-extensions";
 import { createMobileAttachmentStore } from "./attachment-store";
 import { createMobileAttachments } from "./attachments";
 import { createMobileSecretStore } from "./secret-store";
@@ -38,6 +39,17 @@ export async function createMobileBridge(): Promise<Bridge> {
     attachments,
     clipboard: {
       readText: () => navigator.clipboard.readText(),
+    },
+    files: {
+      // The WebView offers a Blob download; Mobile's native share sheet arrives with its sharing UI (S4.4b).
+      saveMarkdown: async (suggestedName, markdown) => {
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([markdown], { type: "text/markdown;charset=utf-8" }));
+        link.download = sanitizeAttachmentFilename(`${suggestedName.replace(/\.md$/i, "")}.md`);
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 0);
+        return { kind: "saved" };
+      },
     },
     web: {
       open: async (url) => {
