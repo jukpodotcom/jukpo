@@ -80,8 +80,9 @@ export function peopleRoutes(sql: Sql, now: () => Date): Hono {
   for (const change of userChanges) {
     routes.post(`/users/:username/${change}`, (c) =>
       asAdmin(c, async (tx, admin, at) => {
+        // `no key update` lets a concurrent leave or removal still check its lost_spaces foreign key against this row.
         const [user] = await tx<{ id: string; deleted_at: Date | null }[]>`
-          select id, deleted_at from users where username = ${c.req.param("username")} for update`;
+          select id, deleted_at from users where username = ${c.req.param("username")} for no key update`;
         if (!user) return "unknown-user";
         if (user.id === admin.id) return "own-user";
         // Only Undo names a deleted User, and only within the Lease (A11, A14).

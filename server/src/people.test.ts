@@ -61,6 +61,8 @@ describe("GET /people and a User's own changes", () => {
     const answer = parsePeopleAnswer(changed.json);
     expect(answer?.state === "user" && answer.users.find((user) => user.id === sam.id)?.displayName).toBe("Sam S.");
     expect((await post(server, "/me/display-name", sam, { displayName: 7 })).refusal).toBe("bad-request");
+    expect((await post(server, "/me/display-name", sam, { displayName: "Sam\u0000" })).refusal).toBe("bad-request");
+    expect((await post(server, "/users/sam%00/disable", alex)).refusal).toBe("bad-request");
   });
 
   test("lets only an Admin rename the Server, never to a blank name (A1, S8)", async ({ server }) => {

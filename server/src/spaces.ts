@@ -52,6 +52,9 @@ export type AttachmentFiling = AttachmentHeader & { signature: Uint8Array };
 
 const spaceLockBrand = Symbol("spaceLock");
 
+/** A Space log locked for a writer: its latest number and whether a record is under its current key (N12). */
+type WritableLog = { latest: number; isCurrent: (record: { key: number; read: number }) => boolean; lock: SpaceLock };
+
 /** Proof that the holder's transaction has locked a Space row (N15); only this module can make one. */
 export type SpaceLock = { readonly space: string; readonly [spaceLockBrand]: true };
 
@@ -380,7 +383,7 @@ async function eraseFromSpace(
     return { number: Number(held.number), removedAttachments };
   }
 
-  if (tree.key !== log.key) return "old-key";
+  if (!log.isCurrent(tree)) return "old-key";
   if (read < log.latest) return "outdated";
   if (read > log.latest) return "bad-request";
 
@@ -483,7 +486,7 @@ async function numberRecords(
     numbers.push(number);
   }
 
-  if (fresh.some((record) => record.key !== log.key)) return "old-key";
+  if (!fresh.every(log.isCurrent)) return "old-key";
   if (fresh.some((record) => record.read >= record.number)) return "bad-request";
 
   const noteDocs = [...new Set(fresh.map((record) => record.document).filter((doc) => isUuid(doc)))];
@@ -602,17 +605,18 @@ function lockOf(space: string): SpaceLock {
  * Locks the Space row (N15), then checks that `sender` may write to its log (N5, M23). Their role is read after the
  * lock is held, so a membership change committed while waiting judges this write, as Devices will (S4.1).
  */
-async function lockWritableLog(
-  tx: ISql,
-  space: string,
-  sender: string,
-): Promise<{ latest: number; key: number; lock: SpaceLock } | WriteRefusal> {
-  const [log] = await tx<{ latest: string; key: number; owner_gone: boolean }[]>`
-    select latest, key, owner_gone from spaces where id = ${space} for update`;
+async function lockWritableLog(tx: ISql, space: string, sender: string): Promise<WritableLog | WriteRefusal> {
+  const [log] = await tx<{ latest: string; key: number; owner_gone: boolean; reopened_at: string | null }[]>`
+    select latest, key, owner_gone, reopened_at from spaces where id = ${space} for update`;
   if (!log) return "not-a-member";
   const [member] = await tx<{ role: SpaceRole }[]>`
     select role from members where space_id = ${space} and user_id = ${sender}`;
-  return refusalFor(member?.role, log.owner_gone) ?? { latest: Number(log.latest), key: log.key, lock: lockOf(space) };
+  const refusal = refusalFor(member?.role, log.owner_gone);
+  if (refusal) return refusal;
+  // A put-back Space starts again at key 1, so a record read before it reopened was sealed under the old key 1 (A13).
+  const reopenedAt = Number(log.reopened_at ?? 0);
+  const isCurrent = (record: { key: number; read: number }) => record.key === log.key && record.read >= reopenedAt;
+  return { latest: Number(log.latest), isCurrent, lock: lockOf(space) };
 }
 
 /**
@@ -645,7 +649,7 @@ export async function fileAttachment(
       }
 
       const number = log.latest + 1;
-      if (record.key !== log.key) return "old-key";
+      if (!log.isCurrent(record)) return "old-key";
       if (record.read >= number) return "bad-request";
       await tx`
         insert into records (space_id, number, id, kind, document, key, author, read, sealed, signature, at)

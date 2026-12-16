@@ -6,7 +6,9 @@ import { fillMembershipHeads } from "./space-members";
 import { test } from "./test-app";
 import {
   change,
+  holdRow,
   joinUser,
+  lockWaiters,
   memberOf,
   openTestSpace,
   post,
@@ -106,11 +108,12 @@ describe("POST /spaces/{id}/membership", () => {
     space = await change(server, space, alex, { type: "grant", member: memberOf(sam), role: "reader" });
 
     const toLeft = await writeChange(space, alex, { type: "hand-over", to: sam.id });
-    space = await change(server, space, alex, { type: "hand-over", to: sam.id });
+    const handed = await change(server, space, alex, { type: "hand-over", to: sam.id });
+    space = handed;
     expect(space.membership.owner.id).toBe(sam.id);
     expect((await spacesOf(server, alex)).lost).toEqual([{ id: space.id, reason: "handed-over" }]);
     expect(await writeRecord(server, space.id, alex, space.key, 1)).toBe("not-a-member");
-    expect(await sendEntries(server, space.id, alex, [toLeft.entry])).toBe("not-a-member");
+    expect(await sendEntries(server, space.id, alex, [toLeft.entry])).toEqual([handed.number]);
     space = await change(server, space, sam, { type: "rekey" });
     expect(await writeRecord(server, space.id, sam, space.key, 2)).toBeTypeOf("number");
   });
@@ -249,6 +252,139 @@ describe("deleting a User from their Spaces", () => {
     expect(listed.spaces.map(({ id, latest }) => ({ id, latest }))).toEqual([{ id: space.id, latest: 3 }]);
     expect(listed.lost).toEqual([]);
   });
+});
+
+describe("deleting a User while their Spaces change", () => {
+  test("lets a Member leave while an Admin deletes them, both succeeding (A8, M15)", async ({ server, connect }) => {
+    const admin = await setupAdmin(server, "root");
+    const alex = await joinUser(server, admin, "alex");
+    const sam = await joinUser(server, admin, "sam");
+    let space = await openTestSpace(server, alex);
+    space = await change(server, space, alex, { type: "grant", member: memberOf(sam), role: "editor" });
+
+    const row = await holdRow(connect, "spaces", space.id);
+    const inspector = connect();
+    const leaving = post(server, `/spaces/${space.id}/leave`, sam);
+    await lockWaiters(inspector, 1);
+    const deleting = post(server, `/users/${sam.username}/delete`, admin);
+    await lockWaiters(inspector, 2);
+    await row.release();
+    expect([(await leaving).status, (await deleting).status]).toEqual([204, 200]);
+  });
+
+  test("passes a Space handed to a User being deleted to its successor (A8, M16, M17)", async ({ server, connect }) => {
+    const admin = await setupAdmin(server, "root");
+    const alex = await joinUser(server, admin, "alex");
+    const sam = await joinUser(server, admin, "sam");
+    const kim = await joinUser(server, admin, "kim");
+    let space = await openTestSpace(server, alex);
+    space = await change(server, space, alex, { type: "grant", member: memberOf(kim), role: "editor" });
+    space = await change(server, space, alex, { type: "grant", member: memberOf(sam), role: "editor" });
+    const handOver = await writeChange(space, alex, { type: "hand-over", to: sam.id });
+
+    // The hand-over takes the Space lock first; the deletion, waiting behind it, must see sam as its Owner.
+    const row = await holdRow(connect, "spaces", space.id);
+    const inspector = connect();
+    const handing = sendEntries(server, space.id, alex, [handOver.entry]);
+    await lockWaiters(inspector, 1);
+    const deleting = post(server, `/users/${sam.username}/delete`, admin);
+    await lockWaiters(inspector, 2);
+    await row.release();
+    expect(await handing).toEqual([4]);
+    expect((await deleting).status).toBe(200);
+
+    expect(handOver.next.membership.successor).toBe(kim.id);
+    const after = await change(server, handOver.next, kim, { type: "take-over" });
+    expect(after.membership.owner.id).toBe(kim.id);
+  });
+
+  test("keeps a Reader successor a Reader until their take-over, and lets them leave instead (M17, M15, D1)", async ({
+    server,
+  }) => {
+    const admin = await setupAdmin(server, "root");
+    const alex = await joinUser(server, admin, "alex");
+    const kim = await joinUser(server, admin, "kim");
+    const bob = await joinUser(server, admin, "bob");
+    let space = await openTestSpace(server, alex);
+    space = await change(server, space, alex, { type: "grant", member: memberOf(kim), role: "reader" });
+    space = await change(server, space, alex, { type: "grant", member: memberOf(bob), role: "reader" });
+    expect((await post(server, `/users/${alex.username}/delete`, admin)).status).toBe(200);
+
+    expect(await writeRecord(server, space.id, kim, space.key, 1)).toBe("read-only");
+    const deleted = await server.request(`/spaces/${space.id}`, { method: "DELETE", token: kim.token });
+    expect(deleted.status).toBe(403);
+    expect((await post(server, `/spaces/${space.id}/leave`, kim)).status).toBe(204);
+    expect((await spacesOf(server, bob)).spaces[0]?.ownerGone).toBe(true);
+  });
+
+  test("deletes a Space with the last User the Server lets in, whatever their role (D4)", async ({ server }) => {
+    const admin = await setupAdmin(server, "root");
+    const alex = await joinUser(server, admin, "alex");
+    const kim = await joinUser(server, admin, "kim");
+    let space = await openTestSpace(server, alex);
+    space = await change(server, space, alex, { type: "grant", member: memberOf(kim), role: "editor" });
+    expect((await post(server, `/spaces/${space.id}/leave`, kim)).status).toBe(204);
+    space = await change(server, space, alex, { type: "remove", user: kim.id });
+    space = await change(server, space, alex, { type: "grant", member: memberOf(kim), role: "reader" });
+    const sam = await joinUser(server, admin, "sam");
+    space = await change(server, space, alex, { type: "grant", member: memberOf(sam), role: "reader" });
+    expect((await post(server, `/spaces/${space.id}/leave`, kim)).status).toBe(204);
+    expect((await post(server, `/users/${alex.username}/delete`, admin)).status).toBe(200);
+    expect((await spacesOf(server, sam)).spaces[0]?.ownerGone).toBe(true);
+
+    expect((await post(server, `/users/${sam.username}/delete`, admin)).status).toBe(200);
+    expect((await spacesOf(server, sam)).lost).toEqual([{ id: space.id, reason: "deleted-with-user" }]);
+  });
+
+  test("refuses a newcomer being deleted at once without deadlocking (A8, M7)", async ({ server, connect }) => {
+    const admin = await setupAdmin(server, "root");
+    const alex = await joinUser(server, admin, "alex");
+    const sam = await joinUser(server, admin, "sam");
+    const space = await openTestSpace(server, alex);
+    const grant = await writeChange(space, alex, { type: "grant", member: memberOf(sam), role: "reader" });
+
+    const row = await holdRow(connect, "users", sam.id);
+    const inspector = connect();
+    const deleting = post(server, `/users/${sam.username}/delete`, admin);
+    await lockWaiters(inspector, 1);
+    const granting = sendEntries(server, space.id, alex, [grant.entry]);
+    await lockWaiters(inspector, 2);
+    await row.release();
+    expect((await deleting).status).toBe(200);
+    expect(await granting).toBe("unknown-user");
+  });
+
+  test("refuses a record sealed under a put-back Space's old key as old-key (A13, N12)", async ({ server }) => {
+    const admin = await setupAdmin(server, "root");
+    const alex = await joinUser(server, admin, "alex");
+    const space = await openTestSpace(server, alex);
+    expect(await writeRecord(server, space.id, alex, space.key, 1)).toBe(2);
+    expect((await post(server, `/users/${alex.username}/delete`, admin)).status).toBe(200);
+    expect((await post(server, `/users/${alex.username}/restore`, admin)).status).toBe(200);
+    const { entry } = await writeOpenEntry(space.id, alex);
+    const body = { entry: entryToWire(entry) };
+    expect((await server.request(`/spaces/${space.id}`, { method: "PUT", token: alex.token, body })).status).toBe(204);
+
+    expect(await writeRecord(server, space.id, alex, space.key, 1, 2)).toBe("old-key");
+    expect(await writeRecord(server, space.id, alex, space.key, 1, 3)).toBe(4);
+  });
+});
+
+test("takes a membership body past the default limit, as a large Space's key-rotating entry is (M8)", async ({
+  server,
+}) => {
+  const admin = await setupAdmin(server, "root");
+  const alex = await joinUser(server, admin, "alex");
+  const sam = await joinUser(server, admin, "sam");
+  const space = await openTestSpace(server, alex);
+  const grant = await writeChange(space, alex, { type: "grant", member: memberOf(sam), role: "reader" });
+  const padded = JSON.stringify({ entries: [entryToWire(grant.entry)] }) + " ".repeat(100 * 1024);
+  const res = await server.request(`/spaces/${space.id}/membership`, {
+    method: "POST",
+    token: alex.token,
+    rawBody: new TextEncoder().encode(padded),
+  });
+  expect(res.status).toBe(200);
 });
 
 describe("membership heads", () => {

@@ -5,7 +5,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { except } from "hono/combine";
 import { cors } from "hono/cors";
-import type { Sql } from "postgres";
+import postgres, { type Sql } from "postgres";
 import { accountRoutes } from "./accounts";
 import type { AttachmentVolume } from "./attachment-volume";
 import { attachmentRoutes } from "./attachments";
@@ -30,7 +30,8 @@ export type ApiOptions = {
 
 const defaultBodyLimit = 64 * 1024;
 const largeBodyLimit = 16 * 1024 * 1024;
-const largeBodyPaths = ["/spaces/:id/records", "/spaces/:id/erase", "/personal"];
+// A key-rotating membership entry carries one key wrap per Member, so a large Space's passes the default limit.
+const largeBodyPaths = ["/spaces/:id/records", "/spaces/:id/erase", "/spaces/:id/membership", "/personal"];
 // Attachment uploads stream to disk and enforce ATTACHMENT_MAX_BYTES themselves.
 const streamedBodyPaths = ["/spaces/:id/attachments/:attachment"];
 const attachmentHeaders = Object.values(ATTACHMENT_HEADERS);
@@ -61,6 +62,8 @@ export function createApi({
   });
 
   app.onError((error, c) => {
+    // Postgres text cannot hold NUL, so a name or path that carries one is a bad request, whichever route reads it.
+    if (error instanceof postgres.PostgresError && error.code === "22021") return refuse(c, "bad-request");
     log.error("http_error", {
       method: c.req.method,
       path: c.req.path,

@@ -26,6 +26,7 @@ import {
   type UnverifiedMembershipEntry,
 } from "@jukpo/core/membership";
 import { recordToWire, sealRecord, treeDocument } from "@jukpo/core/record";
+import type { Sql } from "postgres";
 import { expect } from "vitest";
 import type { TestServer } from "./test-app";
 
@@ -152,21 +153,17 @@ export async function change(
   return { ...after, number: numbers[0] ?? 0 };
 }
 
-/** Sends one tree record as `author` under Space key `key`, answering with its number or the refusal. */
+/** Sends one tree record by `author` under key `key`, having read up to `read`; answers its number or the refusal. */
 export async function writeRecord(
   server: TestServer,
   space: string,
   author: TestUser,
   key: SpaceKey,
   keyNumber: number,
+  read = 0,
 ): Promise<number | RefusalCode> {
   const header = { space, kind: "change" as const, document: treeDocument, id: randomUUID(), key: keyNumber };
-  const sealed = await sealRecord(
-    { ...header, author: author.id, read: 0 },
-    Uint8Array.of(1),
-    key,
-    author.keys.signing,
-  );
+  const sealed = await sealRecord({ ...header, author: author.id, read }, Uint8Array.of(1), key, author.keys.signing);
   const res = await server.request(`/spaces/${space}/records`, {
     method: "POST",
     token: author.token,
@@ -196,4 +193,41 @@ export async function post(
   const res = await server.request(path, { method: "POST", token: user.token, body });
   const json: unknown = res.status === 204 ? undefined : await res.json();
   return { status: res.status, refusal: parseRefusal(json)?.error, json };
+}
+
+/** Holds one row of `table` locked FOR UPDATE on its own connection until `release`, to pause requests behind it. */
+export async function holdRow(
+  connect: () => Sql,
+  table: "spaces" | "users",
+  id: string,
+): Promise<{ release: () => Promise<void> }> {
+  const blocker = connect();
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let locked: () => void = () => {};
+  const isLocked = new Promise<void>((resolve) => (locked = resolve));
+  const done = blocker.begin(async (tx) => {
+    await tx`select from ${tx(table)} where id = ${id} for update`;
+    locked();
+    await held;
+  });
+  await isLocked;
+  return {
+    release: async () => {
+      release();
+      await done;
+    },
+  };
+}
+
+/** Waits until at least `count` queries on the test database wait for a lock. */
+export async function lockWaiters(inspector: Sql, count: number): Promise<void> {
+  const deadline = Date.now() + 5_000;
+  while (Date.now() < deadline) {
+    const [row] = await inspector<{ n: number }[]>`
+      select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`;
+    if ((row?.n ?? 0) >= count) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error(`Timed out waiting for ${count} lock waiters`);
 }

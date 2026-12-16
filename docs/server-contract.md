@@ -71,7 +71,7 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **A10** A deleted User's Devices stay logged in during the Lease. `GET /spaces` and `GET /people` answer them with the undo deadline, and every other request is refused with `deleted`.
 - **A11** Within the Lease, an Admin can undo the deletion (`restore`), bringing back the same User record and keys. After the Lease, the Server refuses Undo with `unknown-user`.
 - **A12** Undo does not reverse ownership handovers or re-add the User to shared Spaces.
-- **A13** A Space deleted with its only Member returns only when that User, restored, sends its opening entry again with a new key (`PUT /spaces/{id}`); its log numbers on from where it stopped. The Server refuses anyone else with `not-a-member`, and the User's Devices learn of the loss from `GET /spaces` (`D6`).
+- **A13** A Space deleted with its only Member returns only when that User, restored, sends its opening entry again with a new key (`PUT /spaces/{id}`); its log numbers on from where it stopped, and the Server refuses a record sealed under the old key 1 with `old-key`. The Server refuses anyone else with `not-a-member`, and the User's Devices learn of the loss from `GET /spaces` (`D6`).
 - **A14** When a deleted User's 7-day Lease expires, a periodic background sweeper erases the User record and prunes expired rate-limit entries. If a new User claims the username before the sweeper ticks, `POST /join` reclaims it atomically and assigns a new User ID.
 - **A15** `GET /people` lists deleted Users still within their Lease, with their undo deadlines, to Admins only.
 - **A16** The Server refuses every request from a disabled User's Devices with `disabled`, and disabling a User closes their open `GET /events` streams.
@@ -103,11 +103,11 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **M14** The Server refuses writes from removed Users and stops serving them the Space's records (`not-a-member`).
 - **M15** Any non-Owner Member can leave a Space (`POST /spaces/{id}/leave`). Only the Owner can grant them again.
 - **M16** An Owner leaves only by handing the Space to a current Member in one signed entry, which takes the old Owner out.
-- **M17** When an Admin deletes an Owner, the Server lets the successor their log names send the take-over entry that makes them Owner; before then, it refuses a take-over with `not-owner`.
+- **M17** When an Admin deletes an Owner, the Server lets the successor their log names send the take-over entry that makes them Owner. Until then they keep their role, so a Reader successor still cannot write and any successor may leave; the Server refuses a take-over from anyone else with `not-owner`.
 - **M18** A Space whose only Member is its Owner cannot be left, only deleted. The Server refuses an Owner's leave request with `bad-request`.
 - **M20** When an Account has no writable Space, its Device creates a Personal Space. Two Devices of one User converge on the same Personal Space (`M21`).
 - **M21** `POST /personal` locks the User row (`FOR UPDATE`), keeps the sent Space and initial records (which must include `name`) only if the User has no writable Space (`owner` or `editor`), and otherwise discards the request and returns the oldest existing writable Space.
-- **M23** If an Admin deletes an Owner whose successor has already left, the Space has no Owner: `GET /spaces` flags it `ownerGone`, the Server refuses writes to it with `read-only` and leaves it out of writable Spaces (`M21`), and Members can still leave.
+- **M23** If an Admin deletes an Owner whose successor has already left, or the successor leaves before taking over, the Space has no Owner: `GET /spaces` flags it `ownerGone`, the Server refuses writes to it with `read-only` and leaves it out of writable Spaces (`M21`), and Members can still leave.
 - **N1** Spaces sync whole via `GET /spaces/{id}/records?after={n}` in a repeatable-read snapshot, returning membership entries after `after` and up to 500 records or 4 MB of sealed payload per page (always returning at least one record so large records make progress).
 - **N2** The Server orders each Space's encrypted changes and relays them to Members' Devices.
 - **N4** The Server accepts offline edits on the next sync if the User still has write access (`N5`, `N12`).
@@ -127,7 +127,7 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **D1** Only the current Owner can delete a Space (`DELETE /spaces/{id}`). The Server drops its records and log, and every Member loses access.
 - **D2** Deleting a Space is permanent.
 - **D3** A deleted Space's ID is never reused (`N14`); opening it again is refused with `not-a-member`, except under `A13`.
-- **D4** When an Admin deletes the only Member of a Space, the Server deletes the Space with them.
+- **D4** When an Admin deletes the last Member a Space still lets in, whatever their role, the Server deletes the Space with them.
 - **D5** The Server refuses leave or delete requests for a Space already deleted with `not-a-member`.
 - **D6** `GET /spaces` lists every Space the User lost and why: `removed`, `left`, `handed-over`, `deleted`, or `deleted-with-user`. Each loss also reaches their connected Devices as a Space event with `members: true`.
 
