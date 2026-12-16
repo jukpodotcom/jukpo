@@ -1,6 +1,6 @@
 // Real-time GET /events NDJSON stream backed by transactional Postgres LISTEN/NOTIFY (N18, U20).
 // Hides the channel schema, per-user/per-session subscriber indexing, isolated error recovery, heartbeats, and drain.
-import { hasExactKeys, isUuid, type SpaceEvent } from "@jukpo/core";
+import { encodeBase64, hasExactKeys, isUuid, type SpaceEvent } from "@jukpo/core";
 import { Hono } from "hono";
 import { stream } from "hono/streaming";
 import type { ISql, Sql } from "postgres";
@@ -13,7 +13,10 @@ const heartbeatMs = 25_000;
 const maxInFlightWrites = 64;
 const maxStreamsPerSession = 8;
 
-type Notification = { type: "space"; space: string } | { type: "end-session"; session: string };
+type Notification =
+  | { type: "space"; space: string }
+  | { type: "members"; space: string; users: string[] }
+  | { type: "end-session"; session: string };
 
 type Device = {
   user: string;
@@ -26,6 +29,21 @@ type Device = {
 export async function announceSpace(tx: ISql, space: string): Promise<void> {
   const payload: Notification = { type: "space", space };
   await tx`select pg_notify(${channel}, ${JSON.stringify(payload)})`;
+}
+
+/**
+ * Tells connected Members of `space`, and `users` who may no longer be Members, that its membership changed once `tx`
+ * commits (M12, D6).
+ */
+export async function announceMembers(tx: ISql, space: string, users: readonly string[]): Promise<void> {
+  const payload: Notification = { type: "members", space, users: [...new Set(users)] };
+  await tx`select pg_notify(${channel}, ${JSON.stringify(payload)})`;
+}
+
+/** Closes every open GET /events stream of `user`'s Devices once `tx` commits, as when an Admin disables them (A16). */
+export async function endUserEvents(tx: ISql, user: string): Promise<void> {
+  const sessions = await tx<{ token_hash: Uint8Array }[]>`select token_hash from sessions where user_id = ${user}`;
+  for (const { token_hash: tokenHash } of sessions) await endSessionEvents(tx, encodeBase64(tokenHash));
 }
 
 /** Closes every open GET /events stream for `session` once `tx` commits (U20). */
@@ -93,18 +111,21 @@ export function eventRoutes(sql: Sql, now: () => Date, stopping: AbortSignal, lo
     const connectedUsers = [...devicesByUser.keys()];
     if (connectedUsers.length === 0) return;
 
+    const named = notice.type === "members" ? notice.users : [];
     const recipients = await sql<{ user_id: string; latest: string }[]>`
-      select m.user_id, s.latest
+      select u.id as user_id, s.latest
       from spaces s
-      join members m on m.space_id = s.id
-      join users u on u.id = m.user_id
+      join users u on u.id = any(${named}::uuid[])
+        or u.id in (select m.user_id from members m where m.space_id = s.id)
       where s.id = ${notice.space}
-        and m.user_id = any(${connectedUsers}::uuid[])
+        and u.id = any(${connectedUsers}::uuid[])
         and not u.disabled
         and u.deleted_at is null`;
 
     for (const row of recipients) {
-      const event: SpaceEvent = { space: notice.space, latest: Number(row.latest) };
+      const latest = Number(row.latest);
+      const event: SpaceEvent =
+        notice.type === "members" ? { space: notice.space, latest, members: true } : { space: notice.space, latest };
       const targets = devicesByUser.get(row.user_id);
       if (targets) {
         for (const device of [...targets]) device.send(event);
@@ -249,6 +270,12 @@ function parseNotification(raw: string): Notification | undefined {
   if (hasExactKeys(json, ["type", "space"]) && Reflect.get(json, "type") === "space") {
     const space: unknown = Reflect.get(json, "space");
     return isUuid(space) ? { type: "space", space } : undefined;
+  }
+  if (hasExactKeys(json, ["type", "space", "users"]) && Reflect.get(json, "type") === "members") {
+    const space: unknown = Reflect.get(json, "space");
+    const users: unknown = Reflect.get(json, "users");
+    if (!isUuid(space) || !Array.isArray(users) || !users.every(isUuid)) return undefined;
+    return { type: "members", space, users };
   }
   if (hasExactKeys(json, ["type", "session"]) && Reflect.get(json, "type") === "end-session") {
     const session: unknown = Reflect.get(json, "session");

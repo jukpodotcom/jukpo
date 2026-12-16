@@ -5,10 +5,9 @@ import { timingSafeEqual } from "node:crypto";
 import {
   hasExactKeys,
   isUuid,
-  parseEncryptionKey,
-  parseSigningKey,
   type AttachmentUploadAnswer,
   type EraseAnswer,
+  type LostReason,
   type PageAnswer,
   type PersonalAnswer,
   type RecordsAnswer,
@@ -16,16 +15,7 @@ import {
   type SpacesAnswer,
 } from "@jukpo/core";
 import type { AttachmentHeader } from "@jukpo/core/attachment";
-import {
-  applyEntry,
-  numberedEntryToWire,
-  parseEntry,
-  readEntry,
-  type KnownUserKeys,
-  type MemberUser,
-  type NumberedWireMembershipEntry,
-  type UnverifiedMembershipEntry,
-} from "@jukpo/core/membership";
+import { numberedEntryToWire, parseEntry, readEntry, type NumberedWireMembershipEntry } from "@jukpo/core/membership";
 import {
   isSignedBy,
   nameDocument,
@@ -42,6 +32,7 @@ import { sessionOf, type SignedIn } from "./accounts";
 import type { AttachmentVolume } from "./attachment-volume";
 import { announceSpace } from "./events";
 import { requireServerInfo } from "./server-state";
+import { openSpace } from "./space-members";
 import { refuse } from "./wire";
 
 const maxPageRecords = 500;
@@ -100,14 +91,16 @@ export function spaceRoutes(sql: Sql, volume: AttachmentVolume, now: () => Date)
       const session = await sessionOf(tx, c, at);
       if (session.state !== "signed-in" && session.state !== "deleted") return session.state;
       const userId = session.state === "deleted" ? session.id : session.user.id;
-      const spaces = await tx<{ id: string; latest: string; members: string[] }[]>`
-        select s.id, s.latest, array_agg(everyone.user_id order by everyone.user_id) as members
+      const spaces = await tx<{ id: string; latest: string; owner_gone: boolean; members: string[] }[]>`
+        select s.id, s.latest, s.owner_gone, array_agg(everyone.user_id order by everyone.user_id) as members
         from members m
         join spaces s on s.id = m.space_id
         join members everyone on everyone.space_id = s.id
         where m.user_id = ${userId}
         group by s.id
         order by s.id`;
+      const lost = await tx<{ id: string; reason: LostReason }[]>`
+        select space_id as id, reason from lost_spaces where user_id = ${userId} order by space_id`;
       const server = await requireServerInfo(tx);
       const listed: SpacesAnswer = {
         serverName: server.name,
@@ -116,7 +109,9 @@ export function spaceRoutes(sql: Sql, volume: AttachmentVolume, now: () => Date)
           id: space.id,
           latest: Number(space.latest),
           members: space.members,
+          ownerGone: space.owner_gone,
         })),
+        lost: lost.map(({ id, reason }) => ({ id, reason })),
         deletedUntil: session.state === "deleted" ? session.until.toISOString() : null,
       };
       return listed;
@@ -158,7 +153,7 @@ export function spaceRoutes(sql: Sql, volume: AttachmentVolume, now: () => Date)
           select s.id
           from members m
           join spaces s on s.id = m.space_id
-          where m.user_id = ${sender.id} and m.role in ('owner', 'editor')
+          where m.user_id = ${sender.id} and m.role in ('owner', 'editor') and not s.owner_gone
           order by s.created_at, s.id
           limit 1`;
         if (writable) return writable.id;
@@ -313,56 +308,6 @@ async function parseSignedRecords(raw: unknown, space: string, sender: SignedIn)
     records.push({ ...record, kind: record.kind });
   }
   return records;
-}
-
-async function openSpace(
-  tx: ISql,
-  space: string,
-  entry: UnverifiedMembershipEntry,
-  sender: SignedIn,
-  at: Date,
-): Promise<"made" | "held" | RefusalCode> {
-  if (entry.change.type !== "open") return "bad-request";
-  const owner = entry.change.owner;
-  if (owner.id !== sender.id) return "bad-request";
-  const pinned = await activeUserKeys(tx, owner);
-  if (pinned === undefined) return "bad-request";
-  const applied = await applyEntry(space, undefined, entry, (id) => (id === owner.id ? pinned : undefined));
-  if (!applied.ok) return "bad-request";
-
-  await tx`insert into spaces (id, created_at) values (${space}, ${at}) on conflict do nothing`;
-  const [log] = await tx<{ latest: string; member: boolean }[]>`
-    select s.latest, m.user_id is not null as member
-    from spaces s
-    left join members m on m.space_id = s.id and m.user_id = ${sender.id}
-    where s.id = ${space}
-    for update of s`;
-  if (!log) throw new Error(`Space ${space} missing after insert`);
-  if (log.member) return "held";
-  const latest = Number(log.latest);
-  if (latest > 0) return "not-a-member";
-
-  const number = latest + 1;
-  await tx`insert into members (space_id, user_id, role) values (${space}, ${owner.id}, 'owner')`;
-  await tx`
-    insert into membership (space_id, number, entry, signature, at)
-    values (${space}, ${number}, ${entry.bytes}, ${entry.signature}, ${at})`;
-  await tx`update spaces set latest = ${number}, key = 1 where id = ${space}`;
-  await announceSpace(tx, space);
-  return "made";
-}
-
-async function activeUserKeys(tx: ISql, user: MemberUser): Promise<KnownUserKeys | undefined> {
-  const [row] = await tx<{ username: string; signing_key: Uint8Array; encryption_key: Uint8Array }[]>`
-    select username, signing_key, encryption_key
-    from users
-    where id = ${user.id} and deleted_at is null and not disabled
-    for share`;
-  if (!row || row.username !== user.username) return undefined;
-  const signing = parseSigningKey(row.signing_key);
-  const encryption = parseEncryptionKey(row.encryption_key);
-  if (!signing || !encryption) throw new Error(`Corrupt public keys stored for user ${user.id}`);
-  return { signing, encryption };
 }
 
 async function parseSignedTreeRecord(
@@ -596,11 +541,13 @@ export async function withSpaceLock<T>(
   });
 }
 
-/** Why `user` cannot write to `space` (N5), without locking; callers that write check again under the lock. */
+/** Why `user` cannot write to `space` (N5, M23), without locking; callers that write check again under the lock. */
 export async function writeRefusal(sql: ISql, space: string, user: string): Promise<WriteRefusal | undefined> {
-  const [member] = await sql<{ role: SpaceRole }[]>`
-    select role from members where space_id = ${space} and user_id = ${user}`;
-  return refusalFor(member?.role);
+  const [member] = await sql<{ role: SpaceRole; owner_gone: boolean }[]>`
+    select m.role, s.owner_gone
+    from members m join spaces s on s.id = m.space_id
+    where m.space_id = ${space} and m.user_id = ${user}`;
+  return refusalFor(member?.role, member?.owner_gone ?? false);
 }
 
 /** Reads an Attachment's signed log header for a Space member, or returns why it is unavailable (F4). */
@@ -641,9 +588,9 @@ export async function readAttachmentHeader(
   };
 }
 
-function refusalFor(role: SpaceRole | null | undefined): WriteRefusal | undefined {
+function refusalFor(role: SpaceRole | undefined, ownerGone: boolean): WriteRefusal | undefined {
   if (!role) return "not-a-member";
-  if (role === "reader") return "read-only";
+  if (role === "reader" || ownerGone) return "read-only";
   return undefined;
 }
 
@@ -651,20 +598,21 @@ function lockOf(space: string): SpaceLock {
   return { space, [spaceLockBrand]: true };
 }
 
-/** Locks the Space row (N15) and checks that `sender` may write to its log (N5). */
+/**
+ * Locks the Space row (N15), then checks that `sender` may write to its log (N5, M23). Their role is read after the
+ * lock is held, so a membership change committed while waiting judges this write, as Devices will (S4.1).
+ */
 async function lockWritableLog(
   tx: ISql,
   space: string,
   sender: string,
 ): Promise<{ latest: number; key: number; lock: SpaceLock } | WriteRefusal> {
-  const [log] = await tx<{ latest: string; key: number; role: SpaceRole | null }[]>`
-    select s.latest, s.key, m.role
-    from spaces s
-    left join members m on m.space_id = s.id and m.user_id = ${sender}
-    where s.id = ${space}
-    for update of s`;
+  const [log] = await tx<{ latest: string; key: number; owner_gone: boolean }[]>`
+    select latest, key, owner_gone from spaces where id = ${space} for update`;
   if (!log) return "not-a-member";
-  return refusalFor(log.role) ?? { latest: Number(log.latest), key: log.key, lock: lockOf(space) };
+  const [member] = await tx<{ role: SpaceRole }[]>`
+    select role from members where space_id = ${space} and user_id = ${sender}`;
+  return refusalFor(member?.role, log.owner_gone) ?? { latest: Number(log.latest), key: log.key, lock: lockOf(space) };
 }
 
 /**

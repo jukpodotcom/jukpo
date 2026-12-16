@@ -12,7 +12,9 @@ import { attachmentRoutes } from "./attachments";
 import { eventRoutes } from "./events";
 import { inviteRoutes } from "./invites";
 import { silentLogger, type Logger } from "./log";
+import { peopleRoutes } from "./people";
 import { setupRoutes } from "./setup";
+import { membershipRoutes } from "./space-members";
 import { spaceRoutes } from "./spaces";
 import { refuse, refuseInternal, refuseNotFound } from "./wire";
 
@@ -100,6 +102,8 @@ export function createApi({
   app.route("/", accountRoutes(sql, now, trustedProxies));
   app.route("/", inviteRoutes(sql, now, trustedProxies));
   app.route("/", spaceRoutes(sql, attachments, now));
+  app.route("/", membershipRoutes(sql, now));
+  app.route("/", peopleRoutes(sql, now));
   app.route("/", eventRoutes(sql, now, stopping, log));
   app.route("/", attachmentRoutes(sql, attachments, now));
 

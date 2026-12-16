@@ -148,4 +148,35 @@ export const migrations: readonly Migration[] = [
       );
     `,
   },
+  {
+    name: "0006_membership_heads",
+    sql: `
+      alter table spaces
+        add column head text,
+        add column successor uuid,
+        add column rekey_owed boolean not null default false,
+        add column owner_gone boolean not null default false;
+
+      alter table membership add column hash text;
+      create unique index membership_space_hash_idx on membership (space_id, hash);
+
+      create table log_members (
+        space_id uuid not null references spaces (id) on delete cascade,
+        user_id uuid not null,
+        username text not null,
+        signing_key bytea not null check (octet_length(signing_key) = 32),
+        encryption_key bytea not null check (octet_length(encryption_key) = 32),
+        role text not null check (role in ('owner', 'editor', 'reader')),
+        position integer not null check (position >= 0),
+        primary key (space_id, user_id)
+      );
+
+      create table lost_spaces (
+        user_id uuid not null references users (id) on delete cascade,
+        space_id uuid not null references spaces (id) on delete cascade,
+        reason text not null check (reason in ('removed', 'left', 'handed-over', 'deleted', 'deleted-with-user')),
+        primary key (user_id, space_id)
+      );
+    `,
+  },
 ];

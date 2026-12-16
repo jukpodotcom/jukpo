@@ -55,6 +55,10 @@ _Avoid_: nickname, full name
 A single-use, expiring link that lets one person create a **User** on a **Server**.
 _Avoid_: signup link, referral
 
+**Lease**:
+The 7 days after an **Admin** deletes a **User** during which the **Server** keeps their record, so the deletion can be undone.
+_Avoid_: grace period, retention window
+
 **Log in**:
 Sign a **Device** in as a **User** on a **Server**.
 

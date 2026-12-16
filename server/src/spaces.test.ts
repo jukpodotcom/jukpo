@@ -161,7 +161,7 @@ describe("spaces and listing", () => {
     const listedRes = await server.request("/spaces", { token: alex.token });
     expect(listedRes.status).toBe(200);
     const listed = parseSpacesAnswer(await listedRes.json());
-    expect(listed?.spaces).toEqual([{ id: space, latest: 1, members: [alex.id] }]);
+    expect(listed?.spaces).toEqual([{ id: space, latest: 1, members: [alex.id], ownerGone: false }]);
     expect(listed?.history).toBe(empty?.history);
 
     // Another User cannot claim an existing Space ID or see it in GET /spaces.

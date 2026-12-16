@@ -22,6 +22,7 @@ import { nameDocument, recordToWire, sealRecord, type WireRecord } from "@jukpo/
 import { build } from "esbuild";
 import { describe, expect, vi } from "vitest";
 import { test, type TestServer } from "./test-app";
+import * as members from "./test-members";
 
 type TestUser = {
   id: string;
@@ -290,7 +291,7 @@ describe("GET /events (N18, U20)", () => {
     const flakySql = new Proxy(db, {
       apply(target, thisArg, args: [TemplateStringsArray, ...unknown[]]) {
         const query = args[0]?.join(" ") ?? "";
-        if (failOnce && query.includes("from spaces s") && query.includes("join members m")) {
+        if (failOnce && query.includes("from spaces s") && query.includes("members m")) {
           failOnce = false;
           return Promise.reject(new Error("transient db error"));
         }
@@ -324,6 +325,23 @@ describe("GET /events (N18, U20)", () => {
     expect(parseSpaceEvent(JSON.parse((await events.next()) ?? ""))).toEqual({ space: second.space, latest: 1 });
     expect(loggedErrors).toContain("event_delivery_error");
     await events.close();
+  });
+
+  test("tells a Member taken out of a Space that its membership changed, and ends a disabled User's streams", async ({
+    server,
+  }) => {
+    const alex = await members.setupAdmin(server);
+    const sam = await members.joinUser(server, alex, "sam");
+    let space = await members.openTestSpace(server, alex);
+    const grant = { type: "grant", member: members.memberOf(sam), role: "editor" } as const;
+    space = await members.change(server, space, alex, grant);
+    const events = await openEvents(server, sam.token);
+
+    const removed = await members.change(server, space, alex, { type: "remove", user: sam.id });
+    const event = { space: space.id, latest: removed.number, members: true };
+    expect(parseSpaceEvent(JSON.parse((await events.next()) ?? ""))).toEqual(event);
+    expect((await members.post(server, `/users/${sam.username}/disable`, alex)).status).toBe(200);
+    expect(await events.next()).toBeUndefined();
   });
 
   test("drains open GET /events streams and exits cleanly on real-process SIGTERM", async ({ cluster }) => {

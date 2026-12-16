@@ -10,6 +10,7 @@ import { createLogger } from "./log";
 import { migrate } from "./migrate";
 import { migrations } from "./migrations";
 import { setupCode } from "./server-state";
+import { fillMembershipHeads } from "./space-members";
 import { startSweeper } from "./sweeper";
 import { parseTrustedProxies } from "./wire";
 
@@ -47,6 +48,7 @@ async function main(): Promise<void> {
   const sql = postgres();
   try {
     await migrate(sql, migrations);
+    await fillMembershipHeads(sql);
     const code = await setupCode(sql);
     if (code !== undefined) log.info("setup_code", { setupCode: code });
   } catch (error) {
