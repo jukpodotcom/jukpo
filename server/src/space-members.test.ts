@@ -189,9 +189,7 @@ describe("leaving and deleting a Space", () => {
 });
 
 describe("deleting a User from their Spaces", () => {
-  test("holds an Owner's Spaces for the Lease, letting nobody in until Undo lets everyone back (A8, A11, D4)", async ({
-    server,
-  }) => {
+  test("holds an Owner's Spaces for the Lease, letting nobody in until Undo (A8, A11, D4, M23)", async ({ server }) => {
     const admin = await setupAdmin(server, "root");
     const alex = await joinUser(server, admin, "alex");
     const sam = await joinUser(server, admin, "sam");
@@ -281,6 +279,44 @@ describe("deleting a User from their Spaces", () => {
     expect(await sendEntries(server, space.id, alex, [grant.entry])).toEqual([2]);
     expect((await post(server, `/users/${alex.username}/delete`, admin)).status).toBe(200);
     expect(await sendEntries(server, space.id, sam, [grant.entry])).toBe("not-a-member");
+  });
+
+  test("drops every Space held for an Owner whose username was reclaimed before the sweep (A14, D4)", async ({
+    server,
+    sql,
+  }) => {
+    const admin = await setupAdmin(server, "root");
+    const alex = await joinUser(server, admin, "alex");
+    const sam = await joinUser(server, admin, "sam");
+    const spaces = [await openTestSpace(server, alex), await openTestSpace(server, alex)];
+    for (const space of spaces)
+      await change(server, space, alex, { type: "grant", member: memberOf(sam), role: "reader" });
+    expect((await post(server, `/users/${alex.username}/delete`, admin)).status).toBe(200);
+
+    server.wait(leaseMs);
+    await joinUser(server, admin, "alex");
+    await sweepExpired(sql, server.now());
+    const lost = await sql<{ space_id: string; reason: string }[]>`
+      select space_id, reason from lost_spaces where user_id = ${sam.id} order by space_id`;
+    expect(lost).toEqual(
+      spaces
+        .map((space) => ({ space_id: space.id, reason: "deleted" }))
+        .sort((a, b) => a.space_id.localeCompare(b.space_id)),
+    );
+    expect(await sql`select from membership where space_id in ${sql(spaces.map((space) => space.id))}`).toHaveLength(0);
+  });
+
+  test("answers a Member's resent opening entry, and refuses a different one as outdated (M2)", async ({ server }) => {
+    const alex = await setupAdmin(server);
+    const space = randomUUID();
+    const put = async (entry: Awaited<ReturnType<typeof writeOpenEntry>>["entry"]) => {
+      const body = { entry: entryToWire(entry) };
+      return answerOf(await server.request(`/spaces/${space}`, { method: "PUT", token: alex.token, body }));
+    };
+    const { entry } = await writeOpenEntry(space, alex);
+    expect(await put(entry)).toBe(204);
+    expect(await put(entry)).toBe(204);
+    expect(await put((await writeOpenEntry(space, alex)).entry)).toBe("outdated");
   });
 
   test("deletes a held Space for good once its Owner's Lease runs out unrestored (A14, D2, D3, D4)", async ({

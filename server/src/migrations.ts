@@ -166,6 +166,9 @@ export const migrations: readonly Migration[] = [
 
       create unique index members_one_owner_idx on members (space_id) where role = 'owner';
 
+      create index spaces_held_for_idx on spaces (held_for) where held_for is not null;
+      create index spaces_held_until_idx on spaces (held_until) where held_until is not null;
+
       alter table membership add column hash text not null;
       create unique index membership_space_hash_idx on membership (space_id, hash);
 
@@ -186,6 +189,7 @@ export const migrations: readonly Migration[] = [
         reason text not null check (reason in ('removed', 'left', 'handed-over', 'deleted', 'owner-deleted')),
         primary key (user_id, space_id)
       );
+      create index lost_spaces_space_id_idx on lost_spaces (space_id);
     `,
   },
 ];

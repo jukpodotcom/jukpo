@@ -149,8 +149,8 @@ export async function writeOpenEntry(
 
 /**
  * Creates and signs the entry for `change` on top of `membership`, wrapping or rotating the Space key as the change
- * requires. Returns the key current after the entry; throws a RangeError when
- * `keys` do not belong to the change's required signer or the change does not fit `membership`.
+ * requires. Returns the key current after the entry; throws a RangeError when `keys` do not belong to the change's
+ * required signer or the change does not fit `membership`.
  */
 export async function writeEntry(
   membership: Membership,

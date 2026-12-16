@@ -23,7 +23,7 @@ import {
 } from "@jukpo/core/membership";
 import { Hono } from "hono";
 import type { ISql, Sql } from "postgres";
-import { leaseEnd, requireSignedIn, type SignedIn } from "./accounts";
+import { eraseDeletedUser, leaseEnd, requireSignedIn, type SignedIn } from "./accounts";
 import { announceMembers, announceSpace } from "./events";
 import { Refused, refuse } from "./wire";
 
@@ -108,7 +108,7 @@ export function membershipRoutes(sql: Sql, now: () => Date): Hono {
 }
 
 /**
- * Makes `space` with the opening entry its maker signed as Owner (M2, M3); a Member's resend of it is "held" (M2).
+ * Makes `space` with the opening entry its maker signed as Owner (M2, M3); a Member's resend of it is "resent" (M2).
  * A Space ID once used is refused (D3).
  */
 export async function openSpace(
@@ -117,7 +117,7 @@ export async function openSpace(
   entry: UnverifiedMembershipEntry,
   sender: SignedIn,
   at: Date,
-): Promise<"made" | "held" | RefusalCode> {
+): Promise<"made" | "resent" | RefusalCode> {
   if (entry.change.type !== "open") return "bad-request";
   const owner = entry.change.owner;
   if (owner.id !== sender.id) return "bad-request";
@@ -131,8 +131,8 @@ export async function openSpace(
   if (!log) throw new Error(`Space ${space} missing after insert`);
   const [member] = await tx`select from members where space_id = ${space} and user_id = ${sender.id}`;
   if (member) {
-    // Only a resend of the same opening entry is held; any other carries a key nobody else has (M2).
-    return (await numberOf(tx, space, entry.hash)) === undefined ? "outdated" : "held";
+    // Only the same opening entry is a resend; any other carries a key nobody else has (M2).
+    return (await numberOf(tx, space, entry.hash)) === undefined ? "outdated" : "resent";
   }
   if (Number(log.latest) > 0) return "not-a-member";
 
@@ -153,10 +153,10 @@ export async function takeOutDeleted(tx: ISql, user: string, at: Date): Promise<
   // A User waiting in another Owner's held Space loses it for good, as they would a live one, so Undo of either
   // deletion never lets them back in (A11, A12).
   await tx`update lost_spaces set reason = 'removed' where user_id = ${user} and reason = 'owner-deleted'`;
-  const held = await tx<{ space_id: string }[]>`
+  const spaces = await tx<{ space_id: string }[]>`
     select space_id from members where user_id = ${user} order by space_id`;
-  for (const { space_id: space } of held) {
-    // Read after the lock, so a hand-over committed while waiting decides what this User held (N15).
+  for (const { space_id: space } of spaces) {
+    // Read after the lock, so a hand-over committed while waiting decides what this User was (N15).
     const role = await lockedRole(tx, space, user);
     if (role === undefined) continue;
     if (role !== "owner") {
@@ -177,8 +177,8 @@ export async function takeOutDeleted(tx: ISql, user: string, at: Date): Promise<
 
 /** Lets back in everyone deleting `user` took out of the Spaces they own and who is not deleted since (A11, A12). */
 export async function restoreHeld(tx: ISql, user: string): Promise<void> {
-  const held = await tx<{ id: string }[]>`select id from spaces where held_for = ${user} order by id`;
-  for (const { id: space } of held) {
+  const spaces = await tx<{ id: string }[]>`select id from spaces where held_for = ${user} order by id`;
+  for (const { id: space } of spaces) {
     await tx`select from spaces where id = ${space} for update`;
     const back = await tx<{ user_id: string; role: SpaceRole }[]>`
       select l.user_id, m.role
@@ -199,11 +199,10 @@ export async function restoreHeld(tx: ISql, user: string): Promise<void> {
 }
 
 /**
- * Deletes every Space whose Owner's Lease ran out unrestored, as if they had deleted it themselves, and erases that
- * Owner with it (A14, D4). Their row locks first, as Undo takes it, so an Undo racing the purge either wins or finds
- * nobody to restore (A11).
+ * Deletes every Space whose Owner's Lease ran out unrestored, as if they had deleted it, and erases that Owner with it
+ * (A14, D4). The Owner's row locks first, as Undo takes it, so a racing Undo either wins or finds nobody (A11).
  */
-export async function purgeLapsedHolds(sql: Sql, now: Date): Promise<number> {
+export async function purgeLapsedHolds(sql: Sql, now: Date): Promise<void> {
   const lapsed = await sql<{ id: string; held_for: string | null }[]>`
     select id, held_for from spaces where held_until <= ${now} order by id`;
   for (const { id: space, held_for: owner } of lapsed) {
@@ -221,7 +220,7 @@ export async function purgeLapsedHolds(sql: Sql, now: Date): Promise<number> {
         update lost_spaces set reason = 'deleted' where space_id = ${space} and reason = 'owner-deleted'
         returning user_id`;
       await dropContent(tx, space);
-      if (owner !== null) await tx`delete from users where id = ${owner} and deleted_at is not null`;
+      if (owner !== null) await eraseDeletedUser(tx, owner);
       await announceMembers(
         tx,
         space,
@@ -229,7 +228,6 @@ export async function purgeLapsedHolds(sql: Sql, now: Date): Promise<number> {
       );
     });
   }
-  return lapsed.length;
 }
 
 /**
@@ -262,9 +260,9 @@ async function appendEntries(
   const affected: string[] = [];
   for (const entry of entries) {
     // A resent entry answers with its number even after it took its sender out, as a hand-over does (M9).
-    const held = await numberOf(tx, space, entry.hash);
-    if (held !== undefined) {
-      numbers.push(held);
+    const kept = await numberOf(tx, space, entry.hash);
+    if (kept !== undefined) {
+      numbers.push(kept);
       continue;
     }
     if (role === undefined) return "not-a-member";
@@ -389,7 +387,7 @@ async function dropContent(tx: ISql, space: string): Promise<void> {
     update spaces set head = null, rekey_owed = false, key = 1, held_for = null, held_until = null where id = ${space}`;
 }
 
-/** The membership head of a held Space, or undefined for one never opened or since deleted. */
+/** The membership head the Space's log reached, or undefined for one never opened or since deleted. */
 async function headOf(tx: ISql, space: string): Promise<Membership | undefined> {
   const [log] = await tx<{ head: string | null; rekey_owed: boolean; key: number }[]>`
     select head, rekey_owed, key from spaces where id = ${space}`;
@@ -417,9 +415,9 @@ async function headOf(tx: ISql, space: string): Promise<Membership | undefined> 
 
 /** The number the log gave the entry hashing to `hash`, if it holds it (M9). */
 async function numberOf(tx: ISql, space: string, hash: string): Promise<number | undefined> {
-  const [held] = await tx<{ number: string }[]>`
+  const [kept] = await tx<{ number: string }[]>`
     select number from membership where space_id = ${space} and hash = ${hash}`;
-  return held ? Number(held.number) : undefined;
+  return kept ? Number(kept.number) : undefined;
 }
 
 /** Stores `membership` as the head its log reached, with the key every write is judged by (N12). */

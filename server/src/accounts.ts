@@ -144,6 +144,11 @@ export function heldUntil(deletedAt: Date, at: Date): Date | undefined {
   return until.getTime() <= at.getTime() ? undefined : until;
 }
 
+/** Permanently erases deleted User `user`, as their Lease's end does (A14). */
+export async function eraseDeletedUser(tx: ISql, user: string): Promise<void> {
+  await tx`delete from users where id = ${user} and deleted_at is not null`;
+}
+
 /** Permanently erases deleted Users whose 7-day session lease has elapsed (A14). */
 export async function eraseLapsedUsers(sql: ISql, now: Date): Promise<number> {
   const leaseCutoff = new Date(now.getTime() - leaseMs);

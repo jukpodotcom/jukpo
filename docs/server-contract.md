@@ -54,8 +54,8 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **U18** Creating a new Recovery key (`POST /me/recovery-key`) requires the Password and replaces the old key atomically; the old key stops working immediately.
 - **U19** The Server records when each Recovery key was created.
 - **U20** Logging out (`POST /logout`) ends that Device's session idempotently and closes its open `GET /events` stream.
-- **U22** After 5 failed logins and Recovery key resets combined for one username within 15 minutes, the Server enforces an exponential wait doubling from 2 seconds up to 60 seconds, returning `too-many-tries` with `retryAfter`.
 - **U21** Any signed-in User can list the Users not deleted on their Server (`GET /people`), with their Display names and public keys, for sharing. Only Admins see disabled Users.
+- **U22** After 5 failed logins and Recovery key resets combined for one username within 15 minutes, the Server enforces an exponential wait doubling from 2 seconds up to 60 seconds, returning `too-many-tries` with `retryAfter`.
 - **U23** Salt lookups (`GET /users/{username}/salt`), Setup code attempts, Invite lookups, and unknown-user probes on `/login`, `/recovery`, and `/reset` are rate-limited per client network address (20 wrong tries in 15 minutes, then the same wait schedule; IPv6 `/64` counts as one network), honoring `TRUSTED_PROXIES` right-to-left.
 
 ## Admins and deletion leases

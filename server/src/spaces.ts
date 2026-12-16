@@ -118,7 +118,7 @@ export function spaceRoutes(sql: Sql, volume: AttachmentVolume, now: () => Date)
     if (!entry) return refuse(c, "bad-request");
 
     const opened = await sql.begin((tx) => openSpace(tx, space, entry, sender, now()));
-    return opened === "made" || opened === "held" ? c.body(null, 204) : refuse(c, opened);
+    return opened === "made" || opened === "resent" ? c.body(null, 204) : refuse(c, opened);
   });
 
   routes.post("/personal", async (c) => {
@@ -148,7 +148,7 @@ export function spaceRoutes(sql: Sql, volume: AttachmentVolume, now: () => Date)
         if (writable) return writable.id;
         const at = now();
         const opened = await openSpace(tx, space, entry, sender, at);
-        if (opened !== "made") throw new Refused(opened === "held" ? "bad-request" : opened);
+        if (opened !== "made") throw new Refused(opened === "resent" ? "bad-request" : opened);
         const numbered = await numberRecords(tx, space, sender.id, records, at);
         if (typeof numbered === "string") throw new Refused(numbered);
         return space;
