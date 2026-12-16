@@ -112,7 +112,7 @@ export function membershipRoutes(sql: Sql, now: () => Date): Hono {
 
 /**
  * Makes `space` with the opening entry its maker signed as Owner (M2, M3), answering "held" for a Space they are in.
- * A Space ID once used is refused (D3), except by the last Member it was deleted with, putting it back after Undo (A13).
+ * A Space ID once used is refused (D3), except by the last Member it was deleted with, back after Undo (A13).
  */
 export async function openSpace(
   tx: ISql,
