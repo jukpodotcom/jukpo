@@ -41,7 +41,7 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **U1** A username is 2 to 32 lowercase ASCII letters, digits, `-`, or `_`, starting with a letter.
 - **U2** A username is unique on its Server and never changes.
 - **U4** Username availability (`GET /invites/{token}/usernames/{username}`) is `free`, `taken`, or `held` (with the release date).
-- **U5** A Display name is optional and trimmed.
+- **U5** A Display name is optional and trimmed. A User changes their own at any time (`POST /me/display-name`). No text in a request body may hold NUL; the Server refuses it with `bad-request`.
 - **U8** Logging in with an unknown or deleted username fails with `unknown-user`.
 - **U9** Logging in with the wrong Password fails with `wrong-password`.
 - **U10** Logging in as a disabled User fails with `disabled`. The Server checks the Password first so only someone who knows it learns the User is disabled.
@@ -54,12 +54,27 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **U18** Creating a new Recovery key (`POST /me/recovery-key`) requires the Password and replaces the old key atomically; the old key stops working immediately.
 - **U19** The Server records when each Recovery key was created.
 - **U20** Logging out (`POST /logout`) ends that Device's session idempotently and closes its open `GET /events` stream.
+- **U21** Any signed-in User can list the Users not deleted on their Server (`GET /people`), with their Display names and public keys, for sharing. Only Admins see disabled Users.
 - **U22** After 5 failed logins and Recovery key resets combined for one username within 15 minutes, the Server enforces an exponential wait doubling from 2 seconds up to 60 seconds, returning `too-many-tries` with `retryAfter`.
 - **U23** Salt lookups (`GET /users/{username}/salt`), Setup code attempts, Invite lookups, and unknown-user probes on `/login`, `/recovery`, and `/reset` are rate-limited per client network address (20 wrong tries in 15 minutes, then the same wait schedule; IPv6 `/64` counts as one network), honoring `TRUSTED_PROXIES` right-to-left.
 
 ## Admins and deletion leases
 
-- **A14** When a deleted User's 7-day Lease expires, a periodic background sweeper erases the User record and prunes expired rate-limit entries. If a new User claims the username before the sweeper ticks, `POST /join` reclaims it atomically and assigns a new User ID.
+- **A1** Only Admins can rename the Server (`POST /server/name`), create and revoke Invites, and make, remove, disable, enable, delete, and restore Users (`POST /users/{username}/{change}`). Anyone else is refused with `not-admin`. Each change answers with `GET /people`'s view.
+- **A3** The Server refuses an Admin's change to their own User with `own-user`.
+- **A4** Changes to Users and to the Server's name take turns under a lock on the server row and read the acting Admin after taking it, so the Server always keeps at least one enabled Admin.
+- **A5** A disabled User is omitted from non-Admins' `GET /people` and cannot be granted (`M7`). They stay a Member and Owner of their Spaces, which keep working for other Members.
+- **A6** Deleting a User keeps their record (ID, keys, role, disabled state, and Display name) for one Lease, counted from the deletion.
+- **A7** During the Lease, the Server holds the deleted User's username (`U4`), treats them as unknown on login and reset (`U8`), and refuses to grant them Spaces (`M7`).
+- **A8** Deleting a User takes them out of every Space at once: each Space they own is held for the Lease (`D4`), and they lose every other one as `removed`.
+- **A9** The Server refuses new Spaces from a deleted User.
+- **A10** A deleted User's Devices stay logged in during the Lease. `GET /spaces` and `GET /people` answer them with the undo deadline, and every other request is refused with `deleted`.
+- **A11** Within the Lease, an Admin can undo the deletion (`restore`), bringing back the same User record and keys and letting everyone each held Space took out back in, except Users deleted since (`D4`). After the Lease, the Server refuses Undo with `unknown-user`.
+- **A12** Undo does not reverse ownership handovers or re-add the User to shared Spaces they did not own.
+- **A13** While a Space is held, the Server keeps its records and log untouched and lets nobody in, refusing every read, write, and membership change with `not-a-member`.
+- **A14** When a deleted User's 7-day Lease expires, a periodic background sweeper erases the User record, deletes every Space still held for them (`D4`), and prunes expired rate-limit entries. If a new User claims the username before the sweeper ticks, `POST /join` reclaims it atomically and assigns a new User ID.
+- **A15** `GET /people` lists deleted Users still within their Lease, with their undo deadlines, to Admins only.
+- **A16** The Server refuses every request from a disabled User's Devices with `disabled`, and disabling or deleting a User closes their open `GET /events` streams.
 
 ## Invites
 
@@ -76,11 +91,23 @@ Rules are added to this contract in the slice that implements and tests them, so
 ## Spaces and single-user records
 
 - **M1** A Space belongs to one Server and has one key, one history, one Owner, and one membership log.
-- **M2** Any non-deleted User can create a Space (`PUT /spaces/{id}`) at any time. Creating a Space the sender already belongs to is idempotent (`204`), while claiming another User's Space fails with `not-a-member`.
+- **M2** Any non-deleted User can create a Space (`PUT /spaces/{id}`) at any time. Resending the opening entry of a Space the sender already belongs to is idempotent (`204`), a different one fails with `outdated`, and claiming another User's Space fails with `not-a-member`.
 - **M3** The User who creates a Space signs its opening membership entry naming themselves Owner with their Server-held public keys.
-- **M4** `GET /spaces` lists the Spaces in which the User is a current Member, along with `serverName`, `history`, member IDs, and `deletedUntil` (for deleted Users within their Lease, per `A10`).
+- **M4** `GET /spaces` lists the Spaces in which the User is a current Member, along with `serverName`, `history`, the IDs of the Users the Server lets in, the Spaces the User lost (`D6`), and `deletedUntil` (for deleted Users within their Lease, per `A10`).
+- **M5** Only a Space's Owner sends its membership changes (`POST /spaces/{id}/membership`) and deletes it. The Server refuses anyone else in the Space with `not-owner`, and anyone outside it with `not-a-member`.
+- **M6** A Member role is Editor or Reader. The Server lets in at most one Owner per Space.
+- **M7** An Owner can grant only Users the Server has, neither deleted nor disabled, under the username and public keys it holds for them; the Server refuses any other grant with `unknown-user`. It refuses role changes and hand-overs naming someone it no longer lets in with `outdated`.
+- **M8** The Server checks each entry against the Space's stored membership head with the shared rules in `core/` (signature, signer, hash chain, keys), numbers it in the Space log (`N15`), and refuses an entry that does not follow the head with `outdated` and any other invalid entry with `bad-request`.
+- **M9** `POST /spaces/{id}/membership` takes a batch of entries, numbered all or none. An entry the log already holds answers with its number, so a Device can resend a batch safely.
+- **M13** Removing any Member, including an outgoing Owner, rotates the Space key (`N12`). When a Member leaves or is deleted, the Server lets them in no more at once, and the Owner's Device writes their removal and the new key later.
+- **M14** The Server refuses writes from removed Users and stops serving them the Space's records (`not-a-member`).
+- **M15** Any non-Owner Member can leave a Space (`POST /spaces/{id}/leave`). Only the Owner can grant them again.
+- **M16** An Owner leaves only by handing the Space to a current Member in one signed entry, which takes the old Owner out.
+- **M17** Only the Owner's own hand-over (`M16`) passes a Space on; deleting the Owner passes it to nobody (`D4`).
+- **M18** A Space whose only Member is its Owner cannot be left, only deleted. The Server refuses an Owner's leave request with `bad-request`.
 - **M20** When an Account has no writable Space, its Device creates a Personal Space. Two Devices of one User converge on the same Personal Space (`M21`).
 - **M21** `POST /personal` locks the User row (`FOR UPDATE`), keeps the sent Space and initial records (which must include `name`) only if the User has no writable Space (`owner` or `editor`), and otherwise discards the request and returns the oldest existing writable Space.
+- **M23** A Space the Server lets anyone into always lets its Owner in, so no Space is ever left without one.
 - **N1** Spaces sync whole via `GET /spaces/{id}/records?after={n}` in a repeatable-read snapshot, returning membership entries after `after` and up to 500 records or 4 MB of sealed payload per page (always returning at least one record so large records make progress).
 - **N2** The Server orders each Space's encrypted changes and relays them to Members' Devices.
 - **N4** The Server accepts offline edits on the next sync if the User still has write access (`N5`, `N12`).
@@ -93,7 +120,16 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **N15** The Server numbers each Space's membership entries and records in one sequence `1`, `2`, `3`, and so on without gaps under a lock on the Space row (`FOR UPDATE OF spaces`), and serves pages in order after `after`.
 - **N16** Resending an already-numbered record ID returns its original number idempotently (even after a key rotation).
 - **N17** When a document's `change` records since its last `checkpoint` weigh more than that checkpoint and more than 16 KB on the wire, `POST /spaces/{id}/records` returns that document ID in `checkpoints` to the batch carrying its latest change. When a `checkpoint` record arrives, the Server deletes that document's `change` and `checkpoint` records at or below the checkpoint's `read` number.
-- **N18** While running, the App holds an open `GET /events` (`application/x-ndjson`) stream. The Server fans out content-free `{ space, latest }` lines via transactional Postgres `LISTEN`/`NOTIFY` only to connected Members of that Space, emits a blank heartbeat line every 25 seconds, isolates transient delivery errors per stream, ends streams on `LISTEN` reconnect so Devices resync, and drains open streams cleanly on `SIGTERM`.
+- **N18** While running, the App holds an open `GET /events` (`application/x-ndjson`) stream. The Server fans out content-free `{ space, latest }` lines via transactional Postgres `LISTEN`/`NOTIFY` only to connected Members of that Space, and to Users a membership change just took out (`D6`), emits a blank heartbeat line every 25 seconds, isolates transient delivery errors per stream, ends streams on `LISTEN` reconnect so Devices resync, and drains open streams cleanly on `SIGTERM`.
+
+## Deleted Spaces
+
+- **D1** Only the current Owner can delete a Space (`DELETE /spaces/{id}`). The Server drops its records and log, and every Member loses access.
+- **D2** Deleting a Space is permanent.
+- **D3** A deleted Space's ID is never reused (`N14`); opening it again is refused with `not-a-member`.
+- **D4** When an Admin deletes an Owner, the Server holds each Space they own: everyone in it, the Owner included, loses it as `owner-deleted` (`A13`). Undo within the Lease lets them back in (`A11`); otherwise the Space is deleted when the Lease ends, and its Members' reason becomes `deleted`. A Member deleted while it was held loses it as `removed` instead, so no Undo lets them back (`A12`).
+- **D5** The Server refuses leave or delete requests for a Space already deleted with `not-a-member`.
+- **D6** `GET /spaces` lists every Space the User lost and why: `removed`, `left`, `handed-over`, `deleted`, or `owner-deleted`. Each loss also reaches their connected Devices as a Space event with `members: true`, except a deleted User's, whose streams end (`A16`).
 
 ## Attachments
 
@@ -106,5 +142,5 @@ Rules are added to this contract in the slice that implements and tests them, so
 
 ## Planned sections by slice
 
-- **Slice 4.** Full membership and roles (`M5` to `M19`, `M22`, `M23`), admins and deletion leases (`A`), deleted spaces (`D`), and refused edits (`N13`).
+- **Slice 4.** App membership sync and refused edits (`M10` to `M12`, `M19`, `M22`, `D7`, `N13`), and `A2`.
 - **Slice 5.** Version history (`N9`, `N11`) and backups and restore (`S13`, `S14`).

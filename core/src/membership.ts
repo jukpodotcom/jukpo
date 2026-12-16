@@ -45,15 +45,14 @@ export type KnownUserKeys = {
 
 export type KnownKeys = (userId: string) => KnownUserKeys | undefined;
 
-/** A membership log change, signed by the Owner except `open` (by its new Owner) and `take-over` (by the successor). */
+/** A membership log change, signed by the Space's Owner (for `open`, by its new Owner). */
 export type MembershipChange =
   | { type: "open"; owner: MemberUser }
   | { type: "grant"; member: MemberUser; role: MemberRole }
   | { type: "role"; user: string; role: MemberRole }
   | { type: "remove"; user: string }
   | { type: "hand-over"; to: string }
-  | { type: "rekey" }
-  | { type: "take-over" };
+  | { type: "rekey" };
 
 /** Space key material carried by a membership entry, wrapped per recipient User ID. */
 export type EntryKey = {
@@ -66,7 +65,6 @@ export type MembershipEntry = {
   space: string;
   previous: string | null;
   change: MembershipChange;
-  successor: string | null;
   key: EntryKey | null;
 };
 
@@ -96,8 +94,6 @@ export type Membership = {
   owner: MemberUser;
   /** Longest-standing first. */
   members: readonly Member[];
-  /** The longest-standing Editor, else Reader, who may `take-over` from the Owner; null with no Members. */
-  successor: string | null;
   /** The current Space key number. */
   key: number;
   head: string;
@@ -124,7 +120,7 @@ type Rule = {
   key: "keep" | "rotate" | { share: MemberUser };
 };
 
-/** The membership a change leads to, before its head and successor are known, and the key its entry must carry. */
+/** The membership a change leads to, before its head is known, and the key its entry must carry. */
 type Next = Roster & {
   key: number;
   rekeyOwed: boolean;
@@ -133,11 +129,11 @@ type Next = Roster & {
 
 type Transition = { signer: MemberUser | undefined; next: Next | undefined };
 
-const format = 1;
+const format = 2;
 const signatureLength = 64;
 const membershipPrefix = encodeUtf8("jukpo membership\0");
 
-const entryKeys = ["format", "space", "previous", "change", "successor", "key"] as const;
+const entryKeys = ["format", "space", "previous", "change", "key"] as const;
 const userKeys = ["id", "username", "signing", "encryption"] as const;
 const keyFields = ["number", "wrapped", "previous"] as const;
 
@@ -152,9 +148,9 @@ export async function writeOpenEntry(
 }
 
 /**
- * Creates and signs the entry for `change` on top of `membership`, choosing the successor and wrapping or
- * rotating the Space key as the change requires. Returns the key current after the entry; throws a RangeError when
- * `keys` do not belong to the change's required signer or the change does not fit `membership`.
+ * Creates and signs the entry for `change` on top of `membership`, wrapping or rotating the Space key as the change
+ * requires. Returns the key current after the entry; throws a RangeError when `keys` do not belong to the change's
+ * required signer or the change does not fit `membership`.
  */
 export async function writeEntry(
   membership: Membership,
@@ -187,13 +183,13 @@ export async function applyEntry(
   if (!sodium.crypto_sign_verify_detached(entry.signature, signedPayload(entry.bytes), signer.signing)) {
     return { ok: false, reason: "bad-signature" };
   }
-  if (next === undefined || entry.successor !== successorOf(next.members)) return { ok: false, reason: "not-allowed" };
+  if (next === undefined) return { ok: false, reason: "not-allowed" };
   if (!(await carriesKey(space, entry.key, next, signer))) return { ok: false, reason: "not-allowed" };
 
   const { owner, members, key, rekeyOwed } = next;
   return {
     ok: true,
-    membership: { space, owner, members, successor: entry.successor, key, head: entry.hash, rekeyOwed },
+    membership: { space, owner, members, key, head: entry.hash, rekeyOwed },
     entry: { ...entry, [verifiedBrand]: true },
     signer,
   };
@@ -298,8 +294,8 @@ export async function parseNumberedEntry(json: unknown): Promise<NumberedMembers
 
 /** The change rules for every change after a Space's opening entry. */
 function ruleOf(membership: Membership, change: Exclude<MembershipChange, { type: "open" }>): Rule {
-  const { owner, members, successor } = membership;
-  const find = (id: string | null) => members.find((member) => member.id === id);
+  const { owner, members } = membership;
+  const find = (id: string) => members.find((member) => member.id === id);
   const without = (id: string) => members.filter((member) => member.id !== id);
   const promote = (newOwner: Member | undefined): Roster | undefined =>
     newOwner === undefined ? undefined : { owner: userOf(newOwner), members: without(newOwner.id) };
@@ -327,10 +323,6 @@ function ruleOf(membership: Membership, change: Exclude<MembershipChange, { type
       return { signer: owner, roster: promote(find(change.to)), key: "keep" };
     case "rekey":
       return { signer: owner, roster: { owner, members }, key: "rotate" };
-    case "take-over": {
-      const newOwner = find(successor);
-      return { signer: newOwner && userOf(newOwner), roster: promote(newOwner), key: "rotate" };
-    }
   }
 }
 
@@ -387,15 +379,9 @@ async function write(
     space,
     previous: prior?.membership.head ?? null,
     change,
-    successor: successorOf(next.members),
     key: carries && { number: next.key, wrapped, previous },
   };
   return { entry: await signEntry(entry, signing), key };
-}
-
-/** The longest-standing Editor, or else the longest-standing Reader. */
-function successorOf(members: readonly Member[]): string | null {
-  return (members.find((member) => member.role === "editor") ?? members[0])?.id ?? null;
 }
 
 /** Whether `key` matches what `next` must carry, with every recipient's wrap signed by `signer` for them. */
@@ -455,13 +441,12 @@ function hashOf(bytes: Uint8Array, signature: Uint8Array): string {
 }
 
 /** The one canonical encoding of an entry, with recipients sorted by User ID; `readEntry` refuses any other. */
-function entryToJson({ space, previous, change, successor, key }: MembershipEntry): object {
+function entryToJson({ space, previous, change, key }: MembershipEntry): object {
   return {
     format,
     space,
     previous,
     change: changeToJson(change),
-    successor,
     key:
       key === null
         ? null
@@ -491,7 +476,6 @@ function changeToJson(change: MembershipChange): object {
     case "hand-over":
       return { type: change.type, to: change.to };
     case "rekey":
-    case "take-over":
       return { type: change.type };
   }
 }
@@ -513,14 +497,12 @@ function parseEntryBody(json: unknown): MembershipEntry | undefined {
   if (Reflect.get(json, "format") !== format) return undefined;
   const space: unknown = Reflect.get(json, "space");
   const previous: unknown = Reflect.get(json, "previous");
-  const successor: unknown = Reflect.get(json, "successor");
   if (!isUuid(space)) return undefined;
   if (previous !== null && (typeof previous !== "string" || !/^[\da-f]{64}$/.test(previous))) return undefined;
-  if (successor !== null && !isUuid(successor)) return undefined;
   const change = parseChange(Reflect.get(json, "change"));
   const key = parseKey(Reflect.get(json, "key"));
   if (change === undefined || key === undefined) return undefined;
-  return { space, previous, change, successor, key };
+  return { space, previous, change, key };
 }
 
 function parseChange(json: unknown): MembershipChange | undefined {
@@ -552,7 +534,6 @@ function parseChange(json: unknown): MembershipChange | undefined {
       return fields("to") && isUuid(to) ? { type, to } : undefined;
     }
     case "rekey":
-    case "take-over":
       return fields() ? { type } : undefined;
     default:
       return undefined;

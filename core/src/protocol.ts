@@ -39,6 +39,8 @@ const joinFields = fields("token", ...newUserFields);
 const unlockFields = fields("proof");
 const passwordFields = fields("proof", "newProof", "wrappedKeys");
 const recoveryKeyFields = fields("proof", "recoveryProof", "recoveryWrappedKeys");
+const displayNameFields = fields("displayName");
+const serverNameFields = fields("name");
 
 export type NewUserBody = Body<typeof newUserFields>;
 export type SetupBody = Body<typeof setupFields>;
@@ -50,6 +52,8 @@ export type JoinBody = Body<typeof joinFields>;
 export type UnlockBody = Body<typeof unlockFields>;
 export type PasswordBody = Body<typeof passwordFields>;
 export type RecoveryKeyBody = Body<typeof recoveryKeyFields>;
+export type DisplayNameBody = Body<typeof displayNameFields>;
+export type ServerNameBody = Body<typeof serverNameFields>;
 
 export const parseSetupBody = (json: unknown): SetupBody | undefined =>
   hasExactStrings(json, setupFields) ? json : undefined;
@@ -69,13 +73,23 @@ export const parsePasswordBody = (json: unknown): PasswordBody | undefined =>
   hasExactStrings(json, passwordFields) ? json : undefined;
 export const parseRecoveryKeyBody = (json: unknown): RecoveryKeyBody | undefined =>
   hasExactStrings(json, recoveryKeyFields) ? json : undefined;
+export const parseDisplayNameBody = (json: unknown): DisplayNameBody | undefined =>
+  hasExactStrings(json, displayNameFields) ? json : undefined;
+export const parseServerNameBody = (json: unknown): ServerNameBody | undefined =>
+  hasExactStrings(json, serverNameFields) ? json : undefined;
+
+/** The changes an Admin makes to another User, each at `POST /users/{username}/{change}` (A1). */
+export const userChanges = ["make-admin", "remove-admin", "disable", "enable", "delete", "restore"] as const;
+export type UserChange = (typeof userChanges)[number];
 
 /** Validates that `json` is a plain object containing enumerable own string properties for exactly `expected` keys. */
 export function hasExactStrings<Field extends string>(
   json: unknown,
   expected: readonly Field[],
 ): json is Record<Field, string> {
-  return hasExactKeys(json, expected) && expected.every((field) => typeof Reflect.get(json, field) === "string");
+  // No text a body carries may hold NUL, which Postgres cannot store.
+  const isText = (value: unknown) => typeof value === "string" && !value.includes("\u0000");
+  return hasExactKeys(json, expected) && expected.every((field) => isText(Reflect.get(json, field)));
 }
 
 export type ServerAnswer = { state: "new" } | { state: "ready"; name: string };
@@ -103,13 +117,40 @@ export type InviteAnswer = {
 export type AvailabilityAnswer = { state: "free" } | { state: "taken" } | { state: "held"; until: string };
 export type CreatedInviteAnswer = { token: string; expiresAt: string };
 
+/** A Space the User is in: `members` are the Users the Server lets in now. */
 export type SpaceSummary = { id: string; latest: number; members: string[] };
+
+/** Why the Server no longer gives a User a Space they were in (D6). */
+export const lostReasons = ["removed", "left", "handed-over", "deleted", "owner-deleted"] as const;
+export type LostReason = (typeof lostReasons)[number];
+export type LostSpace = { id: string; reason: LostReason };
+
 export type SpacesAnswer = {
   serverName: string;
   history: string;
   spaces: SpaceSummary[];
+  lost: LostSpace[];
   deletedUntil: string | null;
 };
+
+/** A User as share pickers and Admins see them, with the public keys a grant names them by (U21, M7). */
+export type PersonOnServer = PersonAnswer & {
+  id: string;
+  role: "admin" | "user";
+  disabled: boolean;
+  signingKey: string;
+  encryptionKey: string;
+};
+
+/**
+ * GET /people and every change answered with it. A deleted User learns only until when an Admin can undo it (A10);
+ * anyone else gets the Users not deleted (only Admins see disabled ones), and Admins also the deleted ones (A15).
+ */
+export type PeopleAnswer =
+  | { state: "deleted"; until: string }
+  | { state: "user"; serverName: string; users: PersonOnServer[]; deleted: (PersonAnswer & { until: string })[] };
+
+export type MembershipAnswer = { numbers: number[] };
 export type PersonalAnswer = { space: string };
 export type RecordsAnswer = { numbers: number[]; checkpoints: string[] };
 export type PageAnswer = {
@@ -144,6 +185,8 @@ const refusalCodes = [
   "too-large",
   "outdated",
   "erased",
+  "not-owner",
+  "own-user",
 ] as const;
 
 export type ProtocolRefusalCode = (typeof protocolRefusalCodes)[number];
@@ -220,13 +263,16 @@ export function parseCreatedInviteAnswer(json: unknown): CreatedInviteAnswer | u
 }
 
 export function parseSpacesAnswer(json: unknown): SpacesAnswer | undefined {
-  if (!hasExactKeys(json, ["serverName", "history", "spaces", "deletedUntil"])) return undefined;
+  if (!hasExactKeys(json, ["serverName", "history", "spaces", "lost", "deletedUntil"])) return undefined;
   const serverName: unknown = Reflect.get(json, "serverName");
   const history: unknown = Reflect.get(json, "history");
   const spacesRaw: unknown = Reflect.get(json, "spaces");
+  const lostRaw: unknown = Reflect.get(json, "lost");
   const deletedUntil: unknown = Reflect.get(json, "deletedUntil");
   if (typeof serverName !== "string" || !isUuid(history) || !Array.isArray(spacesRaw)) return undefined;
   if (deletedUntil !== null && typeof deletedUntil !== "string") return undefined;
+  const lost = parseLostSpaces(lostRaw);
+  if (lost === undefined) return undefined;
   const spaces: SpaceSummary[] = [];
   for (const item of spacesRaw) {
     if (!hasExactKeys(item, ["id", "latest", "members"])) return undefined;
@@ -249,7 +295,60 @@ export function parseSpacesAnswer(json: unknown): SpacesAnswer | undefined {
     }
     spaces.push({ id, latest, members });
   }
-  return { serverName, history, spaces, deletedUntil };
+  return { serverName, history, spaces, lost, deletedUntil };
+}
+
+function parseLostSpaces(json: unknown): LostSpace[] | undefined {
+  if (!Array.isArray(json)) return undefined;
+  const lost: LostSpace[] = [];
+  for (const item of json) {
+    if (!hasExactStrings(item, ["id", "reason"]) || !isUuid(item.id)) return undefined;
+    const reason = lostReasons.find((known) => known === item.reason);
+    if (reason === undefined) return undefined;
+    lost.push({ id: item.id, reason });
+  }
+  return lost;
+}
+
+export function parsePeopleAnswer(json: unknown): PeopleAnswer | undefined {
+  if (hasExactStrings(json, ["state", "until"]) && json.state === "deleted")
+    return { state: "deleted", until: json.until };
+  if (!hasExactKeys(json, ["state", "serverName", "users", "deleted"])) return undefined;
+  const serverName: unknown = Reflect.get(json, "serverName");
+  const usersRaw: unknown = Reflect.get(json, "users");
+  const deletedRaw: unknown = Reflect.get(json, "deleted");
+  if (Reflect.get(json, "state") !== "user" || typeof serverName !== "string") return undefined;
+  if (!Array.isArray(usersRaw) || !Array.isArray(deletedRaw)) return undefined;
+  const users: PersonOnServer[] = [];
+  const personFields = ["id", "username", "displayName", "role", "disabled", "signingKey", "encryptionKey"];
+  for (const item of usersRaw) {
+    if (!hasExactKeys(item, personFields)) return undefined;
+    const [id, username, displayName, role, disabled, signingKey, encryptionKey] = personFields.map((field) =>
+      Reflect.get(item, field),
+    );
+    if (!isUuid(id) || typeof username !== "string" || typeof displayName !== "string") return undefined;
+    if ((role !== "admin" && role !== "user") || typeof disabled !== "boolean") return undefined;
+    if (typeof signingKey !== "string" || typeof encryptionKey !== "string") return undefined;
+    users.push({ id, username, displayName, role, disabled, signingKey, encryptionKey });
+  }
+  const deleted: (PersonAnswer & { until: string })[] = [];
+  for (const item of deletedRaw) {
+    if (!hasExactStrings(item, ["username", "displayName", "until"])) return undefined;
+    deleted.push({ username: item.username, displayName: item.displayName, until: item.until });
+  }
+  return { state: "user", serverName, users, deleted };
+}
+
+export function parseMembershipAnswer(json: unknown): MembershipAnswer | undefined {
+  if (!hasExactKeys(json, ["numbers"])) return undefined;
+  const numbers: unknown = Reflect.get(json, "numbers");
+  if (!Array.isArray(numbers)) return undefined;
+  const valid: number[] = [];
+  for (const n of numbers) {
+    if (typeof n !== "number" || !Number.isSafeInteger(n) || n <= 0) return undefined;
+    valid.push(n);
+  }
+  return { numbers: valid };
 }
 
 export function parsePersonalAnswer(json: unknown): PersonalAnswer | undefined {

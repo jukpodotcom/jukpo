@@ -1,31 +1,20 @@
-// Owns Space creation, the gapless log numbering a Space's membership entries and records share, checkpoint
-// pruning, and paginated log reads (M1–M4, M20–M21, N1–N17, F3). Hides row-locking discipline, wire-weight checkpoint
+// Owns the gapless log numbering a Space's membership entries and records share, checkpoint pruning, and paginated
+// log reads (M1, M4, M20–M21, N1–N17, F3). Hides row-locking discipline, wire-weight checkpoint
 // thresholds, and idempotent retry handling.
 import { timingSafeEqual } from "node:crypto";
 import {
   hasExactKeys,
   isUuid,
-  parseEncryptionKey,
-  parseSigningKey,
   type AttachmentUploadAnswer,
   type EraseAnswer,
+  type LostReason,
   type PageAnswer,
   type PersonalAnswer,
   type RecordsAnswer,
-  type RefusalCode,
   type SpacesAnswer,
 } from "@jukpo/core";
 import type { AttachmentHeader } from "@jukpo/core/attachment";
-import {
-  applyEntry,
-  numberedEntryToWire,
-  parseEntry,
-  readEntry,
-  type KnownUserKeys,
-  type MemberUser,
-  type NumberedWireMembershipEntry,
-  type UnverifiedMembershipEntry,
-} from "@jukpo/core/membership";
+import { numberedEntryToWire, parseEntry, readEntry, type NumberedWireMembershipEntry } from "@jukpo/core/membership";
 import {
   isSignedBy,
   nameDocument,
@@ -36,13 +25,14 @@ import {
   type PageItem,
   type SealedRecord,
 } from "@jukpo/core/record";
-import { Hono, type Context } from "hono";
+import { Hono } from "hono";
 import postgres, { type ISql, type Sql } from "postgres";
-import { sessionOf, type SignedIn } from "./accounts";
+import { requireSignedIn, sessionOf, type SignedIn } from "./accounts";
 import type { AttachmentVolume } from "./attachment-volume";
 import { announceSpace } from "./events";
 import { requireServerInfo } from "./server-state";
-import { refuse } from "./wire";
+import { openSpace, type SpaceRole } from "./space-members";
+import { Refused, refuse } from "./wire";
 
 const maxPageRecords = 500;
 const maxPageBytes = 4 * 1024 * 1024;
@@ -51,7 +41,6 @@ const checkpointFloorBytes = 16 * 1024;
 // Approximate JSON wire overhead of a record header + signature (excluding base64 sealed payload).
 const headerBytes = 370;
 
-type SpaceRole = "owner" | "editor" | "reader";
 type WriteRefusal = "not-a-member" | "read-only";
 type StoredKind = "change" | "checkpoint";
 type StoredRecord = SealedRecord & { kind: StoredKind };
@@ -83,14 +72,6 @@ type EntryRow = {
   signature: Uint8Array;
 };
 
-class Refused extends Error {
-  readonly code: RefusalCode;
-  constructor(code: RefusalCode) {
-    super(code);
-    this.code = code;
-  }
-}
-
 export function spaceRoutes(sql: Sql, volume: AttachmentVolume, now: () => Date): Hono {
   const routes = new Hono();
 
@@ -108,6 +89,8 @@ export function spaceRoutes(sql: Sql, volume: AttachmentVolume, now: () => Date)
         where m.user_id = ${userId}
         group by s.id
         order by s.id`;
+      const lost = await tx<{ id: string; reason: LostReason }[]>`
+        select space_id as id, reason from lost_spaces where user_id = ${userId} order by space_id`;
       const server = await requireServerInfo(tx);
       const listed: SpacesAnswer = {
         serverName: server.name,
@@ -117,6 +100,7 @@ export function spaceRoutes(sql: Sql, volume: AttachmentVolume, now: () => Date)
           latest: Number(space.latest),
           members: space.members,
         })),
+        lost: lost.map(({ id, reason }) => ({ id, reason })),
         deletedUntil: session.state === "deleted" ? session.until.toISOString() : null,
       };
       return listed;
@@ -134,7 +118,7 @@ export function spaceRoutes(sql: Sql, volume: AttachmentVolume, now: () => Date)
     if (!entry) return refuse(c, "bad-request");
 
     const opened = await sql.begin((tx) => openSpace(tx, space, entry, sender, now()));
-    return opened === "made" || opened === "held" ? c.body(null, 204) : refuse(c, opened);
+    return opened === "made" || opened === "resent" ? c.body(null, 204) : refuse(c, opened);
   });
 
   routes.post("/personal", async (c) => {
@@ -164,7 +148,7 @@ export function spaceRoutes(sql: Sql, volume: AttachmentVolume, now: () => Date)
         if (writable) return writable.id;
         const at = now();
         const opened = await openSpace(tx, space, entry, sender, at);
-        if (opened !== "made") throw new Refused(opened === "held" ? "bad-request" : opened);
+        if (opened !== "made") throw new Refused(opened === "resent" ? "bad-request" : opened);
         const numbered = await numberRecords(tx, space, sender.id, records, at);
         if (typeof numbered === "string") throw new Refused(numbered);
         return space;
@@ -291,11 +275,6 @@ export function spaceRoutes(sql: Sql, volume: AttachmentVolume, now: () => Date)
   return routes;
 }
 
-async function requireSignedIn(sql: ISql, c: Context, at: Date): Promise<SignedIn | Response> {
-  const session = await sessionOf(sql, c, at);
-  return session.state === "signed-in" ? session.user : refuse(c, session.state);
-}
-
 async function parseSignedRecords(raw: unknown, space: string, sender: SignedIn): Promise<StoredRecord[] | undefined> {
   if (!Array.isArray(raw)) return undefined;
   const records: StoredRecord[] = [];
@@ -313,56 +292,6 @@ async function parseSignedRecords(raw: unknown, space: string, sender: SignedIn)
     records.push({ ...record, kind: record.kind });
   }
   return records;
-}
-
-async function openSpace(
-  tx: ISql,
-  space: string,
-  entry: UnverifiedMembershipEntry,
-  sender: SignedIn,
-  at: Date,
-): Promise<"made" | "held" | RefusalCode> {
-  if (entry.change.type !== "open") return "bad-request";
-  const owner = entry.change.owner;
-  if (owner.id !== sender.id) return "bad-request";
-  const pinned = await activeUserKeys(tx, owner);
-  if (pinned === undefined) return "bad-request";
-  const applied = await applyEntry(space, undefined, entry, (id) => (id === owner.id ? pinned : undefined));
-  if (!applied.ok) return "bad-request";
-
-  await tx`insert into spaces (id, created_at) values (${space}, ${at}) on conflict do nothing`;
-  const [log] = await tx<{ latest: string; member: boolean }[]>`
-    select s.latest, m.user_id is not null as member
-    from spaces s
-    left join members m on m.space_id = s.id and m.user_id = ${sender.id}
-    where s.id = ${space}
-    for update of s`;
-  if (!log) throw new Error(`Space ${space} missing after insert`);
-  if (log.member) return "held";
-  const latest = Number(log.latest);
-  if (latest > 0) return "not-a-member";
-
-  const number = latest + 1;
-  await tx`insert into members (space_id, user_id, role) values (${space}, ${owner.id}, 'owner')`;
-  await tx`
-    insert into membership (space_id, number, entry, signature, at)
-    values (${space}, ${number}, ${entry.bytes}, ${entry.signature}, ${at})`;
-  await tx`update spaces set latest = ${number}, key = 1 where id = ${space}`;
-  await announceSpace(tx, space);
-  return "made";
-}
-
-async function activeUserKeys(tx: ISql, user: MemberUser): Promise<KnownUserKeys | undefined> {
-  const [row] = await tx<{ username: string; signing_key: Uint8Array; encryption_key: Uint8Array }[]>`
-    select username, signing_key, encryption_key
-    from users
-    where id = ${user.id} and deleted_at is null and not disabled
-    for share`;
-  if (!row || row.username !== user.username) return undefined;
-  const signing = parseSigningKey(row.signing_key);
-  const encryption = parseEncryptionKey(row.encryption_key);
-  if (!signing || !encryption) throw new Error(`Corrupt public keys stored for user ${user.id}`);
-  return { signing, encryption };
 }
 
 async function parseSignedTreeRecord(
@@ -641,7 +570,7 @@ export async function readAttachmentHeader(
   };
 }
 
-function refusalFor(role: SpaceRole | null | undefined): WriteRefusal | undefined {
+function refusalFor(role: SpaceRole | undefined): WriteRefusal | undefined {
   if (!role) return "not-a-member";
   if (role === "reader") return "read-only";
   return undefined;
@@ -651,20 +580,21 @@ function lockOf(space: string): SpaceLock {
   return { space, [spaceLockBrand]: true };
 }
 
-/** Locks the Space row (N15) and checks that `sender` may write to its log (N5). */
+/**
+ * Locks the Space row (N15), then checks that `sender` may write to its log (N5). Their role is read after the lock is
+ * held, so a membership change committed while waiting judges this write, as Devices will (N15).
+ */
 async function lockWritableLog(
   tx: ISql,
   space: string,
   sender: string,
 ): Promise<{ latest: number; key: number; lock: SpaceLock } | WriteRefusal> {
-  const [log] = await tx<{ latest: string; key: number; role: SpaceRole | null }[]>`
-    select s.latest, s.key, m.role
-    from spaces s
-    left join members m on m.space_id = s.id and m.user_id = ${sender}
-    where s.id = ${space}
-    for update of s`;
+  const [log] = await tx<{ latest: string; key: number }[]>`
+    select latest, key from spaces where id = ${space} for update`;
   if (!log) return "not-a-member";
-  return refusalFor(log.role) ?? { latest: Number(log.latest), key: log.key, lock: lockOf(space) };
+  const [member] = await tx<{ role: SpaceRole }[]>`
+    select role from members where space_id = ${space} and user_id = ${sender}`;
+  return refusalFor(member?.role) ?? { latest: Number(log.latest), key: log.key, lock: lockOf(space) };
 }
 
 /**

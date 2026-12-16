@@ -133,9 +133,20 @@ export async function usernameAvailability(tx: ISql, username: string, at: Date)
   return until === undefined ? { state: "free" } : { state: "held", until: until.toISOString() };
 }
 
-function heldUntil(deletedAt: Date, at: Date): Date | undefined {
-  const until = new Date(deletedAt.getTime() + leaseMs);
+/** When the Lease of a User deleted at `deletedAt` ends (A6, A14). */
+export function leaseEnd(deletedAt: Date): Date {
+  return new Date(deletedAt.getTime() + leaseMs);
+}
+
+/** When a User deleted at `deletedAt` is erased (A6, A14), or undefined once that has passed by `at`. */
+export function heldUntil(deletedAt: Date, at: Date): Date | undefined {
+  const until = leaseEnd(deletedAt);
   return until.getTime() <= at.getTime() ? undefined : until;
+}
+
+/** Permanently erases deleted User `user`, as their Lease's end does (A14). */
+export async function eraseDeletedUser(tx: ISql, user: string): Promise<void> {
+  await tx`delete from users where id = ${user} and deleted_at is not null`;
 }
 
 /** Permanently erases deleted Users whose 7-day session lease has elapsed (A14). */
@@ -143,6 +154,12 @@ export async function eraseLapsedUsers(sql: ISql, now: Date): Promise<number> {
   const leaseCutoff = new Date(now.getTime() - leaseMs);
   const deleted = await sql`delete from users where deleted_at <= ${leaseCutoff} returning id`;
   return deleted.length;
+}
+
+/** The signed-in User behind `c`, or the refusal to answer with. */
+export async function requireSignedIn(sql: ISql, c: Context, at: Date): Promise<SignedIn | Response> {
+  const session = await sessionOf(sql, c, at);
+  return session.state === "signed-in" ? session.user : refuse(c, session.state);
 }
 
 export async function sessionOf(tx: ISql, c: Context, now: Date): Promise<Session> {

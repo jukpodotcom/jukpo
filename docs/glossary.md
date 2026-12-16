@@ -55,6 +55,10 @@ _Avoid_: nickname, full name
 A single-use, expiring link that lets one person create a **User** on a **Server**.
 _Avoid_: signup link, referral
 
+**Lease**:
+The 7 days after a named event during which something is kept or allowed, such as the **Server** keeping a deleted **User**'s record so an **Admin** can undo the deletion.
+_Avoid_: grace period, retention window
+
 **Log in**:
 Sign a **Device** in as a **User** on a **Server**.
 
@@ -106,7 +110,7 @@ A **User** with access to a **Space**, as its **Owner**, an **Editor**, or a **R
 _Avoid_: collaborator, participant
 
 **Owner**:
-The one **Member** who signs every change to a **Space**'s **Membership log** except a **Successor**'s take-over, and so decides who else belongs to it and in what role.
+The one **Member** who signs every change to a **Space**'s **Membership log**, and so decides who else belongs to it and in what role. A **Space** lives only as long as its **Owner**: deleting the **Owner** holds it, and the **Lease** ending deletes it.
 _Avoid_: admin (an **Admin** manages a **Server**, not a **Space**)
 
 **Editor**:
@@ -116,8 +120,9 @@ A **Member** who can read and change the **Pages** and **Folders** in a **Space*
 A **Member** who can read the **Pages** in a **Space** but cannot change them.
 _Avoid_: viewer
 
-**Successor**:
-The **Member** whom the latest **Membership log** entry names to take over a **Space** if its **Owner** is gone: the longest-standing **Editor**, or else the longest-standing **Reader**.
+**Held Space**:
+A **Space** whose **Owner** an **Admin** deleted, which lets nobody in until the deletion is undone or the **Lease** ends.
+_Avoid_: orphaned space, suspended space
 
 **Membership log**:
 A **Space**'s append-only, hash-chained list of signed entries that records its **Owner**, **Members**, and keys. Every **App** replays it to decide whose changes to accept at each point in the **Space**'s log, and the **Server** checks each entry by the same rules.

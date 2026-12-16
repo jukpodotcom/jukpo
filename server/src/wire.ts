@@ -29,6 +29,8 @@ const refusals: Record<RefusalCode, { status: ContentfulStatusCode; message: str
   "too-large": { status: 413, message: "That attachment exceeds the 50 MB limit." },
   outdated: { status: 409, message: "This Space has newer changes. Sync and try again." },
   erased: { status: 410, message: "That Page was permanently erased." },
+  "not-owner": { status: 403, message: "Only the Space's Owner can do that." },
+  "own-user": { status: 403, message: "Admins cannot make that change to their own User." },
 };
 
 const maxBytes = 1024;
@@ -91,6 +93,15 @@ export function parseServerOrigin(address: string): { origin: string } | { refus
     return { refusal: `"${address}" is not an http or https address. Give the address Apps use to reach this Server.` };
   }
   return { origin: url.origin };
+}
+
+/** Thrown inside a transaction to roll it back and answer with `code`. */
+export class Refused extends Error {
+  readonly code: RefusalCode;
+  constructor(code: RefusalCode) {
+    super(code);
+    this.code = code;
+  }
 }
 
 export function refuse(c: Context, error: RefusalCode, retryAfter?: number): Response {

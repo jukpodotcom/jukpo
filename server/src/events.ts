@@ -13,7 +13,11 @@ const heartbeatMs = 25_000;
 const maxInFlightWrites = 64;
 const maxStreamsPerSession = 8;
 
-type Notification = { type: "space"; space: string } | { type: "end-session"; session: string };
+type Notification =
+  | { type: "space"; space: string }
+  | { type: "members"; space: string; users: string[] }
+  | { type: "end-session"; session: string }
+  | { type: "end-user"; user: string };
 
 type Device = {
   user: string;
@@ -22,9 +26,32 @@ type Device = {
   end: () => void;
 };
 
+// Under Postgres's 8000-byte notification cap, with room for the Space ID and JSON framing.
+const usersPerNotification = 100;
+
 /** Notifies connected Members of `space` once `tx` commits (N18). */
 export async function announceSpace(tx: ISql, space: string): Promise<void> {
   const payload: Notification = { type: "space", space };
+  await tx`select pg_notify(${channel}, ${JSON.stringify(payload)})`;
+}
+
+/**
+ * Tells connected Members of `space`, and `users` who may no longer be Members, that its membership changed once `tx`
+ * commits (N18, D6).
+ */
+export async function announceMembers(tx: ISql, space: string, users: readonly string[]): Promise<void> {
+  const named = [...new Set(users)];
+  let start = 0;
+  do {
+    const payload: Notification = { type: "members", space, users: named.slice(start, start + usersPerNotification) };
+    await tx`select pg_notify(${channel}, ${JSON.stringify(payload)})`;
+    start += usersPerNotification;
+  } while (start < named.length);
+}
+
+/** Closes every open GET /events stream of `user`'s Devices once `tx` commits, as when an Admin disables them (A16). */
+export async function endUserEvents(tx: ISql, user: string): Promise<void> {
+  const payload: Notification = { type: "end-user", user };
   await tx`select pg_notify(${channel}, ${JSON.stringify(payload)})`;
 }
 
@@ -82,29 +109,31 @@ export function eventRoutes(sql: Sql, now: () => Date, stopping: AbortSignal, lo
     const notice = parseNotification(raw);
     if (!notice) return;
 
-    if (notice.type === "end-session") {
-      const targets = devicesBySession.get(notice.session);
-      if (targets) {
-        for (const device of [...targets]) device.end();
-      }
+    if (notice.type === "end-session" || notice.type === "end-user") {
+      const targets =
+        notice.type === "end-session" ? devicesBySession.get(notice.session) : devicesByUser.get(notice.user);
+      for (const device of [...(targets ?? [])]) device.end();
       return;
     }
 
     const connectedUsers = [...devicesByUser.keys()];
     if (connectedUsers.length === 0) return;
 
+    const named = notice.type === "members" ? notice.users : [];
     const recipients = await sql<{ user_id: string; latest: string }[]>`
-      select m.user_id, s.latest
+      select u.id as user_id, s.latest
       from spaces s
-      join members m on m.space_id = s.id
-      join users u on u.id = m.user_id
+      join users u on u.id = any(${named}::uuid[])
+        or u.id in (select m.user_id from members m where m.space_id = s.id)
       where s.id = ${notice.space}
-        and m.user_id = any(${connectedUsers}::uuid[])
+        and u.id = any(${connectedUsers}::uuid[])
         and not u.disabled
         and u.deleted_at is null`;
 
     for (const row of recipients) {
-      const event: SpaceEvent = { space: notice.space, latest: Number(row.latest) };
+      const latest = Number(row.latest);
+      const event: SpaceEvent =
+        notice.type === "members" ? { space: notice.space, latest, members: true } : { space: notice.space, latest };
       const targets = devicesByUser.get(row.user_id);
       if (targets) {
         for (const device of [...targets]) device.send(event);
@@ -250,9 +279,19 @@ function parseNotification(raw: string): Notification | undefined {
     const space: unknown = Reflect.get(json, "space");
     return isUuid(space) ? { type: "space", space } : undefined;
   }
+  if (hasExactKeys(json, ["type", "space", "users"]) && Reflect.get(json, "type") === "members") {
+    const space: unknown = Reflect.get(json, "space");
+    const users: unknown = Reflect.get(json, "users");
+    if (!isUuid(space) || !Array.isArray(users) || !users.every(isUuid)) return undefined;
+    return { type: "members", space, users };
+  }
   if (hasExactKeys(json, ["type", "session"]) && Reflect.get(json, "type") === "end-session") {
     const session: unknown = Reflect.get(json, "session");
     return typeof session === "string" && session.length > 0 ? { type: "end-session", session } : undefined;
+  }
+  if (hasExactKeys(json, ["type", "user"]) && Reflect.get(json, "type") === "end-user") {
+    const user: unknown = Reflect.get(json, "user");
+    return isUuid(user) ? { type: "end-user", user } : undefined;
   }
   return undefined;
 }

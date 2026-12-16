@@ -423,7 +423,7 @@ describe("createWorkspaceClient", () => {
       await vault.take(origin, "ada");
       workspace.stopAccount(origin, "ada");
       snapshot.resolve(
-        Response.json({ serverName: "Studio", history: crypto.randomUUID(), deletedUntil: null, spaces: [] }),
+        Response.json({ serverName: "Studio", history: crypto.randomUUID(), deletedUntil: null, spaces: [], lost: [] }),
       );
       await queuedSync;
 

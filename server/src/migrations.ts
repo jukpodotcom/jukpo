@@ -148,4 +148,48 @@ export const migrations: readonly Migration[] = [
       );
     `,
   },
+  {
+    name: "0006_membership_heads",
+    sql: `
+      -- Membership entry format 2 dropped the successor, so no format 1 log can be replayed into a head.
+      do $$ begin
+        if exists (select from membership) then
+          raise exception 'Membership entries of format 1 cannot be migrated; start from an empty database';
+        end if;
+      end $$;
+
+      alter table spaces
+        add column head text,
+        add column rekey_owed boolean not null default false,
+        add column held_for uuid references users (id) on delete set null,
+        add column held_until timestamptz;
+
+      create unique index members_one_owner_idx on members (space_id) where role = 'owner';
+
+      create index spaces_held_for_idx on spaces (held_for) where held_for is not null;
+      create index spaces_held_until_idx on spaces (held_until) where held_until is not null;
+
+      alter table membership add column hash text not null;
+      create unique index membership_space_hash_idx on membership (space_id, hash);
+
+      create table log_members (
+        space_id uuid not null references spaces (id) on delete cascade,
+        user_id uuid not null,
+        username text not null,
+        signing_key bytea not null check (octet_length(signing_key) = 32),
+        encryption_key bytea not null check (octet_length(encryption_key) = 32),
+        role text not null check (role in ('owner', 'editor', 'reader')),
+        position integer not null check (position >= 0),
+        primary key (space_id, user_id)
+      );
+
+      create table lost_spaces (
+        user_id uuid not null references users (id) on delete cascade,
+        space_id uuid not null references spaces (id) on delete cascade,
+        reason text not null check (reason in ('removed', 'left', 'handed-over', 'deleted', 'owner-deleted')),
+        primary key (user_id, space_id)
+      );
+      create index lost_spaces_space_id_idx on lost_spaces (space_id);
+    `,
+  },
 ];

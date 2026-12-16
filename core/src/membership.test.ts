@@ -139,11 +139,9 @@ function without(wrapped: Record<string, string>, user: User): Record<string, st
 }
 
 function rosterOf(membership: Membership) {
-  const name = (id: string | null) => users.find((user) => user.id === id)?.username ?? null;
   return {
     owner: membership.owner.username,
     members: membership.members.map((member) => `${member.username}:${member.role}`),
-    successor: name(membership.successor),
     key: membership.key,
     rekeyOwed: membership.rekeyOwed,
   };
@@ -153,7 +151,7 @@ function keysNumbered(chain: Chain, numbers: number[]): Map<number, SpaceKey> {
   return new Map([...chain.keys].filter(([number]) => numbers.includes(number)));
 }
 
-/** Open, two grants, a role change, a third grant, a removal, a hand-over with its rekey, and a take-over. */
+/** Open, two grants, a role change, a third grant, a removal, and a hand-over with its rekey. */
 async function lifecycle(): Promise<Chain> {
   let chain = await opened();
   chain = await append(chain, grant(sam, "reader"));
@@ -162,50 +160,35 @@ async function lifecycle(): Promise<Chain> {
   chain = await append(chain, grant(bob, "reader"));
   chain = await append(chain, { type: "remove", user: kim.id });
   chain = await append(chain, { type: "hand-over", to: sam.id });
-  chain = await append(chain, { type: "rekey" }, sam);
-  return append(chain, { type: "take-over" }, bob);
+  return append(chain, { type: "rekey" }, sam);
 }
 
 /** Alex owns the Space with Sam as an Editor and Kim as a Reader, all at key 1. */
 const team = await append(await append(await opened(), grant(sam, "editor")), grant(kim, "reader"));
 
 describe("membership lifecycle", () => {
-  it("writes and verifies every change type, tracking the Owner, Members, successor, key, and owed rekey", async () => {
+  it("writes and verifies every change type, tracking the Owner, Members, key, and owed rekey", async () => {
     const { log } = await lifecycle();
     expect(
       log.map(({ entry, signer, membership }) => [entry.change.type, signer.username, rosterOf(membership)]),
     ).toEqual([
-      ["open", "alex", { owner: "alex", members: [], successor: null, key: 1, rekeyOwed: false }],
-      ["grant", "alex", { owner: "alex", members: ["sam:reader"], successor: "sam", key: 1, rekeyOwed: false }],
-      [
-        "grant",
-        "alex",
-        { owner: "alex", members: ["sam:reader", "kim:editor"], successor: "kim", key: 1, rekeyOwed: false },
-      ],
-      [
-        "role",
-        "alex",
-        { owner: "alex", members: ["sam:editor", "kim:editor"], successor: "sam", key: 1, rekeyOwed: false },
-      ],
+      ["open", "alex", { owner: "alex", members: [], key: 1, rekeyOwed: false }],
+      ["grant", "alex", { owner: "alex", members: ["sam:reader"], key: 1, rekeyOwed: false }],
+      ["grant", "alex", { owner: "alex", members: ["sam:reader", "kim:editor"], key: 1, rekeyOwed: false }],
+      ["role", "alex", { owner: "alex", members: ["sam:editor", "kim:editor"], key: 1, rekeyOwed: false }],
       [
         "grant",
         "alex",
         {
           owner: "alex",
           members: ["sam:editor", "kim:editor", "bob:reader"],
-          successor: "sam",
           key: 1,
           rekeyOwed: false,
         },
       ],
-      [
-        "remove",
-        "alex",
-        { owner: "alex", members: ["sam:editor", "bob:reader"], successor: "sam", key: 2, rekeyOwed: false },
-      ],
-      ["hand-over", "alex", { owner: "sam", members: ["bob:reader"], successor: "bob", key: 2, rekeyOwed: true }],
-      ["rekey", "sam", { owner: "sam", members: ["bob:reader"], successor: "bob", key: 3, rekeyOwed: false }],
-      ["take-over", "bob", { owner: "bob", members: [], successor: null, key: 4, rekeyOwed: false }],
+      ["remove", "alex", { owner: "alex", members: ["sam:editor", "bob:reader"], key: 2, rekeyOwed: false }],
+      ["hand-over", "alex", { owner: "sam", members: ["bob:reader"], key: 2, rekeyOwed: true }],
+      ["rekey", "sam", { owner: "sam", members: ["bob:reader"], key: 3, rekeyOwed: false }],
     ]);
   });
 
@@ -235,19 +218,6 @@ describe("membership refusals", () => {
     expect(await verdict(team, forged)).toBe("bad-signature");
     expect(await verdict(team, await resign(rekey, {}, sam))).toBe("bad-signature");
     expect(await verdict(team, rekey)).toBe("ok");
-  });
-
-  it("refuses a take-over signed by anyone but the successor, or with no successor at all", async () => {
-    const takeOver = await write(team, { type: "take-over" }, sam);
-    expect(await verdict(team, await resign(takeOver, {}, alex))).toBe("bad-signature");
-    expect(await verdict(team, await resign(takeOver, {}, kim))).toBe("bad-signature");
-    expect(await verdict(team, takeOver)).toBe("ok");
-
-    const alone = await opened();
-    const asSuccessor = { members: [{ ...userOf(sam), role: "editor" as const }], successor: sam.id };
-    await expect(write(alone, { type: "take-over" }, sam)).rejects.toThrow(RangeError);
-    const orphaned = await writeAgainst(alone, asSuccessor, { type: "take-over" }, sam);
-    expect(await verdict(alone, orphaned)).toBe("not-allowed");
   });
 
   it("refuses entries that skip or branch from the head", async () => {
@@ -335,8 +305,6 @@ describe("membership refusals", () => {
 
   it("refuses changes signed with keys other than the required signer's", async () => {
     await expect(write(team, { type: "rekey" }, sam)).rejects.toThrow(RangeError);
-    await expect(write(team, { type: "take-over" }, kim)).rejects.toThrow(RangeError);
-    await expect(write(team, { type: "take-over" }, alex)).rejects.toThrow(RangeError);
   });
 
   it.each<[string, LaterChange, (key: KeyBody) => KeyBody | null]>([
@@ -376,28 +344,6 @@ describe("membership refusals", () => {
     expect(await verdict(team, await resign(entry, { key }))).toBe("not-allowed");
   });
 
-  it("refuses a take-over whose new key reaches the outgoing Owner or is not wrapped by the Successor", async () => {
-    const takeOver = await write(team, { type: "take-over" }, sam);
-    expect(await verdict(team, takeOver)).toBe("ok");
-    const key = keyBody(takeOver.key);
-    expect(Object.keys(key.wrapped).sort()).toEqual([sam.id, kim.id].sort());
-
-    const name = { space: spaceId, number: 2 };
-    const ownerWrap = await wrapSpaceKey(currentKey(team), name, alex.keys.encryption.publicKey, sam.keys.signing);
-    const byOldOwner = await wrapSpaceKey(currentKey(team), name, kim.keys.encryption.publicKey, alex.keys.signing);
-    const edits = [
-      { ...key.wrapped, [alex.id]: encodeBase64(ownerWrap) },
-      without(key.wrapped, kim),
-      { ...key.wrapped, [kim.id]: encodeBase64(byOldOwner) },
-    ];
-    for (const wrapped of edits) {
-      const sorted = Object.fromEntries(Object.entries(wrapped).sort());
-      expect(await verdict(team, await resign(takeOver, { key: { ...key, wrapped: sorted } }, sam))).toBe(
-        "not-allowed",
-      );
-    }
-  });
-
   it("refuses a role change or hand-over that carries a key", async () => {
     const key = { number: 1, wrapped: { [sam.id]: dummyWrapped }, previous: null };
     for (const change of [
@@ -408,24 +354,6 @@ describe("membership refusals", () => {
       expect(await verdict(team, entry)).toBe("ok");
       expect(await verdict(team, await resign(entry, { key }))).toBe("not-allowed");
     }
-  });
-
-  it("accepts only the longest-standing Editor, else Reader, as successor, and null with no Members", async () => {
-    const rekey = await write(team, { type: "rekey" });
-    expect(rekey.successor).toBe(sam.id);
-    expect(await verdict(team, await resign(rekey, { successor: kim.id }))).toBe("not-allowed");
-    expect(await verdict(team, await resign(rekey, { successor: bob.id }))).toBe("not-allowed");
-    expect(await verdict(team, await resign(rekey, { successor: alex.id }))).toBe("not-allowed");
-    expect(await verdict(team, await resign(rekey, { successor: null }))).toBe("not-allowed");
-
-    const alone = await opened();
-    expect(await verdict(alone, await resign(await write(alone, { type: "rekey" }), { successor: sam.id }))).toBe(
-      "not-allowed",
-    );
-    const lastLeaves = await append(team, { type: "remove", user: kim.id });
-    const removal = await write(lastLeaves, { type: "remove", user: sam.id });
-    expect(await verdict(lastLeaves, removal)).toBe("ok");
-    expect(await verdict(lastLeaves, await resign(removal, { successor: sam.id }))).toBe("not-allowed");
   });
 });
 
@@ -464,7 +392,7 @@ describe("openKeys", () => {
   });
 
   it("opens no key from a rotation that failed verification", async () => {
-    const asOwner = { owner: userOf(sam), members: [{ ...userOf(alex), role: "editor" as const }], successor: alex.id };
+    const asOwner = { owner: userOf(sam), members: [{ ...userOf(alex), role: "editor" as const }] };
     const forged = await writeAgainst(team, asOwner, { type: "rekey" }, sam);
     expect(forged.key?.previous).not.toBeNull();
     expect(await verdict(team, forged)).toBe("bad-signature");
@@ -543,7 +471,7 @@ describe("writersOf", () => {
 describe("wire format", () => {
   it("round-trips every change type through wire JSON and replays it identically", async () => {
     const { log } = await lifecycle();
-    expect(new Set(log.map((step) => step.entry.change.type)).size).toBe(7);
+    expect(new Set(log.map((step) => step.entry.change.type)).size).toBe(6);
     for (const [index, step] of log.entries()) {
       const parsed = await parseEntry(JSON.parse(JSON.stringify(entryToWire(step.entry))));
       if (parsed === undefined) throw new Error(`Expected ${step.entry.change.type} to parse`);
@@ -565,11 +493,10 @@ describe("wire format", () => {
   ])("refuses to parse %s", async (_, change) => {
     const parse = (candidate: Body) => {
       const body = {
-        format: 1,
+        format: 2,
         space: spaceId,
         previous: "a".repeat(64),
         change: candidate,
-        successor: null,
         key: null,
       };
       return readEntry(encodeUtf8(JSON.stringify(body)), new Uint8Array(64));
@@ -602,7 +529,7 @@ describe("wire format", () => {
     const key = keyBody(entry.key);
     expect(await reread({ key: { ...key, wrapped: { [alex.id]: encodeBase64(Uint8Array.of(1)) } } })).toBeUndefined();
     expect(await reread({ key: { ...key, previous: encodeBase64(Uint8Array.of(1)) } })).toBeUndefined();
-    expect(await reread({ format: 2 })).toBeUndefined();
+    expect(await reread({ format: 1 })).toBeUndefined();
     expect(await reread({ change: { type: "open", owner: { ...userJson(alex), username: "BAD" } } })).toBeUndefined();
   });
 
@@ -632,8 +559,8 @@ describe("wire format", () => {
       ` ${text}`,
       `${text}\n`,
       JSON.stringify({ ...rest, format }),
-      text.replace('"format":1', '"format":1.0'),
-      text.replace('{"format":1,', `{"format":1,"space":"1d0e8f3a-5b2c-4d7e-8f9a-0b1c2d3e4f5a",`),
+      text.replace('"format":2', '"format":2.0'),
+      text.replace('{"format":2,', `{"format":2,"space":"1d0e8f3a-5b2c-4d7e-8f9a-0b1c2d3e4f5a",`),
     ];
     for (const variant of variants) {
       expect(variant).not.toBe(text);
@@ -650,7 +577,6 @@ describe("open membership entry", () => {
       space: spaceId,
       owner: userOf(alex),
       members: [],
-      successor: null,
       key: 1,
       head: entry.hash,
       rekeyOwed: false,
@@ -701,7 +627,6 @@ describe("open membership entry", () => {
   });
 
   it.each<[string, Body]>([
-    ["non-null successor", { successor: sam.id }],
     ["null key", { key: null }],
     ["key number != 1", { key: { number: 2, wrapped: { [alex.id]: dummyWrapped }, previous: null } }],
     ["non-null previous key", { key: { number: 1, wrapped: { [alex.id]: dummyWrapped }, previous: dummyPrevious } }],

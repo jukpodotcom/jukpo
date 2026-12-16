@@ -7,11 +7,14 @@ import {
   isUsername,
   parseAvailabilityAnswer,
   parseCreatedInviteAnswer,
+  parseDisplayNameBody,
   parseInviteAnswer,
   parseJoinBody,
   parseLoginAnswer,
   parseLoginBody,
+  parseMembershipAnswer,
   parsePasswordBody,
+  parsePeopleAnswer,
   parsePersonalAnswer,
   parseRecordsAnswer,
   parseRecoveryAnswer,
@@ -21,6 +24,7 @@ import {
   parseResetBody,
   parseSaltAnswer,
   parseServerAnswer,
+  parseServerNameBody,
   parseSessionAnswer,
   parseSetupBody,
   parseSetupCodeBody,
@@ -82,6 +86,8 @@ describe("request body parsers", () => {
     ["parseUnlockBody", parseUnlockBody, ["proof"]],
     ["parsePasswordBody", parsePasswordBody, ["proof", "newProof", "wrappedKeys"]],
     ["parseRecoveryKeyBody", parseRecoveryKeyBody, ["proof", "recoveryProof", "recoveryWrappedKeys"]],
+    ["parseDisplayNameBody", parseDisplayNameBody, ["displayName"]],
+    ["parseServerNameBody", parseServerNameBody, ["name"]],
   ];
 
   it.each(schemas)("validates exact string payloads for %s", (_, parse, fieldList) => {
@@ -99,6 +105,8 @@ describe("request body parsers", () => {
 
       const nonString: Record<string, unknown> = { ...valid, [first]: 42 };
       expect(parse(nonString)).toBeUndefined();
+
+      expect(parse({ ...valid, [first]: "a\u0000b" })).toBeUndefined();
     }
   });
 
@@ -212,6 +220,39 @@ describe("response and refusal parsers", () => {
     expect(parseRefusal({ error: "old-key", message: "No" })).toEqual({ error: "old-key", message: "No" });
   });
 
+  it("parsePeopleAnswer and parseMembershipAnswer", () => {
+    const id = "33333333-3333-4333-8333-333333333333";
+    const person = {
+      id,
+      username: "sam",
+      displayName: "Sam",
+      role: "user",
+      disabled: false,
+      signingKey: "AAAA",
+      encryptionKey: "BBBB",
+    };
+    const people = {
+      state: "user",
+      serverName: "Home",
+      users: [person],
+      deleted: [{ username: "kim", displayName: "Kim", until: "2026-12-19T00:00:00Z" }],
+    };
+    expect(parsePeopleAnswer(people)).toEqual(people);
+    expect(parsePeopleAnswer({ state: "deleted", until: "2026-12-19T00:00:00Z" })).toEqual({
+      state: "deleted",
+      until: "2026-12-19T00:00:00Z",
+    });
+    expect(parsePeopleAnswer({ ...people, users: [{ ...person, role: "owner" }] })).toBeUndefined();
+    expect(parsePeopleAnswer({ ...people, users: [{ ...person, id: "sam" }] })).toBeUndefined();
+    expect(parsePeopleAnswer({ ...people, users: [{ ...person, disabled: "no" }] })).toBeUndefined();
+    expect(parsePeopleAnswer({ ...people, deleted: [{ username: "kim" }] })).toBeUndefined();
+    expect(parsePeopleAnswer({ ...people, state: "admin" })).toBeUndefined();
+
+    expect(parseMembershipAnswer({ numbers: [2, 3] })).toEqual({ numbers: [2, 3] });
+    expect(parseMembershipAnswer({ numbers: [0] })).toBeUndefined();
+    expect(parseMembershipAnswer({ numbers: [1], extra: true })).toBeUndefined();
+  });
+
   it("parseSpacesAnswer, parsePersonalAnswer, and parseRecordsAnswer", () => {
     const history = "11111111-1111-4111-8111-111111111111";
     const spaceId = "22222222-2222-4222-8222-222222222222";
@@ -221,6 +262,7 @@ describe("response and refusal parsers", () => {
       serverName: "Home",
       history,
       spaces: [{ id: spaceId, latest: 3, members: [userId] }],
+      lost: [{ id: spaceId, reason: "left" }],
       deletedUntil: null,
     };
     expect(parseSpacesAnswer(spaces)).toEqual(spaces);
@@ -229,8 +271,12 @@ describe("response and refusal parsers", () => {
       deletedUntil: "2026-12-19T00:00:00Z",
     });
     expect(parseSpacesAnswer({ ...spaces, history: "not-a-uuid" })).toBeUndefined();
-    expect(parseSpacesAnswer({ ...spaces, spaces: [{ id: spaceId, latest: -1, members: [userId] }] })).toBeUndefined();
-    expect(parseSpacesAnswer({ ...spaces, spaces: [{ id: spaceId, latest: 1, members: ["bad"] }] })).toBeUndefined();
+    const summary = { id: spaceId, latest: 1, members: [userId] };
+    expect(parseSpacesAnswer({ ...spaces, spaces: [{ ...summary, latest: -1 }] })).toBeUndefined();
+    expect(parseSpacesAnswer({ ...spaces, spaces: [{ ...summary, members: ["bad"] }] })).toBeUndefined();
+    expect(parseSpacesAnswer({ ...spaces, spaces: [{ ...summary, extra: true }] })).toBeUndefined();
+    expect(parseSpacesAnswer({ ...spaces, lost: [{ id: spaceId, reason: "gone" }] })).toBeUndefined();
+    expect(parseSpacesAnswer({ ...spaces, lost: undefined })).toBeUndefined();
 
     expect(parsePersonalAnswer({ space: spaceId })).toEqual({ space: spaceId });
     expect(parsePersonalAnswer({ space: "not-a-uuid" })).toBeUndefined();

@@ -22,6 +22,10 @@ import { nameDocument, recordToWire, sealRecord, type WireRecord } from "@jukpo/
 import { build } from "esbuild";
 import { describe, expect, vi } from "vitest";
 import { test, type TestServer } from "./test-app";
+import { sweepExpired } from "./sweeper";
+import * as members from "./test-members";
+
+const leaseMs = 7 * 24 * 60 * 60 * 1000;
 
 type TestUser = {
   id: string;
@@ -176,7 +180,14 @@ describe("GET /events (N18, U20)", () => {
       ).status,
     ).toBe(400);
 
+    // An event carries the latest number when it is delivered, so each write waits for the last one's event.
+    const alexEvents = async (latest: number) => {
+      for (const device of [laptop, phone]) {
+        expect(parseSpaceEvent(JSON.parse((await device.next()) ?? ""))).toEqual({ space: alexSpace.space, latest });
+      }
+    };
     const alexSpace = await createSpace(server, alex);
+    await alexEvents(1);
     await server.request(`/spaces/${alexSpace.space}/records`, {
       method: "POST",
       token: alex.token,
@@ -187,21 +198,14 @@ describe("GET /events (N18, U20)", () => {
         ],
       },
     });
+    await alexEvents(3);
     const samSpace = await createSpace(server, sam);
     await server.request(`/spaces/${alexSpace.space}/records`, {
       method: "POST",
       token: alex.token,
       body: { records: [await makeChange(alex, alexSpace.space, alexSpace.key, 3)] },
     });
-
-    for (const device of [laptop, phone]) {
-      const lines = [await device.next(), await device.next(), await device.next()];
-      expect(lines.map((line) => parseSpaceEvent(JSON.parse(line ?? "")))).toEqual([
-        { space: alexSpace.space, latest: 1 },
-        { space: alexSpace.space, latest: 3 },
-        { space: alexSpace.space, latest: 4 },
-      ]);
-    }
+    await alexEvents(4);
     expect(parseSpaceEvent(JSON.parse((await samsPhone.next()) ?? ""))).toEqual({
       space: samSpace.space,
       latest: 1,
@@ -290,7 +294,7 @@ describe("GET /events (N18, U20)", () => {
     const flakySql = new Proxy(db, {
       apply(target, thisArg, args: [TemplateStringsArray, ...unknown[]]) {
         const query = args[0]?.join(" ") ?? "";
-        if (failOnce && query.includes("from spaces s") && query.includes("join members m")) {
+        if (failOnce && query.includes("from spaces s") && query.includes("members m")) {
           failOnce = false;
           return Promise.reject(new Error("transient db error"));
         }
@@ -324,6 +328,95 @@ describe("GET /events (N18, U20)", () => {
     expect(parseSpaceEvent(JSON.parse((await events.next()) ?? ""))).toEqual({ space: second.space, latest: 1 });
     expect(loggedErrors).toContain("event_delivery_error");
     await events.close();
+  });
+
+  test("tells a Member taken out of a Space that its membership changed, and ends a disabled User's streams", async ({
+    server,
+  }) => {
+    const alex = await members.setupAdmin(server);
+    const sam = await members.joinUser(server, alex, "sam");
+    let space = await members.openTestSpace(server, alex);
+    const grant = { type: "grant", member: members.memberOf(sam), role: "editor" } as const;
+    space = await members.change(server, space, alex, grant);
+    const events = await openEvents(server, sam.token);
+
+    const removed = await members.change(server, space, alex, { type: "remove", user: sam.id });
+    const event = { space: space.id, latest: removed.number, members: true };
+    expect(parseSpaceEvent(JSON.parse((await events.next()) ?? ""))).toEqual(event);
+    expect((await members.post(server, `/users/${sam.username}/disable`, alex)).status).toBe(200);
+    expect(await events.next()).toBeUndefined();
+  });
+
+  test("tells a Member who leaves, those Undo lets back in, and those a lapsed hold takes from (D4, D6, A11)", async ({
+    server,
+    sql,
+  }) => {
+    const alex = await members.setupAdmin(server, "root");
+    const [sam, kim, bob] = [
+      await members.joinUser(server, alex, "sam"),
+      await members.joinUser(server, alex, "kim"),
+      await members.joinUser(server, alex, "bob"),
+    ];
+    let space = await members.openTestSpace(server, sam);
+    for (const user of [kim, bob]) {
+      space = await members.change(server, space, sam, {
+        type: "grant",
+        member: members.memberOf(user),
+        role: "reader",
+      });
+    }
+    const latest = 3;
+    const event = { space: space.id, latest, members: true };
+    const next = async (events: Awaited<ReturnType<typeof openEvents>>) =>
+      parseSpaceEvent(JSON.parse((await events.next()) ?? ""));
+
+    const bobsEvents = await openEvents(server, bob.token);
+    expect((await members.post(server, `/spaces/${space.id}/leave`, bob)).status).toBe(204);
+    expect(await next(bobsEvents)).toEqual(event);
+    await bobsEvents.close();
+
+    expect((await members.post(server, `/users/${sam.username}/delete`, alex)).status).toBe(200);
+    const kimsEvents = await openEvents(server, kim.token);
+    expect((await members.post(server, `/users/${sam.username}/restore`, alex)).status).toBe(200);
+    expect(await next(kimsEvents)).toEqual(event);
+
+    expect((await members.post(server, `/users/${sam.username}/delete`, alex)).status).toBe(200);
+    expect(await next(kimsEvents)).toEqual(event);
+    server.wait(leaseMs);
+    await sweepExpired(sql, server.now());
+    expect(await next(kimsEvents)).toEqual(event);
+    await kimsEvents.close();
+  });
+
+  test("tells every Member of a deleted Space it is gone, at the number it stopped at (D1, D6)", async ({ server }) => {
+    const alex = await members.setupAdmin(server);
+    const sam = await members.joinUser(server, alex, "sam");
+    const opened = await members.openTestSpace(server, alex);
+    const grant = { type: "grant", member: members.memberOf(sam), role: "reader" } as const;
+    const space = await members.change(server, opened, alex, grant);
+    const events = await openEvents(server, sam.token);
+
+    expect((await server.request(`/spaces/${space.id}`, { method: "DELETE", token: alex.token })).status).toBe(204);
+    const event = { space: space.id, latest: space.number, members: true };
+    expect(parseSpaceEvent(JSON.parse((await events.next()) ?? ""))).toEqual(event);
+    await events.close();
+  });
+
+  test("ends a deleted User's streams and tells the Members left of the Spaces deleting them took (A8, A16)", async ({
+    server,
+  }) => {
+    const alex = await members.setupAdmin(server);
+    const sam = await members.joinUser(server, alex, "sam");
+    const opened = await members.openTestSpace(server, sam);
+    const grant = { type: "grant", member: members.memberOf(alex), role: "editor" } as const;
+    const space = await members.change(server, opened, sam, grant);
+    const [samsEvents, alexsEvents] = [await openEvents(server, sam.token), await openEvents(server, alex.token)];
+
+    expect((await members.post(server, `/users/${sam.username}/delete`, alex)).status).toBe(200);
+    const event = { space: space.id, latest: space.number, members: true };
+    expect(parseSpaceEvent(JSON.parse((await alexsEvents.next()) ?? ""))).toEqual(event);
+    expect(await samsEvents.next()).toBeUndefined();
+    await alexsEvents.close();
   });
 
   test("drains open GET /events streams and exits cleanly on real-process SIGTERM", async ({ cluster }) => {
