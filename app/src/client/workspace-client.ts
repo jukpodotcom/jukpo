@@ -5,16 +5,21 @@ import type {
   AccountCatalog,
   AttachmentSummary,
   FolderSummary,
+  MemberChange,
+  MemberUpdateResult,
   NewAttachment,
   NoteSnapshot,
   NoteSummary,
   PropertyKeySuggestion,
   RecentPage,
   RecentPageFilter,
+  RefusedEdits,
   SearchResult,
+  ShareablePerson,
   SpaceContents,
   SpaceLook,
   SpaceLookChange,
+  SpaceMember,
   SpaceRole,
   SpaceSummary,
   SpaceTask,
@@ -24,6 +29,7 @@ import type {
   WorkspaceEvent,
 } from "../bridge";
 import { normalizeSpaceColor } from "../space-look";
+import { createLeaseGuard } from "./lease";
 import type { AttachmentStore } from "./ports";
 import type { SessionVault } from "./sessions";
 import type {
@@ -44,6 +50,8 @@ export type WorkspaceClientDeps = {
   emitEvent: (event: WorkspaceEvent) => void;
   /** Called before a Space's Attachment files are deleted, so a shell can delete what it derived from them. */
   onSpaceRemoved?: (spaceId: string) => Promise<void> | void;
+  /** The clock the Lease lock reads (D7). */
+  now?: () => number;
 };
 
 /** An Attachment held on this Device, with its decrypted bytes. */
@@ -81,6 +89,8 @@ const maxRecentLimit = 100;
 
 const accountKey = (origin: string, username: string): string => `${origin}\n${username}`;
 
+const lockedMessage = "Unlock this space with your password to open it.";
+
 export function createWorkspaceClient({
   store,
   attachments: files,
@@ -88,8 +98,15 @@ export function createWorkspaceClient({
   sync,
   emitEvent,
   onSpaceRemoved,
+  now = Date.now,
 }: WorkspaceClientDeps): WorkspaceClient {
   const followed = new Map<string, string>();
+  const lease = createLeaseGuard({
+    store,
+    isPassword: (origin, username, password) => vault.isPassword(origin, username, password),
+    activeAccountIds: () => new Set(followed.values()),
+    now,
+  });
   const pendingFollows = new Map<string, Promise<string | undefined>>();
   const generations = new Map<string, number>();
   let closed = false;
@@ -109,33 +126,73 @@ export function createWorkspaceClient({
     return false;
   }
 
-  async function requireSpaceRole(accountId: string, spaceId: string, allowed: readonly SpaceRole[]): Promise<void> {
+  /** Resolves the signed-in Account's hold on a Space it may change in a role in `allowed`, or throws. */
+  async function requireSpaceRole(
+    accountId: string,
+    spaceId: string,
+    allowed: readonly SpaceRole[],
+  ): Promise<AccountSpaceSummary> {
     if (!isActiveAccountId(accountId)) {
       throw new Error("This account is not signed in.");
     }
-    const spaces = await store.spaces.listForAccount(accountId);
+    const match = await store.spaces.getForAccount(accountId, spaceId);
     if (!isActiveAccountId(accountId)) {
       throw new Error("This account is not signed in.");
     }
-    const match = spaces.find((space) => space.id === spaceId);
-    if (match === undefined) {
+    if (match === undefined || match.access === "lost") {
       throw new Error("This account does not have access to that space.");
     }
+    if (await lease.isSpaceLocked(spaceId)) throw new Error(lockedMessage);
+    if (match.access === "held") throw new Error("This space is read-only while its owner's account is deleted.");
+    if (match.refusal !== null) throw new Error("Export or drop your unsaved changes to edit this space again.");
     if (!allowed.includes(match.role)) {
       throw new Error("You don't have permission to make that change in this space.");
     }
+    return match;
   }
 
-  /** Resolves a signed-in Account that can read `spaceId`, or throws. */
+  /** Resolves a signed-in Account that can read `spaceId`, or throws, as for a Space the Lease locked (D7). */
   async function requireSpaceAccess(spaceId: string): Promise<string> {
     for (const accountId of followed.values()) {
-      const spaces = await store.spaces.listForAccount(accountId);
-      if (!isActiveAccountId(accountId)) continue;
-      if (spaces.some((space) => space.id === spaceId)) {
-        return accountId;
-      }
+      const hold = await store.spaces.getForAccount(accountId, spaceId);
+      if (!isActiveAccountId(accountId) || hold === undefined) continue;
+      if (await lease.isSpaceLocked(spaceId)) throw new Error(lockedMessage);
+      return accountId;
     }
     throw new Error("This account does not have access to that space.");
+  }
+
+  function requireSignedIn(accountId: string): void {
+    if (!isActiveAccountId(accountId)) throw new Error("This account is not signed in.");
+  }
+
+  /** Resolves the signed-in Account `accountId` and its hold on the Space, or throws. */
+  async function requireHold(accountId: string, spaceId: string): Promise<AccountSpaceSummary> {
+    if (!isActiveAccountId(accountId)) throw new Error("This account is not signed in.");
+    const hold = await store.spaces.getForAccount(accountId, spaceId);
+    if (hold === undefined) throw new Error("This account does not have access to that space.");
+    return hold;
+  }
+
+  async function toSpaceSummary(row: AccountSpaceSummary): Promise<SpaceSummary> {
+    return {
+      id: row.id,
+      accountId: row.accountId,
+      serverAddress: row.serverOrigin,
+      name: row.name,
+      color: normalizeSpaceColor(row.color),
+      icon: row.icon,
+      role: row.role,
+      folderCount: row.folderCount,
+      noteCount: row.noteCount,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      shared: row.memberCount > 1,
+      locked: await lease.isSpaceLocked(row.id),
+      held: row.access === "held",
+      refusal: row.refusal,
+      hasRefusedEdits: row.refusal !== null || row.refusedErasedCount > 0,
+    };
   }
 
   async function removeSpaceFiles(spaceId: string): Promise<void> {
@@ -269,6 +326,7 @@ export function createWorkspaceClient({
     const accountId = followed.get(key);
     if (accountId !== undefined) {
       sync.stop(accountId);
+      lease.forget(accountId);
       followed.delete(key);
     }
   }
@@ -284,12 +342,9 @@ export function createWorkspaceClient({
           if (accountId === undefined) continue;
           const spaces = await store.spaces.listForAccount(accountId);
           if (followed.get(key) !== accountId) continue;
-          result.push({
-            accountId,
-            account,
-            connection: sync.connectionState(accountId),
-            spaces: spaces.map(toSpaceSummary),
-          });
+          const summaries: SpaceSummary[] = [];
+          for (const space of spaces) summaries.push(await toSpaceSummary(space));
+          result.push({ accountId, account, connection: sync.connectionState(accountId), spaces: summaries });
         }
         return result;
       },
@@ -311,19 +366,9 @@ export function createWorkspaceClient({
         });
         void sync.syncNow(accountId).catch(() => {});
         emitEvent({ kind: "catalog-changed" });
-        return {
-          id: created.id,
-          accountId,
-          serverAddress: created.serverOrigin,
-          name: created.name,
-          color: normalizeSpaceColor(created.color),
-          icon: created.icon,
-          role: "owner",
-          folderCount: 0,
-          noteCount: 0,
-          createdAt: created.createdAt,
-          updatedAt: created.updatedAt,
-        };
+        const hold = await store.spaces.getForAccount(accountId, created.id);
+        if (hold === undefined) throw new Error("This account does not have access to that space.");
+        return toSpaceSummary(hold);
       },
 
       async updateLook(accountId: string, spaceId: string, change: SpaceLookChange): Promise<void> {
@@ -353,6 +398,67 @@ export function createWorkspaceClient({
           folders: folders.map(toFolderSummary),
           notes: notes.map(toNoteSummary),
         };
+      },
+
+      async members(spaceId: string): Promise<SpaceMember[]> {
+        await requireSpaceAccess(spaceId);
+        return store.members.list(spaceId);
+      },
+
+      async people(accountId: string): Promise<ShareablePerson[]> {
+        requireSignedIn(accountId);
+        return sync.listPeople(accountId);
+      },
+
+      async updateMembers(
+        accountId: string,
+        spaceId: string,
+        changes: readonly MemberChange[],
+      ): Promise<MemberUpdateResult> {
+        await requireSpaceRole(accountId, spaceId, ["owner"]);
+        const result = await sync.updateMembers(accountId, spaceId, changes);
+        emitEvent({ kind: "catalog-changed" });
+        emitEvent({ kind: "space-changed", spaceId });
+        return result;
+      },
+
+      async handOver(accountId: string, spaceId: string, toUsername: string): Promise<void> {
+        await requireSpaceRole(accountId, spaceId, ["owner"]);
+        await sync.handOverSpace(accountId, spaceId, toUsername);
+        emitEvent({ kind: "catalog-changed" });
+      },
+
+      async leave(accountId: string, spaceId: string): Promise<void> {
+        const hold = await requireHold(accountId, spaceId);
+        if (hold.role === "owner") throw new Error("Hand this space to another member before leaving it.");
+        await sync.leaveSpace(accountId, spaceId);
+        emitEvent({ kind: "catalog-changed" });
+      },
+
+      async remove(accountId: string, spaceId: string): Promise<void> {
+        const hold = await requireHold(accountId, spaceId);
+        if (hold.role !== "owner") throw new Error("Only the space's owner can delete it.");
+        await sync.deleteSpace(accountId, spaceId);
+        emitEvent({ kind: "catalog-changed" });
+      },
+
+      async unlockOffline(accountId: string, password: string): Promise<boolean> {
+        requireSignedIn(accountId);
+        const unlocked = await lease.unlock(accountId, password);
+        if (unlocked) emitEvent({ kind: "catalog-changed" });
+        return unlocked;
+      },
+
+      async refusedEdits(accountId: string, spaceId: string): Promise<RefusedEdits> {
+        await requireHold(accountId, spaceId);
+        return store.refusedEdits.list(accountId, spaceId);
+      },
+
+      async dropRefusedEdits(accountId: string, spaceId: string, noteId?: string): Promise<void> {
+        await requireHold(accountId, spaceId);
+        await sync.dropRefusedEdits(accountId, spaceId, noteId);
+        emitEvent({ kind: "catalog-changed" });
+        emitEvent({ kind: "space-changed", spaceId });
       },
     },
 
@@ -521,7 +627,15 @@ export function createWorkspaceClient({
         const bounded = Math.min(Math.max(wanted, 1), maxRecentLimit);
         const pages = await store.notes.recentAcrossSpaces([...followed.values()], bounded, filter);
         const activeAccountIds = new Set(followed.values());
-        return pages.filter((page) => activeAccountIds.has(page.accountId));
+        const locked = new Map<string, boolean>();
+        const open: RecentPage[] = [];
+        for (const page of pages) {
+          if (!activeAccountIds.has(page.accountId)) continue;
+          const isLocked = locked.get(page.spaceId) ?? (await lease.isSpaceLocked(page.spaceId));
+          locked.set(page.spaceId, isLocked);
+          if (!isLocked) open.push(page);
+        }
+        return open;
       },
 
       async tasks(spaceId: string): Promise<SpaceTask[]> {
@@ -567,6 +681,7 @@ export function createWorkspaceClient({
       for (const [key, id] of [...followed]) {
         if (id === accountId) stopFollowing(key);
       }
+      lease.forget(accountId);
       await deleteDroppedFiles(await store.accounts.remove(accountId));
       emitEvent({ kind: "catalog-changed" });
     },
@@ -601,22 +716,6 @@ function downloadFailure(result: Exclude<DownloadResult, { ok: true }>): string 
   if (result.refusal === "not-a-member") return "This account does not have access to that space.";
   if (result.status === 404) return "That attachment is not on the Server.";
   return "Couldn't download that attachment. Check your connection and try again.";
-}
-
-function toSpaceSummary(row: AccountSpaceSummary): SpaceSummary {
-  return {
-    id: row.id,
-    accountId: row.accountId,
-    serverAddress: row.serverOrigin,
-    name: row.name,
-    color: normalizeSpaceColor(row.color),
-    icon: row.icon,
-    role: row.role,
-    folderCount: row.folderCount,
-    noteCount: row.noteCount,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-  };
 }
 
 function toFolderSummary(row: StoredFolder): FolderSummary {

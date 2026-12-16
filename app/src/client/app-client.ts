@@ -16,6 +16,8 @@ export type AppClientDeps = {
   onSyncError?: (accountId: string, error: unknown) => void;
   /** Called before a removed Space's Attachment files are deleted, so the shell can drop what it derived. */
   onSpaceRemoved?: (spaceId: string) => Promise<void> | void;
+  /** The clock sync and the Lease lock read (D7); the system clock unless a test sets it. */
+  now?: () => number;
 };
 
 export type AppClient = {
@@ -34,6 +36,7 @@ export async function createAppClient({
   onWorkspaceEvent,
   onSyncError,
   onSpaceRemoved,
+  now = Date.now,
 }: AppClientDeps): Promise<AppClient> {
   const vault = createSessionVault(secrets);
   const store = await openStore(sql);
@@ -44,6 +47,8 @@ export async function createAppClient({
     store,
     attachments,
     fetch,
+    now,
+    onSpaceRemoved,
     onSpaceUpdated: (_accountId, spaceId) => {
       emit({ kind: "space-changed", spaceId });
       emit({ kind: "catalog-changed" });
@@ -57,7 +62,7 @@ export async function createAppClient({
     onError: onSyncError,
   });
   const auth = createAuthClient({ secrets, fetch, vault });
-  const workspace = createWorkspaceClient({ store, attachments, vault, sync, emitEvent: emit, onSpaceRemoved });
+  const workspace = createWorkspaceClient({ store, attachments, vault, sync, emitEvent: emit, onSpaceRemoved, now });
   // Runs before any sync can write files; a failed sweep only leaves orphan files for the next start.
   await workspace.sweepAbandoned().catch(() => undefined);
 
