@@ -287,6 +287,8 @@ const v10Statements: readonly string[] = [
     state blob not null,
     primary key (space_id, note_id)
   ) strict`,
+
+  `create index if not exists outbox_space_doc_seq_idx on outbox (space_id, document, seq)`,
 ];
 
 const migrations: readonly (readonly string[])[] = [

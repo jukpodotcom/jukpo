@@ -294,6 +294,16 @@ export function createRefusedEditsStore(driver: SqlDriver): RefusedEditsStore {
   };
 }
 
+/**
+ * Snapshots remaining Accounts' pending Pages, marks a pending revert when other outbox rows remain, and empties the
+ * shared Space copy inside an active transaction when `accountId`'s unsent edits are being dropped.
+ */
+export async function prepareSharedRevertTx(tx: SqlConnection, accountId: string, spaceId: string): Promise<void> {
+  await snapshotPendingNotesTx(tx, spaceId, accountId);
+  await markPendingRevertIfOtherOutboxTx(tx, spaceId, accountId);
+  await resetSpaceCopyTx(tx, spaceId);
+}
+
 async function snapshotPendingNotesTx(tx: SqlConnection, spaceId: string, excludeAccountId?: string): Promise<void> {
   await tx.execute(
     `insert or ignore into revert_fallbacks (space_id, note_id, title, state)

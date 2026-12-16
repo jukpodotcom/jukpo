@@ -1,7 +1,7 @@
 // Shared decomposed sync engine coordinating /events, debounced outbox pushing, paginated pulling, checkpoints,
 // bootstrap, permanent erasure, membership changes and losses, refused edits, and the separate Attachment file lane.
 import type { RefusalCode, SpaceEvent, SpacesAnswer } from "@jukpo/core";
-import { emptyNoteState, hasUnappliedDependencies } from "@jukpo/core/note-doc";
+import { emptyNoteState, hasUnappliedDependencies, mergeDocumentUpdates, NoteDoc } from "@jukpo/core/note-doc";
 import { nameDocument, recordToWire, sealRecord, treeDocument } from "@jukpo/core/record";
 import { emptyNameAndLook } from "@jukpo/core/space-name";
 import { emptyTreeState } from "@jukpo/core/space-tree";
@@ -405,7 +405,7 @@ export function createSyncEngine({
   async function flushBeforeLeaving(account: SyncAccountContext, spaceId: string): Promise<void> {
     const pushed = await pusher.flush(account, spaceId);
     if (!pushed.ok && pushed.refusal !== "read-only" && pushed.refusal !== "not-a-member") {
-      throw new Error(refusalMessage(pushed));
+      throw new Error(pushed.waiting ? waitingOtherAccountMessage : refusalMessage(pushed));
     }
     const uploaded = await fileLane.flushUploads(account, spaceId);
     if (!uploaded.ok && uploaded.refusal !== "read-only" && uploaded.refusal !== "not-a-member") {
@@ -443,7 +443,10 @@ export function createSyncEngine({
     return { result, resolvedRevert: true };
   }
 
-  /** Reapplies remaining Accounts' pending edits locally while offline so their offline-created Pages stay visible. */
+  /**
+   * Applies remaining Accounts' pending edits locally while offline so edits with no missing dependencies stay visible
+   * until the next online pull finishes reverting the Space cleanly.
+   */
   async function reapplyPendingOffline(spaceId: string): Promise<void> {
     for (const item of await store.outbox.listAllPending(spaceId)) {
       const account = await store.accounts.get(item.accountId);
@@ -473,6 +476,7 @@ export function createSyncEngine({
     spaceId: string,
     fallbacks: ReadonlyMap<string, ErasedNoteFallback>,
   ): Promise<void> {
+    const latestFallbacks = new Map(fallbacks);
     for (const item of await store.outbox.listAllPending(spaceId)) {
       const account = await store.accounts.get(item.accountId);
       if (item.document === nameDocument) {
@@ -492,8 +496,16 @@ export function createSyncEngine({
       } else {
         const current = await store.spaces.readDocumentState(spaceId, item.document);
         if (hasUnappliedDependencies(current?.state ?? emptyNoteState, item.content)) {
-          const fallback = fallbacks.get(item.document) ?? { title: "", state: current?.state ?? emptyNoteState };
-          await store.refusedEdits.keepRevertedEdit(item.accountId, spaceId, item.document, item.id, fallback, now());
+          const base = latestFallbacks.get(item.document)?.state ?? current?.state ?? emptyNoteState;
+          const doc = new NoteDoc(mergeDocumentUpdates([base, item.content]));
+          let snapshot: ErasedNoteFallback;
+          try {
+            snapshot = { title: doc.title, state: doc.state };
+          } finally {
+            doc.destroy();
+          }
+          latestFallbacks.set(item.document, snapshot);
+          await store.refusedEdits.keepRevertedEdit(item.accountId, spaceId, item.document, item.id, snapshot, now());
           continue;
         }
         await store.notes.applyRemoteNoteUpdate(
@@ -624,9 +636,10 @@ export function createSyncEngine({
         if (!flushed.ok) {
           return {
             ok: false,
-            reason: flushed.status === 0 ? "offline" : "refused",
-            message:
-              flushed.refusal === "read-only"
+            reason: flushed.waiting ? "refused" : flushed.status === 0 ? "offline" : "refused",
+            message: flushed.waiting
+              ? waitingOtherAccountMessage
+              : flushed.refusal === "read-only"
                 ? "You don't have permission to erase in this space."
                 : "Connect to the server to erase permanently.",
           };
@@ -889,6 +902,7 @@ const offlineMessage = "Connect to the server to change who is in this space.";
 const noAccessMessage = "This account does not have access to that space.";
 const notOwnerMessage = "Only the space's owner can do that.";
 const ownerLeaveMessage = "Hand this space to another member before leaving it.";
+const waitingOtherAccountMessage = "Finish or drop another account's pending edits on this device first.";
 
 function refusalMessage({ refusal }: { refusal?: RefusalCode }): string {
   switch (refusal) {

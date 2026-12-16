@@ -14,7 +14,8 @@ export const PUSH_DEBOUNCE_MS = 250;
 const maxKeyRetries = 3;
 
 export type PushResult =
-  { ok: true; pushed: number; checkpointsSent: number } | { ok: false; refusal?: RefusalCode; status: number };
+  | { ok: true; pushed: number; checkpointsSent: number }
+  | { ok: false; refusal?: RefusalCode; status: number; waiting?: true };
 
 export type OutboxPusher = {
   schedule(account: SyncAccountContext, spaceId: string): void;
@@ -169,7 +170,12 @@ async function drainOutbox(
 
   for (;;) {
     const pending = await store.outbox.listSendable(account.accountId, spaceId);
-    if (pending.length === 0) return { ok: true, pushed: totalPushed, checkpointsSent: totalCheckpoints };
+    if (pending.length === 0) {
+      if ((await store.outbox.countPending(account.accountId, spaceId)) > 0) {
+        return { ok: false, status: 0, waiting: true };
+      }
+      return { ok: true, pushed: totalPushed, checkpointsSent: totalCheckpoints };
+    }
 
     const keyState = await loadSpaceKeys(store, account, spaceId);
     if (!keyState) return { ok: false, status: 409 };

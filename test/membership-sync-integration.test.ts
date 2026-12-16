@@ -1010,10 +1010,12 @@ describe("membership sync against a real Server", () => {
       await laptop.bridge.spaces.updateMembers(alexId, teamId, [{ kind: "role", username: "sam", role: "reader" }]);
       shared.setOffline(false);
 
-      // Even if Kim flushes before Sam's refusal lands, Kim's dependent edits stay held back.
-      expect(await shared.sync.flushSpace(kimId, teamId)).toEqual({ ok: true, pushed: 0, checkpointsSent: 0 });
+      // Even if Kim flushes before Sam's refusal lands, Kim's dependent edits stay held back and leaving rejects.
+      expect(await shared.sync.flushSpace(kimId, teamId)).toEqual({ ok: false, status: 0, waiting: true });
+      await expect(shared.bridge.spaces.leave(kimId, teamId)).rejects.toThrow("another account's pending edits");
       await shared.sync.flushSpace(samId, teamId);
       await waitFor(async () => (await spaceOn(shared, "sam", teamId))?.refusal === "read-only");
+      await expect(shared.bridge.spaces.leave(kimId, teamId)).rejects.toThrow("another account's pending edits");
 
       await shared.bridge.spaces.dropRefusedEdits(samId, teamId);
       expect(await titleOn(shared, teamId, note.id)).toBe("Draft");
@@ -1033,13 +1035,17 @@ describe("membership sync against a real Server", () => {
       });
       expect(await spaceOn(shared, "kim", teamId)).toMatchObject({ hasRefusedEdits: false });
 
-      // M3 (offline drop): Sam drops refused edits while offline; once back online, Kim's first clean pull catches
-      // dependent edits into `reverted` while syncing Kim's independent offline Page cleanly to the Server.
+      // M3 (offline drop + continued offline typing): Sam drops refused edits while offline, Kim keeps editing the
+      // Page offline, and once back online Kim's first clean pull preserves the latest post-drop edit in `reverted`
+      // while syncing Kim's independent offline Page cleanly to the Server.
       await laptop.bridge.spaces.updateMembers(alexId, teamId, [{ kind: "role", username: "sam", role: "editor" }]);
       await waitFor(async () => (await spaceOn(shared, "sam", teamId))?.role === "editor");
       shared.setOffline(["sam", "kim"]);
       await retitle(shared, "sam", teamId, note.id, "Draft Offline Sam");
       await retitle(shared, "kim", teamId, note.id, "Draft Offline Sam + Kim");
+      const openKimNote = await shared.bridge.notes.load(teamId, note.id);
+      if (openKimNote === undefined) throw new Error("Expected open note for Kim");
+      const openKimDoc = new NoteDoc(openKimNote.state);
       const kimSolo = await shared.bridge.notes.create(kimId, teamId, null, "Kim Solo Page");
       await laptop.bridge.spaces.updateMembers(alexId, teamId, [{ kind: "role", username: "sam", role: "reader" }]);
       shared.setOffline(["kim"]);
@@ -1049,6 +1055,15 @@ describe("membership sync against a real Server", () => {
       shared.setOffline(true);
       await shared.bridge.spaces.dropRefusedEdits(samId, teamId);
       expect(await titleOn(shared, teamId, kimSolo.id)).toBe("Kim Solo Page");
+      // Kim keeps typing in her open editor while still offline after Sam's drop (merged into her outbox row).
+      let extraDelta: Uint8Array | undefined;
+      openKimDoc.onEdit((u) => {
+        extraDelta = u;
+      });
+      openKimDoc.title = "Draft Offline Sam + Kim (Edited Again)";
+      openKimDoc.destroy();
+      if (extraDelta === undefined) throw new Error("Expected post-drop delta");
+      await shared.bridge.notes.saveUpdate(kimId, teamId, note.id, extraDelta);
 
       shared.setOffline(false);
       await shared.sync.syncNow(kimId);
@@ -1056,7 +1071,7 @@ describe("membership sync against a real Server", () => {
       expect(await titleOn(laptop, teamId, note.id)).toBe("Draft");
       const kimOfflineRefused = await shared.bridge.spaces.refusedEdits(kimId, teamId);
       expect(kimOfflineRefused.notes.map(({ noteId, title, reason }) => ({ noteId, title, reason }))).toEqual([
-        { noteId: note.id, title: "Draft Offline Sam + Kim", reason: "reverted" },
+        { noteId: note.id, title: "Draft Offline Sam + Kim (Edited Again)", reason: "reverted" },
       ]);
       await shared.bridge.spaces.dropRefusedEdits(kimId, teamId, note.id);
 
