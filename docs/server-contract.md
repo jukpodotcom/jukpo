@@ -34,6 +34,7 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **E7** The Server stores each User's 32-byte X25519 encryption and Ed25519 signing public keys.
 - **E8** The author of every record signs it, and the Server verifies and stores the signature with the record.
 - **E10** The App and the Server share one record and membership format in `core/`. The Server stores and relays each record verbatim.
+- **E11** Each Device pins a User's public keys by User ID the first time it sees them and refuses different keys for that ID. A User's keys never change across Password changes, resets, or Undo (`U15`, `A11`), and a username taken again after a Lease gets a new User ID (`A14`). When the Owner's Device rotates a Space key, it removes any Member whose keys it does not know.
 - **E12** The signed header of every record names its Space, document (`tree`, `name`, or a Page UUID), record ID, key number, author, and the last Space record number the Device had read (`read`). The Server refuses fresh records with `read >= number`.
 
 ## Users and sessions
@@ -61,6 +62,7 @@ Rules are added to this contract in the slice that implements and tests them, so
 ## Admins and deletion leases
 
 - **A1** Only Admins can rename the Server (`POST /server/name`), create and revoke Invites, and make, remove, disable, enable, delete, and restore Users (`POST /users/{username}/{change}`). Anyone else is refused with `not-admin`. Each change answers with `GET /people`'s view.
+- **A2** No Admin can read another User's Pages or reset their Password.
 - **A3** The Server refuses an Admin's change to their own User with `own-user`.
 - **A4** Changes to Users and to the Server's name take turns under a lock on the server row and read the acting Admin after taking it, so the Server always keeps at least one enabled Admin.
 - **A5** A disabled User is omitted from non-Admins' `GET /people` and cannot be granted (`M7`). They stay a Member and Owner of their Spaces, which keep working for other Members.
@@ -99,14 +101,19 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **M7** An Owner can grant only Users the Server has, neither deleted nor disabled, under the username and public keys it holds for them; the Server refuses any other grant with `unknown-user`. It refuses role changes and hand-overs naming someone it no longer lets in with `outdated`.
 - **M8** The Server checks each entry against the Space's stored membership head with the shared rules in `core/` (signature, signer, hash chain, keys), numbers it in the Space log (`N15`), and refuses an entry that does not follow the head with `outdated` and any other invalid entry with `bad-request`.
 - **M9** `POST /spaces/{id}/membership` takes a batch of entries, numbered all or none. An entry the log already holds answers with its number, so a Device can resend a batch safely.
-- **M13** Removing any Member, including an outgoing Owner, rotates the Space key (`N12`). When a Member leaves or is deleted, the Server lets them in no more at once, and the Owner's Device writes their removal and the new key later.
-- **M14** The Server refuses writes from removed Users and stops serving them the Space's records (`not-a-member`).
+- **M10** Folders live inside a Space's encrypted tree, so they have no Members, keys, or access of their own; sharing and permissions apply to a whole Space.
+- **M11** Every Member, including Readers, sees the Space's member list with roles and current Display names: their Device replays the membership log for the roles and reads Display names from `GET /people` (`U21`).
+- **M12** Membership additions, role changes, and removals reach affected Devices without a reload, through the Space event with `members: true` (`N18`, `D6`).
+- **M13** Removing any Member, including an outgoing Owner, rotates the Space key (`N12`). When a Member leaves or is deleted, the Server lets them in no more at once, and the Owner's Device writes their removal and the new key on its next sync, as it does when the log owes a rotation (`rekeyOwed`).
+- **M14** The Server refuses writes from removed Users and stops serving them the Space's records (`not-a-member`). Their Devices delete the Space on the next sync, after offering to export refused edits (`N13`).
 - **M15** Any non-Owner Member can leave a Space (`POST /spaces/{id}/leave`). Only the Owner can grant them again.
 - **M16** An Owner leaves only by handing the Space to a current Member in one signed entry, which takes the old Owner out.
 - **M17** Only the Owner's own hand-over (`M16`) passes a Space on; deleting the Owner passes it to nobody (`D4`).
 - **M18** A Space whose only Member is its Owner cannot be left, only deleted. The Server refuses an Owner's leave request with `bad-request`.
-- **M20** When an Account has no writable Space, its Device creates a Personal Space. Two Devices of one User converge on the same Personal Space (`M21`).
+- **M19** A Space's Look travels encrypted with its name and is withheld from former Members.
+- **M20** When an Account has no writable Space, its Device creates a Personal Space. Two Devices of one User converge on the same Personal Space (`M21`). A Device opens none while the User's Space is held for them (`D4`), so Undo finds it again.
 - **M21** `POST /personal` locks the User row (`FOR UPDATE`), keeps the sent Space and initial records (which must include `name`) only if the User has no writable Space (`owner` or `editor`), and otherwise discards the request and returns the oldest existing writable Space.
+- **M22** When a grant fails because the target User was deleted (`M7`), the App refreshes the member list, reports the missing User, and saves the remaining changes.
 - **M23** A Space the Server lets anyone into always lets its Owner in, so no Space is ever left without one.
 - **N1** Spaces sync whole via `GET /spaces/{id}/records?after={n}` in a repeatable-read snapshot, returning membership entries after `after` and up to 500 records or 4 MB of sealed payload per page (always returning at least one record so large records make progress).
 - **N2** The Server orders each Space's encrypted changes and relays them to Members' Devices.
@@ -115,7 +122,8 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **N6** The Server keeps each Space's history and is the authority for record order.
 - **N8** Permanent erasure (`POST /spaces/{id}/erase`) takes `{ read, tree, notes, attachments }`. Only the Owner and Editors can erase (`read-only`, `not-a-member`). Under the Space row lock, the Server requires `tree` to be a signed `tree` record at the Space's current key (`old-key`) with `tree.read === read` and `read === latest` (refusing `read < latest` with `outdated` and `read > latest` with `bad-request`), numbers `tree`, records each Page ID in `erased_notes`, deletes all `records` for those Pages and all `attachment` records (and stored bytes) for the listed unreferenced Attachments, and announces the Space update. Resending an already-numbered `tree` record with matching ID and signature returns its original number idempotently (`N16`). An Attachment uploaded by another Device after the erase and referenced only by an already-erased Page stays on the Server (F6 does not remove committed Attachments).
 - **N10** Once a Page ID is recorded in `erased_notes`, the Server refuses any fresh record for that Page on `POST /spaces/{id}/records` with `erased` (`410`).
-- **N12** The Server refuses fresh records encrypted under a Space key other than the Space's current key with `old-key`.
+- **N12** The Server refuses fresh records encrypted under a Space key other than the Space's current key with `old-key`. Devices keep unsent outbox entries unencrypted and re-encrypt them under the new key on retry, so a key rotation loses no offline edits from remaining Members.
+- **N13** When the Server refuses offline edits because the User became a Reader (`N5`), lost the Space (`M14`), or edited an erased Page (`N10`), with `read-only`, `not-a-member`, or `erased`, the App lists the unsaved Pages and offers to export them. It then drops the refused edits and reverts to the Server's state, keeping unsent local Versions so they upload if write access returns.
 - **N14** Devices generate random UUID v4 IDs for Spaces, Pages, and records. Record IDs are globally unique across Spaces and kinds.
 - **N15** The Server numbers each Space's membership entries and records in one sequence `1`, `2`, `3`, and so on without gaps under a lock on the Space row (`FOR UPDATE OF spaces`), and serves pages in order after `after`.
 - **N16** Resending an already-numbered record ID returns its original number idempotently (even after a key rotation).
@@ -129,7 +137,8 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **D3** A deleted Space's ID is never reused (`N14`); opening it again is refused with `not-a-member`.
 - **D4** When an Admin deletes an Owner, the Server holds each Space they own: everyone in it, the Owner included, loses it as `owner-deleted` (`A13`). Undo within the Lease lets them back in (`A11`); otherwise the Space is deleted when the Lease ends, and its Members' reason becomes `deleted`. A Member deleted while it was held loses it as `removed` instead, so no Undo lets them back (`A12`).
 - **D5** The Server refuses leave or delete requests for a Space already deleted with `not-a-member`.
-- **D6** `GET /spaces` lists every Space the User lost and why: `removed`, `left`, `handed-over`, `deleted`, or `owner-deleted`. Each loss also reaches their connected Devices as a Space event with `members: true`, except a deleted User's, whose streams end (`A16`).
+- **D6** `GET /spaces` lists every Space the User lost and why: `removed`, `left`, `handed-over`, `deleted`, or `owner-deleted`. Each loss also reaches their connected Devices as a Space event with `members: true`, except a deleted User's, whose streams end (`A16`). A Device removes a Space lost as `removed`, `left`, `handed-over`, or `deleted` (`M14`), and keeps one lost as `owner-deleted` read-only until Undo lets its User back in or the loss becomes `deleted`.
+- **D7** A Device that has not synced for one Lease, counted from its last `GET /spaces`, locks every shared Space behind a local Password check that needs no Server. Personal Spaces, whose only Member is their Owner, never lock. Each sync resets the Lease, and Devices delete a Space only when a sync confirms its loss (`D6`). A Space shared by two Accounts on one Device stays open while either Account is synced or unlocked. A deleted User's Device still receives their `GET /spaces` list (`A10`), so their held Spaces do not lock while it syncs.
 
 ## Attachments
 
@@ -142,5 +151,4 @@ Rules are added to this contract in the slice that implements and tests them, so
 
 ## Planned sections by slice
 
-- **Slice 4.** App membership sync and refused edits (`M10` to `M12`, `M19`, `M22`, `D7`, `N13`), and `A2`.
 - **Slice 5.** Version history (`N9`, `N11`) and backups and restore (`S13`, `S14`).

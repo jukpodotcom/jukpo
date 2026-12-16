@@ -1,6 +1,8 @@
 // Wire protocol version, strict boundary parsers, and Server HTTP contracts.
+import { decodeBase64 } from "./bytes";
 import type { NumberedWireMembershipEntry } from "./membership";
 import type { WirePageItem } from "./record";
+import { parseEncryptionKey, parseSigningKey } from "./user-keys";
 
 export const PROTOCOL_VERSION = 1;
 export const PROTOCOL_HEADER = "Jukpo-Protocol";
@@ -133,7 +135,7 @@ export type SpacesAnswer = {
   deletedUntil: string | null;
 };
 
-/** A User as share pickers and Admins see them, with the public keys a grant names them by (U21, M7). */
+/** A User as share pickers and Admins see them, with the base64 public keys a grant names them by (U21, M7). */
 export type PersonOnServer = PersonAnswer & {
   id: string;
   role: "admin" | "user";
@@ -328,7 +330,9 @@ export function parsePeopleAnswer(json: unknown): PeopleAnswer | undefined {
     );
     if (!isUuid(id) || typeof username !== "string" || typeof displayName !== "string") return undefined;
     if ((role !== "admin" && role !== "user") || typeof disabled !== "boolean") return undefined;
-    if (typeof signingKey !== "string" || typeof encryptionKey !== "string") return undefined;
+    if (!isPublicKeyText(signingKey, parseSigningKey) || !isPublicKeyText(encryptionKey, parseEncryptionKey)) {
+      return undefined;
+    }
     users.push({ id, username, displayName, role, disabled, signingKey, encryptionKey });
   }
   const deleted: (PersonAnswer & { until: string })[] = [];
@@ -337,6 +341,11 @@ export function parsePeopleAnswer(json: unknown): PeopleAnswer | undefined {
     deleted.push({ username: item.username, displayName: item.displayName, until: item.until });
   }
   return { state: "user", serverName, users, deleted };
+}
+
+function isPublicKeyText(value: unknown, parse: (bytes: Uint8Array) => Uint8Array | undefined): value is string {
+  const bytes = typeof value === "string" ? decodeBase64(value) : undefined;
+  return bytes !== undefined && parse(bytes) !== undefined;
 }
 
 export function parseMembershipAnswer(json: unknown): MembershipAnswer | undefined {
