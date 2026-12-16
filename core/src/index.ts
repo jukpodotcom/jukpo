@@ -82,6 +82,7 @@ export {
   type LostSpace,
   type MembershipAnswer,
   type NewUserBody,
+  type OpenInvite,
   type PageAnswer,
   type ParsedPersonKeys,
   type PasswordBody,

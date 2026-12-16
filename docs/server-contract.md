@@ -87,6 +87,7 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **I5** An Invite state is `open`, `expired`, `used`, or `revoked`. Used and revoked Invites remain stored so lookups explain why they failed.
 - **I6** Invite lookup returns the inviter's Display name alongside `expired`, `used`, or `revoked`.
 - **I7** `POST /join` with an open Invite and a free username creates the User and marks the Invite `used` in one transaction (`FOR UPDATE OF invites`).
+- **I8** `GET /people` lists each Admin the open Invites they can still hand out, oldest first, with the token, expiry, and the creator's current Display name. Non-Admins see none, and `admin-invite` links (`S10`) are never listed.
 - **I9** An Invite works only while its creator remains an enabled, non-deleted Admin. Otherwise lookups return `revoked` and joins fail with `closed-invite`.
 - **I10** Invite lookups and joins are rate-limited per client network address under `U23`.
 

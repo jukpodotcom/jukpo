@@ -144,13 +144,23 @@ export type PersonOnServer = PersonAnswer & {
   encryptionKey: string;
 };
 
+/** An Invite an Admin can still hand out, with whoever made it (I8). */
+export type OpenInvite = { token: string; expiresAt: string; createdBy: PersonAnswer };
+
 /**
  * GET /people and every change answered with it. A deleted User learns only until when an Admin can undo it (A10);
- * anyone else gets the Users not deleted (only Admins see disabled ones), and Admins also the deleted ones (A15).
+ * anyone else gets the Users not deleted (only Admins see disabled ones), and Admins also the deleted ones (A15) and
+ * the open Invites (I8).
  */
 export type PeopleAnswer =
   | { state: "deleted"; until: string }
-  | { state: "user"; serverName: string; users: PersonOnServer[]; deleted: (PersonAnswer & { until: string })[] };
+  | {
+      state: "user";
+      serverName: string;
+      users: PersonOnServer[];
+      deleted: (PersonAnswer & { until: string })[];
+      invites: OpenInvite[];
+    };
 
 export type MembershipAnswer = { numbers: number[] };
 export type PersonalAnswer = { space: string };
@@ -315,12 +325,13 @@ function parseLostSpaces(json: unknown): LostSpace[] | undefined {
 export function parsePeopleAnswer(json: unknown): PeopleAnswer | undefined {
   if (hasExactStrings(json, ["state", "until"]) && json.state === "deleted")
     return { state: "deleted", until: json.until };
-  if (!hasExactKeys(json, ["state", "serverName", "users", "deleted"])) return undefined;
+  if (!hasExactKeys(json, ["state", "serverName", "users", "deleted", "invites"])) return undefined;
   const serverName: unknown = Reflect.get(json, "serverName");
   const usersRaw: unknown = Reflect.get(json, "users");
   const deletedRaw: unknown = Reflect.get(json, "deleted");
+  const invites = parseOpenInvites(Reflect.get(json, "invites"));
   if (Reflect.get(json, "state") !== "user" || typeof serverName !== "string") return undefined;
-  if (!Array.isArray(usersRaw) || !Array.isArray(deletedRaw)) return undefined;
+  if (!Array.isArray(usersRaw) || !Array.isArray(deletedRaw) || invites === undefined) return undefined;
   const users: PersonOnServer[] = [];
   const personFields = ["id", "username", "displayName", "role", "disabled", "signingKey", "encryptionKey"];
   for (const item of usersRaw) {
@@ -339,7 +350,22 @@ export function parsePeopleAnswer(json: unknown): PeopleAnswer | undefined {
     if (!hasExactStrings(item, ["username", "displayName", "until"])) return undefined;
     deleted.push({ username: item.username, displayName: item.displayName, until: item.until });
   }
-  return { state: "user", serverName, users, deleted };
+  return { state: "user", serverName, users, deleted, invites };
+}
+
+function parseOpenInvites(json: unknown): OpenInvite[] | undefined {
+  if (!Array.isArray(json)) return undefined;
+  const invites: OpenInvite[] = [];
+  for (const item of json) {
+    if (!hasExactKeys(item, ["token", "expiresAt", "createdBy"])) return undefined;
+    const token: unknown = Reflect.get(item, "token");
+    const expiresAt: unknown = Reflect.get(item, "expiresAt");
+    const createdBy: unknown = Reflect.get(item, "createdBy");
+    if (typeof token !== "string" || !isInviteToken(token) || typeof expiresAt !== "string") return undefined;
+    if (!hasExactStrings(createdBy, ["username", "displayName"])) return undefined;
+    invites.push({ token, expiresAt, createdBy: { username: createdBy.username, displayName: createdBy.displayName } });
+  }
+  return invites;
 }
 
 export type ParsedPersonKeys = {
