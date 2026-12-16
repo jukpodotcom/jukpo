@@ -13,6 +13,15 @@ import {
   share,
   spaceOption,
 } from "./members";
+import {
+  createSpaceWithPage,
+  joinOnPhone,
+  openPageOnPhone,
+  openPhone,
+  setRoleOnPhone,
+  shareOnPhone,
+  spaceOptionOnPhone,
+} from "./mobile-members";
 import { startMobileBundleServer } from "./mobile-server";
 import { test, type RunningServer } from "./real-server";
 import { confirmRecoveryKey } from "./recovery";
@@ -785,6 +794,90 @@ test.describe("Auth screenshots", () => {
           expect(errors).toEqual([]);
         } finally {
           await context.close();
+        }
+      } finally {
+        await browser.close();
+      }
+    } finally {
+      await bundle.stop();
+    }
+  });
+
+  test("captures Mobile sharing, members, refused edits, and the Lease lock in light and dark mode", async ({
+    startServer,
+  }) => {
+    test.setTimeout(180_000);
+    const server = await startServer();
+    const dir = path.join(outDir, "mobile", "sharing");
+    const admin = await setUpServerAdmin(server, "Field Notes");
+    const bundle = await startMobileBundleServer();
+    try {
+      const browser = await chromium.launch();
+      try {
+        const owner = await openPhone(browser, bundle.origin);
+        const member = await openPhone(browser, bundle.origin);
+        try {
+          const ada = { username: "ada", displayName: "Ada Lovelace", password: "field-pass-123" };
+          const sam = { username: "sam", displayName: "Sam Rivera", password: "field-pass-456" };
+          await joinOnPhone(owner.page, await admin.invite(), ada);
+          await joinOnPhone(member.page, await admin.invite(), sam);
+          await admin.join("lin", "Lin Okafor");
+
+          await createSpaceWithPage(
+            owner.page,
+            "Fieldwork",
+            "Ridge survey",
+            "North ridge cairn measured at 1,840m in clear light.",
+          );
+          await shareOnPhone(owner.page, "sam", "editor");
+
+          await spaceOptionOnPhone(owner.page, "Share…");
+          const shareDialog = owner.page.getByRole("dialog", { name: "Share space" });
+          await shareDialog.getByLabel("Person to add").selectOption("lin");
+          await shareDialog.getByLabel("Role for new member").selectOption("reader");
+          await captureThemes(owner.page, dir, "01-share-space");
+          await shareDialog.getByRole("button", { name: "Done" }).click();
+
+          await openPageOnPhone(member.page, "Fieldwork", "Ridge survey");
+          await member.page.getByRole("button", { name: "Back to Fieldwork" }).click();
+          await spaceOptionOnPhone(member.page, "Members…");
+          await expect(member.page.getByRole("dialog", { name: "Members" }).getByText("@ada")).toBeVisible();
+          await captureThemes(member.page, dir, "02-members");
+          await member.page.getByRole("dialog", { name: "Members" }).getByRole("button", { name: "Done" }).click();
+
+          await member.page.getByRole("button", { name: "Ridge survey", exact: true }).click();
+          await member.page.context().setOffline(true);
+          await member.page.getByLabel("Page title").fill("Ridge survey, revised");
+          await setRoleOnPhone(owner.page, "Sam Rivera", "reader");
+          await member.page.context().setOffline(false);
+          await expect(member.page.getByText("You're a reader here now")).toBeVisible({ timeout: 60_000 });
+          await expect(member.page.getByText(/^Offline/)).toBeHidden({ timeout: 60_000 });
+          await captureThemes(member.page, dir, "03-refused-banner");
+
+          await member.page.getByRole("button", { name: "Review unsaved changes" }).click();
+          const refused = member.page.getByRole("dialog", { name: "Unsaved changes" });
+          await refused.getByRole("button", { name: /^Preview / }).click();
+          await expect(refused.getByLabel(/^Markdown preview of /)).toBeVisible();
+          await captureThemes(member.page, dir, "04-refused-edits");
+          await member.page.keyboard.press("Escape");
+
+          await server.stop();
+          const leaseAndADayMs = 8 * 24 * 60 * 60 * 1000;
+          await member.page.clock.install({ time: Date.now() + leaseAndADayMs });
+          await member.page.reload();
+          await member.page.getByRole("button", { name: /^Fieldwork/ }).click();
+          await expect(member.page.getByRole("heading", { name: "Fieldwork is locked" })).toBeVisible();
+          await captureThemes(member.page, dir, "05-unlock-spaces");
+
+          await member.page.getByLabel("Password").fill("not-the-password");
+          await member.page.getByRole("button", { name: "Unlock" }).click();
+          await expect(member.page.getByRole("alert")).toBeVisible();
+          await captureThemes(member.page, dir, "06-unlock-wrong-password");
+
+          expect(owner.errors).toEqual([]);
+          expect(member.errors).toEqual([]);
+        } finally {
+          await Promise.all([owner.context.close(), member.context.close()]);
         }
       } finally {
         await browser.close();

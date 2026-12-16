@@ -137,4 +137,12 @@
     outline: none;
     border-color: var(--accent);
   }
+
+  /* Touch sizes match the theme's inputs; 16px text keeps iOS from zooming in on focus. */
+  @media (max-width: 520px), (pointer: coarse) {
+    select {
+      height: 44px;
+      font-size: 16px;
+    }
+  }
 </style>

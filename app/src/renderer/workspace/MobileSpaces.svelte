@@ -5,11 +5,13 @@
   import { catalogOrder } from "../catalog-order.svelte";
   import { describeConnection } from "../format";
   import type { OpenNotes } from "../open-notes";
+  import { spaceBadgeFor } from "../space-access";
   import { createTouchDrag } from "../touch-drag.svelte";
   import { contentsSummary } from "../tree";
   import Icon from "./Icon.svelte";
   import MobileBar from "./MobileBar.svelte";
   import RecentPagesSection from "./RecentPagesSection.svelte";
+  import { hasSpaceActions } from "./space-actions";
   import SpaceTile from "./SpaceTile.svelte";
 
   let {
@@ -202,6 +204,7 @@
       {:else}
         <ul class="list">
           {#each entry.spaces as space (space.id)}
+            {@const badge = spaceBadgeFor(space)}
             <li
               class="row"
               class:dragging={drag.active?.payload.kind === "space" && drag.active.payload.space.id === space.id}
@@ -229,9 +232,15 @@
                   <span class="name">{space.name}</span>
                   <span class="meta">{contentsSummary(space.noteCount, space.folderCount)}</span>
                 </span>
+                {#if badge !== undefined}
+                  <span class="state-chip" class:attention={badge.kind === "unsaved"}>
+                    {#if badge.kind !== "read-only"}<Icon name={badge.kind === "locked" ? "lock" : "warning"} />{/if}
+                    {badge.label}
+                  </span>
+                {/if}
                 <span class="chevron"><Icon name="chevron" /></span>
               </button>
-              {#if space.role === "owner"}
+              {#if hasSpaceActions(space)}
                 <button
                   type="button"
                   class="options"
@@ -459,6 +468,29 @@
 
   .chevron {
     color: var(--tx-4);
+  }
+
+  .state-chip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--tx-3);
+    background: var(--bg-3);
+    border-radius: 6px;
+  }
+
+  .state-chip :global(svg) {
+    width: 13px;
+    height: 13px;
+  }
+
+  .state-chip.attention {
+    color: var(--clay-text);
+    background: var(--clay-tint);
   }
 
   .options {

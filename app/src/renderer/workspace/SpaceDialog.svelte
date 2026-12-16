@@ -1,6 +1,6 @@
 <!--
   Modal frame for a Space's dialogs: hides the backdrop, Escape, Tab trapping, and returning focus to whatever opened
-  it, however it closes. The element marked `data-autofocus` takes focus first.
+  it, however it closes, and fills a phone's screen. The element marked `data-autofocus` takes focus first.
 -->
 <script lang="ts">
   import { onMount, type Snippet } from "svelte";
@@ -83,7 +83,7 @@
   <div
     bind:this={dialogEl}
     class="dialog"
-    style:width="min({width}px, 100% - 32px)"
+    style:--dialog-width="{width}px"
     role="dialog"
     aria-modal="true"
     aria-label={title}
@@ -121,6 +121,7 @@
   .dialog {
     display: flex;
     flex-direction: column;
+    width: min(var(--dialog-width), 100% - 32px);
     max-height: calc(100dvh - 48px);
     overflow: hidden;
     background: var(--bg-2);
@@ -199,5 +200,64 @@
     padding: 10px 16px 14px;
     border-top: 1px solid var(--bg-3);
     flex: none;
+  }
+
+  /* A phone shows the dialog as a full screen above the keyboard, sized for touch like the theme's controls. */
+  @media (pointer: coarse) {
+    .close {
+      width: 44px;
+      height: 44px;
+      margin-right: 0;
+    }
+  }
+
+  @media (max-width: 520px) {
+    .backdrop {
+      place-items: stretch;
+      background: var(--bg);
+      backdrop-filter: none;
+    }
+
+    .dialog {
+      width: 100%;
+      height: calc(100dvh - var(--keyboard-inset, 0px));
+      max-height: none;
+      background: var(--bg);
+      border-radius: 0;
+    }
+
+    header {
+      min-height: calc(52px + env(safe-area-inset-top));
+      padding: calc(env(safe-area-inset-top) + 4px) max(10px, env(safe-area-inset-right)) 4px
+        max(16px, env(safe-area-inset-left));
+      border-bottom: 1px solid var(--bg-3);
+    }
+
+    h2 {
+      font-size: 17px;
+    }
+
+    .subtitle {
+      font-size: 14px;
+    }
+
+    .close {
+      width: 44px;
+      height: 44px;
+      margin-right: 0;
+    }
+
+    .body {
+      flex: 1;
+      gap: 16px;
+      padding: 16px max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left));
+      font-size: 15px;
+    }
+
+    footer {
+      flex-wrap: wrap;
+      padding: 10px max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
+        max(16px, env(safe-area-inset-left));
+    }
   }
 </style>

@@ -2,11 +2,11 @@
 // saves copies to Documents. Mobile renders no PDF thumbnails; PDFs show as file cards and open in a viewer.
 import { Capacitor } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
-import { Share } from "@capacitor/share";
 import { encodeBase64 } from "@jukpo/core";
 import type { AttachmentsBridge } from "../bridge";
 import type { ClientAttachments, LocalAttachment } from "../client/workspace-client";
 import { isSafeOpenExtension, safeInlineMime, sanitizeAttachmentFilename } from "../safe-extensions";
+import { downloadInBrowser, shareCopy } from "./share-sheet";
 
 /** Blob URLs pin decrypted bytes in memory, so only the most recently used ones stay alive. */
 const maxLiveUrls = 24;
@@ -115,16 +115,7 @@ export function createMobileAttachments(client: ClientAttachments): MobileAttach
         return { kind: "opened" };
       }
       // A native WebView cannot open a blob URL, so the OS share sheet gets a file copy and offers viewers for it.
-      await Filesystem.rmdir({ path: openedPath, directory: Directory.Cache, recursive: true }).catch(() => undefined);
-      const { uri } = await Filesystem.writeFile({
-        path: `${openedPath}/${crypto.randomUUID()}/${name}`,
-        data: encodeBase64(attachment.data),
-        directory: Directory.Cache,
-        recursive: true,
-      });
-      await Share.share({ title: name, files: [uri] }).catch((error: unknown) => {
-        if (!isShareCancelled(error)) throw error;
-      });
+      await shareCopy(openedPath, name, encodeBase64(attachment.data));
       return { kind: "opened" };
     },
 
@@ -132,11 +123,7 @@ export function createMobileAttachments(client: ClientAttachments): MobileAttach
       const attachment = await client.read(spaceId, attachmentId);
       const name = sanitizeAttachmentFilename(attachment.name);
       if (Capacitor.getPlatform() === "web") {
-        const link = document.createElement("a");
-        link.href = URL.createObjectURL(new Blob([Uint8Array.from(attachment.data)]));
-        link.download = name;
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+        downloadInBrowser(name, new Blob([Uint8Array.from(attachment.data)]));
         return { kind: "saved" };
       }
       await saveToDocuments(name, attachment.data);
@@ -158,9 +145,4 @@ async function freeDocumentName(name: string): Promise<string> {
     );
     if (!taken) return candidate;
   }
-}
-
-/** The share plugins reject with "Share canceled" when the person closes the sheet without choosing anything. */
-function isShareCancelled(error: unknown): boolean {
-  return error instanceof Error && /cancel/i.test(error.message);
 }
