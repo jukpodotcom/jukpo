@@ -86,7 +86,8 @@ export function spaceRoutes(sql: Sql, volume: AttachmentVolume, now: () => Date)
       if (session.state !== "signed-in" && session.state !== "deleted") return session.state;
       const userId = session.state === "deleted" ? session.id : session.user.id;
       const spaces = await tx<{ id: string; latest: string; owner_gone: boolean; members: string[] }[]>`
-        select s.id, s.latest, s.owner_state = 'gone' as owner_gone, array_agg(everyone.user_id order by everyone.user_id) as members
+        select s.id, s.latest, s.owner_state = 'gone' as owner_gone,
+          array_agg(everyone.user_id order by everyone.user_id) as members
         from members m
         join spaces s on s.id = m.space_id
         join members everyone on everyone.space_id = s.id
