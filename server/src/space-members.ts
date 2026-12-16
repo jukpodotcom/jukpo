@@ -28,7 +28,8 @@ import { requireSignedIn, type SignedIn } from "./accounts";
 import { announceMembers, announceSpace } from "./events";
 import { Refused, refuse } from "./wire";
 
-type SpaceRole = "owner" | "editor" | "reader";
+/** A Member's role in a Space as the Server lets them in. */
+export type SpaceRole = "owner" | "editor" | "reader";
 
 type LogMemberRow = {
   user_id: string;
@@ -84,9 +85,10 @@ export function membershipRoutes(sql: Sql, now: () => Date): Hono {
       if (role === "owner") return "bad-request";
       const [other] = await tx`select from members where space_id = ${space} and user_id <> ${sender.id} limit 1`;
       // A Space without an Owner can lose every Member, and nobody would be left to delete it (D4).
-      if (!other) return deleteSpace(tx, space, "left");
-      await takeOut(tx, space, sender.id, "left");
-      await announceMembers(tx, space, [sender.id]);
+      if (other) {
+        await takeOut(tx, space, sender.id, "left");
+        await announceMembers(tx, space, [sender.id]);
+      } else await deleteSpace(tx, space, "left");
       return undefined;
     });
     return refusal ? refuse(c, refusal) : c.body(null, 204);
@@ -159,7 +161,8 @@ export async function takeOutDeleted(tx: ISql, user: string): Promise<void> {
   const held = await tx<{ space_id: string }[]>`
     select space_id from members where user_id = ${user} order by space_id`;
   for (const { space_id: space } of held) {
-    // Read after the lock, so a hand-over or leave committed while waiting decides what this User held (N15).
+    // Read after the lock, so a hand-over or leave committed while waiting decides what this User held (N15). A log not
+    // yet replayed holds only its opening entry, which names no successor.
     const [log] = await tx<{ successor: string | null }[]>`select successor from spaces where id = ${space} for update`;
     const role = await roleOf(tx, space, user);
     if (!log || role === undefined) continue;
@@ -351,10 +354,10 @@ async function deleteSpace(tx: ISql, space: string, reason: "deleted" | "deleted
 
 /** The membership head of a held Space, or undefined for one never opened or since deleted. */
 async function headOf(tx: ISql, space: string): Promise<Membership | undefined> {
-  const [head] = await tx<{ head: string | null; successor: string | null; rekey_owed: boolean; key: number }[]>`
+  const [log] = await tx<{ head: string | null; successor: string | null; rekey_owed: boolean; key: number }[]>`
     select head, successor, rekey_owed, key from spaces where id = ${space}`;
-  if (!head) return undefined;
-  if (head.head === null) return replayHead(tx, space);
+  if (!log) return undefined;
+  if (log.head === null) return replayHead(tx, space);
   const rows = await tx<LogMemberRow[]>`
     select user_id, username, signing_key, encryption_key, role
     from log_members where space_id = ${space} order by position`;
@@ -370,10 +373,10 @@ async function headOf(tx: ISql, space: string): Promise<Membership | undefined> 
     space,
     owner,
     members,
-    successor: head.successor,
-    key: head.key,
-    head: head.head,
-    rekeyOwed: head.rekey_owed,
+    successor: log.successor,
+    key: log.key,
+    head: log.head,
+    rekeyOwed: log.rekey_owed,
   };
 }
 

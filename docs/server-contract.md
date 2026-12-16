@@ -41,7 +41,7 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **U1** A username is 2 to 32 lowercase ASCII letters, digits, `-`, or `_`, starting with a letter.
 - **U2** A username is unique on its Server and never changes.
 - **U4** Username availability (`GET /invites/{token}/usernames/{username}`) is `free`, `taken`, or `held` (with the release date).
-- **U5** A Display name is optional and trimmed. A User changes their own at any time (`POST /me/display-name`).
+- **U5** A Display name is optional and trimmed. A User changes their own at any time (`POST /me/display-name`). No text in a request body may hold NUL; the Server refuses it with `bad-request`.
 - **U8** Logging in with an unknown or deleted username fails with `unknown-user`.
 - **U9** Logging in with the wrong Password fails with `wrong-password`.
 - **U10** Logging in as a disabled User fails with `disabled`. The Server checks the Password first so only someone who knows it learns the User is disabled.
@@ -62,7 +62,7 @@ Rules are added to this contract in the slice that implements and tests them, so
 
 - **A1** Only Admins can rename the Server (`POST /server/name`), create and revoke Invites, and make, remove, disable, enable, delete, and restore Users (`POST /users/{username}/{change}`). Anyone else is refused with `not-admin`. Each change answers with `GET /people`'s view.
 - **A3** The Server refuses an Admin's change to their own User with `own-user`.
-- **A4** Admin changes take turns under a lock on the server row and read the acting Admin after taking it, so the Server always keeps at least one enabled Admin.
+- **A4** Changes to Users and to the Server's name take turns under a lock on the server row and read the acting Admin after taking it, so the Server always keeps at least one enabled Admin.
 - **A5** A disabled User is omitted from other Users' `GET /people` and cannot be granted (`M7`). They stay a Member and Owner of their Spaces, which keep working for other Members.
 - **A6** Deleting a User keeps their record (ID, keys, role, disabled state, and Display name) for one Lease, counted from the deletion.
 - **A7** During the Lease, the Server holds the deleted User's username (`U4`), treats them as unknown on login and reset (`U8`), and refuses to grant them Spaces (`M7`).

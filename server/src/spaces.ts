@@ -31,7 +31,7 @@ import { requireSignedIn, sessionOf, type SignedIn } from "./accounts";
 import type { AttachmentVolume } from "./attachment-volume";
 import { announceSpace } from "./events";
 import { requireServerInfo } from "./server-state";
-import { openSpace } from "./space-members";
+import { openSpace, type SpaceRole } from "./space-members";
 import { Refused, refuse } from "./wire";
 
 const maxPageRecords = 500;
@@ -41,7 +41,6 @@ const checkpointFloorBytes = 16 * 1024;
 // Approximate JSON wire overhead of a record header + signature (excluding base64 sealed payload).
 const headerBytes = 370;
 
-type SpaceRole = "owner" | "editor" | "reader";
 type WriteRefusal = "not-a-member" | "read-only";
 type StoredKind = "change" | "checkpoint";
 type StoredRecord = SealedRecord & { kind: StoredKind };

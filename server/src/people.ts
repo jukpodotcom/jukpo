@@ -18,15 +18,38 @@ import { endUserEvents } from "./events";
 import { takeOutDeleted } from "./space-members";
 import { bodyOf, Refused, refuse } from "./wire";
 
-// What each change sets on the User it names. Deleting keeps the whole record, so Undo brings the same one back (A6).
-const userUpdates: Record<UserChange, (tx: ISql, at: Date) => Fragment> = {
-  "make-admin": (tx) => tx`role = 'admin'`,
-  "remove-admin": (tx) => tx`role = 'user'`,
-  disable: (tx) => tx`disabled = true`,
-  enable: (tx) => tx`disabled = false`,
-  delete: (tx, at) => tx`deleted_at = ${at}`,
-  restore: (tx) => tx`deleted_at = null`,
+type UserUpdate = {
+  /** Only Undo names a deleted User, and only within the Lease (A11, A14). */
+  names: "live" | "deleted";
+  apply: (tx: ISql, user: string, at: Date) => Promise<void>;
 };
+
+// Deleting keeps the whole record, so Undo brings the same one back (A6), and ends the User's streams like disabling.
+const userUpdates: Record<UserChange, UserUpdate> = {
+  "make-admin": { names: "live", apply: (tx, user) => set(tx, user, tx`role = 'admin'`) },
+  "remove-admin": { names: "live", apply: (tx, user) => set(tx, user, tx`role = 'user'`) },
+  disable: {
+    names: "live",
+    apply: async (tx, user) => {
+      await set(tx, user, tx`disabled = true`);
+      await endUserEvents(tx, user);
+    },
+  },
+  enable: { names: "live", apply: (tx, user) => set(tx, user, tx`disabled = false`) },
+  delete: {
+    names: "live",
+    apply: async (tx, user, at) => {
+      await set(tx, user, tx`deleted_at = ${at}`);
+      await takeOutDeleted(tx, user);
+      await endUserEvents(tx, user);
+    },
+  },
+  restore: { names: "deleted", apply: (tx, user) => set(tx, user, tx`deleted_at = null`) },
+};
+
+async function set(tx: ISql, user: string, columns: Fragment): Promise<void> {
+  await tx`update users set ${columns} where id = ${user}`;
+}
 
 export function peopleRoutes(sql: Sql, now: () => Date): Hono {
   const routes = new Hono();
@@ -99,13 +122,10 @@ export function peopleRoutes(sql: Sql, now: () => Date): Hono {
           select id, deleted_at from users where username = ${username} for no key update`;
         if (!user) return "unknown-user";
         if (user.id === admin.id) return "own-user";
-        // Only Undo names a deleted User, and only within the Lease (A11, A14).
-        if (change === "restore") {
-          if (user.deleted_at === null || heldUntil(user.deleted_at, at) === undefined) return "unknown-user";
-        } else if (user.deleted_at !== null) return "unknown-user";
-        await tx`update users set ${userUpdates[change](tx, at)} where id = ${user.id}`;
-        if (change === "delete") await takeOutDeleted(tx, user.id);
-        if (change === "disable" || change === "delete") await endUserEvents(tx, user.id);
+        const update = userUpdates[change];
+        const named = user.deleted_at === null ? "live" : heldUntil(user.deleted_at, at) && "deleted";
+        if (named !== update.names) return "unknown-user";
+        await update.apply(tx, user.id, at);
         return undefined;
       }),
     );

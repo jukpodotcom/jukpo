@@ -1,6 +1,6 @@
 // Real-time GET /events NDJSON stream backed by transactional Postgres LISTEN/NOTIFY (N18, U20).
 // Hides the channel schema, per-user/per-session subscriber indexing, isolated error recovery, heartbeats, and drain.
-import { encodeBase64, hasExactKeys, isUuid, type SpaceEvent } from "@jukpo/core";
+import { hasExactKeys, isUuid, type SpaceEvent } from "@jukpo/core";
 import { Hono } from "hono";
 import { stream } from "hono/streaming";
 import type { ISql, Sql } from "postgres";
@@ -16,7 +16,8 @@ const maxStreamsPerSession = 8;
 type Notification =
   | { type: "space"; space: string }
   | { type: "members"; space: string; users: string[] }
-  | { type: "end-session"; session: string };
+  | { type: "end-session"; session: string }
+  | { type: "end-user"; user: string };
 
 type Device = {
   user: string;
@@ -50,8 +51,8 @@ export async function announceMembers(tx: ISql, space: string, users: readonly s
 
 /** Closes every open GET /events stream of `user`'s Devices once `tx` commits, as when an Admin disables them (A16). */
 export async function endUserEvents(tx: ISql, user: string): Promise<void> {
-  const sessions = await tx<{ token_hash: Uint8Array }[]>`select token_hash from sessions where user_id = ${user}`;
-  for (const { token_hash: tokenHash } of sessions) await endSessionEvents(tx, encodeBase64(tokenHash));
+  const payload: Notification = { type: "end-user", user };
+  await tx`select pg_notify(${channel}, ${JSON.stringify(payload)})`;
 }
 
 /** Closes every open GET /events stream for `session` once `tx` commits (U20). */
@@ -108,11 +109,10 @@ export function eventRoutes(sql: Sql, now: () => Date, stopping: AbortSignal, lo
     const notice = parseNotification(raw);
     if (!notice) return;
 
-    if (notice.type === "end-session") {
-      const targets = devicesBySession.get(notice.session);
-      if (targets) {
-        for (const device of [...targets]) device.end();
-      }
+    if (notice.type === "end-session" || notice.type === "end-user") {
+      const targets =
+        notice.type === "end-session" ? devicesBySession.get(notice.session) : devicesByUser.get(notice.user);
+      for (const device of [...(targets ?? [])]) device.end();
       return;
     }
 
@@ -288,6 +288,10 @@ function parseNotification(raw: string): Notification | undefined {
   if (hasExactKeys(json, ["type", "session"]) && Reflect.get(json, "type") === "end-session") {
     const session: unknown = Reflect.get(json, "session");
     return typeof session === "string" && session.length > 0 ? { type: "end-session", session } : undefined;
+  }
+  if (hasExactKeys(json, ["type", "user"]) && Reflect.get(json, "type") === "end-user") {
+    const user: unknown = Reflect.get(json, "user");
+    return isUuid(user) ? { type: "end-user", user } : undefined;
   }
   return undefined;
 }
