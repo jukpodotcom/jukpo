@@ -120,7 +120,12 @@
   const activeSpaceId = $derived(workspace.active?.space.id);
   const connectionAlerts = createConnectionAlerts(
     () => catalog.entries,
-    () => (workspace.active !== undefined ? [workspace.active.entry] : []),
+    () => {
+      if (workspace.active === undefined) return [];
+      const { entry, space } = workspace.active;
+      if (space.locked && nav.current?.kind !== "home" && entry.connection === "offline") return [];
+      return [entry];
+    },
   );
   const dialogTarget = $derived.by(() => {
     if (spaceDialog === undefined) return undefined;

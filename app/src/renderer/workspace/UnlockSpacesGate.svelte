@@ -87,8 +87,7 @@
     flex: 1;
     place-items: center;
     min-height: 0;
-    /* Clears the alert floating over the top of the sheet, such as the offline one this gate usually comes with. */
-    padding: 64px 24px 32px;
+    padding: 28px 24px;
     overflow-y: auto;
   }
 
@@ -96,7 +95,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     width: min(380px, 100%);
     text-align: center;
   }
