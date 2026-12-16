@@ -5,11 +5,11 @@ import {
   openKeys,
   readEntry,
   writersOf,
-  type AppliedEntry,
   type AppliedMembership,
   type KnownUserKeys,
   type MemberUser,
   type Membership,
+  type NumberedAppliedEntry,
   type NumberedMembershipEntry,
   type UnverifiedMembershipEntry,
 } from "@jukpo/core/membership";
@@ -47,10 +47,10 @@ export async function verifyAndAppendMembership(
   const trust = await trustFor(store, account);
   const stored = await replayStored(store, spaceId, trust);
   if (!stored) return false;
-  const existingNumbers = new Set(stored.numbers);
+  const existingNumbers = new Set(stored.map((applied) => applied.number));
   // Storage replays by number, so an entry numbered below one already held could never be replayed.
-  let lastNumber = stored.numbers.at(-1) ?? 0;
-  let membership = stored.log.at(-1)?.membership;
+  let lastNumber = stored.at(-1)?.number ?? 0;
+  let membership = stored.at(-1)?.membership;
 
   const toAppend: { number: number; entry: Uint8Array; signature: Uint8Array }[] = [];
   const toPin: MemberUser[] = [];
@@ -94,16 +94,16 @@ export async function loadSpaceKeys(
   spaceId: string,
 ): Promise<SpaceKeyState | undefined> {
   const stored = await replayStored(store, spaceId, await trustFor(store, account));
-  const membership = stored?.log.at(-1)?.membership;
+  const membership = stored?.at(-1)?.membership;
   if (!stored || !membership) return undefined;
-  const keys = await openKeys(spaceId, stored.log, { id: account.userId, keys: account.keys });
+  const keys = await openKeys(spaceId, stored, { id: account.userId, keys: account.keys });
   const currentKey = keys.get(membership.key);
   if (!currentKey) return undefined;
 
   const reader: RecordReader = {
     space: spaceId,
     key: (number) => keys.get(number),
-    writer: writersOf(stored.log),
+    writer: writersOf(stored),
   };
 
   return { membership, keys, currentKey, reader };
@@ -134,22 +134,16 @@ async function applyTrusted(
   return applied;
 }
 
-async function replayStored(
-  store: Store,
-  spaceId: string,
-  trust: Trust,
-): Promise<{ log: AppliedEntry[]; numbers: number[] } | undefined> {
-  const log: AppliedEntry[] = [];
-  const numbers: number[] = [];
+async function replayStored(store: Store, spaceId: string, trust: Trust): Promise<NumberedAppliedEntry[] | undefined> {
+  const log: NumberedAppliedEntry[] = [];
   for (const item of await store.membership.list(spaceId)) {
     const parsed = await readEntry(item.entry, item.signature);
     if (!parsed) return undefined;
     const applied = await applyTrusted(spaceId, log.at(-1)?.membership, parsed, trust);
     if (!applied.ok) return undefined;
-    log.push(applied);
-    numbers.push(item.number);
+    log.push({ ...applied, number: item.number });
   }
-  return { log, numbers };
+  return log;
 }
 
 async function trustFor(store: Store, account: SyncAccountContext): Promise<Trust> {

@@ -228,20 +228,35 @@ export async function openKeys(
   return keys;
 }
 
+/** A verified entry at the position the Server numbered it in the Space log, which it shares with records. */
+export type NumberedAppliedEntry = AppliedEntry & { number: number };
+
 /**
- * Indexes a verified log into the signing key that verifies `author`'s records under Space key `key`, defined only
- * when `author` was Owner or Editor at some point in the log while that key was current.
+ * Indexes a verified log, in number order, into the signing key that verifies `author`'s record numbered `number`
+ * under Space key `key`. It is defined only when, as of the last entry numbered below the record, `key` was current
+ * and `author` was Owner or Editor, so no record numbered after a removal or demotion counts as its author's.
  */
-export function writersOf(log: readonly AppliedEntry[]): (author: string, key: number) => SigningPublicKey | undefined {
-  const writers = new Map<number, Map<string, SigningPublicKey>>();
-  for (const { membership } of log) {
-    const byAuthor = writers.get(membership.key) ?? new Map<string, SigningPublicKey>();
-    writers.set(membership.key, byAuthor);
-    for (const user of [membership.owner, ...membership.members.filter((member) => member.role === "editor")]) {
-      if (!byAuthor.has(user.id)) byAuthor.set(user.id, user.signing);
-    }
+export function writersOf(
+  log: readonly NumberedAppliedEntry[],
+): (author: string, key: number, number: number) => SigningPublicKey | undefined {
+  return (author, key, number) => {
+    const membership = log[lastBelow(log, number)]?.membership;
+    if (membership?.key !== key) return undefined;
+    if (membership.owner.id === author) return membership.owner.signing;
+    const member = membership.members.find((candidate) => candidate.id === author);
+    return member?.role === "editor" ? member.signing : undefined;
+  };
+}
+
+/** The index of the last entry numbered below `number`, or -1 when there is none. */
+function lastBelow(log: readonly NumberedAppliedEntry[], number: number): number {
+  let [low, high] = [0, log.length];
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if ((log[middle]?.number ?? number) < number) low = middle + 1;
+    else high = middle;
   }
-  return (author, key) => writers.get(key)?.get(author);
+  return low - 1;
 }
 
 /** Encodes a membership entry's raw bytes and signature to wire JSON. */

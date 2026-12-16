@@ -104,6 +104,20 @@ describe("membership sync on a Device", () => {
     expect((await loadSpaceKeys(store, account, spaceId))?.membership.key).toBe(2);
   });
 
+  it("judges each record's author by the membership as of the record's number in the Space log", async () => {
+    const { spaceId, sam, kim, first, removeKim } = await setup();
+    const { store, account } = await deviceOf(sam, spaceId);
+    expect(
+      await verifyAndAppendMembership(store, account, spaceId, numbered([...first, removeKim], [1, 2, 3, 6])),
+    ).toBe(true);
+
+    const writer = (await loadSpaceKeys(store, account, spaceId))?.reader.writer;
+    expect(writer?.(sam.id, 1, 5)).toEqual(sam.keys.signing.publicKey);
+    expect(writer?.(sam.id, 1, 7)).toBeUndefined();
+    expect(writer?.(sam.id, 2, 7)).toEqual(sam.keys.signing.publicKey);
+    expect(writer?.(kim.id, 1, 5)).toBeUndefined();
+  });
+
   it("refuses an entry numbered below one it holds, so the stored log always replays", async () => {
     const { spaceId, sam, first, removeKim } = await setup();
     const { store, account } = await deviceOf(sam, spaceId);
