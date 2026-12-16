@@ -97,6 +97,24 @@ test.describe("Mobile sharing, roles, and edge states", () => {
       await setRoleOnPhone(owner.page, "Sam Rivera", "editor");
       await expectEditing(member.page, true);
 
+      // Demotion also dismisses open edit sheets and the Trash Undo toast.
+      await member.page.getByRole("button", { name: "Back to Studio" }).click();
+      await member.page.getByRole("button", { name: "Options for Plan" }).click();
+      await member.page.getByRole("menuitem", { name: "Delete" }).click();
+      await expect(member.page.getByRole("button", { name: "Undo" })).toBeVisible();
+      await member.page.getByRole("button", { name: "New" }).click();
+      await expect(member.page.getByRole("menuitem", { name: "New folder" })).toBeVisible();
+      await setRoleOnPhone(owner.page, "Sam Rivera", "reader");
+      await expect(member.page.getByRole("menuitem", { name: "New folder" })).toBeHidden();
+      await expect(member.page.getByRole("button", { name: "Undo" })).toBeHidden();
+
+      // Open New folder sheet closes on removal and cannot write into Personal.
+      await setRoleOnPhone(owner.page, "Sam Rivera", "editor");
+      await member.page.getByRole("button", { name: "New" }).click();
+      await member.page.getByRole("menuitem", { name: "New folder" }).click();
+      const folderDialog = member.page.getByRole("dialog", { name: "New folder" });
+      await folderDialog.getByLabel("Folder name").fill("Misplaced Folder");
+
       // Removed, Sam is taken back to the Spaces list and told why (D6, M14).
       await spaceOptionOnPhone(owner.page, "Share…");
       const shareDialog = owner.page.getByRole("dialog", { name: "Share space" });
@@ -106,9 +124,26 @@ test.describe("Mobile sharing, roles, and edge states", () => {
       await expect(shareDialog.getByRole("list", { name: "Members" }).getByRole("listitem")).toHaveCount(1);
       await shareDialog.getByRole("button", { name: "Done" }).click();
 
+      await expect(folderDialog).toBeHidden();
       await expect(member.page.getByRole("heading", { name: "Spaces" })).toBeVisible();
       await expect(member.page.getByText("You no longer have access to “Studio”")).toBeVisible();
       await expect(member.page.getByRole("button", { name: /^Studio/ })).toBeHidden();
+
+      // Re-added and with Trash open, a second removal closes Trash instead of showing Personal's Trash.
+      await shareOnPhone(owner.page, "sam", "reader");
+      await member.page.getByRole("button", { name: /^Studio/ }).click();
+      await member.page.getByRole("button", { name: /^Trash/ }).click();
+      const trashDialog = member.page.getByRole("dialog", { name: "Trash" });
+      await expect(trashDialog).toBeVisible();
+      await spaceOptionOnPhone(owner.page, "Share…");
+      await shareDialog.getByRole("button", { name: "Remove Sam Rivera" }).click();
+      await shareDialog.getByRole("button", { name: "Confirm remove" }).click();
+      await shareDialog.getByRole("button", { name: "Done" }).click();
+      await expect(trashDialog).toBeHidden();
+      await expect(member.page.getByRole("heading", { name: "Spaces" })).toBeVisible();
+
+      await member.page.getByRole("button", { name: /^Personal/ }).click();
+      await expect(member.page.getByRole("button", { name: "Misplaced Folder" })).toBeHidden();
 
       expect(owner.errors).toEqual([]);
       expect(member.errors).toEqual([]);
@@ -132,9 +167,12 @@ test.describe("Mobile sharing, roles, and edge states", () => {
       await expect(member.page.getByRole("button", { name: /^Studio/ })).toBeHidden();
       await expect(member.page.getByText("You no longer have access")).toBeHidden();
 
-      // Re-added, Sam takes the Space over from Ada (M16), who lands back at Spaces.
+      // Re-added, Sam opens Studio's options on Spaces; hand-over updates that open sheet live (M16).
       await shareOnPhone(owner.page, "sam", "editor");
       await expect(member.page.getByRole("button", { name: /^Studio/ })).toBeVisible();
+      await member.page.getByRole("button", { name: "Options for Studio" }).click();
+      await expect(member.page.getByRole("menuitem", { name: "Leave space…" })).toBeVisible();
+      await expect(member.page.getByRole("menuitem", { name: "Share…" })).toBeHidden();
       await spaceOptionOnPhone(owner.page, "Leave space…");
       const handOver = owner.page.getByRole("dialog", { name: "Hand over space" });
       await expect(handOver.getByRole("button", { name: "Hand over and leave" })).toBeDisabled();
@@ -144,9 +182,7 @@ test.describe("Mobile sharing, roles, and edge states", () => {
       await expect(owner.page.getByRole("heading", { name: "Spaces" })).toBeVisible();
       await expect(owner.page.getByRole("button", { name: /^Studio/ })).toBeHidden();
 
-      // As the new Owner, Sam deletes it once its name is typed (D1, D2).
-      await member.page.getByRole("button", { name: /^Studio/ }).click();
-      await member.page.getByRole("button", { name: "Space options" }).click();
+      // As the new Owner, Sam's open options sheet updates live, and Sam deletes Studio by name (D1, D2).
       for (const item of ["Share…", "Edit space…", "Delete space…"]) {
         await expect(member.page.getByRole("menuitem", { name: item })).toBeVisible();
       }

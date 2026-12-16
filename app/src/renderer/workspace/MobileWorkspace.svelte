@@ -66,8 +66,18 @@
     | { kind: "note"; active: ActiveSpace; note: NoteSummary };
 
   type Sheet =
-    | { kind: "actions"; label: string; actions: MenuAction[] }
-    | { kind: "name"; title: string; label: string; confirm: string; initial?: string; submit: (name: string) => void };
+    | { kind: "actions"; label: string; actions: MenuAction[]; spaceId?: string; requiresEdit?: boolean }
+    | { kind: "space-options"; accountId: string; spaceId: string }
+    | {
+        kind: "name";
+        title: string;
+        label: string;
+        confirm: string;
+        initial?: string;
+        spaceId?: string;
+        requiresEdit?: boolean;
+        submit: (name: string) => void;
+      };
 
   // svelte-ignore state_referenced_locally
   const catalog = createCatalogStore(bridge);
@@ -131,7 +141,18 @@
   );
   const connectionAlert = $derived(connectionAlerts.current);
 
+  const viewedSpaceId = $derived(view.kind === "spaces" ? undefined : view.active.space.id);
   const canEdit = $derived(view.kind !== "spaces" && spaceCapabilities(view.active.space).canEdit);
+
+  const spaceSheetView = $derived.by(() => {
+    if (sheet?.kind !== "space-options") return undefined;
+    const { accountId, spaceId } = sheet;
+    const entry = catalog.entries.find((each) => each.accountId === accountId);
+    const space = entry?.spaces.find((each) => each.id === spaceId);
+    if (entry === undefined || space === undefined) return undefined;
+    const actions = spaceMenuActions(space, (action) => (spaceDialog = { accountId, spaceId, action }));
+    return actions.length === 0 ? undefined : { label: space.name, actions };
+  });
 
   const dialogTarget = $derived.by(() => {
     if (spaceDialog === undefined) return undefined;
@@ -145,14 +166,26 @@
   $effect(() => {
     if (dialogTarget === undefined) spaceDialog = undefined;
   });
-
-  // A Lease lock hides the Space's Pages, and losing edit permission dismisses the icon picker.
   $effect(() => {
-    if (view.kind === "locked") {
+    if (sheet?.kind === "space-options" && spaceSheetView === undefined) sheet = undefined;
+  });
+
+  // Leaving, losing, or locking a Space closes its Trash, search, Undo toast, and sheets; demotion closes edit UI.
+  $effect(() => {
+    if (view.kind === "spaces" || view.kind === "locked") {
       searchTarget = undefined;
       showTrash = false;
+      undoToast.clear();
     }
-    if (!canEdit) iconTarget = undefined;
+    if (sheet !== undefined && sheet.kind !== "space-options" && sheet.spaceId !== undefined) {
+      if (sheet.spaceId !== viewedSpaceId || (sheet.requiresEdit === true && !canEdit)) {
+        sheet = undefined;
+      }
+    }
+    if (!canEdit) {
+      iconTarget = undefined;
+      undoToast.clear();
+    }
   });
 
   onMount(() => {
@@ -266,10 +299,11 @@
     });
   }
 
-  function showSortMenu(): void {
+  function showSortMenu(spaceId: string): void {
     sheet = {
       kind: "actions",
       label: "Sort pages",
+      spaceId,
       actions: noteSortOptions.map((option) => ({
         label: option.label,
         checked: noteSort.current === option.value,
@@ -279,23 +313,19 @@
     };
   }
 
-  function showAddMenu(folderId: string | null): void {
+  function showAddMenu(spaceId: string, folderId: string | null): void {
     const actions: MenuAction[] = [
       { label: "New page", icon: "compose", run: () => void createNote(folderId) },
-      { label: "New folder", icon: "folder-plus", run: () => askNewFolder(folderId) },
+      { label: "New folder", icon: "folder-plus", run: () => askNewFolder(spaceId, folderId) },
     ];
     if (findReadme(workspace.items.notes, folderId) === undefined) {
       actions.push({ label: "Add README", icon: "note", run: () => void createNote(folderId, "README") });
     }
-    sheet = { kind: "actions", label: "New", actions };
+    sheet = { kind: "actions", label: "New", spaceId, requiresEdit: true, actions };
   }
 
   function showSpaceOptions(accountId: string, space: SpaceSummary): void {
-    sheet = {
-      kind: "actions",
-      label: space.name,
-      actions: spaceMenuActions(space, (action) => (spaceDialog = { accountId, spaceId: space.id, action })),
-    };
+    sheet = { kind: "space-options", accountId, spaceId: space.id };
   }
 
   let creatingNote = $state(false);
@@ -319,12 +349,17 @@
     }
   }
 
-  function askNewFolder(parentId: string | null): void {
+  function askNewFolder(spaceId: string, parentId: string | null): void {
     askName({
       title: "New folder",
       label: "Folder name",
       confirm: "Create folder",
-      submit: (name) => void workspace.items.createFolder(parentId, name),
+      spaceId,
+      requiresEdit: true,
+      submit: (name) => {
+        if (workspace.active?.space.id !== spaceId || !canEdit) return;
+        void workspace.items.createFolder(parentId, name);
+      },
     });
   }
 
@@ -375,6 +410,7 @@
   }
 
   function showItemOptions(active: ActiveSpace, item: TreeItem, name: string, icon: string | null): void {
+    const spaceId = active.space.id;
     const actions: MenuAction[] = [];
     if (item.kind === "folder") {
       actions.push({
@@ -386,7 +422,12 @@
             label: "Folder name",
             confirm: "Rename",
             initial: name,
-            submit: (next) => void workspace.items.renameFolder(item.id, next),
+            spaceId,
+            requiresEdit: true,
+            submit: (next) => {
+              if (workspace.active?.space.id !== spaceId || !canEdit) return;
+              void workspace.items.renameFolder(item.id, next);
+            },
           }),
       });
     }
@@ -396,11 +437,11 @@
       actions.push({
         label: "Move to…",
         icon: "folder",
-        run: () => (sheet = { kind: "actions", label: `Move ${name} to`, actions: moves }),
+        run: () => (sheet = { kind: "actions", label: `Move ${name} to`, spaceId, requiresEdit: true, actions: moves }),
       });
     }
     actions.push({ label: "Delete", icon: "trash", destructive: true, run: () => void deleteWithUndo(item, name) });
-    sheet = { kind: "actions", label: name, actions };
+    sheet = { kind: "actions", label: name, spaceId, requiresEdit: true, actions };
   }
 
   function openSpaceDialog(active: ActiveSpace, action: SpaceAction): void {
@@ -480,8 +521,8 @@
       notice={stateBanner}
       onopenfolder={(folderId) => (pane = { kind: "contents", folderId })}
       onopennote={(noteId) => openNoteInPane(noteId, folder?.id ?? null)}
-      onopenadd={() => showAddMenu(folder?.id ?? null)}
-      onopensort={showSortMenu}
+      onopenadd={() => showAddMenu(active.space.id, folder?.id ?? null)}
+      onopensort={() => showSortMenu(active.space.id)}
       onmoveitem={(item, targetParentId) => void workspace.items.move(item, targetParentId)}
       onitemoptions={(item, name, icon) => showItemOptions(active, item, name, icon)}
       oneditspace={spaceCapabilities(active.space).canManageSpace ? () => openSpaceDialog(active, "edit") : undefined}
@@ -569,6 +610,8 @@
   {/if}
   {#if sheet?.kind === "actions"}
     <ActionSheet label={sheet.label} actions={sheet.actions} onclose={() => (sheet = undefined)} />
+  {:else if spaceSheetView !== undefined}
+    <ActionSheet label={spaceSheetView.label} actions={spaceSheetView.actions} onclose={() => (sheet = undefined)} />
   {:else if sheet?.kind === "name"}
     {@const request = sheet}
     {#key request}
@@ -636,8 +679,8 @@
     />
   {/if}
 
-  {#if showTrash && workspace.active !== undefined}
-    {@const active = workspace.active}
+  {#if showTrash && view.kind !== "spaces" && view.kind !== "locked"}
+    {@const active = view.active}
     <TrashPanel
       layout="mobile"
       spaceName={active.space.name}
