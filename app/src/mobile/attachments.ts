@@ -7,6 +7,7 @@ import { encodeBase64 } from "@jukpo/core";
 import type { AttachmentsBridge } from "../bridge";
 import type { ClientAttachments, LocalAttachment } from "../client/workspace-client";
 import { isSafeOpenExtension, safeInlineMime, sanitizeAttachmentFilename } from "../safe-extensions";
+import { isShareCancelled } from "./files";
 
 /** Blob URLs pin decrypted bytes in memory, so only the most recently used ones stay alive. */
 const maxLiveUrls = 24;
@@ -158,9 +159,4 @@ async function freeDocumentName(name: string): Promise<string> {
     );
     if (!taken) return candidate;
   }
-}
-
-/** The share plugins reject with "Share canceled" when the person closes the sheet without choosing anything. */
-function isShareCancelled(error: unknown): boolean {
-  return error instanceof Error && /cancel/i.test(error.message);
 }

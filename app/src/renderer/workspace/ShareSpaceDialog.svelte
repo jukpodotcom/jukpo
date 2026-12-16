@@ -247,6 +247,7 @@
 <style>
   .add-row {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
   }
 
@@ -266,8 +267,9 @@
     border-color: var(--accent);
   }
 
+  /* The person picker takes a row of its own once the dialog is too narrow to fit the role and Add beside it. */
   .person {
-    flex: 1;
+    flex: 1 1 220px;
     min-width: 0;
   }
 
@@ -380,5 +382,22 @@
   .leave {
     margin-right: auto;
     margin-left: -9px;
+  }
+
+  /* Touch sizes match the theme's inputs; 16px text keeps iOS from zooming in on focus. */
+  @media (max-width: 520px), (pointer: coarse) {
+    select,
+    .member-role {
+      height: 44px;
+      font-size: 16px;
+    }
+
+    .person {
+      flex: 1 0 100%;
+    }
+
+    .role {
+      flex: 1;
+    }
   }
 </style>

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SpaceSummary } from "../../bridge";
-import { allowsSpaceAction, spaceMenuActions, type SpaceAction } from "./space-actions";
+import { allowsSpaceAction, hasSpaceActions, spaceMenuActions, type SpaceAction } from "./space-actions";
 
 function space(change: Partial<SpaceSummary> = {}): SpaceSummary {
   return {
@@ -70,6 +70,8 @@ describe("allowsSpaceAction and spaceMenuActions", () => {
   it("returns no actions when Lease-locked", () => {
     const locked = space({ shared: true, locked: true, hasRefusedEdits: true });
     expect(spaceMenuActions(locked, () => {})).toEqual([]);
+    expect(hasSpaceActions(locked)).toBe(false);
+    expect(hasSpaceActions(space({ role: "reader", shared: true }))).toBe(true);
     const actions: readonly SpaceAction[] = ["share", "edit", "leave", "delete", "refused"];
     for (const action of actions) {
       expect(allowsSpaceAction(locked, action)).toBe(false);

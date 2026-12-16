@@ -1,7 +1,12 @@
-<!-- Mobile Note pane: the shared Note editor in its mobile layout, under a back bar with find, and the Note's path. -->
+<!--
+  Mobile Note pane: the shared Note editor in its mobile layout, under a back bar with find, any Space state notice,
+  and the Note's path.
+-->
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import type { Bridge, FolderSummary, NoteSummary, SpaceSummary } from "../../bridge";
   import type { OpenNotes } from "../open-notes";
+  import { showsReadOnlyTag } from "../space-access";
   import { ancestorsOf, noteDisplayTitle } from "../tree";
   import Icon from "./Icon.svelte";
   import MobileBar from "./MobileBar.svelte";
@@ -17,6 +22,7 @@
     note,
     canEdit,
     back,
+    notice,
     onpickicon,
     ontitle,
     onerror,
@@ -32,6 +38,8 @@
     note: NoteSummary;
     canEdit: boolean;
     back: { to: string; onclick: () => void };
+    /** Why the Space can't be edited, shown under the bar (D4, M14, N13). */
+    notice?: Snippet;
     onpickicon: () => void;
     ontitle: (noteId: string, title: string | null) => void;
     onerror: (error: unknown) => void;
@@ -54,6 +62,7 @@
     <Icon name="search" />
   </button>
 </MobileBar>
+{@render notice?.()}
 
 <NoteEditor
   bind:this={editor}
@@ -78,6 +87,9 @@
         <span class="sep" aria-hidden="true"><Icon name="chevron" /></span>
       {/each}
       <span class="crumb current">{noteDisplayTitle(note.title)}</span>
+      {#if showsReadOnlyTag(space)}
+        <span class="read-only"><Icon name="lock" /> Read-only</span>
+      {/if}
     </nav>
   {/snippet}
   {#snippet leading()}
@@ -116,6 +128,24 @@
   }
 
   .sep :global(svg) {
+    width: 12px;
+    height: 12px;
+  }
+
+  .read-only {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 4px;
+    padding: 2px 8px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--tx-3);
+    background: var(--bg-3);
+    border-radius: 6px;
+  }
+
+  .read-only :global(svg) {
     width: 12px;
     height: 12px;
   }

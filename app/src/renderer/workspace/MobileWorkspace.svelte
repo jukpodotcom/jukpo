@@ -15,7 +15,7 @@
   import { createConnectionAlerts } from "../connection-alerts.svelte";
   import { createNoteSortPreference } from "../note-sort-preference.svelte";
   import { createOpenNotes } from "../open-notes";
-  import { spaceCapabilities } from "../space-access";
+  import { spaceBannerFor, spaceCapabilities } from "../space-access";
   import { createSpaceSearch } from "../space-search";
   import { ancestorsOf, findReadme, isDescendant, noteSortOptions } from "../tree";
   import { createUndoToast } from "../undo-toast.svelte";
@@ -23,15 +23,23 @@
   import AccountsDialog from "./AccountsDialog.svelte";
   import ActionSheet from "./ActionSheet.svelte";
   import type { MenuAction } from "./ContextMenu.svelte";
+  import DeleteSpaceDialog from "./DeleteSpaceDialog.svelte";
   import EditSpaceDialog from "./EditSpaceDialog.svelte";
   import Icon from "./Icon.svelte";
   import IconPicker from "./IconPicker.svelte";
+  import LeaveSpaceDialog from "./LeaveSpaceDialog.svelte";
+  import MobileBar from "./MobileBar.svelte";
   import MobileNote from "./MobileNote.svelte";
   import MobileSpaceContents from "./MobileSpaceContents.svelte";
   import MobileSpaces from "./MobileSpaces.svelte";
   import NameSheet from "./NameSheet.svelte";
+  import RefusedEditsDialog from "./RefusedEditsDialog.svelte";
   import SearchPanel from "./SearchPanel.svelte";
+  import ShareSpaceDialog from "./ShareSpaceDialog.svelte";
+  import SpaceStateBanner from "./SpaceStateBanner.svelte";
+  import { allowsSpaceAction, hasSpaceActions, spaceMenuActions, type SpaceAction } from "./space-actions";
   import TrashPanel from "./TrashPanel.svelte";
+  import UnlockSpacesGate from "./UnlockSpacesGate.svelte";
 
   let {
     bridge,
@@ -53,6 +61,7 @@
 
   type View =
     | { kind: "spaces" }
+    | { kind: "locked"; active: ActiveSpace }
     | { kind: "contents"; active: ActiveSpace; folder: FolderSummary | undefined }
     | { kind: "note"; active: ActiveSpace; note: NoteSummary };
 
@@ -63,7 +72,9 @@
   // svelte-ignore state_referenced_locally
   const catalog = createCatalogStore(bridge);
   // svelte-ignore state_referenced_locally
-  const workspace = createWorkspaceController(bridge, catalog);
+  const workspace = createWorkspaceController(bridge, catalog, (accountId, spaceId) =>
+    openNotes.evictSpace(accountId, spaceId),
+  );
   // svelte-ignore state_referenced_locally
   const openNotes = createOpenNotes(bridge.notes, (error) => workspace.reportError(error));
   // svelte-ignore state_referenced_locally
@@ -71,8 +82,11 @@
   const noteSort = createNoteSortPreference();
 
   let pane = $state.raw<Pane>({ kind: "spaces" });
+  // The Space the User opened; any other the controller enters, such as after this one is lost, leaves them at Spaces.
+  let shownSpace = $state.raw<{ accountId: string; spaceId: string } | undefined>(undefined);
   let sheet = $state.raw<Sheet | undefined>(undefined);
-  let lookTarget = $state.raw<{ accountId: string; space: SpaceSummary } | undefined>(undefined);
+  // The Space dialog open, named by IDs so it follows the catalog and closes once its action no longer applies.
+  let spaceDialog = $state.raw<{ accountId: string; spaceId: string; action: SpaceAction } | undefined>(undefined);
   let iconTarget = $state.raw<{ item: TreeItem; current: string | null } | undefined>(undefined);
   let showAccounts = $state(false);
   let showTrash = $state(false);
@@ -88,7 +102,15 @@
 
   const view = $derived.by((): View => {
     const active = workspace.active;
-    if (pane.kind === "spaces" || active === undefined) return { kind: "spaces" };
+    if (
+      pane.kind === "spaces" ||
+      active === undefined ||
+      active.entry.accountId !== shownSpace?.accountId ||
+      active.space.id !== shownSpace.spaceId
+    ) {
+      return { kind: "spaces" };
+    }
+    if (active.space.locked) return { kind: "locked", active };
     if (pane.kind === "note") {
       const noteId = pane.noteId;
       const note = workspace.items.notes.find((candidate) => candidate.id === noteId);
@@ -99,17 +121,45 @@
 
   const connectionAlerts = createConnectionAlerts(
     () => catalog.entries,
-    () => (view.kind === "spaces" ? catalog.entries : workspace.active !== undefined ? [workspace.active.entry] : []),
+    () => {
+      if (view.kind === "spaces") return catalog.entries;
+      if (workspace.active === undefined) return [];
+      const { entry } = workspace.active;
+      if (view.kind === "locked" && entry.connection === "offline") return [];
+      return [entry];
+    },
   );
   const connectionAlert = $derived(connectionAlerts.current);
 
   const canEdit = $derived(view.kind !== "spaces" && spaceCapabilities(view.active.space).canEdit);
 
+  const dialogTarget = $derived.by(() => {
+    if (spaceDialog === undefined) return undefined;
+    const { accountId, spaceId, action } = spaceDialog;
+    const entry = catalog.entries.find((each) => each.accountId === accountId);
+    const space = entry?.spaces.find((each) => each.id === spaceId);
+    return entry !== undefined && space !== undefined && allowsSpaceAction(space, action)
+      ? { entry, space, action }
+      : undefined;
+  });
+  $effect(() => {
+    if (dialogTarget === undefined) spaceDialog = undefined;
+  });
+
+  // A Lease lock hides the Space's Pages, and losing edit permission dismisses the icon picker.
+  $effect(() => {
+    if (view.kind === "locked") {
+      searchTarget = undefined;
+      showTrash = false;
+    }
+    if (!canEdit) iconTarget = undefined;
+  });
+
   onMount(() => {
-    void catalog.refresh();
+    void workspace.spaces.refresh();
     const unsubscribe = bridge.onWorkspaceEvent((event) => {
       if (event.kind === "catalog-changed") {
-        void catalog.refresh();
+        void workspace.spaces.refresh();
       } else if (event.kind === "space-changed") {
         homeVersion++;
         if (workspace.active?.space.id === event.spaceId) {
@@ -170,6 +220,7 @@
 
   function enterSpace(accountId: string, spaceId: string): void {
     navSeq++;
+    shownSpace = { accountId, spaceId };
     searchTarget = undefined;
     showTrash = false;
     undoToast.clear();
@@ -179,6 +230,7 @@
 
   async function openRecentPage(accountId: string, spaceId: string, noteId: string): Promise<void> {
     const seq = ++navSeq;
+    shownSpace = { accountId, spaceId };
     searchTarget = undefined;
     showTrash = false;
     undoToast.clear();
@@ -204,6 +256,7 @@
         const after = workspace.active?.space.id;
         if (after !== undefined && after !== before) {
           navSeq++;
+          shownSpace = { accountId: entry.accountId, spaceId: after };
           searchTarget = undefined;
           showTrash = false;
           undoToast.clear();
@@ -241,7 +294,7 @@
     sheet = {
       kind: "actions",
       label: space.name,
-      actions: [{ label: "Edit space…", icon: "shapes", run: () => (lookTarget = { accountId, space }) }],
+      actions: spaceMenuActions(space, (action) => (spaceDialog = { accountId, spaceId: space.id, action })),
     };
   }
 
@@ -350,6 +403,19 @@
     sheet = { kind: "actions", label: name, actions };
   }
 
+  function openSpaceDialog(active: ActiveSpace, action: SpaceAction): void {
+    spaceDialog = { accountId: active.entry.accountId, spaceId: active.space.id, action };
+  }
+
+  const toSpaces = {
+    to: "Spaces",
+    onclick: () => {
+      showTrash = false;
+      undoToast.clear();
+      pane = { kind: "spaces" };
+    },
+  };
+
   function dismissBanner(): void {
     workspace.clearError();
     catalog.clearError();
@@ -361,6 +427,16 @@
   style:--keyboard-inset="{keyboardInset}px"
   style:--toast-clearance={undoToast.current !== undefined ? "68px" : "0px"}
 >
+  {#snippet stateBanner()}
+    {#if view.kind !== "spaces"}
+      {@const { active } = view}
+      {@const banner = spaceBannerFor(active.space)}
+      {#if banner !== undefined}
+        <SpaceStateBanner {banner} space={active.space} onreview={() => openSpaceDialog(active, "refused")} />
+      {/if}
+    {/if}
+  {/snippet}
+
   {#if view.kind === "spaces"}
     <MobileSpaces
       catalog={catalog.entries}
@@ -375,6 +451,18 @@
       onaccounts={() => (showAccounts = true)}
       onerror={(error) => workspace.reportError(error)}
     />
+  {:else if view.kind === "locked"}
+    {@const { active } = view}
+    <MobileBar back={toSpaces} />
+    <UnlockSpacesGate
+      account={active.entry.account}
+      spaceName={active.space.name}
+      onunlock={async (password) => {
+        const unlocked = await workspace.spaces.unlock(active.entry.accountId, password);
+        if (unlocked) void openNotes.flushAll();
+        return unlocked;
+      }}
+    />
   {:else if view.kind === "contents"}
     {@const { active, folder } = view}
     <MobileSpaceContents
@@ -388,27 +476,17 @@
       {tasksVersion}
       sort={noteSort.current}
       {canEdit}
-      back={folder === undefined
-        ? {
-            to: "Spaces",
-            onclick: () => {
-              showTrash = false;
-              undoToast.clear();
-              pane = { kind: "spaces" };
-            },
-          }
-        : backTo(active, folder.parentId)}
+      back={folder === undefined ? toSpaces : backTo(active, folder.parentId)}
+      notice={stateBanner}
       onopenfolder={(folderId) => (pane = { kind: "contents", folderId })}
       onopennote={(noteId) => openNoteInPane(noteId, folder?.id ?? null)}
       onopenadd={() => showAddMenu(folder?.id ?? null)}
       onopensort={showSortMenu}
       onmoveitem={(item, targetParentId) => void workspace.items.move(item, targetParentId)}
       onitemoptions={(item, name, icon) => showItemOptions(active, item, name, icon)}
-      oneditspace={active.space.role === "owner"
-        ? () => (lookTarget = { accountId: active.entry.accountId, space: active.space })
-        : undefined}
+      oneditspace={spaceCapabilities(active.space).canManageSpace ? () => openSpaceDialog(active, "edit") : undefined}
       onoptions={folder === undefined
-        ? active.space.role === "owner"
+        ? hasSpaceActions(active.space)
           ? () => showSpaceOptions(active.entry.accountId, active.space)
           : undefined
         : canEdit
@@ -430,7 +508,7 @@
     />
   {:else}
     {@const { active, note } = view}
-    {#key `${active.entry.accountId}:${active.space.id}:${note.id}`}
+    {#key `${active.entry.accountId}:${active.space.id}:${note.id}:${workspace.spaces.revisionOf(active.space.id)}`}
       <MobileNote
         notes={openNotes}
         {bridge}
@@ -441,6 +519,7 @@
         {note}
         {canEdit}
         back={backTo(active, note.parentId)}
+        notice={stateBanner}
         onpickicon={() => (iconTarget = { item: { kind: "note", id: note.id }, current: note.icon })}
         ontitle={(noteId, title) => workspace.items.showLiveTitle(noteId, title)}
         onerror={(error) => workspace.reportError(error)}
@@ -474,6 +553,11 @@
       <span>{workspace.actionError ?? catalog.error}</span>
       <button type="button" class="inline-action" onclick={dismissBanner}>Dismiss</button>
     </div>
+  {:else if workspace.spaces.vanished !== undefined}
+    <div class="banner notice" role="status">
+      <span>You no longer have access to “{workspace.spaces.vanished}” — it was deleted or you were removed.</span>
+      <button type="button" class="inline-action" onclick={() => workspace.spaces.dismissVanished()}>Dismiss</button>
+    </div>
   {:else if connectionAlert !== undefined}
     <div class="banner connection-banner" class:offline={connectionAlert.severity === "offline"} role="status">
       <span>{connectionAlert.message}</span>
@@ -499,14 +583,46 @@
     {/key}
   {/if}
 
-  {#if lookTarget !== undefined}
-    {@const target = lookTarget}
-    <EditSpaceDialog
-      layout="mobile"
-      space={target.space}
-      onsave={(change) => void workspace.spaces.updateLook(target.accountId, target.space.id, change)}
-      onclose={() => (lookTarget = undefined)}
-    />
+  {#if dialogTarget !== undefined}
+    {@const { entry, space, action } = dialogTarget}
+    {@const close = () => (spaceDialog = undefined)}
+    {#if action === "edit"}
+      <EditSpaceDialog
+        layout="mobile"
+        {space}
+        onsave={(change) => void workspace.spaces.updateLook(entry.accountId, space.id, change)}
+        onclose={close}
+      />
+    {:else if action === "share"}
+      <ShareSpaceDialog
+        {bridge}
+        account={entry.account}
+        {space}
+        onupdate={(changes) => workspace.spaces.updateMembers(entry.accountId, space.id, changes)}
+        onleave={() => (spaceDialog = { accountId: entry.accountId, spaceId: space.id, action: "leave" })}
+        onclose={close}
+      />
+    {:else if action === "leave"}
+      <LeaveSpaceDialog
+        {bridge}
+        {space}
+        onleave={() => workspace.spaces.leave(entry.accountId, space.id)}
+        onhandover={(toUsername) => workspace.spaces.handOver(entry.accountId, space.id, toUsername)}
+        onclose={close}
+      />
+    {:else if action === "delete"}
+      <DeleteSpaceDialog {space} ondelete={() => workspace.spaces.remove(entry.accountId, space.id)} onclose={close} />
+    {:else}
+      <RefusedEditsDialog
+        {bridge}
+        {space}
+        noteTitles={space.id === workspace.active?.space.id
+          ? new Map(workspace.items.notes.map((note) => [note.id, note.title]))
+          : undefined}
+        ondrop={(noteId) => workspace.spaces.dropRefusedEdits(entry.accountId, space.id, noteId)}
+        onclose={close}
+      />
+    {/if}
   {/if}
 
   {#if iconTarget !== undefined}
@@ -599,6 +715,11 @@
 
   .banner.connection-banner {
     z-index: 30;
+  }
+
+  .banner.notice {
+    color: var(--tx);
+    background: var(--bg-3);
   }
 
   .banner.offline {

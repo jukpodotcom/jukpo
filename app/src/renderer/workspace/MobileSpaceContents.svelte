@@ -1,6 +1,6 @@
 <!-- Mobile Space and Folder overview with scoped search, README card, task rollup, and touch directory. -->
 <script lang="ts">
-  import { onDestroy, untrack } from "svelte";
+  import { onDestroy, untrack, type Snippet } from "svelte";
   import type { Bridge, FolderSummary, NoteSummary, SpaceSummary, TreeItem } from "../../bridge";
   import type { OpenNotes } from "../open-notes";
   import { createTouchDrag } from "../touch-drag.svelte";
@@ -34,6 +34,7 @@
     sort,
     canEdit,
     back,
+    notice,
     onopenfolder,
     onopennote,
     onopenadd,
@@ -59,6 +60,8 @@
     sort: NoteSort;
     canEdit: boolean;
     back: { to: string; onclick: () => void };
+    /** Why the Space can't be edited, shown under the bar (D4, M14, N13). */
+    notice?: Snippet;
     onopenfolder: (folderId: string | null) => void;
     onopennote: (noteId: string) => void;
     onopenadd: () => void;
@@ -181,6 +184,7 @@
     </button>
   {/if}
 </MobileBar>
+{@render notice?.()}
 
 <div class="scroll" class:drag-active={drag.active !== undefined} bind:this={scrollEl}>
   {#if folder !== undefined}
