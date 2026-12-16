@@ -8,7 +8,7 @@ import type { AttachmentStore } from "../ports";
 import type { PendingUpload, StoredAttachment, Store } from "../store";
 import type { SyncHttp, SyncHttpResult } from "./http";
 import { loadSpaceKeys, type SyncAccountContext } from "./keys";
-import { pullSpace, type PullOptions, type PullResult } from "./puller";
+import type { PullResult, PullSpaceFn } from "./puller";
 
 export type UploadResult = { ok: true; uploaded: number } | { ok: false; refusal?: RefusalCode; status: number };
 
@@ -33,7 +33,7 @@ export type FileLane = {
 };
 
 export type FileLaneCallbacks = {
-  pullSpace?: (account: SyncAccountContext, spaceId: string, options: PullOptions) => Promise<PullResult>;
+  pullSpace: PullSpaceFn;
   onSpaceUpdated?: (accountId: string, spaceId: string) => void;
   /** The Server refused the Account's uploads to the Space because it became a Reader or lost the Space (N13). */
   onRefused?: (accountId: string, spaceId: string, refusal: "read-only" | "not-a-member") => Promise<void> | void;
@@ -62,7 +62,7 @@ export function createFileLane(
   store: Store,
   files: AttachmentStore,
   http: Pick<SyncHttp, "getRecords" | "getAttachment" | "putAttachment">,
-  callbacks: FileLaneCallbacks = {},
+  callbacks: FileLaneCallbacks,
 ): FileLane {
   const uploads = new Map<string, Promise<UploadResult>>();
   const dirtyUploads = new Set<string>();
@@ -78,8 +78,7 @@ export function createFileLane(
   };
 
   async function pullUpdates(account: SyncAccountContext, spaceId: string, signal: AbortSignal): Promise<PullResult> {
-    const pull = callbacks.pullSpace ?? ((acc, id, opts) => pullSpace(store, http, acc, id, opts));
-    const pulled = await pull(account, spaceId, {
+    const pulled = await callbacks.pullSpace(account, spaceId, {
       shouldStop: () => signal.aborted,
       onNoteUpdated: (noteId, update) => callbacks.onNoteUpdated?.(account.accountId, spaceId, noteId, update),
     });

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMemoryAttachmentStore } from "../app/src/client/memory-attachment-store";
 import { openStore, type Store } from "../app/src/client/store";
 import { createFileLane } from "../app/src/client/sync/file-lane";
+import { pullSpace } from "../app/src/client/sync/puller";
 import { createSyncHttp, type SyncHttp } from "../app/src/client/sync/http";
 import type { SyncAccountContext } from "../app/src/client/sync/keys";
 import { createDesktopSqlDriver } from "../app/src/desktop/sql-driver";
@@ -65,7 +66,9 @@ describe("file lane runs", () => {
           },
         },
       };
-      const lane = createFileLane(watched, createMemoryAttachmentStore(), http);
+      const lane = createFileLane(watched, createMemoryAttachmentStore(), http, {
+        pullSpace: (acc, id, opts) => pullSpace(watched, http, acc, id, opts),
+      });
       first = lane.flushUploads(account, spaceId);
       expect(await first).toEqual({ ok: true, uploaded: 0 });
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -81,7 +84,7 @@ describe("file lane runs", () => {
     const attachmentId = crypto.randomUUID();
     for (const depth of depths) {
       let first: Promise<unknown> | undefined;
-      const lane = createFileLane(store, createMemoryAttachmentStore(), {
+      const dlHttp = {
         ...http,
         async getAttachment() {
           const run = first;
@@ -92,8 +95,11 @@ describe("file lane runs", () => {
               handedOut.push({ settled, same: lane.ensureDownloaded(account, spaceId, attachmentId) === run });
             });
           }
-          return { ok: false, status: 404 };
+          return { ok: false as const, status: 404 };
         },
+      };
+      const lane = createFileLane(store, createMemoryAttachmentStore(), dlHttp, {
+        pullSpace: (acc, id, opts) => pullSpace(store, dlHttp, acc, id, opts),
       });
       first = lane.ensureDownloaded(account, spaceId, attachmentId);
       expect(await first).toEqual({ ok: false, status: 404 });
@@ -141,6 +147,13 @@ describe("file lane runs", () => {
     await store.attachments.setNoteAttachments(spaceId, note.id, [attachmentId]);
     const readsFor: string[] = [];
     const putsBy: string[] = [];
+    const upHttp = {
+      ...http,
+      async putAttachment(_origin: string, token: string) {
+        putsBy.push(token);
+        return { ok: false as const, status: 500 };
+      },
+    };
     const lane = createFileLane(
       store,
       {
@@ -150,13 +163,8 @@ describe("file lane runs", () => {
           return files.read(space, id);
         },
       },
-      {
-        ...http,
-        async putAttachment(_origin, token) {
-          putsBy.push(token);
-          return { ok: false, status: 500 };
-        },
-      },
+      upHttp,
+      { pullSpace: (acc, id, opts) => pullSpace(store, upHttp, acc, id, opts) },
     );
 
     expect(await lane.flushUploads(sam, spaceId)).toEqual({ ok: true, uploaded: 0 });

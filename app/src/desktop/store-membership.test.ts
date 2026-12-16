@@ -48,6 +48,9 @@ describe("membership state in the local store", () => {
       // A version 9 store kept refusals and losses in three columns and had no roster.
       await driver.execute(`drop table space_members`);
       await driver.execute(`drop table refused_notes`);
+      await driver.execute(`drop table reverted_space_changes`);
+      await driver.execute(`drop table pending_reverts`);
+      await driver.execute(`drop table revert_fallbacks`);
       await driver.execute(`drop table account_spaces`);
       await driver.execute(
         `create table account_spaces (
@@ -269,7 +272,7 @@ describe("membership state in the local store", () => {
         { noteId: kept.id, reason: "read-only" },
         { noteId: doomed.id, reason: "erased" },
       ]);
-      await store.refusedEdits.dropNote(alex.id, spaceId, doomed.id);
+      await store.refusedEdits.dropKept(alex.id, spaceId, doomed.id);
       expect((await store.refusedEdits.list(alex.id, spaceId)).notes).toHaveLength(1);
 
       expect(await store.refusedEdits.revert(alex.id, spaceId)).toEqual({ spaceIds: [], attachments: [] });
@@ -330,6 +333,9 @@ describe("membership state in the local store", () => {
       // Rewind to schema v9 layout with owner_gone=1 and unsaved_reason='read-only' on Sam.
       await driver.execute(`drop table space_members`);
       await driver.execute(`drop table refused_notes`);
+      await driver.execute(`drop table reverted_space_changes`);
+      await driver.execute(`drop table pending_reverts`);
+      await driver.execute(`drop table revert_fallbacks`);
       await driver.execute(`drop table account_spaces`);
       await driver.execute(
         `create table account_spaces (

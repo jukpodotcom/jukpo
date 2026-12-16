@@ -269,6 +269,24 @@ const v10Statements: readonly string[] = [
     created_at integer not null,
     primary key (account_id, space_id, note_id)
   ) strict`,
+
+  `create table if not exists reverted_space_changes (
+    account_id text not null references accounts (id) on delete cascade,
+    space_id text not null references spaces (id) on delete cascade,
+    primary key (account_id, space_id)
+  ) strict`,
+
+  `create table if not exists pending_reverts (
+    space_id text primary key references spaces (id) on delete cascade
+  ) strict`,
+
+  `create table if not exists revert_fallbacks (
+    space_id text not null references spaces (id) on delete cascade,
+    note_id text not null,
+    title text not null,
+    state blob not null,
+    primary key (space_id, note_id)
+  ) strict`,
 ];
 
 const migrations: readonly (readonly string[])[] = [

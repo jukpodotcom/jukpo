@@ -6,7 +6,7 @@ import type { AttachmentFile, Store } from "../store";
 import { sendCheckpoints } from "./checkpoint";
 import type { SyncHttp } from "./http";
 import { loadSpaceKeys, type SyncAccountContext } from "./keys";
-import { pullSpace, type PullOptions, type PullResult } from "./puller";
+import type { PullSpaceFn } from "./puller";
 
 export const PUSH_DEBOUNCE_MS = 250;
 
@@ -24,8 +24,10 @@ export type OutboxPusher = {
 };
 
 type PusherCallbacks = {
-  pullSpace?: (account: SyncAccountContext, spaceId: string, options: PullOptions) => Promise<PullResult>;
+  pullSpace: PullSpaceFn;
   onSpaceUpdated?: (accountId: string, spaceId: string) => void;
+  /** Called after pending records are acknowledged so another Account waiting on the same document can push. */
+  onPushed?: (accountId: string, spaceId: string) => void;
   /** The Server refused the Account's writes to the Space because it became a Reader or lost the Space (N13). */
   onRefused?: (accountId: string, spaceId: string, refusal: "read-only" | "not-a-member") => Promise<void> | void;
   onNoteUpdated?: (accountId: string, spaceId: string, noteId: string, update: Uint8Array) => void;
@@ -33,7 +35,7 @@ type PusherCallbacks = {
   onError?: (accountId: string, spaceId: string, error: unknown) => void;
 };
 
-export function createOutboxPusher(store: Store, http: SyncHttp, callbacks: PusherCallbacks = {}): OutboxPusher {
+export function createOutboxPusher(store: Store, http: SyncHttp, callbacks: PusherCallbacks): OutboxPusher {
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const inFlight = new Map<string, Promise<PushResult>>();
   const dirty = new Set<string>();
@@ -150,8 +152,7 @@ async function drainOutbox(
   spaceId: string,
   callbacks: PusherCallbacks,
 ): Promise<PushResult> {
-  const { onSpaceUpdated, onNoteUpdated, onAttachmentsRemoved, onRefused } = callbacks;
-  const pull = callbacks.pullSpace ?? ((acc, id, opts) => pullSpace(store, http, acc, id, opts));
+  const { pullSpace: pull, onSpaceUpdated, onPushed, onNoteUpdated, onAttachmentsRemoved, onRefused } = callbacks;
   // Edits the Server refused, or a Space it holds, wait for the User or Undo rather than being sent again.
   const hold = await store.spaces.getForAccount(account.accountId, spaceId);
   if (hold === undefined || hold.access !== "live" || hold.refusal !== null) {
@@ -167,7 +168,7 @@ async function drainOutbox(
   let retriedErased = false;
 
   for (;;) {
-    const pending = await store.outbox.listPending(account.accountId, spaceId);
+    const pending = await store.outbox.listSendable(account.accountId, spaceId);
     if (pending.length === 0) return { ok: true, pushed: totalPushed, checkpointsSent: totalCheckpoints };
 
     const keyState = await loadSpaceKeys(store, account, spaceId);
@@ -209,7 +210,7 @@ async function drainOutbox(
         if (pulled.ok) {
           const dropped = await store.notes.dropErasedOutbox(account.accountId, spaceId);
           if (pulled.applied > 0 || dropped > 0) onSpaceUpdated?.(account.accountId, spaceId);
-          const remaining = await store.outbox.listPending(account.accountId, spaceId);
+          const remaining = await store.outbox.listSendable(account.accountId, spaceId);
           const remainingIds = new Set(remaining.map((item) => item.id));
           if (pending.some((item) => !remainingIds.has(item.id))) continue;
         }
@@ -224,6 +225,7 @@ async function drainOutbox(
     keyRetries = 0;
     retriedErased = false;
     await store.outbox.acknowledge(pending.map((item) => item.id));
+    onPushed?.(account.accountId, spaceId);
     totalPushed += pending.length;
 
     if (res.data.checkpoints.length > 0) {

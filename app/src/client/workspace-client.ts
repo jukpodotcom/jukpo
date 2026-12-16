@@ -200,7 +200,7 @@ export function createWorkspaceClient({
       locked: await lease.isLockedFor(row.accountId, row.id),
       held: row.access === "held",
       refusal: row.refusal,
-      hasRefusedEdits: row.refusal !== null || row.refusedNoteCount > 0,
+      hasRefusedEdits: row.refusal !== null || row.refusedNoteCount > 0 || row.hasRevertedSpaceChanges,
     };
   }
 

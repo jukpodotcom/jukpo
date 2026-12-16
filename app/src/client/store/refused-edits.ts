@@ -15,8 +15,8 @@ export type ErasedNoteFallback = { title: string; state: Uint8Array };
 export type RefusedEditsStore = {
   /** The Pages whose unsent edits the Server refused, with their last local state to export. */
   list(accountId: string, spaceId: string): Promise<RefusedEdits>;
-  /** Forgets the kept states of erased or reverted Pages, or only `noteId`'s. */
-  dropNote(accountId: string, spaceId: string, noteId?: string): Promise<void>;
+  /** Forgets kept refused Pages (and reverted Space-change flags when `noteId` is omitted). */
+  dropKept(accountId: string, spaceId: string, noteId?: string): Promise<void>;
   /**
    * Preserves `snapshot` as a `reverted` refused edit for `accountId` and deletes the broken outbox row whose Yjs
    * causal dependencies were dropped with another Account's refused edits.
@@ -26,27 +26,33 @@ export type RefusedEditsStore = {
     spaceId: string,
     noteId: string,
     outboxId: string,
-    snapshot: ErasedNoteFallback | undefined,
-    now?: number,
+    snapshot: ErasedNoteFallback,
+    now: number,
   ): Promise<void>;
+  /** Records a Space-level tree or name change lost to another Account's revert and deletes its broken outbox row. */
+  keepRevertedSpaceChange(accountId: string, spaceId: string, outboxId: string): Promise<void>;
+  /** Whether `spaceId` was reset by a revert and has not yet completed a clean pull and dependency check. */
+  hasPendingRevert(spaceId: string): Promise<boolean>;
   /**
-   * Captures the last local state of Pages that other Accounts on this Device still have unsent edits for, so a
-   * revert pull can preserve them in `refused_notes` if the Server erased them or a dependency was dropped.
+   * If `spaceId` has a pending revert, snapshots any remaining local pending Pages, resets the Space copy to empty so
+   * the upcoming pull starts clean, and returns all stored pre-revert Page fallbacks. Returns `undefined` otherwise.
    */
-  snapshotOtherPendingNotes(excludeAccountId: string, spaceId: string): Promise<Map<string, ErasedNoteFallback>>;
+  preparePendingRevert(spaceId: string): Promise<Map<string, ErasedNoteFallback> | undefined>;
+  /** Marks the pending revert on `spaceId` complete and drops its temporary pre-revert snapshots. */
+  clearPendingRevert(spaceId: string): Promise<void>;
   /**
-   * Detaches a lost Account from `spaceId` and, in the same transaction, empties the Space's shared local copy when
-   * any other Account remains on this Device, so the lost Account's refused edits never survive into another Account's
-   * copy or checkpoint. The caller deletes the files in `dropped`.
+   * Detaches a lost Account from `spaceId` and, in the same transaction, snapshots remaining Accounts' pending Pages,
+   * marks a pending revert when other outbox rows remain, and empties the Space's shared local copy when any other
+   * Account remains on this Device. The caller deletes the files in `dropped`.
    */
   detachAndResetIfShared(
     accountId: string,
     spaceId: string,
   ): Promise<{ dropped: DroppedFiles; sharedRemaining: boolean }>;
   /**
-   * Drops the Account's refused edits and pending uploads and empties the Space's local copy, so pulling it from the
-   * start restores the Server's state. Other Accounts' unsent edits stay queued for the caller to apply again. The
-   * caller deletes the files the result names.
+   * Snapshots other Accounts' pending Pages, marks a pending revert when other outbox rows exist, drops the Account's
+   * refused edits and pending uploads, and empties the Space's local copy so pulling from the start restores the
+   * Server's state. The caller deletes the files the result names.
    */
   revert(accountId: string, spaceId: string): Promise<DroppedFiles>;
 };
@@ -166,26 +172,39 @@ export function createRefusedEditsStore(driver: SqlDriver): RefusedEditsStore {
             reason: keptRefusalCol(row, "reason"),
           });
         }
+        if (!hasSpaceChanges) {
+          const revertedSpace = await tx.query(
+            `select 1 as found from reverted_space_changes where account_id = ? and space_id = ? limit 1`,
+            [accountId, spaceId],
+          );
+          if (revertedSpace.length > 0) hasSpaceChanges = true;
+        }
         return { refusal, notes, hasSpaceChanges };
       });
     },
 
-    async dropNote(accountId, spaceId, noteId) {
-      await driver.execute(
-        `delete from refused_notes where account_id = ? and space_id = ? and (? is null or note_id = ?)`,
-        [accountId, spaceId, noteId ?? null, noteId ?? null],
-      );
+    async dropKept(accountId, spaceId, noteId) {
+      await driver.transaction(async (tx) => {
+        await tx.execute(
+          `delete from refused_notes where account_id = ? and space_id = ? and (? is null or note_id = ?)`,
+          [accountId, spaceId, noteId ?? null, noteId ?? null],
+        );
+        if (noteId === undefined) {
+          await tx.execute(`delete from reverted_space_changes where account_id = ? and space_id = ?`, [
+            accountId,
+            spaceId,
+          ]);
+        }
+      });
     },
 
-    async keepRevertedEdit(accountId, spaceId, noteId, outboxId, snapshot, now = Date.now()) {
+    async keepRevertedEdit(accountId, spaceId, noteId, outboxId, snapshot, now) {
       await driver.transaction(async (tx) => {
-        if (snapshot !== undefined) {
-          await tx.execute(
-            `insert or replace into refused_notes (account_id, space_id, note_id, reason, title, state, created_at)
-             values (?, ?, ?, 'reverted', ?, ?, ?)`,
-            [accountId, spaceId, noteId, snapshot.title, snapshot.state, now],
-          );
-        }
+        await tx.execute(
+          `insert or replace into refused_notes (account_id, space_id, note_id, reason, title, state, created_at)
+           values (?, ?, ?, 'reverted', ?, ?, ?)`,
+          [accountId, spaceId, noteId, snapshot.title, snapshot.state, now],
+        );
         await tx.execute(`delete from outbox where id = ? and account_id = ? and space_id = ?`, [
           outboxId,
           accountId,
@@ -194,24 +213,51 @@ export function createRefusedEditsStore(driver: SqlDriver): RefusedEditsStore {
       });
     },
 
-    async snapshotOtherPendingNotes(excludeAccountId, spaceId) {
-      const rows = await driver.query(
-        `select distinct n.id, n.title, n.state
-         from outbox o
-         join notes n on n.space_id = o.space_id and n.id = o.document
-         where o.space_id = ? and o.account_id != ? and o.kind = 'change'
-           and n.erased = 0 and n.state is not null`,
-        [spaceId, excludeAccountId],
-      );
-      const snapshots = new Map<string, ErasedNoteFallback>();
-      for (const row of rows) {
-        snapshots.set(stringCol(row, "id"), { title: stringCol(row, "title"), state: bytesCol(row, "state") });
-      }
-      return snapshots;
+    async keepRevertedSpaceChange(accountId, spaceId, outboxId) {
+      await driver.transaction(async (tx) => {
+        await tx.execute(`insert or ignore into reverted_space_changes (account_id, space_id) values (?, ?)`, [
+          accountId,
+          spaceId,
+        ]);
+        await tx.execute(`delete from outbox where id = ? and account_id = ? and space_id = ?`, [
+          outboxId,
+          accountId,
+          spaceId,
+        ]);
+      });
+    },
+
+    async hasPendingRevert(spaceId) {
+      const rows = await driver.query(`select 1 as found from pending_reverts where space_id = ? limit 1`, [spaceId]);
+      return rows.length > 0;
+    },
+
+    async preparePendingRevert(spaceId) {
+      return driver.transaction(async (tx) => {
+        const pending = await tx.query(`select 1 as found from pending_reverts where space_id = ? limit 1`, [spaceId]);
+        if (pending.length === 0) return undefined;
+        await snapshotPendingNotesTx(tx, spaceId);
+        await resetSpaceCopyTx(tx, spaceId);
+        const rows = await tx.query(`select note_id, title, state from revert_fallbacks where space_id = ?`, [spaceId]);
+        const fallbacks = new Map<string, ErasedNoteFallback>();
+        for (const row of rows) {
+          fallbacks.set(stringCol(row, "note_id"), { title: stringCol(row, "title"), state: bytesCol(row, "state") });
+        }
+        return fallbacks;
+      });
+    },
+
+    async clearPendingRevert(spaceId) {
+      await driver.transaction(async (tx) => {
+        await tx.execute(`delete from pending_reverts where space_id = ?`, [spaceId]);
+        await tx.execute(`delete from revert_fallbacks where space_id = ?`, [spaceId]);
+      });
     },
 
     async detachAndResetIfShared(accountId, spaceId) {
       return driver.transaction(async (tx) => {
+        await snapshotPendingNotesTx(tx, spaceId, accountId);
+        await markPendingRevertIfOtherOutboxTx(tx, spaceId, accountId);
         const dropped = await detachAccountTx(tx, accountId, spaceId);
         const sharedRemaining = dropped.spaceIds.length === 0;
         if (sharedRemaining) await resetSpaceCopyTx(tx, spaceId);
@@ -221,6 +267,8 @@ export function createRefusedEditsStore(driver: SqlDriver): RefusedEditsStore {
 
     async revert(accountId, spaceId) {
       return driver.transaction(async (tx): Promise<DroppedFiles> => {
+        await snapshotPendingNotesTx(tx, spaceId, accountId);
+        await markPendingRevertIfOtherOutboxTx(tx, spaceId, accountId);
         await tx.execute(`delete from outbox where account_id = ? and space_id = ?`, [accountId, spaceId]);
         const pending = await tx.query(
           `select space_id, id from attachments where account_id = ? and space_id = ? and state = 'pending-upload'`,
@@ -231,6 +279,10 @@ export function createRefusedEditsStore(driver: SqlDriver): RefusedEditsStore {
           spaceId,
         ]);
         await tx.execute(`delete from refused_notes where account_id = ? and space_id = ?`, [accountId, spaceId]);
+        await tx.execute(`delete from reverted_space_changes where account_id = ? and space_id = ?`, [
+          accountId,
+          spaceId,
+        ]);
         await tx.execute(
           `update account_spaces set refusal = null where account_id = ? and space_id = ? and access != 'lost'`,
           [accountId, spaceId],
@@ -240,6 +292,30 @@ export function createRefusedEditsStore(driver: SqlDriver): RefusedEditsStore {
       });
     },
   };
+}
+
+async function snapshotPendingNotesTx(tx: SqlConnection, spaceId: string, excludeAccountId?: string): Promise<void> {
+  await tx.execute(
+    `insert or ignore into revert_fallbacks (space_id, note_id, title, state)
+     select distinct o.space_id, n.id, n.title, n.state
+     from outbox o
+     join notes n on n.space_id = o.space_id and n.id = o.document
+     where o.space_id = ? and (? is null or o.account_id != ?) and o.kind = 'change'
+       and n.erased = 0 and n.state is not null`,
+    [spaceId, excludeAccountId ?? null, excludeAccountId ?? null],
+  );
+}
+
+async function markPendingRevertIfOtherOutboxTx(
+  tx: SqlConnection,
+  spaceId: string,
+  excludeAccountId: string,
+): Promise<void> {
+  await tx.execute(
+    `insert or ignore into pending_reverts (space_id)
+     select ? where exists (select 1 from outbox where space_id = ? and account_id != ?)`,
+    [spaceId, spaceId, excludeAccountId],
+  );
 }
 
 async function resetSpaceCopyTx(tx: SqlConnection, spaceId: string): Promise<void> {

@@ -3,6 +3,8 @@
 import type { RefusalCode, SpaceEvent, SpacesAnswer } from "@jukpo/core";
 import { emptyNoteState, hasUnappliedDependencies } from "@jukpo/core/note-doc";
 import { nameDocument, recordToWire, sealRecord, treeDocument } from "@jukpo/core/record";
+import { emptyNameAndLook } from "@jukpo/core/space-name";
+import { emptyTreeState } from "@jukpo/core/space-tree";
 import type { ConnectionState, MemberChange, MemberUpdateResult, ShareablePerson } from "../../bridge";
 import type { AttachmentStore, HttpClient } from "../ports";
 import type {
@@ -27,7 +29,7 @@ import {
   updateMembers,
   writeAndPostMembership,
 } from "./membership";
-import { pullSpace, type PullOptions, type PullResult } from "./puller";
+import { pullSpace, type PullOptions, type PullResult, type PullSpaceFn } from "./puller";
 import { createOutboxPusher, type PushResult } from "./pusher";
 
 export type EraseResult =
@@ -117,8 +119,16 @@ export function createSyncEngine({
     spaceLocks.set(spaceId, done);
     return run;
   };
-  const pullSpaceLocked = (account: SyncAccountContext, spaceId: string, options: PullOptions): Promise<PullResult> =>
-    withSpaceLock(spaceId, () => pullSpace(store, http, account, spaceId, options));
+  const pullSpaceLocked: PullSpaceFn = async (account, spaceId, options = {}) => {
+    const { result, resolvedRevert } = await withSpaceLock(spaceId, () =>
+      pullWithPendingRevert(account, spaceId, options),
+    );
+    if (resolvedRevert) {
+      await schedulePendingPushers(spaceId);
+      await notifyOtherHolders(spaceId, account.accountId);
+    }
+    return result;
+  };
   const removeAttachmentFiles = async (files: readonly AttachmentFile[]): Promise<void> => {
     for (const file of files) await attachments.remove(file.spaceId, file.id);
   };
@@ -135,6 +145,9 @@ export function createSyncEngine({
     onSpaceUpdated: (accountId: string, spaceId: string) => {
       const current = accounts.get(accountId);
       if (current && !current.stopped) onSpaceUpdated?.(accountId, spaceId);
+    },
+    onPushed: (accountId: string, spaceId: string) => {
+      void schedulePendingPushers(spaceId, accountId).catch(() => {});
     },
     onNoteUpdated: (accountId: string, spaceId: string, noteId: string, update: Uint8Array) => {
       const current = accounts.get(accountId);
@@ -209,6 +222,7 @@ export function createSyncEngine({
     const hasRefusedEdits =
       hold.refusal !== null ||
       hold.refusedNoteCount > 0 ||
+      hold.hasRevertedSpaceChanges ||
       pendingUploads.length > 0 ||
       (await store.outbox.hasPendingChanges(accountId, spaceId));
     if (hasRefusedEdits) {
@@ -290,7 +304,7 @@ export function createSyncEngine({
     const waiting =
       holds.some((space) => space.access === "held") || lost.some((space) => space.reason === "owner-deleted");
     if (!writable && !waiting) {
-      const bootstrapped = await bootstrapPersonalSpace(store, http, account);
+      const bootstrapped = await bootstrapPersonalSpace(store, http, account, pullSpaceLocked);
       if (entry.stopped) return;
       if (bootstrapped.ok) {
         serverSpaceIds.add(bootstrapped.spaceId);
@@ -327,7 +341,11 @@ export function createSyncEngine({
     const local = await store.spaces.ensureRemote({ id: remote.id, accountId, serverOrigin: account.serverOrigin });
     let changed = before === undefined;
     changed = (await store.spaces.setAccess(accountId, remote.id, "live")) || changed;
-    if (remote.latest > local.readTo || (await store.membership.latestNumber(remote.id)) === 0) {
+    if (
+      remote.latest > local.readTo ||
+      (await store.membership.latestNumber(remote.id)) === 0 ||
+      (await store.refusedEdits.hasPendingRevert(remote.id))
+    ) {
       const pulled = await pullSpaceLocked(account, remote.id, pullOptions);
       changed ||= pulled.ok && pulled.applied > 0;
       await store.members.syncRoles(remote.id);
@@ -396,50 +414,118 @@ export function createSyncEngine({
   }
 
   /**
-   * Applies other Accounts' unsent edits to a Space's local copy again after a revert emptied it. When the Server's
-   * state was pulled cleanly, any Note delta that still depends on dropped Yjs items is saved as a `reverted` refused
-   * edit instead of staying stranded in the outbox.
+   * Pulls `spaceId` while holding its Space lock. If a prior revert left other Accounts' edits waiting on a clean
+   * pull, pulls onto a clean empty copy with pre-revert Page fallbacks, checks every document's Yjs causal
+   * dependencies, and clears the pending revert only once the pull succeeds.
    */
-  async function reapplyPending(
+  async function pullWithPendingRevert(
+    account: SyncAccountContext,
     spaceId: string,
-    revertedAccountId: string,
-    otherFallbacks: ReadonlyMap<string, ErasedNoteFallback>,
-    pulledCleanly: boolean,
+    options: PullOptions = {},
+  ): Promise<{ result: PullResult; resolvedRevert: boolean }> {
+    const fallbacks = await store.refusedEdits.preparePendingRevert(spaceId);
+    if (fallbacks === undefined) {
+      return { result: await pullSpace(store, http, account, spaceId, options), resolvedRevert: false };
+    }
+    let result: PullResult;
+    try {
+      result = await pullSpace(store, http, account, spaceId, { ...options, erasedFallbacks: fallbacks });
+    } catch (error: unknown) {
+      await reapplyPendingOffline(spaceId);
+      throw error;
+    }
+    if (!result.ok) {
+      await reapplyPendingOffline(spaceId);
+      return { result, resolvedRevert: false };
+    }
+    await reapplyPendingClean(spaceId, fallbacks);
+    await store.refusedEdits.clearPendingRevert(spaceId);
+    return { result, resolvedRevert: true };
+  }
+
+  /** Reapplies remaining Accounts' pending edits locally while offline so their offline-created Pages stay visible. */
+  async function reapplyPendingOffline(spaceId: string): Promise<void> {
+    for (const item of await store.outbox.listAllPending(spaceId)) {
+      const account = await store.accounts.get(item.accountId);
+      if (item.document === nameDocument) {
+        await store.spaces.applyRemoteNameUpdate(spaceId, item.content, item.createdAt);
+      } else if (item.document === treeDocument) {
+        await store.notes.applyRemoteTreeUpdate(spaceId, item.content, item.createdAt, account?.userId);
+      } else {
+        await store.notes.applyRemoteNoteUpdate(
+          spaceId,
+          item.document,
+          item.content,
+          item.createdAt,
+          account?.userId,
+          item.kind,
+        );
+      }
+    }
+  }
+
+  /**
+   * Reapplies remaining Accounts' pending edits in causal order onto the freshly pulled Server state. Any Note, tree,
+   * or name delta whose Yjs dependencies were dropped with the reverted Account's edits is moved out of the outbox and
+   * preserved as a refused edit instead of staying stranded.
+   */
+  async function reapplyPendingClean(
+    spaceId: string,
+    fallbacks: ReadonlyMap<string, ErasedNoteFallback>,
   ): Promise<void> {
+    for (const item of await store.outbox.listAllPending(spaceId)) {
+      const account = await store.accounts.get(item.accountId);
+      if (item.document === nameDocument) {
+        const current = await store.spaces.readDocumentState(spaceId, nameDocument);
+        if (hasUnappliedDependencies(current?.state ?? emptyNameAndLook, item.content)) {
+          await store.refusedEdits.keepRevertedSpaceChange(item.accountId, spaceId, item.id);
+          continue;
+        }
+        await store.spaces.applyRemoteNameUpdate(spaceId, item.content, item.createdAt);
+      } else if (item.document === treeDocument) {
+        const current = await store.spaces.readDocumentState(spaceId, treeDocument);
+        if (hasUnappliedDependencies(current?.state ?? emptyTreeState, item.content)) {
+          await store.refusedEdits.keepRevertedSpaceChange(item.accountId, spaceId, item.id);
+          continue;
+        }
+        await store.notes.applyRemoteTreeUpdate(spaceId, item.content, item.createdAt, account?.userId);
+      } else {
+        const current = await store.spaces.readDocumentState(spaceId, item.document);
+        if (hasUnappliedDependencies(current?.state ?? emptyNoteState, item.content)) {
+          const fallback = fallbacks.get(item.document) ?? { title: "", state: current?.state ?? emptyNoteState };
+          await store.refusedEdits.keepRevertedEdit(item.accountId, spaceId, item.document, item.id, fallback, now());
+          continue;
+        }
+        await store.notes.applyRemoteNoteUpdate(
+          spaceId,
+          item.document,
+          item.content,
+          item.createdAt,
+          account?.userId,
+          item.kind,
+        );
+      }
+    }
+  }
+
+  /** Wakes other followed live Accounts holding `spaceId` once their outbox items are unblocked. */
+  async function schedulePendingPushers(spaceId: string, excludeAccountId?: string): Promise<void> {
     const { holders } = await store.spaces.listHolders(spaceId);
     for (const holder of holders) {
-      if (holder.accountId === revertedAccountId) continue;
-      const account = await store.accounts.get(holder.accountId);
-      for (const item of await store.outbox.listPending(holder.accountId, spaceId)) {
-        if (item.document === nameDocument) {
-          await store.spaces.applyRemoteNameUpdate(spaceId, item.content, item.createdAt);
-        } else if (item.document === treeDocument) {
-          await store.notes.applyRemoteTreeUpdate(spaceId, item.content, item.createdAt, account?.userId);
-        } else {
-          if (pulledCleanly) {
-            const current = await store.spaces.readDocumentState(spaceId, item.document);
-            if (hasUnappliedDependencies(current?.state ?? emptyNoteState, item.content)) {
-              await store.refusedEdits.keepRevertedEdit(
-                holder.accountId,
-                spaceId,
-                item.document,
-                item.id,
-                otherFallbacks.get(item.document),
-                now(),
-              );
-              continue;
-            }
-          }
-          await store.notes.applyRemoteNoteUpdate(
-            spaceId,
-            item.document,
-            item.content,
-            item.createdAt,
-            account?.userId,
-            item.kind,
-          );
-        }
+      if (holder.accountId === excludeAccountId || holder.access !== "live") continue;
+      const candidate = accounts.get(holder.accountId);
+      if (candidate === undefined || candidate.stopped) continue;
+      if ((await store.outbox.countPending(holder.accountId, spaceId)) > 0) {
+        pusher.schedule(candidate.context, spaceId);
       }
+    }
+  }
+
+  async function notifyOtherHolders(spaceId: string, excludeAccountId: string): Promise<void> {
+    const { holders } = await store.spaces.listHolders(spaceId);
+    for (const holder of holders) {
+      if (holder.accountId === excludeAccountId) continue;
+      laneCallbacks.onSpaceUpdated(holder.accountId, spaceId);
     }
   }
 
@@ -659,8 +745,8 @@ export function createSyncEngine({
           entry.context,
           spaceId,
           changes,
-          pullOptionsFor(entry, spaceId),
           (options) => pullSpaceLocked(entry.context, spaceId, options),
+          pullOptionsFor(entry, spaceId),
         );
         if (!result.ok) throw new Error("reason" in result ? notOwnerMessage : refusalMessage(result));
         laneCallbacks.onSpaceUpdated(accountId, spaceId);
@@ -673,8 +759,14 @@ export function createSyncEngine({
         await ensureUploaded(entry, spaceId);
         await flushBeforeLeaving(entry.context, spaceId);
         const pullOptions = pullOptionsFor(entry, spaceId);
-        const result = await handOverSpace(store, http, entry.context, spaceId, toUsername, pullOptions, (options) =>
-          pullSpaceLocked(entry.context, spaceId, options),
+        const result = await handOverSpace(
+          store,
+          http,
+          entry.context,
+          spaceId,
+          toUsername,
+          (options) => pullSpaceLocked(entry.context, spaceId, options),
+          pullOptions,
         );
         if (!result.ok) {
           if (!("reason" in result)) throw new Error(refusalMessage(result));
@@ -717,9 +809,8 @@ export function createSyncEngine({
         const hold = await store.spaces.getForAccount(accountId, spaceId);
         if (hold === undefined) return;
         if (hold.access === "lost" && noteId === undefined) {
-          let notifiedHolder: string | undefined;
+          let resolvedRevert = false;
           await withSpaceLock(spaceId, async () => {
-            const otherFallbacks = await store.refusedEdits.snapshotOtherPendingNotes(accountId, spaceId);
             const { dropped, sharedRemaining } = await store.refusedEdits.detachAndResetIfShared(accountId, spaceId);
             await deleteDroppedFiles(dropped);
             if (!sharedRemaining) return;
@@ -728,22 +819,23 @@ export function createSyncEngine({
               .filter((holder) => holder.access === "live")
               .map((holder) => accounts.get(holder.accountId))
               .find((candidate) => candidate !== undefined && !candidate.stopped);
-            let pulledCleanly = false;
             if (liveHolder !== undefined) {
-              notifiedHolder = liveHolder.context.accountId;
               try {
-                const pulled = await pullSpace(store, http, liveHolder.context, spaceId, {
-                  ...pullOptionsFor(liveHolder, spaceId),
-                  erasedFallbacks: otherFallbacks,
-                });
-                pulledCleanly = pulled.ok;
+                const pulled = await pullWithPendingRevert(
+                  liveHolder.context,
+                  spaceId,
+                  pullOptionsFor(liveHolder, spaceId),
+                );
+                resolvedRevert = pulled.resolvedRevert;
               } catch {
-                // Offline: reapply remaining Accounts' edits now; the next sync pulls from the start.
+                // Offline: pullWithPendingRevert already reapplied remaining Accounts' edits locally.
               }
+            } else {
+              await reapplyPendingOffline(spaceId);
             }
-            await reapplyPending(spaceId, accountId, otherFallbacks, pulledCleanly);
           });
-          if (notifiedHolder !== undefined) laneCallbacks.onSpaceUpdated(notifiedHolder, spaceId);
+          if (resolvedRevert) await schedulePendingPushers(spaceId);
+          await notifyOtherHolders(spaceId, accountId);
           onSpaceUpdated?.(accountId, spaceId);
           return;
         }
@@ -753,24 +845,21 @@ export function createSyncEngine({
               "This space is read-only while its owner's account is deleted. Drop unsaved edits once it reopens.",
             );
           }
+          let resolvedRevert = false;
           await withSpaceLock(spaceId, async () => {
-            const otherFallbacks = await store.refusedEdits.snapshotOtherPendingNotes(accountId, spaceId);
             await deleteDroppedFiles(await store.refusedEdits.revert(accountId, spaceId));
-            let pulledCleanly = false;
             try {
               // Pulling from the start restores the Server's state; offline, the next sync does.
-              const pulled = await pullSpace(store, http, entry.context, spaceId, {
-                ...pullOptionsFor(entry, spaceId),
-                erasedFallbacks: otherFallbacks,
-              });
-              pulledCleanly = pulled.ok;
+              const pulled = await pullWithPendingRevert(entry.context, spaceId, pullOptionsFor(entry, spaceId));
+              resolvedRevert = pulled.resolvedRevert;
             } catch {
-              // Offline: reapply other Accounts' pending edits now; the next sync pulls from the start.
+              // Offline: pullWithPendingRevert already reapplied remaining Accounts' edits locally.
             }
-            await reapplyPending(spaceId, accountId, otherFallbacks, pulledCleanly);
           });
+          if (resolvedRevert) await schedulePendingPushers(spaceId);
+          await notifyOtherHolders(spaceId, accountId);
         } else {
-          await store.refusedEdits.dropNote(accountId, spaceId, noteId);
+          await store.refusedEdits.dropKept(accountId, spaceId, noteId);
         }
         laneCallbacks.onSpaceUpdated(accountId, spaceId);
       });

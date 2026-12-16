@@ -207,7 +207,10 @@ describe("membership sync on a Device", () => {
         removeSpace: async () => held.clear(),
         listSpaces: async () => [],
       };
-      const result = await createFileLane(store, files, http).ensureDownloaded(account, spaceId, attachmentId);
+      const lane = createFileLane(store, files, http, {
+        pullSpace: (acc, id, opts) => pullSpace(store, http, acc, id, opts),
+      });
+      const result = await lane.ensureDownloaded(account, spaceId, attachmentId);
       return { result, bytes: held.get(attachmentId) };
     }
 

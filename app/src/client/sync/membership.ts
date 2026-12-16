@@ -14,7 +14,7 @@ import type { MemberChange, ShareablePerson } from "../../bridge";
 import type { KnownUser, Store } from "../store";
 import type { SyncHttp } from "./http";
 import { isPinnedMemberKeys, loadSpaceKeys, matchesAccountKeys, type SyncAccountContext } from "./keys";
-import { pullSpace, type PullOptions, type PullResult } from "./puller";
+import type { PullOptions, PullResult } from "./puller";
 
 export type LaterChange = Exclude<MembershipChange, { type: "open" }>;
 
@@ -173,8 +173,8 @@ export async function updateMembers(
   account: SyncAccountContext,
   spaceId: string,
   wanted: readonly MemberChange[],
+  pull: (options: PullOptions) => Promise<PullResult>,
   pullOptions: PullOptions = {},
-  pull: (options: PullOptions) => Promise<PullResult> = (options) => pullSpace(store, http, account, spaceId, options),
 ): Promise<{ ok: true; missing: string[] } | MembershipFailure | { ok: false; reason: "not-owner" }> {
   const missing = new Set<string>();
   let failure: MembershipFailure = { ok: false, status: 409, refusal: "outdated" };
@@ -216,8 +216,8 @@ export async function handOverSpace(
   account: SyncAccountContext,
   spaceId: string,
   toUsername: string,
+  pull: (options: PullOptions) => Promise<PullResult>,
   pullOptions: PullOptions = {},
-  pull: (options: PullOptions) => Promise<PullResult> = (options) => pullSpace(store, http, account, spaceId, options),
 ): Promise<{ ok: true } | MembershipFailure | { ok: false; reason: "not-owner" | "not-a-member" }> {
   let failure: MembershipFailure = { ok: false, status: 409, refusal: "outdated" };
   for (let attempt = 0; attempt < 2; attempt++) {

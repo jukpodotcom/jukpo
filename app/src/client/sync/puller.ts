@@ -8,6 +8,8 @@ import { loadSpaceKeys, verifyAndAppendMembership, type SyncAccountContext } fro
 export type PullResult =
   { ok: true; latest: number; applied: number } | { ok: false; refusal?: RefusalCode; status: number };
 
+export type PullSpaceFn = (account: SyncAccountContext, spaceId: string, options?: PullOptions) => Promise<PullResult>;
+
 export type PullOptions = {
   shouldStop?: () => boolean;
   /** Receives each Note update right after it is merged into the store, so open editors can apply it live. */

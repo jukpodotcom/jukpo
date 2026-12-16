@@ -53,6 +53,8 @@ export type AccountSpaceSummary = StoredSpace & {
   memberCount: number;
   /** Kept Pages whose unsent edits this Account can still export after an erasure or revert (N13). */
   refusedNoteCount: number;
+  /** Whether Space tree or name edits were dropped after another Account's revert. */
+  hasRevertedSpaceChanges: boolean;
   folderCount: number;
   noteCount: number;
 };
@@ -380,6 +382,7 @@ export async function detachAccountTx(tx: SqlConnection, accountId: string, spac
   await tx.execute(`delete from attachments where account_id = ? and space_id = ?`, [accountId, spaceId]);
   await tx.execute(`delete from outbox where account_id = ? and space_id = ?`, [accountId, spaceId]);
   await tx.execute(`delete from refused_notes where account_id = ? and space_id = ?`, [accountId, spaceId]);
+  await tx.execute(`delete from reverted_space_changes where account_id = ? and space_id = ?`, [accountId, spaceId]);
   await tx.execute(`delete from account_spaces where account_id = ? and space_id = ?`, [accountId, spaceId]);
   const remaining = await tx.query(`select 1 as ok from account_spaces where space_id = ? limit 1`, [spaceId]);
   if (remaining.length > 0) return { spaceIds: [], attachments: pending.map(toAttachmentFile) };
@@ -424,6 +427,8 @@ const summarySelect = `select
     (select count(*) from space_members m where m.space_id = s.id) as member_count,
     (select count(*) from refused_notes r
      where r.account_id = a.account_id and r.space_id = s.id) as refused_note_count,
+    exists (select 1 from reverted_space_changes rc
+            where rc.account_id = a.account_id and rc.space_id = s.id) as has_reverted_space_changes,
     (select count(*) from folders f where f.space_id = s.id and f.deleted_at is null) as folder_count,
     (select count(*) from notes n
      where n.space_id = s.id and n.deleted_at is null and n.erased = 0) as note_count
@@ -445,6 +450,7 @@ function toAccountSpaceSummary(row: SqlRow): AccountSpaceSummary {
     refusal: refusalCol(row, "refusal"),
     memberCount: numberCol(row, "member_count"),
     refusedNoteCount: numberCol(row, "refused_note_count"),
+    hasRevertedSpaceChanges: boolCol(row, "has_reverted_space_changes"),
     folderCount: numberCol(row, "folder_count"),
     noteCount: numberCol(row, "note_count"),
   };

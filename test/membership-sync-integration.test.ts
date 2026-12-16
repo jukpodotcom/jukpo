@@ -733,13 +733,7 @@ describe("membership sync against a real Server", () => {
       await waitFor(async () => (await titleOn(shared, teamId, doomed.id)) === "Doomed");
 
       // 1. Sam's read-only refused edit must never reach the Server through Kim's checkpoint.
-      shared.setOffline(["sam"]);
-      await retitle(shared, "sam", teamId, note.id, "Draft by Sam");
-      await laptop.bridge.spaces.updateMembers(alexId, teamId, [{ kind: "role", username: "sam", role: "reader" }]);
-      shared.setOffline(false);
-      await shared.sync.flushSpace(samId, teamId);
-      await waitFor(async () => (await spaceOn(shared, "sam", teamId))?.refusal === "read-only");
-
+      shared.setOffline(["sam", "kim"]);
       const loaded = await shared.bridge.notes.load(teamId, note.id);
       if (loaded === undefined) throw new Error("Expected loaded note");
       const doc = new NoteDoc(loaded.state);
@@ -751,8 +745,14 @@ describe("membership sync against a real Server", () => {
       doc.destroy();
       if (bigDelta === undefined) throw new Error("Expected property delta");
       await shared.bridge.notes.saveUpdate(kimId, teamId, note.id, bigDelta);
+      await retitle(shared, "sam", teamId, note.id, "Draft by Sam");
+      await laptop.bridge.spaces.updateMembers(alexId, teamId, [{ kind: "role", username: "sam", role: "reader" }]);
+      shared.setOffline(["sam"]);
       const pushed = await shared.sync.flushSpace(kimId, teamId);
       expect(pushed).toEqual({ ok: true, pushed: 1, checkpointsSent: 0 });
+      shared.setOffline(false);
+      await shared.sync.flushSpace(samId, teamId);
+      await waitFor(async () => (await spaceOn(shared, "sam", teamId))?.refusal === "read-only");
       await laptop.sync.syncNow(alexId);
       expect(await titleOn(laptop, teamId, note.id)).toBe("Draft");
 
@@ -992,7 +992,8 @@ describe("membership sync against a real Server", () => {
       await waitFor(async () => (await spaceOn(shared, "kim", leaveSpaceId))?.role === "owner");
       expect(await spaceOn(laptop, "alex", leaveSpaceId)).toBeUndefined();
 
-      // M3: Kim appends to Sam's refused title -> Sam reverts -> Kim gets a `reverted` refused edit instead of loss.
+      // M3 (both online + tree dependency): Sam and Kim edit the same Page and Folder offline, then BOTH come online.
+      // Kim's dependent rows wait behind Sam's seq so they never reach the Server before Sam's revert catches them.
       const teamId = await shareSpace(laptop, "alex", [
         { kind: "grant", username: "sam", role: "editor" },
         { kind: "grant", username: "kim", role: "editor" },
@@ -1004,29 +1005,63 @@ describe("membership sync against a real Server", () => {
       shared.setOffline(["sam", "kim"]);
       await retitle(shared, "sam", teamId, note.id, "Draft by Sam");
       await retitle(shared, "kim", teamId, note.id, "Draft by Sam + Kim");
+      const samFolder = await shared.bridge.tree.createFolder(samId, teamId, null, "Sam Folder");
+      await shared.bridge.tree.renameFolder(kimId, teamId, samFolder.id, "Kim Renamed Folder");
       await laptop.bridge.spaces.updateMembers(alexId, teamId, [{ kind: "role", username: "sam", role: "reader" }]);
-      shared.setOffline(["kim"]);
+      shared.setOffline(false);
+
+      // Even if Kim flushes before Sam's refusal lands, Kim's dependent edits stay held back.
+      expect(await shared.sync.flushSpace(kimId, teamId)).toEqual({ ok: true, pushed: 0, checkpointsSent: 0 });
       await shared.sync.flushSpace(samId, teamId);
       await waitFor(async () => (await spaceOn(shared, "sam", teamId))?.refusal === "read-only");
 
       await shared.bridge.spaces.dropRefusedEdits(samId, teamId);
       expect(await titleOn(shared, teamId, note.id)).toBe("Draft");
       const kimRefused = await shared.bridge.spaces.refusedEdits(kimId, teamId);
+      expect(kimRefused.hasSpaceChanges).toBe(true);
       expect(kimRefused.notes.map(({ noteId, title, reason }) => ({ noteId, title, reason }))).toEqual([
         { noteId: note.id, title: "Draft by Sam + Kim", reason: "reverted" },
       ]);
       expect(new NoteDoc(kimRefused.notes[0]?.state ?? new Uint8Array()).title).toBe("Draft by Sam + Kim");
+      expect(await spaceOn(shared, "kim", teamId)).toMatchObject({ hasRefusedEdits: true });
       expect(await shared.store.outbox.hasPendingChanges(kimId, teamId)).toBe(false);
-      await shared.bridge.spaces.dropRefusedEdits(kimId, teamId, note.id);
+      await shared.bridge.spaces.dropRefusedEdits(kimId, teamId);
       expect(await shared.bridge.spaces.refusedEdits(kimId, teamId)).toEqual({
         refusal: null,
         notes: [],
         hasSpaceChanges: false,
       });
+      expect(await spaceOn(shared, "kim", teamId)).toMatchObject({ hasRefusedEdits: false });
+
+      // M3 (offline drop): Sam drops refused edits while offline; once back online, Kim's first clean pull catches
+      // dependent edits into `reverted` while syncing Kim's independent offline Page cleanly to the Server.
+      await laptop.bridge.spaces.updateMembers(alexId, teamId, [{ kind: "role", username: "sam", role: "editor" }]);
+      await waitFor(async () => (await spaceOn(shared, "sam", teamId))?.role === "editor");
+      shared.setOffline(["sam", "kim"]);
+      await retitle(shared, "sam", teamId, note.id, "Draft Offline Sam");
+      await retitle(shared, "kim", teamId, note.id, "Draft Offline Sam + Kim");
+      const kimSolo = await shared.bridge.notes.create(kimId, teamId, null, "Kim Solo Page");
+      await laptop.bridge.spaces.updateMembers(alexId, teamId, [{ kind: "role", username: "sam", role: "reader" }]);
+      shared.setOffline(["kim"]);
+      await shared.sync.flushSpace(samId, teamId);
+      await waitFor(async () => (await spaceOn(shared, "sam", teamId))?.refusal === "read-only");
+
+      shared.setOffline(true);
+      await shared.bridge.spaces.dropRefusedEdits(samId, teamId);
+      expect(await titleOn(shared, teamId, kimSolo.id)).toBe("Kim Solo Page");
+
+      shared.setOffline(false);
+      await shared.sync.syncNow(kimId);
+      await waitFor(async () => (await titleOn(laptop, teamId, kimSolo.id)) === "Kim Solo Page");
+      expect(await titleOn(laptop, teamId, note.id)).toBe("Draft");
+      const kimOfflineRefused = await shared.bridge.spaces.refusedEdits(kimId, teamId);
+      expect(kimOfflineRefused.notes.map(({ noteId, title, reason }) => ({ noteId, title, reason }))).toEqual([
+        { noteId: note.id, title: "Draft Offline Sam + Kim", reason: "reverted" },
+      ]);
+      await shared.bridge.spaces.dropRefusedEdits(kimId, teamId, note.id);
 
       // B1: Sam drops a lost Space while Kim is stopped/logged out -> shared copy resets immediately so Kim never
       // sees or checkpoints Sam's refused edit after logging back in.
-      shared.setOffline(false);
       await laptop.bridge.spaces.updateMembers(alexId, teamId, [{ kind: "role", username: "sam", role: "editor" }]);
       await waitFor(async () => (await spaceOn(shared, "sam", teamId))?.role === "editor");
       shared.setOffline(["sam"]);
