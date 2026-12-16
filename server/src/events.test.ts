@@ -344,6 +344,23 @@ describe("GET /events (N18, U20)", () => {
     expect(await events.next()).toBeUndefined();
   });
 
+  test("ends a deleted User's streams and tells the Members left of the Spaces deleting them took (A8, A16)", async ({
+    server,
+  }) => {
+    const alex = await members.setupAdmin(server);
+    const sam = await members.joinUser(server, alex, "sam");
+    const opened = await members.openTestSpace(server, sam);
+    const grant = { type: "grant", member: members.memberOf(alex), role: "editor" } as const;
+    const space = await members.change(server, opened, sam, grant);
+    const [samsEvents, alexsEvents] = [await openEvents(server, sam.token), await openEvents(server, alex.token)];
+
+    expect((await members.post(server, `/users/${sam.username}/delete`, alex)).status).toBe(200);
+    const event = { space: space.id, latest: space.number, members: true };
+    expect(parseSpaceEvent(JSON.parse((await alexsEvents.next()) ?? ""))).toEqual(event);
+    expect(await samsEvents.next()).toBeUndefined();
+    await alexsEvents.close();
+  });
+
   test("drains open GET /events streams and exits cleanly on real-process SIGTERM", async ({ cluster }) => {
     const database = await cluster.newDatabase();
     const dir = await mkdtemp(path.join(tmpdir(), "jukpo-events-sigterm-"));

@@ -16,7 +16,7 @@ import type { Fragment, ISql, Sql } from "postgres";
 import { heldUntil, sessionOf, type SignedIn } from "./accounts";
 import { endUserEvents } from "./events";
 import { takeOutDeleted } from "./space-members";
-import { bodyOf, refuse } from "./wire";
+import { bodyOf, Refused, refuse } from "./wire";
 
 // What each change sets on the User it names. Deleting keeps the whole record, so Undo brings the same one back (A6).
 const userUpdates: Record<UserChange, (tx: ISql, at: Date) => Fragment> = {
@@ -32,17 +32,28 @@ export function peopleRoutes(sql: Sql, now: () => Date): Hono {
   const routes = new Hono();
 
   // Admin changes take turns on the server row's lock and read their Admin after taking it, so two Admins demoting each
-  // other at once cannot leave the Server with none (A4). `change` refuses before it changes anything.
-  const asAdmin = (c: Context, change: (tx: ISql, admin: SignedIn, at: Date) => Promise<RefusalCode | undefined>) =>
-    sql.begin(async (tx) => {
-      await tx`select from server for update`;
-      const at = now();
-      const session = await sessionOf(tx, c, at);
-      if (session.state !== "signed-in") return refuse(c, session.state);
-      if (session.user.role !== "admin") return refuse(c, "not-admin");
-      const refusal = await change(tx, session.user, at);
-      return refusal ? refuse(c, refusal) : c.json(await peopleFor(tx, session.user.id, at));
-    });
+  // other at once cannot leave the Server with none (A4). A refusal rolls back whatever `change` did.
+  const asAdmin = async (
+    c: Context,
+    change: (tx: ISql, admin: SignedIn, at: Date) => Promise<RefusalCode | undefined>,
+  ): Promise<Response> => {
+    const answer = await sql
+      .begin(async (tx) => {
+        await tx`select from server for update`;
+        const at = now();
+        const session = await sessionOf(tx, c, at);
+        if (session.state !== "signed-in") throw new Refused(session.state);
+        if (session.user.role !== "admin") throw new Refused("not-admin");
+        const refusal = await change(tx, session.user, at);
+        if (refusal) throw new Refused(refusal);
+        return peopleFor(tx, session.user.id, at);
+      })
+      .catch((error: unknown) => {
+        if (error instanceof Refused) return error;
+        throw error;
+      });
+    return answer instanceof Refused ? refuse(c, answer.code) : c.json(answer);
+  };
 
   routes.get("/people", (c) =>
     sql.begin("isolation level repeatable read, read only", async (tx) => {

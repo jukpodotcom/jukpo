@@ -121,6 +121,16 @@ describe("POST /spaces/{id}/membership", () => {
 });
 
 describe("leaving and deleting a Space", () => {
+  test("refuses a hand-over to a User who already left as outdated (M7, M16)", async ({ server }) => {
+    const alex = await setupAdmin(server);
+    const sam = await joinUser(server, alex, "sam");
+    let space = await openTestSpace(server, alex);
+    space = await change(server, space, alex, { type: "grant", member: memberOf(sam), role: "editor" });
+    expect((await post(server, `/spaces/${space.id}/leave`, sam)).status).toBe(204);
+    const handOver = await writeChange(space, alex, { type: "hand-over", to: sam.id });
+    expect(await sendEntries(server, space.id, alex, [handOver.entry])).toBe("outdated");
+  });
+
   test("lets a Member leave at once, and only the Owner remove them from the log (M15, M18)", async ({ server }) => {
     const alex = await setupAdmin(server);
     const sam = await joinUser(server, alex, "sam");

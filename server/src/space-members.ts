@@ -84,8 +84,9 @@ export function membershipRoutes(sql: Sql, now: () => Date): Hono {
       if (role === "owner") return "bad-request";
       const [other] = await tx`select from members where space_id = ${space} and user_id <> ${sender.id} limit 1`;
       // A Space without an Owner can lose every Member, and nobody would be left to delete it (D4).
-      if (other) await takeOut(tx, space, sender.id, "left");
-      else await deleteSpace(tx, space, "left");
+      if (!other) return deleteSpace(tx, space, "left");
+      await takeOut(tx, space, sender.id, "left");
+      await announceMembers(tx, space, [sender.id]);
       return undefined;
     });
     return refusal ? refuse(c, refusal) : c.body(null, 204);
@@ -110,10 +111,8 @@ export function membershipRoutes(sql: Sql, now: () => Date): Hono {
 }
 
 /**
- * Makes `space` with its opening entry, which its maker signed naming themselves Owner with the keys the Server holds
- * for them (M2, M3). Gives "held" for a Space the sender is already in and "not-a-member" for one the Server holds or
- * once held (D3), except a Space deleted with its last Member, whose own Device may put it back after an Undo (A13);
- * its numbers then go on from where they stopped, so none names two records.
+ * Makes `space` with the opening entry its maker signed as Owner (M2, M3), answering "held" for a Space they are in.
+ * A Space ID once used is refused (D3), except by the last Member it was deleted with, putting it back after Undo (A13).
  */
 export async function openSpace(
   tx: ISql,
@@ -153,9 +152,8 @@ export async function openSpace(
 }
 
 /**
- * Takes a User an Admin just deleted out of every Space at once (A8). An Owner's shared Space waits for the successor
- * its log names to write the take-over (M17), or stays read-only if that successor has left (M23). A Space nobody else
- * is in is deleted with them (D4).
+ * Takes a User an Admin just deleted out of every Space at once (A8), deleting any Space nobody else is in (D4). An
+ * Owner's shared Space then awaits its successor's take-over (M17), or has no Owner if that successor left (M23).
  */
 export async function takeOutDeleted(tx: ISql, user: string): Promise<void> {
   const held = await tx<{ space_id: string }[]>`
@@ -177,6 +175,7 @@ export async function takeOutDeleted(tx: ISql, user: string): Promise<void> {
       await tx`update spaces set owner_state = ${state} where id = ${space}`;
     }
     await takeOut(tx, space, user, "removed");
+    await announceMembers(tx, space, [user]);
   }
 }
 
@@ -286,7 +285,7 @@ async function follow(
       // A Space has one Owner at a time, so the outgoing one leaves before the new one steps in (M6).
       if (outgoing) await takeOut(tx, space, outgoing.user_id, "handed-over");
       await tx`update members set role = 'owner' where space_id = ${space} and user_id = ${change.to}`;
-      affected.push(change.to);
+      affected.push(change.to, ...(outgoing ? [outgoing.user_id] : []));
       return undefined;
     }
     case "take-over":
@@ -314,8 +313,8 @@ async function roleOf(tx: ISql, space: string, user: string): Promise<SpaceRole 
 }
 
 /**
- * Takes `user` out of `space` at once: the Server lets them in no more and tells their Devices why (D6), and the
- * Owner's Device writes the removal on its next sync (M13).
+ * Takes `user` out of `space` at once, keeping why for their Devices (D6); the Owner's Device writes the removal on its
+ * next sync (M13). Callers announce everyone a change took out in one notification.
  */
 async function takeOut(tx: ISql, space: string, user: string, reason: LostReason): Promise<void> {
   await tx`delete from members where space_id = ${space} and user_id = ${user}`;
@@ -326,7 +325,6 @@ async function takeOut(tx: ISql, space: string, user: string, reason: LostReason
   await tx`
     insert into lost_spaces (user_id, space_id, reason) values (${user}, ${space}, ${reason})
     on conflict (user_id, space_id) do update set reason = excluded.reason`;
-  await announceMembers(tx, space, [user]);
 }
 
 /**
@@ -336,6 +334,11 @@ async function takeOut(tx: ISql, space: string, user: string, reason: LostReason
 async function deleteSpace(tx: ISql, space: string, reason: "deleted" | "deleted-with-user" | "left"): Promise<void> {
   const members = await tx<{ user_id: string }[]>`select user_id from members where space_id = ${space}`;
   for (const { user_id: user } of members) await takeOut(tx, space, user, reason);
+  await announceMembers(
+    tx,
+    space,
+    members.map((member) => member.user_id),
+  );
   await tx`delete from records where space_id = ${space}`;
   await tx`delete from erased_notes where space_id = ${space}`;
   await tx`delete from membership where space_id = ${space}`;
@@ -385,7 +388,8 @@ async function replayHead(tx: ISql, space: string): Promise<Membership | undefin
   for (const row of rows) {
     const entry = await readEntry(row.entry, row.signature);
     // Every stored entry passed `applyEntry` when it was numbered, so its own newcomer is the only key to trust.
-    const applied = entry && (await applyEntry(space, membership, entry, (id) => trustedNewcomer(entry, id)));
+    const trusted = (id: string) => (id === entry?.newcomer?.id ? entry.newcomer : undefined);
+    const applied = entry && (await applyEntry(space, membership, entry, trusted));
     if (!entry || !applied?.ok) throw new Error(`Entry ${row.number} of Space ${space} does not replay`);
     membership = applied.membership;
     await tx`update membership set hash = ${entry.hash} where space_id = ${space} and number = ${row.number}`;
@@ -449,8 +453,4 @@ function memberUserOf(row: LogMemberRow): MemberUser {
   const encryption = parseEncryptionKey(row.encryption_key);
   if (!signing || !encryption) throw new Error(`Corrupt keys stored for log member ${row.user_id}`);
   return { id: row.user_id, username: row.username, signing, encryption };
-}
-
-function trustedNewcomer(entry: UnverifiedMembershipEntry, id: string): KnownUserKeys | undefined {
-  return id === entry.newcomer?.id ? entry.newcomer : undefined;
 }
