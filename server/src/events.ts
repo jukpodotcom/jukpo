@@ -25,6 +25,9 @@ type Device = {
   end: () => void;
 };
 
+// Under Postgres's 8000-byte notification cap, with room for the Space ID and JSON framing.
+const usersPerNotification = 100;
+
 /** Notifies connected Members of `space` once `tx` commits (N18). */
 export async function announceSpace(tx: ISql, space: string): Promise<void> {
   const payload: Notification = { type: "space", space };
@@ -36,8 +39,11 @@ export async function announceSpace(tx: ISql, space: string): Promise<void> {
  * commits (M12, D6).
  */
 export async function announceMembers(tx: ISql, space: string, users: readonly string[]): Promise<void> {
-  const payload: Notification = { type: "members", space, users: [...new Set(users)] };
-  await tx`select pg_notify(${channel}, ${JSON.stringify(payload)})`;
+  const named = [...new Set(users)];
+  for (let start = 0; start === 0 || start < named.length; start += usersPerNotification) {
+    const payload: Notification = { type: "members", space, users: named.slice(start, start + usersPerNotification) };
+    await tx`select pg_notify(${channel}, ${JSON.stringify(payload)})`;
+  }
 }
 
 /** Closes every open GET /events stream of `user`'s Devices once `tx` commits, as when an Admin disables them (A16). */

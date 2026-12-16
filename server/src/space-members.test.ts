@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { newUserKeys } from "@jukpo/core";
 import { entryToWire, writeOpenEntry } from "@jukpo/core/membership";
 import { describe, expect } from "vitest";
@@ -17,6 +17,7 @@ import {
   spacesOf,
   writeChange,
   writeRecord,
+  type TestSpace,
 } from "./test-members";
 
 describe("POST /spaces/{id}/membership", () => {
@@ -298,6 +299,24 @@ describe("deleting a User while their Spaces change", () => {
     expect(after.membership.owner.id).toBe(kim.id);
   });
 
+  test("numbers a successor's take-over together with the Owner entries batched after it (M9, M17)", async ({
+    server,
+  }) => {
+    const admin = await setupAdmin(server, "root");
+    const alex = await joinUser(server, admin, "alex");
+    const sam = await joinUser(server, admin, "sam");
+    const kim = await joinUser(server, admin, "kim");
+    let space = await openTestSpace(server, alex);
+    space = await change(server, space, alex, { type: "grant", member: memberOf(sam), role: "editor" });
+    space = await change(server, space, alex, { type: "grant", member: memberOf(kim), role: "reader" });
+    expect((await post(server, `/spaces/${space.id}/leave`, kim)).status).toBe(204);
+    expect((await post(server, `/users/${alex.username}/delete`, admin)).status).toBe(200);
+
+    const takeOver = await writeChange(space, sam, { type: "take-over" });
+    const remove = await writeChange(takeOver.next, sam, { type: "remove", user: kim.id });
+    expect(await sendEntries(server, space.id, sam, [takeOver.entry, remove.entry])).toEqual([4, 5]);
+  });
+
   test("keeps a Reader successor a Reader until their take-over, and lets them leave instead (M17, M15, D1)", async ({
     server,
   }) => {
@@ -385,6 +404,29 @@ test("takes a membership body past the default limit, as a large Space's key-rot
     rawBody: new TextEncoder().encode(padded),
   });
   expect(res.status).toBe(200);
+});
+
+test("numbers a batch granting more Users than one change notification can name (M9, M12)", async ({ server, sql }) => {
+  const alex = await setupAdmin(server);
+  let space: TestSpace = await openTestSpace(server, alex);
+  const entries = [];
+  for (let i = 0; i < 220; i++) {
+    const keys = await newUserKeys();
+    const username = `u${i}`;
+    const [row] = await sql<{ id: string }[]>`
+      insert into users (username, display_name, role, salt, proof_hash, wrapped_keys, recovery_proof_hash,
+        recovery_wrapped_keys, recovery_key_made_at, encryption_key, signing_key, created_at)
+      values (${username}, ${username}, 'user', ${randomBytes(16)}, ${randomBytes(32)}, ${randomBytes(10)},
+        ${randomBytes(32)}, ${randomBytes(10)}, now(), ${keys.encryption.publicKey}, ${keys.signing.publicKey}, now())
+      returning id`;
+    if (!row) throw new Error("Expected a User row");
+    const user = { id: row.id, username, token: "", keys };
+    const written = await writeChange(space, alex, { type: "grant", member: memberOf(user), role: "reader" });
+    entries.push(written.entry);
+    space = written.next;
+  }
+  const numbers = await sendEntries(server, space.id, alex, entries);
+  expect(Array.isArray(numbers) && numbers.length).toBe(220);
 });
 
 describe("membership heads", () => {

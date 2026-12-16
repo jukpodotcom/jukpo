@@ -231,7 +231,7 @@ async function appendEntries(
   const [log] = await tx<{ latest: string; owner_deleted: boolean }[]>`
     select latest, owner_deleted from spaces where id = ${space} for update`;
   if (!log) return "not-a-member";
-  const role = await roleOf(tx, space, sender.id);
+  let role = await roleOf(tx, space, sender.id);
   let membership = await headOf(tx, space);
   if (membership === undefined) return "not-a-member";
 
@@ -249,6 +249,8 @@ async function appendEntries(
     if (role === undefined) return "not-a-member";
     const takingOver = entry.change.type === "take-over" && log.owner_deleted;
     if (role !== "owner" && !takingOver) return "not-owner";
+    // The rest of a take-over's batch comes from the new Owner (M17).
+    if (takingOver) role = "owner";
     const newcomer = entry.newcomer === null ? undefined : newcomers.get(entry);
     if (entry.newcomer !== null && newcomer === undefined) return "unknown-user";
     const applied = await applyEntry(space, membership, entry, (id) =>
