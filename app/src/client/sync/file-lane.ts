@@ -8,7 +8,7 @@ import type { AttachmentStore } from "../ports";
 import type { PendingUpload, StoredAttachment, Store } from "../store";
 import type { SyncHttp, SyncHttpResult } from "./http";
 import { loadSpaceKeys, type SyncAccountContext } from "./keys";
-import { pullSpace } from "./puller";
+import { pullSpace, type PullResult } from "./puller";
 
 export type UploadResult = { ok: true; uploaded: number } | { ok: false; refusal?: RefusalCode; status: number };
 
@@ -72,14 +72,14 @@ export function createFileLane(
     return lifetime.signal;
   };
 
-  async function pullUpdates(account: SyncAccountContext, spaceId: string, signal: AbortSignal): Promise<boolean> {
+  async function pullUpdates(account: SyncAccountContext, spaceId: string, signal: AbortSignal): Promise<PullResult> {
     const pulled = await pullSpace(store, http, account, spaceId, {
       shouldStop: () => signal.aborted,
       onNoteUpdated: (noteId, update) => callbacks.onNoteUpdated?.(account.accountId, spaceId, noteId, update),
     });
-    if (signal.aborted) return false;
+    if (signal.aborted) return cancelled;
     if (pulled.ok && pulled.applied > 0) callbacks.onSpaceUpdated?.(account.accountId, spaceId);
-    return pulled.ok;
+    return pulled;
   }
 
   /** Pulls the Space log, where a stub carrying this upload's record ID proves the Server filed it (F3). */
@@ -89,7 +89,7 @@ export function createFileLane(
     pending: PendingUpload,
     signal: AbortSignal,
   ): Promise<boolean> {
-    if (!(await pullUpdates(account, spaceId, signal))) return false;
+    if (!(await pullUpdates(account, spaceId, signal)).ok) return false;
     const filed = await store.attachments.get(spaceId, pending.id);
     return !signal.aborted && filed?.state === "ready";
   }
@@ -137,7 +137,7 @@ export function createFileLane(
         await store.attachments.markUploaded(spaceId, pending.id, res.data.number);
         return signal.aborted ? stoppedByCancel : uploaded;
       }
-      if (res.refusal === "old-key" && !retriedOldKey && (await pullUpdates(account, spaceId, signal))) {
+      if (res.refusal === "old-key" && !retriedOldKey && (await pullUpdates(account, spaceId, signal)).ok) {
         retriedOldKey = true;
         continue;
       }
@@ -257,10 +257,12 @@ export function createFileLane(
     if (signal.aborted) return cancelled;
     if (!res.ok) return failureOf(res);
 
-    // Its author is judged by every membership entry numbered below it, which a pull up to its number brings in (N1).
+    // Its author is judged by every membership entry numbered below it, which a pull from `readTo` brings in (N1).
     const readTo = (await store.spaces.get(spaceId))?.readTo ?? 0;
-    if (res.data.number > readTo && !(await pullUpdates(account, spaceId, signal))) {
-      return signal.aborted ? cancelled : { ok: false, status: 502 };
+    if (res.data.number > readTo) {
+      const pulled = await pullUpdates(account, spaceId, signal);
+      if (signal.aborted) return cancelled;
+      if (!pulled.ok) return failureOf(pulled);
     }
     const opened = await openDownloaded(account, spaceId, res.data);
     if (signal.aborted) return cancelled;

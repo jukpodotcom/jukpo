@@ -148,12 +148,11 @@ describe("membership sync on a Device", () => {
     };
     const pull = async (items: PageItem[]) => {
       const { store, account } = await deviceOf(sam, spaceId);
-      const above = (number: number, after: number) => number > after;
       const getRecords: SyncHttp["getRecords"] = async (_origin, _token, _space, after) => ({
         ok: true,
         data: {
-          entries: entries.filter((entry) => above(entry.number, after)),
-          items: items.filter((item) => item.type === "record" && above(item.record.number, after)),
+          entries: entries.filter((entry) => entry.number > after),
+          items: items.filter((item) => item.type === "record" && item.record.number > after),
           latest: 7,
         },
       });
@@ -166,41 +165,63 @@ describe("membership sync on a Device", () => {
     expect(refused).toEqual({ pulled: { ok: false, status: 502 }, readTo: 0 });
   });
 
-  it("pulls the membership numbered below a downloaded Attachment before judging its author", async () => {
-    const { spaceId, sam, first, removeKim } = await setup();
-    const entries = numbered([...first, removeKim], [1, 2, 3, 6]);
-    const { store, account } = await deviceOf(sam, spaceId);
-    expect(await verifyAndAppendMembership(store, account, spaceId, entries.slice(0, 3))).toBe(true);
-    await store.spaces.setReadTo(spaceId, 3, account.accountId);
-    const key = (await loadSpaceKeys(store, account, spaceId))?.keys.get(1);
-    if (key === undefined) throw new Error("Expected key 1");
+  describe("downloading an Attachment numbered past the membership this Device holds", () => {
+    /** Sam's Device holds entries 1 to 3; the Server also holds entry 6, removing Kim and rotating to key 2. */
+    async function download(key: number, refusal?: "not-a-member") {
+      const { spaceId, sam, first, removeKim } = await setup();
+      const entries = numbered([...first, removeKim], [1, 2, 3, 6]);
+      const keyring = await deviceOf(sam, spaceId);
+      await verifyAndAppendMembership(keyring.store, keyring.account, spaceId, entries);
+      const spaceKey = (await loadSpaceKeys(keyring.store, keyring.account, spaceId))?.keys.get(key);
+      if (spaceKey === undefined) throw new Error(`Expected key ${key}`);
 
-    const attachmentId = randomUUID();
-    const header = { space: spaceId, document: attachmentId, id: randomUUID(), key: 1, author: sam.id, read: 3 };
-    const payload = { name: "a.txt", mime: "text/plain", data: Uint8Array.of(1) };
-    const sealed = await sealAttachment(header, payload, key, sam.keys.signing);
-    const attachment: NumberedAttachment = { ...sealed, kind: "attachment", number: 7, at: 1 };
-    const http: Pick<SyncHttp, "getRecords" | "getAttachment" | "putAttachment"> = {
-      getRecords: async (_origin, _token, _space, after) => ({
-        ok: true,
-        data: { entries: entries.filter((entry) => entry.number > after), items: [], latest: 7 },
-      }),
-      getAttachment: async () => ({ ok: true, data: attachment }),
-      putAttachment: async () => ({ ok: false, status: 500 }),
-    };
-    const held = new Map<string, Uint8Array>();
-    const files: AttachmentStore = {
-      write: async (_space, id, bytes) => void held.set(id, bytes),
-      read: async (_space, id) => held.get(id),
-      has: async (_space, id) => held.has(id),
-      remove: async (_space, id) => void held.delete(id),
-      removeSpace: async () => held.clear(),
-      listSpaces: async () => [],
-    };
+      const { store, account } = await deviceOf(sam, spaceId);
+      expect(await verifyAndAppendMembership(store, account, spaceId, entries.slice(0, 3))).toBe(true);
+      await store.spaces.setReadTo(spaceId, 3, account.accountId);
 
-    const downloaded = await createFileLane(store, files, http).ensureDownloaded(account, spaceId, attachmentId);
-    expect(downloaded).toEqual({ ok: false, status: 502, rejected: "not-a-writer" });
-    expect(held.size).toBe(0);
+      const attachmentId = randomUUID();
+      const header = { space: spaceId, document: attachmentId, id: randomUUID(), key, author: sam.id, read: 6 };
+      const payload = { name: "a.txt", mime: "text/plain", data: Uint8Array.of(1) };
+      const sealed = await sealAttachment(header, payload, spaceKey, sam.keys.signing);
+      const attachment: NumberedAttachment = { ...sealed, kind: "attachment", number: 7, at: 1 };
+      const http: Pick<SyncHttp, "getRecords" | "getAttachment" | "putAttachment"> = {
+        getRecords: async (_origin, _token, _space, after) =>
+          refusal
+            ? { ok: false, status: 403, refusal }
+            : { ok: true, data: { entries: entries.filter((entry) => entry.number > after), items: [], latest: 7 } },
+        getAttachment: async () => ({ ok: true, data: attachment }),
+        putAttachment: async () => ({ ok: false, status: 500 }),
+      };
+      const held = new Map<string, Uint8Array>();
+      const files: AttachmentStore = {
+        write: async (_space, id, bytes) => void held.set(id, bytes),
+        read: async (_space, id) => held.get(id),
+        has: async (_space, id) => held.has(id),
+        remove: async (_space, id) => void held.delete(id),
+        removeSpace: async () => held.clear(),
+        listSpaces: async () => [],
+      };
+      const result = await createFileLane(store, files, http).ensureDownloaded(account, spaceId, attachmentId);
+      return { result, bytes: held.get(attachmentId) };
+    }
+
+    it("refuses one under a key rotated away before its number", async () => {
+      expect(await download(1)).toEqual({
+        result: { ok: false, status: 502, rejected: "not-a-writer" },
+        bytes: undefined,
+      });
+    });
+
+    it("downloads one under the key the pull brings in", async () => {
+      expect(await download(2)).toMatchObject({ result: { ok: true }, bytes: Uint8Array.of(1) });
+    });
+
+    it("reports the pull's own refusal when it cannot pull", async () => {
+      expect(await download(2, "not-a-member")).toEqual({
+        result: { ok: false, status: 403, refusal: "not-a-member" },
+        bytes: undefined,
+      });
+    });
   });
 
   it("refuses an entry numbered below one it holds, so the stored log always replays", async () => {
