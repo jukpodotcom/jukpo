@@ -37,6 +37,7 @@ import {
   isServerSetup,
   isSpaceLookChange,
   isTreeItem,
+  isUserChange,
   isWebAddress,
   type Bridge,
   type SaveFileResult,
@@ -114,6 +115,17 @@ function registerBridge(bridge: IpcBridge, window: BrowserWindow): void {
           parse(origin, isOrigin),
           parse(username, isValidUsername),
           parse(token, isValidInviteToken),
+        ),
+      serverDirectory: (origin, username) =>
+        bridge.accounts.serverDirectory(parse(origin, isOrigin), parse(username, isValidUsername)),
+      renameServer: (origin, username, name) =>
+        bridge.accounts.renameServer(parse(origin, isOrigin), parse(username, isValidUsername), parse(name, isString)),
+      changeUser: (origin, username, targetUsername, change) =>
+        bridge.accounts.changeUser(
+          parse(origin, isOrigin),
+          parse(username, isValidUsername),
+          parse(targetUsername, isValidUsername),
+          parse(change, isUserChange),
         ),
     },
     spaces: {

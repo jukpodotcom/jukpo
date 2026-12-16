@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { encodeBase64 } from "@jukpo/core";
 import { newUserKeys } from "@jukpo/core/user-keys";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConnectionState } from "../bridge";
@@ -168,6 +169,51 @@ describe("SyncEngine connection state", () => {
       await new Promise((resolve) => setTimeout(resolve, 10));
       expect(transitions).toEqual([]);
       expect(errors).toEqual([]);
+    } finally {
+      sync.stopAll();
+      await store.close();
+    }
+  });
+});
+
+describe("SyncEngine Account metadata", () => {
+  it("reports the Server name from GET /spaces and the Account's Display name and role from GET /people", async () => {
+    const { store, context } = await makeAccountContext();
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    const keys = {
+      signingKey: encodeBase64(context.keys.signing.publicKey),
+      encryptionKey: encodeBase64(context.keys.encryption.publicKey),
+    };
+    const me = { id: context.userId, username: "ada", displayName: "Ada L.", role: "user", disabled: false, ...keys };
+    const fetch: HttpClient = async (url) => {
+      const { pathname } = new URL(url);
+      if (pathname === "/spaces") {
+        return json({ serverName: "Atelier", history: randomUUID(), spaces: [], lost: [], deletedUntil: null });
+      }
+      if (pathname === "/people") {
+        return json({ state: "user", serverName: "Atelier", users: [me], deleted: [], invites: [] });
+      }
+      if (pathname === "/events") {
+        const body = new ReadableStream<Uint8Array>({ start() {} });
+        return new Response(body, { status: 200, headers: { "content-type": "application/x-ndjson" } });
+      }
+      return new Response(JSON.stringify({ error: "bad-request", message: "no" }), { status: 400 });
+    };
+    const reported: unknown[] = [];
+    const sync = createSyncEngine({
+      store,
+      attachments: createMemoryAttachmentStore(),
+      fetch,
+      onAccountMetadata: (accountId, metadata) => reported.push({ accountId, metadata }),
+      onError: () => undefined,
+    });
+    try {
+      await sync.follow(context);
+      await vi.waitFor(() => expect(reported).toHaveLength(1));
+      expect(reported).toEqual([
+        { accountId: context.accountId, metadata: { serverName: "Atelier", displayName: "Ada L.", role: "user" } },
+      ]);
     } finally {
       sync.stopAll();
       await store.close();

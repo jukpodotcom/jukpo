@@ -7,6 +7,7 @@ import { emptyNameAndLook } from "@jukpo/core/space-name";
 import { emptyTreeState } from "@jukpo/core/space-tree";
 import type { ConnectionState, MemberChange, MemberUpdateResult, ShareablePerson } from "../../bridge";
 import type { AttachmentStore, HttpClient } from "../ports";
+import type { AccountMetadata } from "../sessions";
 import type {
   AttachmentFile,
   DroppedFiles,
@@ -44,6 +45,8 @@ export type SyncEngineOptions = {
   onSpaceUpdated?: (accountId: string, spaceId: string) => void;
   onNoteUpdated?: (accountId: string, spaceId: string, noteId: string, update: Uint8Array) => void;
   onConnectionChange?: (accountId: string, state: ConnectionState) => void;
+  /** Reports the Server name, Display name, and role each Account sync read, changed or not. */
+  onAccountMetadata?: (accountId: string, metadata: AccountMetadata) => void;
   onError?: (accountId: string, error: unknown) => void;
   /** Called before a Space no Account holds any more has its Attachment files deleted. */
   onSpaceRemoved?: (spaceId: string) => Promise<void> | void;
@@ -99,6 +102,7 @@ export function createSyncEngine({
   onSpaceUpdated,
   onNoteUpdated,
   onConnectionChange,
+  onAccountMetadata,
   onError,
   onSpaceRemoved,
 }: SyncEngineOptions): SyncEngine {
@@ -257,8 +261,10 @@ export function createSyncEngine({
       deletedUntil,
     });
     const active = deletedUntil === null;
-    if (active) await syncPeople(store, http, account);
+    const people = active ? await syncPeople(store, http, account) : undefined;
     if (entry.stopped) return;
+    const me = people?.state === "user" ? people.me : undefined;
+    onAccountMetadata?.(account.accountId, { serverName: listed.data.serverName, ...me });
 
     const localSpaces = await store.spaces.listForAccount(account.accountId);
     if (entry.stopped) return;

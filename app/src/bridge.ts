@@ -1,5 +1,5 @@
 // Typed Bridge contract shared by Desktop (Electron IPC), Mobile (Capacitor in-process), and Renderer UI.
-import { hasExactKeys, isUsername as isUsernameText } from "@jukpo/core";
+import { hasExactKeys, isUsername as isUsernameText, userChanges, type UserChange } from "@jukpo/core";
 import type { PropertyType } from "@jukpo/core/note-doc";
 import { isServerOrigin } from "./server-address";
 import { isNullableItemIcon, isSpaceColor, type SpaceColor, type SpaceLook } from "./space-look";
@@ -18,6 +18,7 @@ export {
   type SpaceLook,
 } from "./space-look";
 export { isNonEmptyBytes, isWorkspaceEvent, type WorkspaceEvent } from "./workspace-events";
+export type { UserChange } from "@jukpo/core";
 
 export type Role = "admin" | "user";
 
@@ -78,6 +79,29 @@ export type JoinResult =
 export type UnlockResult = { kind: "ok" } | { kind: "wrong-password" } | TooManyTries;
 
 export type CreatedInvite = { token: string; expiresAt: number };
+
+/** A User on the Server as an Admin manages them; non-Admins see only enabled Users (U21, A5). */
+export type ServerUser = { id: string; username: string; displayName: string; role: Role; disabled: boolean };
+
+/** A deleted User an Admin can bring back until `heldUntil` (A11, A15). */
+export type DeletedServerUser = { username: string; displayName: string; heldUntil: number };
+
+/** An Invite an Admin can still hand out (I8). */
+export type OpenServerInvite = { token: string; expiresAt: number; createdBy: Person };
+
+/**
+ * The Server's Users as an Account sees them: a deleted Account learns only until when Undo is possible (A10), and
+ * only an Admin's directory lists deleted Users and open Invites.
+ */
+export type ServerDirectory =
+  | { kind: "deleted"; heldUntil: number }
+  | {
+      kind: "user";
+      serverName: string;
+      users: ServerUser[];
+      deleted: DeletedServerUser[];
+      invites: OpenServerInvite[];
+    };
 
 export type SpaceRole = "owner" | "editor" | "reader";
 
@@ -237,6 +261,12 @@ export type AccountsBridge = {
   ): Promise<UnlockResult>;
   createInvite(origin: string, username: string): Promise<CreatedInvite>;
   revokeInvite(origin: string, username: string, token: string): Promise<void>;
+  /** The Server's Users as the Account sees them, refreshing its Server name, Display name, and role. */
+  serverDirectory(origin: string, username: string): Promise<ServerDirectory>;
+  /** As an Admin, renames the Server (A1, S8); throws when the name is blank or the Account is no Admin. */
+  renameServer(origin: string, username: string, name: string): Promise<ServerDirectory>;
+  /** As an Admin, changes another User (A1, A3); throws with a message the App can show when refused. */
+  changeUser(origin: string, username: string, targetUsername: string, change: UserChange): Promise<ServerDirectory>;
 };
 
 export type SpaceTask = {
@@ -453,6 +483,8 @@ export const isRecoveryWords = (value: unknown): value is string[] =>
   Array.isArray(value) &&
   value.length === 12 &&
   value.every((word) => typeof word === "string" && /^[a-z]+$/i.test(word));
+
+export const isUserChange = (value: unknown): value is UserChange => userChanges.some((change) => change === value);
 
 export function isNewcomer(value: unknown): value is Newcomer {
   if (!hasExactKeys(value, ["username", "displayName", "password", "recoveryKey"])) return false;

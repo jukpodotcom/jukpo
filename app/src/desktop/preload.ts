@@ -47,6 +47,10 @@ const bridge: Bridge = {
       invoke("accounts", "replaceRecoveryKey", origin, username, password, words),
     createInvite: (origin, username) => invoke("accounts", "createInvite", origin, username),
     revokeInvite: (origin, username, token) => invoke("accounts", "revokeInvite", origin, username, token),
+    serverDirectory: (origin, username) => invoke("accounts", "serverDirectory", origin, username),
+    renameServer: (origin, username, name) => invoke("accounts", "renameServer", origin, username, name),
+    changeUser: (origin, username, targetUsername, change) =>
+      invoke("accounts", "changeUser", origin, username, targetUsername, change),
   },
   spaces: {
     catalog: () => invoke("spaces", "catalog"),
