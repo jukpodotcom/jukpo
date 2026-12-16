@@ -75,6 +75,13 @@
                     : roleLabels[item.space.role]}
                 </span>
               </span>
+              {#if item.space.locked}
+                <span class="state-chip"><Icon name="lock" /> Locked</span>
+              {:else if item.space.hasRefusedEdits}
+                <span class="state-chip attention"><Icon name="warning" /> Unsaved changes</span>
+              {:else if item.space.held}
+                <span class="state-chip">Read-only</span>
+              {/if}
             </button>
           </li>
         {/each}
@@ -186,6 +193,29 @@
 
   .space-card:hover {
     background: var(--bg-3);
+  }
+
+  .state-chip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--tx-3);
+    background: var(--bg-3);
+    border-radius: 5px;
+  }
+
+  .state-chip :global(svg) {
+    width: 12px;
+    height: 12px;
+  }
+
+  .state-chip.attention {
+    color: var(--clay-text);
+    background: var(--clay-tint);
   }
 
   .space-info {

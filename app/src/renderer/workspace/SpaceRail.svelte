@@ -5,6 +5,7 @@
   import { TOOLTIP_SHOW_DELAY_MS } from "../tooltip.svelte";
   import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
+  import { spaceMenuActions, type SpaceAction } from "./space-actions";
   import SpaceTile from "./SpaceTile.svelte";
 
   let {
@@ -15,7 +16,7 @@
     onhome,
     onenter,
     oncreatespace,
-    oneditspace,
+    onspaceaction,
     onaccounts,
   }: {
     catalog: readonly AccountCatalog[];
@@ -25,7 +26,7 @@
     onhome: () => void;
     onenter: (accountId: string, spaceId: string) => void;
     oncreatespace: (accountId: string, name: string) => void;
-    oneditspace: (accountId: string, space: SpaceSummary) => void;
+    onspaceaction: (accountId: string, space: SpaceSummary, action: SpaceAction) => void;
     onaccounts: () => void;
   } = $props();
 
@@ -106,14 +107,24 @@
     const rect = target.getBoundingClientRect();
     return {
       name: space.name,
-      detail:
+      detail: [
         catalog.length > 1
           ? `${entry.account.displayName} · ${entry.account.serverName}`
           : `${space.noteCount} ${space.noteCount === 1 ? "page" : "pages"}`,
+        ...spaceStatus(space),
+      ].join(" · "),
       keys: place >= 0 && place < 9 ? `${command}${place + 1}` : undefined,
       y: rect.top + rect.height / 2,
       owner: target,
     };
+  }
+
+  // What a tile's badge means, said in its tooltip so it isn't told by color alone.
+  function spaceStatus(space: SpaceSummary): string[] {
+    if (space.locked) return ["Locked"];
+    if (space.hasRefusedEdits) return ["Unsaved changes"];
+    if (space.held) return ["Read-only"];
+    return [];
   }
 
   function tipForAction(name: string, target: HTMLElement): Tip {
@@ -122,16 +133,10 @@
   }
 
   function openSpaceMenu(entry: AccountCatalog, space: SpaceSummary, event: MouseEvent): void {
-    if (space.role !== "owner") return;
+    const actions = spaceMenuActions(space, (action) => onspaceaction(entry.accountId, space, action));
+    if (actions.length === 0) return;
     event.preventDefault();
     clearTip();
-    const actions: MenuAction[] = [
-      {
-        label: "Edit space…",
-        icon: "shapes",
-        run: () => oneditspace(entry.accountId, space),
-      },
-    ];
     menu = { label: space.name, at: { x: event.clientX, y: event.clientY }, actions };
   }
 
@@ -390,6 +395,13 @@
                   onkeydown={(event) => reorderByKey(event, entry, index)}
                 >
                   <SpaceTile name={space.name} color={space.color} icon={space.icon} size={28} />
+                  {#if space.locked}
+                    <span class="status-badge" aria-hidden="true"><Icon name="lock" /></span>
+                  {:else if space.hasRefusedEdits}
+                    <span class="status-dot attention" aria-hidden="true"></span>
+                  {:else if space.held}
+                    <span class="status-dot held" aria-hidden="true"></span>
+                  {/if}
                 </button>
               </li>
             {/each}
@@ -656,6 +668,43 @@
 
   .space:hover {
     background: color-mix(in srgb, var(--tx) 6%, transparent);
+  }
+
+  .status-badge {
+    position: absolute;
+    right: 5px;
+    bottom: 3px;
+    display: grid;
+    place-items: center;
+    width: 15px;
+    height: 15px;
+    color: var(--tx-2);
+    background: var(--bg-2);
+    border-radius: 50%;
+    box-shadow: 0 0 0 1.5px var(--bg-2);
+  }
+
+  .status-badge :global(svg) {
+    width: 11px;
+    height: 11px;
+  }
+
+  .status-dot {
+    position: absolute;
+    top: 4px;
+    right: 7px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--bg-2);
+  }
+
+  .status-dot.attention {
+    background: var(--ember-text);
+  }
+
+  .status-dot.held {
+    background: var(--tx-4);
   }
 
   .home-tile {

@@ -1,0 +1,122 @@
+<!--
+  LeaveSpace: a Member confirms leaving (M15); the Owner of a shared Space instead picks the Member who takes it over,
+  since an Owner leaves only by handing the Space on (M16).
+-->
+<script lang="ts">
+  import { onMount } from "svelte";
+  import type { Bridge, SpaceMember, SpaceSummary } from "../../bridge";
+  import { roleLabels } from "../format";
+  import SpaceDialog from "./SpaceDialog.svelte";
+
+  let {
+    bridge,
+    space,
+    onleave,
+    onhandover,
+    onclose,
+  }: {
+    bridge: Pick<Bridge, "spaces">;
+    space: SpaceSummary;
+    onleave: () => Promise<void>;
+    onhandover: (toUsername: string) => Promise<void>;
+    onclose: () => void;
+  } = $props();
+
+  // svelte-ignore state_referenced_locally
+  const owner = space.role === "owner";
+  let heirs = $state.raw<SpaceMember[]>([]);
+  let heir = $state("");
+  let busy = $state(false);
+  let errorMessage = $state<string>();
+
+  onMount(() => {
+    if (!owner) return;
+    bridge.spaces.members(space.id).then(
+      (members) => {
+        heirs = members.filter((member) => member.role !== "owner");
+      },
+      (error: unknown) => (errorMessage = error instanceof Error ? error.message : String(error)),
+    );
+  });
+
+  async function confirm(): Promise<void> {
+    if (busy || (owner && heir === "")) return;
+    busy = true;
+    errorMessage = undefined;
+    try {
+      if (owner) await onhandover(heir);
+      else await onleave();
+      onclose();
+    } catch (error: unknown) {
+      errorMessage = error instanceof Error ? error.message : String(error);
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<SpaceDialog title={owner ? "Hand over space" : "Leave space"} subtitle={space.name} width={420} {onclose}>
+  {#if owner}
+    <p>
+      You own <strong>{space.name}</strong>. To leave it, choose a member to become its new owner. You'll lose access as
+      soon as you hand it over.
+    </p>
+    <label class="field-label" for="heir">New owner</label>
+    <select id="heir" bind:value={heir} disabled={busy} data-autofocus>
+      <option value="">Choose a member…</option>
+      {#each heirs as member (member.userId)}
+        <option value={member.username}>
+          {member.displayName} (@{member.username}) · {roleLabels[member.role]}
+        </option>
+      {/each}
+    </select>
+  {:else}
+    <p>
+      Leave <strong>{space.name}</strong>? Its pages are removed from this device, and only its owner can add you back.
+    </p>
+  {/if}
+  {#if errorMessage !== undefined}
+    <p class="alert" role="alert">{errorMessage}</p>
+  {/if}
+
+  {#snippet footer()}
+    <button type="button" class="quiet" onclick={onclose} data-autofocus={owner ? undefined : true}>Cancel</button>
+    <button type="button" class="danger" disabled={busy || (owner && heir === "")} onclick={() => void confirm()}>
+      {owner ? "Hand over and leave" : "Leave space"}
+    </button>
+  {/snippet}
+</SpaceDialog>
+
+<style>
+  p {
+    margin: 0;
+  }
+
+  strong {
+    font-weight: 600;
+    color: var(--tx);
+  }
+
+  .field-label {
+    margin-bottom: -6px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--tx-2);
+  }
+
+  select {
+    height: 32px;
+    padding: 0 8px;
+    font: inherit;
+    font-size: 13px;
+    color: var(--tx);
+    background: var(--bg-3);
+    border: 1px solid transparent;
+    border-radius: 6px;
+  }
+
+  select:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+</style>

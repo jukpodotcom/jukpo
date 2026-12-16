@@ -5,6 +5,7 @@
   import { createCatalogStore } from "../catalog.svelte";
   import { createConnectionAlerts } from "../connection-alerts.svelte";
   import { createOpenNotes } from "../open-notes";
+  import { spaceBannerFor, spaceCapabilities } from "../space-access";
   import { createSpaceSearch } from "../space-search";
   import { createUndoToast } from "../undo-toast.svelte";
   import { canSplitPane, type PaneId } from "../split-layout";
@@ -12,6 +13,7 @@
   import { createWorkspaceController } from "../workspace.svelte";
   import { modKeyLabel, tooltip } from "../tooltip.svelte";
   import AccountsDialog from "./AccountsDialog.svelte";
+  import DeleteSpaceDialog from "./DeleteSpaceDialog.svelte";
   import { desktopShortcut, type DesktopShortcut } from "./desktop-shortcuts";
   import DropPreview from "./DropPreview.svelte";
   import EditSpaceDialog from "./EditSpaceDialog.svelte";
@@ -19,20 +21,26 @@
   import HomeOverview from "./HomeOverview.svelte";
   import Icon from "./Icon.svelte";
   import IconPicker from "./IconPicker.svelte";
+  import LeaveSpaceDialog from "./LeaveSpaceDialog.svelte";
   import NoteEditor from "./NoteEditor.svelte";
   import PageIconButton from "./PageIconButton.svelte";
   import PagePath, { type PathCrumb } from "./PagePath.svelte";
+  import RefusedEditsDialog from "./RefusedEditsDialog.svelte";
   import { createOverviewNav } from "./overview-nav.svelte";
   import { createPaneDrop } from "./pane-drop.svelte";
   import SearchPanel from "./SearchPanel.svelte";
+  import ShareSpaceDialog from "./ShareSpaceDialog.svelte";
   import Sidebar from "./Sidebar.svelte";
   import SpaceOverview from "./SpaceOverview.svelte";
   import SpaceRail from "./SpaceRail.svelte";
+  import SpaceStateBanner from "./SpaceStateBanner.svelte";
+  import { allowsSpaceAction, type SpaceAction } from "./space-actions";
   import SplitPanes, { type PaneSlot } from "./SplitPanes.svelte";
   import TabBar from "./TabBar.svelte";
   import Tooltip from "./Tooltip.svelte";
   import TrashPanel from "./TrashPanel.svelte";
   import UndoToast from "./UndoToast.svelte";
+  import UnlockSpacesGate from "./UnlockSpacesGate.svelte";
 
   let {
     bridge,
@@ -55,7 +63,10 @@
   // svelte-ignore state_referenced_locally
   const spaceSearch = createSpaceSearch(bridge.index, openNotes);
 
-  let lookTarget = $state.raw<{ accountId: string; space: SpaceSummary } | undefined>(undefined);
+  // The Space dialog open, named by IDs so it follows the catalog and closes once its action no longer applies.
+  let spaceDialog = $state.raw<{ accountId: string; spaceId: string; action: SpaceAction } | undefined>(undefined);
+  // Bumped after refused edits are dropped, so open editors reopen the reverted Pages.
+  let revertCount = $state(0);
   let iconTarget = $state.raw<{ item: TreeItem; current: string | null; at: { x: number; y: number } } | undefined>(
     undefined,
   );
@@ -111,9 +122,22 @@
     () => catalog.entries,
     () => (workspace.active !== undefined ? [workspace.active.entry] : []),
   );
+  const dialogTarget = $derived.by(() => {
+    if (spaceDialog === undefined) return undefined;
+    const { accountId, spaceId, action } = spaceDialog;
+    const entry = catalog.entries.find((each) => each.accountId === accountId);
+    const space = entry?.spaces.find((each) => each.id === spaceId);
+    return entry !== undefined && space !== undefined && allowsSpaceAction(space, action)
+      ? { entry, space, action }
+      : undefined;
+  });
+  $effect(() => {
+    if (dialogTarget === undefined) spaceDialog = undefined;
+  });
   const covered = $derived(
-    showAccounts || showSearch || showTrash || lookTarget !== undefined || iconTarget !== undefined,
+    showAccounts || showSearch || showTrash || spaceDialog !== undefined || iconTarget !== undefined,
   );
+  const activeCan = $derived(workspace.active === undefined ? undefined : spaceCapabilities(workspace.active.space));
 
   // Search, Trash, and the Undo toast belong to one Space, so they close when another Space, or none, becomes active.
   $effect(() => {
@@ -121,22 +145,39 @@
     showSearch = false;
     showTrash = false;
     searchFolderId = undefined;
+    spaceDialog = undefined;
     undoToast.clear();
   });
+
+  // A role or edge state that takes away editing closes the Trash's actions with it; browsing closes search too.
+  $effect(() => {
+    if (activeCan?.canBrowse === false) {
+      showSearch = false;
+      showTrash = false;
+    }
+  });
+
+  function openSpaceDialog(accountId: string, spaceId: string, action: SpaceAction): void {
+    nav.cancelPending();
+    spaceDialog = { accountId, spaceId, action };
+  }
+
+  async function dropRefusedEdits(accountId: string, spaceId: string, noteId?: string): Promise<void> {
+    await workspace.spaces.dropRefusedEdits(accountId, spaceId, noteId);
+    if (noteId !== undefined) return;
+    openNotes.evictSpace(spaceId);
+    revertCount++;
+  }
 
   const flatSpaces = $derived(
     catalog.entries.flatMap((entry) => entry.spaces.map((space) => ({ accountId: entry.accountId, space }))),
   );
 
   onMount(() => {
-    void catalog.refresh().then(() => {
-      workspace.spaces.ensureInitial();
-    });
+    void workspace.spaces.refresh();
     const unsubscribe = bridge.onWorkspaceEvent((event) => {
       if (event.kind === "catalog-changed") {
-        void catalog.refresh().then(() => {
-          workspace.spaces.ensureInitial();
-        });
+        void workspace.spaces.refresh();
       } else if (event.kind === "space-changed") {
         homeVersion++;
         if (workspace.active?.space.id === event.spaceId) {
@@ -210,9 +251,12 @@
       return true;
     }
     if (workspace.active === undefined) return false;
-    const hasNotes = workspace.items.notes.length > 0;
+    // A locked Space lists no Pages, so only the shortcuts that leave it or move the window apply.
+    const browsable = activeCan?.canBrowse === true;
+    const hasNotes = browsable && workspace.items.notes.length > 0;
     switch (shortcut.kind) {
       case "search":
+        if (!browsable) return false;
         nav.close();
         searchFolderId = undefined;
         showSearch = true;
@@ -259,6 +303,12 @@
   <FloatingAlert
     error={workspace.actionError ?? catalog.error}
     ondismisserror={dismissBanner}
+    notice={workspace.spaces.vanished === undefined
+      ? undefined
+      : {
+          message: `You no longer have access to “${workspace.spaces.vanished}” — it was deleted or you were removed.`,
+          ondismiss: () => workspace.spaces.dismissVanished(),
+        }}
     connection={connectionAlerts}
     onaccounts={() => (showAccounts = true)}
   />
@@ -295,7 +345,7 @@
       nav.close();
       void workspace.spaces.create(accountId, name);
     }}
-    oneditspace={(accountId, space) => (lookTarget = { accountId, space })}
+    onspaceaction={(accountId, space, action) => openSpaceDialog(accountId, space.id, action)}
     onaccounts={() => (showAccounts = true)}
   />
 
@@ -343,7 +393,7 @@
             }
           : undefined}
         ondragnote={(noteId) => drop.dragNote(noteId)}
-        oneditspace={() => (lookTarget = { accountId: active.entry.accountId, space: active.space })}
+        onspaceaction={(action) => openSpaceDialog(active.entry.accountId, active.space.id, action)}
         onaccounts={() => (showAccounts = true)}
         onsearch={() => {
           nav.close();
@@ -357,10 +407,22 @@
   <main class="workspace">
     {#if workspace.active !== undefined}
       {@const active = workspace.active}
-      {@const canEdit = active.space.role === "owner" || active.space.role === "editor"}
+      {@const can = spaceCapabilities(active.space)}
+      {@const canEdit = can.canEdit}
+      {@const banner = spaceBannerFor(active.space)}
       {@const hasNotes = workspace.items.notes.length > 0}
 
-      {#snippet paneContent(paneId: PaneId, pathLabel: string)}
+      {#snippet stateBanner()}
+        {#if banner !== undefined && banner.kind !== "locked"}
+          <SpaceStateBanner
+            {banner}
+            space={active.space}
+            onreview={() => openSpaceDialog(active.entry.accountId, active.space.id, "refused")}
+          />
+        {/if}
+      {/snippet}
+
+      {#snippet paneContent(paneId: PaneId, pathLabel: string, first: boolean)}
         {@const paneNote = workspace.tabs.openNoteFor(paneId)}
         {@const isActivePane = workspace.tabs.activePaneId === paneId}
         <PagePath
@@ -379,12 +441,14 @@
           }}
           crumbs={paneNote === undefined ? [] : pathTo(active.space, paneNote.parentId)}
           current={paneNote === undefined ? undefined : noteDisplayTitle(paneNote.title)}
+          readOnly={active.space.role === "reader" && banner === undefined}
         />
+        {#if first}{@render stateBanner()}{/if}
 
         {#if paneNote !== undefined}
           <div class="note-surface">
             <article class="note-sheet">
-              {#key `${active.entry.accountId}:${active.space.id}:${paneNote.id}`}
+              {#key `${active.entry.accountId}:${active.space.id}:${paneNote.id}:${revertCount}`}
                 <NoteEditor
                   bind:this={paneEditors[paneId]}
                   active={isActivePane && !nav.isOpen}
@@ -504,12 +568,34 @@
           {@attach drop.target(pane.id)}
         >
           {#if isTopLeft}{@render alertBanner()}{/if}
-          {@render paneContent(pane.id, split ? `Page path (${label})` : "Page path")}
+          {@render paneContent(pane.id, split ? `Page path (${label})` : "Page path", isTopLeft)}
           {#if preview !== undefined}<DropPreview {preview} />{/if}
         </div>
       {/snippet}
 
-      {#if !nav.isOpen}
+      {#if !can.canBrowse && nav.current?.kind !== "home"}
+        <div class="top window-drag">
+          {#if !workspace.sidebar.open}
+            <button
+              type="button"
+              class="show"
+              aria-label="Show sidebar"
+              {@attach tooltip({ label: "Show sidebar", keys: `${modKey}B`, side: "bottom" })}
+              onclick={() => (workspace.sidebar.open = true)}
+            >
+              <Icon name="sidebar" />
+            </button>
+          {/if}
+        </div>
+        <div class="sheet">
+          {@render alertBanner()}
+          <UnlockSpacesGate
+            account={active.entry.account}
+            spaceName={active.space.name}
+            onunlock={(password) => workspace.spaces.unlock(active.entry.accountId, password)}
+          />
+        </div>
+      {:else if !nav.isOpen}
         <SplitPanes bind:this={splitPanes} tabs={workspace.tabs} hasPages={hasNotes} pane={splitPane} />
       {:else}
         {@const overviewPaneId = workspace.tabs.activePaneId}
@@ -583,41 +669,44 @@
             }}
             crumbs={nav.folder === undefined ? [] : pathTo(active.space, nav.folder.parentId)}
             current={nav.current?.kind === "home" ? "Home" : (nav.folder?.name ?? active.space.name)}
+            readOnly={nav.current?.kind !== "home" && active.space.role === "reader" && banner === undefined}
           />
+          {#if nav.current?.kind !== "home"}{@render stateBanner()}{/if}
 
           <div class="note-surface">
             <div class="note-sheet">
               {#if nav.current?.kind === "home"}
                 {@render homeOverview()}
               {:else}
-                <SpaceOverview
-                  accountId={active.entry.accountId}
-                  account={active.entry.account}
-                  space={active.space}
-                  folder={nav.folder}
-                  folders={workspace.items.folders}
-                  notes={workspace.items.notes}
-                  {openNotes}
-                  {bridge}
-                  {canEdit}
-                  {tasksVersion}
-                  onopen={(noteId, mode) => {
-                    nav.close();
-                    workspace.tabs.open(noteId, mode);
-                  }}
-                  onopenfolder={(folderId) => nav.show({ kind: "folder", folderId })}
-                  oncreatenote={(parentId, title) => {
-                    void createNoteAndShow(parentId, title);
-                  }}
-                  oncreatefolder={(parentId, name) => workspace.items.createFolder(parentId, name)}
-                  onsearch={() => {
-                    searchFolderId = nav.folder?.id;
-                    nav.close();
-                    showSearch = true;
-                  }}
-                  oneditspace={() => (lookTarget = { accountId: active.entry.accountId, space: active.space })}
-                  onerror={(error) => workspace.reportError(error)}
-                />
+                {#key revertCount}
+                  <SpaceOverview
+                    accountId={active.entry.accountId}
+                    account={active.entry.account}
+                    space={active.space}
+                    folder={nav.folder}
+                    folders={workspace.items.folders}
+                    notes={workspace.items.notes}
+                    {openNotes}
+                    {bridge}
+                    {tasksVersion}
+                    onopen={(noteId, mode) => {
+                      nav.close();
+                      workspace.tabs.open(noteId, mode);
+                    }}
+                    onopenfolder={(folderId) => nav.show({ kind: "folder", folderId })}
+                    oncreatenote={(parentId, title) => {
+                      void createNoteAndShow(parentId, title);
+                    }}
+                    oncreatefolder={(parentId, name) => workspace.items.createFolder(parentId, name)}
+                    onsearch={() => {
+                      searchFolderId = nav.folder?.id;
+                      nav.close();
+                      showSearch = true;
+                    }}
+                    onspaceaction={(action) => openSpaceDialog(active.entry.accountId, active.space.id, action)}
+                    onerror={(error) => workspace.reportError(error)}
+                  />
+                {/key}
               {/if}
             </div>
           </div>
@@ -637,6 +726,7 @@
     {:else}
       <div class="top window-drag"></div>
       <div class="sheet">
+        {@render alertBanner()}
         <div class="nothing" role="status" aria-live="polite">
           <p>{catalog.loading ? "Loading your spaces…" : "Create a space from the left rail to get started."}</p>
         </div>
@@ -668,16 +758,42 @@
   />
 {/if}
 
-{#if lookTarget !== undefined}
-  <EditSpaceDialog
-    space={lookTarget.space}
-    onsave={(change) => {
-      if (lookTarget !== undefined) {
-        void workspace.spaces.updateLook(lookTarget.accountId, lookTarget.space.id, change);
-      }
-    }}
-    onclose={() => (lookTarget = undefined)}
-  />
+{#if dialogTarget !== undefined}
+  {@const { entry, space, action } = dialogTarget}
+  {@const close = () => (spaceDialog = undefined)}
+  {#if action === "edit"}
+    <EditSpaceDialog
+      {space}
+      onsave={(change) => void workspace.spaces.updateLook(entry.accountId, space.id, change)}
+      onclose={close}
+    />
+  {:else if action === "share"}
+    <ShareSpaceDialog
+      {bridge}
+      account={entry.account}
+      {space}
+      onupdate={(changes) => workspace.spaces.updateMembers(entry.accountId, space.id, changes)}
+      onleave={() => openSpaceDialog(entry.accountId, space.id, "leave")}
+      onclose={close}
+    />
+  {:else if action === "leave"}
+    <LeaveSpaceDialog
+      {bridge}
+      {space}
+      onleave={() => workspace.spaces.leave(entry.accountId, space.id)}
+      onhandover={(toUsername) => workspace.spaces.handOver(entry.accountId, space.id, toUsername)}
+      onclose={close}
+    />
+  {:else if action === "delete"}
+    <DeleteSpaceDialog {space} ondelete={() => workspace.spaces.remove(entry.accountId, space.id)} onclose={close} />
+  {:else}
+    <RefusedEditsDialog
+      {bridge}
+      {space}
+      ondrop={(noteId) => dropRefusedEdits(entry.accountId, space.id, noteId)}
+      onclose={close}
+    />
+  {/if}
 {/if}
 
 {#if iconTarget !== undefined}
@@ -700,7 +816,7 @@
     layout="desktop"
     spaceName={active.space.name}
     items={workspace.items.trash}
-    canEdit={active.space.role === "owner" || active.space.role === "editor"}
+    canEdit={spaceCapabilities(active.space).canEdit}
     onrestore={(item) => workspace.items.restore(item)}
     onerase={(item) => workspace.items.erase(item)}
     onempty={() => workspace.items.emptyTrash()}

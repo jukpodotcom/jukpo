@@ -2,6 +2,7 @@
 <script lang="ts">
   import type { Account, ConnectionState, FolderSummary, NoteSummary, SpaceSummary, TreeItem } from "../../bridge";
   import { describeConnection, roleLabels } from "../format";
+  import { spaceCapabilities } from "../space-access";
   import type { SplitEdge } from "../split-layout";
   import type { OpenMode } from "../tabs";
   import { SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "../workspace.svelte";
@@ -9,6 +10,7 @@
   import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
   import NoteTree from "./NoteTree.svelte";
+  import { spaceMenuActions, type SpaceAction } from "./space-actions";
   import SpaceTile from "./SpaceTile.svelte";
 
   let {
@@ -39,7 +41,7 @@
     ondragnote,
     trashCount,
     ontrash,
-    oneditspace,
+    onspaceaction,
     onaccounts,
     onsearch,
   }: {
@@ -70,7 +72,7 @@
     ondragnote: (noteId: string | undefined) => void;
     trashCount: number;
     ontrash: () => void;
-    oneditspace: () => void;
+    onspaceaction: (action: SpaceAction) => void;
     onaccounts: () => void;
     onsearch: () => void;
   } = $props();
@@ -84,7 +86,8 @@
   );
   let stopResize: (() => void) | undefined;
 
-  const canEdit = $derived(space.role === "owner" || space.role === "editor");
+  const can = $derived(spaceCapabilities(space));
+  const spaceActions = $derived(spaceMenuActions(space, (action) => onspaceaction(action)));
   const connectionInfo = $derived(describeConnection(connection, account.serverName));
 
   $effect(() => () => {
@@ -94,14 +97,7 @@
 
   function openSpaceOptions(event: MouseEvent & { currentTarget: HTMLElement }): void {
     const { right, top } = event.currentTarget.getBoundingClientRect();
-    const actions: MenuAction[] = [
-      {
-        label: "Edit space…",
-        icon: "shapes",
-        run: oneditspace,
-      },
-    ];
-    menu = { label: space.name, at: { x: right, y: top - 4, edge: "right" }, actions };
+    menu = { label: space.name, at: { x: right, y: top - 4, edge: "right" }, actions: spaceActions };
   }
 
   function startResize(event: PointerEvent & { currentTarget: HTMLElement }): void {
@@ -127,17 +123,21 @@
 
 <nav class="sidebar" aria-label="Space sidebar" style:width="{width}px">
   <header class="window-drag">
-    <button
-      type="button"
-      class="search"
-      aria-label="Search pages"
-      aria-keyshortcuts={searchKeys === "⌘K" ? "Meta+K" : "Control+K"}
-      {@attach tooltip({ label: "Search pages", keys: searchKeys, side: "bottom" })}
-      onclick={onsearch}
-    >
-      <Icon name="search" />
-      <span class="search-text">Search…</span>
-    </button>
+    {#if can.canBrowse}
+      <button
+        type="button"
+        class="search"
+        aria-label="Search pages"
+        aria-keyshortcuts={searchKeys === "⌘K" ? "Meta+K" : "Control+K"}
+        {@attach tooltip({ label: "Search pages", keys: searchKeys, side: "bottom" })}
+        onclick={onsearch}
+      >
+        <Icon name="search" />
+        <span class="search-text">Search…</span>
+      </button>
+    {:else}
+      <span></span>
+    {/if}
     <button
       type="button"
       class="icon hide-btn"
@@ -150,53 +150,62 @@
   </header>
 
   <div class="tree-wrap">
-    <NoteTree
-      {folders}
-      {notes}
-      {openNoteId}
-      {openFolderId}
-      {overviewOpen}
-      {canEdit}
-      {collapsedFolders}
-      {ontogglefolder}
-      {onexpandfolder}
-      {onopen}
-      {onopenfolder}
-      {oncreatenote}
-      {oncreatefolder}
-      {onrenamefolder}
-      {onpickicon}
-      {onmove}
-      {ondelete}
-      {onsplitnote}
-      {ondragnote}
-    >
-      {#snippet top()}
-        <button
-          type="button"
-          class="space-home"
-          class:active={overviewOpen && openFolderId === undefined}
-          aria-label="Open {space.name} overview"
-          aria-current={overviewOpen && openFolderId === undefined ? "page" : undefined}
-          {@attach tooltip({ label: `${space.name} overview`, side: "right" })}
-          onclick={onoverview}
-        >
-          <SpaceTile name={space.name} color={space.color} icon={space.icon} size={18} />
-          <span class="space-home-name">{space.name}</span>
-        </button>
-      {/snippet}
-    </NoteTree>
+    {#snippet spaceHome()}
+      <button
+        type="button"
+        class="space-home"
+        class:active={overviewOpen && openFolderId === undefined}
+        aria-label="Open {space.name} overview"
+        aria-current={overviewOpen && openFolderId === undefined ? "page" : undefined}
+        {@attach tooltip({ label: `${space.name} overview`, side: "right" })}
+        onclick={onoverview}
+      >
+        <SpaceTile name={space.name} color={space.color} icon={space.icon} size={18} />
+        <span class="space-home-name">{space.name}</span>
+      </button>
+    {/snippet}
+    {#if can.canBrowse}
+      <NoteTree
+        {folders}
+        {notes}
+        {openNoteId}
+        {openFolderId}
+        {overviewOpen}
+        canEdit={can.canEdit}
+        {collapsedFolders}
+        {ontogglefolder}
+        {onexpandfolder}
+        {onopen}
+        {onopenfolder}
+        {oncreatenote}
+        {oncreatefolder}
+        {onrenamefolder}
+        {onpickicon}
+        {onmove}
+        {ondelete}
+        {onsplitnote}
+        {ondragnote}
+        top={spaceHome}
+      />
+    {:else}
+      <div class="locked-tree">
+        {@render spaceHome()}
+        <p class="locked-note"><Icon name="lock" /> Locked until you unlock it with your password.</p>
+      </div>
+    {/if}
   </div>
 
-  <div class="trash-bar">
-    <button type="button" class="trash-btn" onclick={ontrash}>
-      <Icon name="trash" />
-      <span>Trash</span>
-      {#if trashCount > 0}
-        <span class="trash-count">{trashCount}</span>
-      {/if}
-    </button>
-  </div>
+  {#if can.canBrowse}
+    <div class="trash-bar">
+      <button type="button" class="trash-btn" onclick={ontrash}>
+        <Icon name="trash" />
+        <span>Trash</span>
+        {#if trashCount > 0}
+          <span class="trash-count">{trashCount}</span>
+        {/if}
+      </button>
+    </div>
+  {/if}
 
   <footer>
     <span
@@ -217,10 +226,11 @@
       <span class="who-name">{account.displayName}</span>
       <span class="who-meta">{account.serverName} · {roleLabels[space.role]}</span>
     </button>
-    {#if space.role === "owner"}
+    {#if spaceActions.length > 0}
       <button
         type="button"
         class="icon"
+        class:attention={space.hasRefusedEdits}
         aria-label="Space options"
         {@attach tooltip("Space options")}
         onclick={openSpaceOptions}
@@ -363,6 +373,22 @@
     padding: 8px 8px 4px;
   }
 
+  .locked-tree {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .locked-note {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding: 0 8px;
+    font-size: 12px;
+    color: var(--tx-4);
+  }
+
   .trash-bar {
     padding: 2px 8px 6px;
   }
@@ -409,6 +435,21 @@
   .icon:hover {
     color: var(--tx);
     background: var(--bg-3);
+  }
+
+  .icon.attention {
+    position: relative;
+  }
+
+  .icon.attention::after {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 6px;
+    height: 6px;
+    background: var(--ember-text);
+    border-radius: 50%;
+    content: "";
   }
 
   footer {

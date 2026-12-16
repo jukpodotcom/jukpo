@@ -2,12 +2,14 @@
 <script lang="ts">
   import type { Account, Bridge, FolderSummary, NoteSummary, SpaceSummary } from "../../bridge";
   import { formatEdited, roleLabels } from "../format";
+  import { spaceCapabilities } from "../space-access";
   import type { OpenNotes } from "../open-notes";
   import { openModeForEvent, type OpenMode } from "../tabs";
   import { ancestorsOf, findReadme, noteDisplayTitle, subtreeFolderCount, subtreeNotes } from "../tree";
   import Icon from "./Icon.svelte";
   import OverviewReadmeCard from "./OverviewReadmeCard.svelte";
   import OverviewTasksSection from "./OverviewTasksSection.svelte";
+  import type { SpaceAction } from "./space-actions";
   import SpaceTile from "./SpaceTile.svelte";
 
   let {
@@ -19,14 +21,13 @@
     notes,
     openNotes,
     bridge,
-    canEdit,
     tasksVersion,
     onopen,
     onopenfolder,
     oncreatenote,
     oncreatefolder,
     onsearch,
-    oneditspace,
+    onspaceaction,
     onerror,
   }: {
     accountId: string;
@@ -37,17 +38,17 @@
     notes: readonly NoteSummary[];
     openNotes: OpenNotes;
     bridge: Pick<Bridge, "attachments" | "index" | "web">;
-    canEdit: boolean;
     tasksVersion: number;
     onopen: (noteId: string, mode: OpenMode) => void;
     onopenfolder: (folderId: string) => void;
     oncreatenote: (parentId: string | null, title?: string) => void;
     oncreatefolder: (parentId: string | null, name: string) => Promise<FolderSummary | undefined>;
     onsearch: () => void;
-    oneditspace: () => void;
+    onspaceaction: (action: SpaceAction) => void;
     onerror: (error: unknown) => void;
   } = $props();
 
+  const can = $derived(spaceCapabilities(space));
   let now = $state(Date.now());
   let creatingFolder = $state(false);
   let newFolderName = $state("");
@@ -148,7 +149,7 @@
       </div>
     </div>
     <div class="actions">
-      {#if canEdit}
+      {#if can.canEdit}
         <button type="button" class="action primary-action" onclick={() => oncreatenote(parentId)}>
           <Icon name="compose" />
           <span>New page</span>
@@ -171,8 +172,14 @@
           </button>
         {/if}
       {/if}
-      {#if folder === undefined && space.role === "owner"}
-        <button type="button" class="action" onclick={oneditspace}>
+      {#if folder === undefined && can.canViewMembers}
+        <button type="button" class="action" onclick={() => onspaceaction("share")}>
+          <Icon name="users" />
+          <span>{can.canManageSpace ? "Share" : "Members"}</span>
+        </button>
+      {/if}
+      {#if folder === undefined && can.canManageSpace}
+        <button type="button" class="action" onclick={() => onspaceaction("edit")}>
           <Icon name="settings" />
           <span>Space settings</span>
         </button>
@@ -215,7 +222,7 @@
   {#if scopedNotes.length === 0 && childFolders.length === 0}
     <div class="empty">
       <p>No pages in {overviewName} yet.</p>
-      {#if canEdit}
+      {#if can.canEdit}
         <button type="button" class="action primary-action" onclick={() => oncreatenote(parentId)}>
           <Icon name="compose" />
           <span>Create your first page</span>
@@ -232,7 +239,7 @@
         {folders}
         {openNotes}
         {bridge}
-        {canEdit}
+        canEdit={can.canEdit}
         layout="desktop"
         {onopen}
         {onerror}
@@ -247,7 +254,7 @@
       {notes}
       {openNotes}
       {bridge}
-      {canEdit}
+      canEdit={can.canEdit}
       {tasksVersion}
       layout="desktop"
       {onopen}

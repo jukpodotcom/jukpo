@@ -1,15 +1,18 @@
-<!-- The alert floating at the top of a pane: an error to dismiss, or else the active Account's connection trouble. -->
+<!-- The alert floating at the top of a pane: an error or notice to dismiss, else the Account's connection trouble. -->
 <script lang="ts">
   import type { createConnectionAlerts } from "../connection-alerts.svelte";
 
   let {
     error,
     ondismisserror,
+    notice,
     connection,
     onaccounts,
   }: {
     error: string | undefined;
     ondismisserror: () => void;
+    /** News that needs no action, such as a Space taken away, shown until dismissed. */
+    notice?: { message: string; ondismiss: () => void } | undefined;
     connection: ReturnType<typeof createConnectionAlerts>;
     onaccounts: () => void;
   } = $props();
@@ -19,6 +22,11 @@
   <div class="floating-alert" role="alert">
     <span>{error}</span>
     <button type="button" class="inline-action" onclick={ondismisserror}>Dismiss</button>
+  </div>
+{:else if notice !== undefined}
+  <div class="floating-alert offline-alert" role="status">
+    <span>{notice.message}</span>
+    <button type="button" class="inline-action" onclick={notice.ondismiss}>Dismiss</button>
   </div>
 {:else if connection.current !== undefined}
   {@const alert = connection.current}
