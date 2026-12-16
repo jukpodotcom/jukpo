@@ -14,7 +14,13 @@ import { nameDocument, sealRecord, type PageItem, type RecordHeader } from "@juk
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { openStore } from "../client/store";
-import { loadSpaceKeys, verifyAndAppendMembership, type SyncAccountContext } from "../client/sync/keys";
+import {
+  isPinnedMemberKeys,
+  loadSpaceKeys,
+  verifyAndAppendMembership,
+  type SyncAccountContext,
+} from "../client/sync/keys";
+import { planAutoRekey, planMemberChanges } from "../client/sync/membership";
 import type { AttachmentStore } from "../client/ports";
 import { createFileLane } from "../client/sync/file-lane";
 import type { SyncHttp } from "../client/sync/http";
@@ -306,5 +312,138 @@ describe("membership sync on a Device", () => {
       const honest = numbered(entries.slice(0, -1), numbers.slice(0, -1));
       expect(await verifyAndAppendMembership(store, account, spaceId, honest)).toBe(true);
     }
+  });
+});
+
+describe("an Owner's Device planning membership entries", () => {
+  async function team() {
+    const [alex, sam, kim, lee] = [await user("alex"), await user("sam"), await user("kim"), await user("lee")];
+    const membership = (rekeyOwed = false): Membership => ({
+      space: randomUUID(),
+      owner: memberOf(alex),
+      members: [
+        { ...memberOf(sam), role: "editor" },
+        { ...memberOf(kim), role: "reader" },
+      ],
+      key: 3,
+      head: "0".repeat(64),
+      rekeyOwed,
+    });
+    const everyone = new Set([alex.id, sam.id, kim.id]);
+    return { alex, sam, kim, lee, membership, everyone };
+  }
+
+  it("owes nothing until a Member is let out or a hand-over owes a rotation (M13, M16)", async () => {
+    const { alex, sam, kim, membership, everyone } = await team();
+    const known = () => true;
+    expect(planAutoRekey(membership(), alex.id, everyone, known)).toEqual([]);
+    expect(planAutoRekey(membership(true), sam.id, everyone, known)).toEqual([]);
+    expect(planAutoRekey(membership(true), alex.id, everyone, known)).toEqual([{ type: "rekey" }]);
+    expect(planAutoRekey(membership(), alex.id, new Set([alex.id, sam.id]), known)).toEqual([
+      { type: "remove", user: kim.id },
+    ]);
+  });
+
+  it("removes Members whose keys it does not hold whenever the key rotates (E11)", async () => {
+    const { alex, sam, kim, membership, everyone } = await team();
+    const knowsKimOnly = (member: { id: string }) => member.id === kim.id;
+    // No rotation is owed, so keys it does not hold are left for the next one.
+    expect(planAutoRekey(membership(), alex.id, everyone, knowsKimOnly)).toEqual([]);
+    expect(planAutoRekey(membership(true), alex.id, everyone, knowsKimOnly)).toEqual([
+      { type: "remove", user: sam.id },
+    ]);
+    expect(planAutoRekey(membership(), alex.id, new Set([alex.id, sam.id]), knowsKimOnly)).toEqual([
+      { type: "remove", user: sam.id },
+      { type: "remove", user: kim.id },
+    ]);
+  });
+
+  it("plans removals, then role changes, then grants, reporting Users it cannot grant (M22, E11)", async () => {
+    const { alex, sam, kim, lee, membership, everyone } = await team();
+    const stranger = await user("max");
+    const peopleByUsername = new Map([
+      [lee.username, memberOf(lee)],
+      [stranger.username, memberOf(stranger)],
+    ]);
+    const isKnown = (member: { id: string }) => member.id !== stranger.id;
+    const context = { peopleByUsername, serverMemberIds: everyone, isKnown };
+    expect(
+      planMemberChanges(
+        membership(),
+        [
+          { kind: "grant", username: "lee", role: "editor" },
+          { kind: "grant", username: "gone", role: "reader" },
+          { kind: "grant", username: "max", role: "reader" },
+          { kind: "role", username: "kim", role: "editor" },
+          { kind: "role", username: "sam", role: "editor" },
+          { kind: "grant", username: "alex", role: "reader" },
+        ],
+        context,
+      ),
+    ).toEqual({
+      changes: [
+        { type: "role", user: kim.id, role: "editor" },
+        { type: "grant", member: memberOf(lee), role: "editor" },
+      ],
+      missing: ["gone", "max"],
+    });
+
+    // A removal rotates the key, which also takes out Members of unknown keys and anyone the Server let out.
+    const unknownSam = (member: { id: string }) => member.id !== sam.id;
+    expect(
+      planMemberChanges(
+        membership(),
+        [
+          { kind: "remove", username: "kim" },
+          { kind: "role", username: "sam", role: "reader" },
+          { kind: "grant", username: "kim", role: "reader" },
+        ],
+        { ...context, isKnown: unknownSam },
+      ).changes,
+    ).toEqual([
+      { type: "remove", user: sam.id },
+      { type: "remove", user: kim.id },
+    ]);
+    expect(
+      planMemberChanges(membership(), [], { ...context, serverMemberIds: new Set([alex.id, kim.id]) }).changes,
+    ).toEqual([{ type: "remove", user: sam.id }]);
+
+    // A hand-over's owed rotation comes before anything else.
+    expect(
+      planMemberChanges(membership(true), [{ kind: "grant", username: "sam", role: "reader" }], context).changes,
+    ).toEqual([{ type: "rekey" }, { type: "role", user: sam.id, role: "reader" }]);
+  });
+
+  it("trusts a Member's keys only when they match its pin or the Account's own", async () => {
+    const { alex, sam, kim } = await team();
+    const account: SyncAccountContext = {
+      accountId: randomUUID(),
+      serverOrigin: origin,
+      userId: alex.id,
+      username: alex.username,
+      token: "t",
+      keys: alex.keys,
+    };
+    const pinned = new Map([
+      [
+        sam.id,
+        {
+          serverOrigin: origin,
+          userId: sam.id,
+          username: "sam",
+          displayName: "Sam",
+          signingKey: sam.keys.signing.publicKey,
+          encryptionKey: kim.keys.encryption.publicKey,
+          pinnedAt: 1,
+        },
+      ],
+    ]);
+    expect(isPinnedMemberKeys(pinned, account, memberOf(alex))).toBe(true);
+    expect(isPinnedMemberKeys(pinned, account, { ...memberOf(alex), signing: kim.keys.signing.publicKey })).toBe(false);
+    expect(isPinnedMemberKeys(pinned, account, memberOf(sam))).toBe(false);
+    expect(isPinnedMemberKeys(pinned, account, { ...memberOf(sam), encryption: kim.keys.encryption.publicKey })).toBe(
+      true,
+    );
+    expect(isPinnedMemberKeys(pinned, account, memberOf(kim))).toBe(false);
   });
 });
