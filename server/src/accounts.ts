@@ -146,6 +146,12 @@ export async function eraseLapsedUsers(sql: ISql, now: Date): Promise<number> {
   return deleted.length;
 }
 
+/** The signed-in User behind `c`, or the refusal to answer with. */
+export async function requireSignedIn(sql: ISql, c: Context, at: Date): Promise<SignedIn | Response> {
+  const session = await sessionOf(sql, c, at);
+  return session.state === "signed-in" ? session.user : refuse(c, session.state);
+}
+
 export async function sessionOf(tx: ISql, c: Context, now: Date): Promise<Session> {
   const token = bearerOf(c);
   if (token === undefined) return { state: "logged-out" };

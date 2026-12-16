@@ -5,7 +5,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { except } from "hono/combine";
 import { cors } from "hono/cors";
-import postgres, { type Sql } from "postgres";
+import type { Sql } from "postgres";
 import { accountRoutes } from "./accounts";
 import type { AttachmentVolume } from "./attachment-volume";
 import { attachmentRoutes } from "./attachments";
@@ -62,8 +62,6 @@ export function createApi({
   });
 
   app.onError((error, c) => {
-    // Postgres text cannot hold NUL, so a name or path that carries one is a bad request, whichever route reads it.
-    if (error instanceof postgres.PostgresError && error.code === "22021") return refuse(c, "bad-request");
     log.error("http_error", {
       method: c.req.method,
       path: c.req.path,

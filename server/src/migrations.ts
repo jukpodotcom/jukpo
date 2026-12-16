@@ -155,9 +155,11 @@ export const migrations: readonly Migration[] = [
         add column head text,
         add column successor uuid,
         add column rekey_owed boolean not null default false,
-        add column owner_deleted boolean not null default false,
-        add column owner_gone boolean not null default false,
+        add column owner_state text not null default 'present'
+          check (owner_state in ('present', 'awaiting-take-over', 'gone')),
         add column reopened_at bigint;
+
+      create unique index members_one_owner_idx on members (space_id) where role = 'owner';
 
       alter table membership add column hash text;
       create unique index membership_space_hash_idx on membership (space_id, hash);

@@ -87,7 +87,9 @@ export function hasExactStrings<Field extends string>(
   json: unknown,
   expected: readonly Field[],
 ): json is Record<Field, string> {
-  return hasExactKeys(json, expected) && expected.every((field) => typeof Reflect.get(json, field) === "string");
+  // No text a body carries may hold NUL, which Postgres cannot store.
+  const isText = (value: unknown) => typeof value === "string" && !value.includes("\u0000");
+  return hasExactKeys(json, expected) && expected.every((field) => isText(Reflect.get(json, field)));
 }
 
 export type ServerAnswer = { state: "new" } | { state: "ready"; name: string };

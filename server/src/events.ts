@@ -36,14 +36,16 @@ export async function announceSpace(tx: ISql, space: string): Promise<void> {
 
 /**
  * Tells connected Members of `space`, and `users` who may no longer be Members, that its membership changed once `tx`
- * commits (M12, D6).
+ * commits (N18, D6).
  */
 export async function announceMembers(tx: ISql, space: string, users: readonly string[]): Promise<void> {
   const named = [...new Set(users)];
-  for (let start = 0; start === 0 || start < named.length; start += usersPerNotification) {
+  let start = 0;
+  do {
     const payload: Notification = { type: "members", space, users: named.slice(start, start + usersPerNotification) };
     await tx`select pg_notify(${channel}, ${JSON.stringify(payload)})`;
-  }
+    start += usersPerNotification;
+  } while (start < named.length);
 }
 
 /** Closes every open GET /events stream of `user`'s Devices once `tx` commits, as when an Admin disables them (A16). */

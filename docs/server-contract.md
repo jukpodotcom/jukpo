@@ -120,14 +120,14 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **N15** The Server numbers each Space's membership entries and records in one sequence `1`, `2`, `3`, and so on without gaps under a lock on the Space row (`FOR UPDATE OF spaces`), and serves pages in order after `after`.
 - **N16** Resending an already-numbered record ID returns its original number idempotently (even after a key rotation).
 - **N17** When a document's `change` records since its last `checkpoint` weigh more than that checkpoint and more than 16 KB on the wire, `POST /spaces/{id}/records` returns that document ID in `checkpoints` to the batch carrying its latest change. When a `checkpoint` record arrives, the Server deletes that document's `change` and `checkpoint` records at or below the checkpoint's `read` number.
-- **N18** While running, the App holds an open `GET /events` (`application/x-ndjson`) stream. The Server fans out content-free `{ space, latest }` lines via transactional Postgres `LISTEN`/`NOTIFY` only to connected Members of that Space, emits a blank heartbeat line every 25 seconds, isolates transient delivery errors per stream, ends streams on `LISTEN` reconnect so Devices resync, and drains open streams cleanly on `SIGTERM`.
+- **N18** While running, the App holds an open `GET /events` (`application/x-ndjson`) stream. The Server fans out content-free `{ space, latest }` lines via transactional Postgres `LISTEN`/`NOTIFY` only to connected Members of that Space, and to Users a membership change just took out (`D6`), emits a blank heartbeat line every 25 seconds, isolates transient delivery errors per stream, ends streams on `LISTEN` reconnect so Devices resync, and drains open streams cleanly on `SIGTERM`.
 
 ## Deleted Spaces
 
 - **D1** Only the current Owner can delete a Space (`DELETE /spaces/{id}`). The Server drops its records and log, and every Member loses access.
 - **D2** Deleting a Space is permanent.
 - **D3** A deleted Space's ID is never reused (`N14`); opening it again is refused with `not-a-member`, except under `A13`.
-- **D4** When an Admin deletes the last Member a Space still lets in, whatever their role, the Server deletes the Space with them.
+- **D4** When an Admin deletes the last Member a Space still lets in, whatever their role, the Server deletes the Space with them; so it does when that Member leaves a Space without an Owner (`M23`).
 - **D5** The Server refuses leave or delete requests for a Space already deleted with `not-a-member`.
 - **D6** `GET /spaces` lists every Space the User lost and why: `removed`, `left`, `handed-over`, `deleted`, or `deleted-with-user`. Each loss also reaches their connected Devices as a Space event with `members: true`.
 

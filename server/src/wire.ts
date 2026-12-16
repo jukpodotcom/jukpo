@@ -95,6 +95,15 @@ export function parseServerOrigin(address: string): { origin: string } | { refus
   return { origin: url.origin };
 }
 
+/** Thrown inside a transaction to roll it back and answer with `code`. */
+export class Refused extends Error {
+  readonly code: RefusalCode;
+  constructor(code: RefusalCode) {
+    super(code);
+    this.code = code;
+  }
+}
+
 export function refuse(c: Context, error: RefusalCode, retryAfter?: number): Response {
   const { status, message } = refusals[error];
   const answer: Refusal = { error, message, ...(retryAfter === undefined ? {} : { retryAfter }) };

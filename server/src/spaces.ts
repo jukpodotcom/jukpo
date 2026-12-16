@@ -11,7 +11,6 @@ import {
   type PageAnswer,
   type PersonalAnswer,
   type RecordsAnswer,
-  type RefusalCode,
   type SpacesAnswer,
 } from "@jukpo/core";
 import type { AttachmentHeader } from "@jukpo/core/attachment";
@@ -26,14 +25,14 @@ import {
   type PageItem,
   type SealedRecord,
 } from "@jukpo/core/record";
-import { Hono, type Context } from "hono";
+import { Hono } from "hono";
 import postgres, { type ISql, type Sql } from "postgres";
-import { sessionOf, type SignedIn } from "./accounts";
+import { requireSignedIn, sessionOf, type SignedIn } from "./accounts";
 import type { AttachmentVolume } from "./attachment-volume";
 import { announceSpace } from "./events";
 import { requireServerInfo } from "./server-state";
 import { openSpace } from "./space-members";
-import { refuse } from "./wire";
+import { Refused, refuse } from "./wire";
 
 const maxPageRecords = 500;
 const maxPageBytes = 4 * 1024 * 1024;
@@ -77,14 +76,6 @@ type EntryRow = {
   signature: Uint8Array;
 };
 
-class Refused extends Error {
-  readonly code: RefusalCode;
-  constructor(code: RefusalCode) {
-    super(code);
-    this.code = code;
-  }
-}
-
 export function spaceRoutes(sql: Sql, volume: AttachmentVolume, now: () => Date): Hono {
   const routes = new Hono();
 
@@ -95,7 +86,7 @@ export function spaceRoutes(sql: Sql, volume: AttachmentVolume, now: () => Date)
       if (session.state !== "signed-in" && session.state !== "deleted") return session.state;
       const userId = session.state === "deleted" ? session.id : session.user.id;
       const spaces = await tx<{ id: string; latest: string; owner_gone: boolean; members: string[] }[]>`
-        select s.id, s.latest, s.owner_gone, array_agg(everyone.user_id order by everyone.user_id) as members
+        select s.id, s.latest, s.owner_state = 'gone' as owner_gone, array_agg(everyone.user_id order by everyone.user_id) as members
         from members m
         join spaces s on s.id = m.space_id
         join members everyone on everyone.space_id = s.id
@@ -156,7 +147,7 @@ export function spaceRoutes(sql: Sql, volume: AttachmentVolume, now: () => Date)
           select s.id
           from members m
           join spaces s on s.id = m.space_id
-          where m.user_id = ${sender.id} and m.role in ('owner', 'editor') and not s.owner_gone
+          where m.user_id = ${sender.id} and m.role in ('owner', 'editor') and s.owner_state <> 'gone'
           order by s.created_at, s.id
           limit 1`;
         if (writable) return writable.id;
@@ -287,11 +278,6 @@ export function spaceRoutes(sql: Sql, volume: AttachmentVolume, now: () => Date)
   });
 
   return routes;
-}
-
-async function requireSignedIn(sql: ISql, c: Context, at: Date): Promise<SignedIn | Response> {
-  const session = await sessionOf(sql, c, at);
-  return session.state === "signed-in" ? session.user : refuse(c, session.state);
 }
 
 async function parseSignedRecords(raw: unknown, space: string, sender: SignedIn): Promise<StoredRecord[] | undefined> {
@@ -547,7 +533,7 @@ export async function withSpaceLock<T>(
 /** Why `user` cannot write to `space` (N5, M23), without locking; callers that write check again under the lock. */
 export async function writeRefusal(sql: ISql, space: string, user: string): Promise<WriteRefusal | undefined> {
   const [member] = await sql<{ role: SpaceRole; owner_gone: boolean }[]>`
-    select m.role, s.owner_gone
+    select m.role, s.owner_state = 'gone' as owner_gone
     from members m join spaces s on s.id = m.space_id
     where m.space_id = ${space} and m.user_id = ${user}`;
   return refusalFor(member?.role, member?.owner_gone ?? false);
@@ -607,7 +593,7 @@ function lockOf(space: string): SpaceLock {
  */
 async function lockWritableLog(tx: ISql, space: string, sender: string): Promise<WritableLog | WriteRefusal> {
   const [log] = await tx<{ latest: string; key: number; owner_gone: boolean; reopened_at: string | null }[]>`
-    select latest, key, owner_gone, reopened_at from spaces where id = ${space} for update`;
+    select latest, key, owner_state = 'gone' as owner_gone, reopened_at from spaces where id = ${space} for update`;
   if (!log) return "not-a-member";
   const [member] = await tx<{ role: SpaceRole }[]>`
     select role from members where space_id = ${space} and user_id = ${sender}`;

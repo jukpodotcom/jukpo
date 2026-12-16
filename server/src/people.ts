@@ -2,6 +2,7 @@
 // name, the Server's name, and an Admin's changes to other Users (U5, U21, S8, A1 to A16).
 import {
   encodeBase64,
+  isUsername,
   parseDisplayNameBody,
   parseServerNameBody,
   userChanges,
@@ -80,15 +81,17 @@ export function peopleRoutes(sql: Sql, now: () => Date): Hono {
   for (const change of userChanges) {
     routes.post(`/users/:username/${change}`, (c) =>
       asAdmin(c, async (tx, admin, at) => {
+        const username = c.req.param("username");
+        if (!isUsername(username)) return "unknown-user";
         // `no key update` lets a concurrent leave or removal still check its lost_spaces foreign key against this row.
         const [user] = await tx<{ id: string; deleted_at: Date | null }[]>`
-          select id, deleted_at from users where username = ${c.req.param("username")} for no key update`;
+          select id, deleted_at from users where username = ${username} for no key update`;
         if (!user) return "unknown-user";
         if (user.id === admin.id) return "own-user";
         // Only Undo names a deleted User, and only within the Lease (A11, A14).
-        const deleted = user.deleted_at !== null;
-        if (deleted !== (change === "restore")) return "unknown-user";
-        if (user.deleted_at !== null && heldUntil(user.deleted_at, at) === undefined) return "unknown-user";
+        if (change === "restore") {
+          if (user.deleted_at === null || heldUntil(user.deleted_at, at) === undefined) return "unknown-user";
+        } else if (user.deleted_at !== null) return "unknown-user";
         await tx`update users set ${userUpdates[change](tx, at)} where id = ${user.id}`;
         if (change === "delete") await takeOutDeleted(tx, user.id);
         if (change === "disable" || change === "delete") await endUserEvents(tx, user.id);

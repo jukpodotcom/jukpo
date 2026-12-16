@@ -105,6 +105,8 @@ describe("request body parsers", () => {
 
       const nonString: Record<string, unknown> = { ...valid, [first]: 42 };
       expect(parse(nonString)).toBeUndefined();
+
+      expect(parse({ ...valid, [first]: "a\u0000b" })).toBeUndefined();
     }
   });
 

@@ -1,8 +1,8 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { newUserKeys } from "@jukpo/core";
 import { entryToWire, writeOpenEntry } from "@jukpo/core/membership";
+import { nameDocument, recordToWire, sealRecord, treeDocument } from "@jukpo/core/record";
 import { describe, expect } from "vitest";
-import { fillMembershipHeads } from "./space-members";
 import { test } from "./test-app";
 import {
   change,
@@ -185,6 +185,10 @@ describe("deleting a User from their Spaces", () => {
     expect(await sendEntries(server, space.id, sam, [early.entry])).toBe("not-owner");
     expect((await post(server, `/users/${alex.username}/delete`, admin)).status).toBe(200);
     expect(await sendEntries(server, space.id, kim, [early.entry])).toBe("not-owner");
+    const posing = await writeChange({ ...space, membership: { ...space.membership, successor: kim.id } }, kim, {
+      type: "take-over",
+    });
+    expect(await sendEntries(server, space.id, kim, [posing.entry])).toBe("not-owner");
     space = await change(server, space, sam, { type: "take-over" });
     expect(space.membership.owner.id).toBe(sam.id);
     expect(await writeRecord(server, space.id, sam, space.key, 2)).toBeTypeOf("number");
@@ -209,7 +213,10 @@ describe("deleting a User from their Spaces", () => {
     expect(listed.lost).toEqual([{ id: space.id, reason: "removed" }]);
   });
 
-  test("leaves a Space read-only when the successor already left (M23)", async ({ server }) => {
+  test("leaves a Space read-only when the successor already left, deleting it once all leave (M23, M21, D4)", async ({
+    server,
+    sql,
+  }) => {
     const admin = await setupAdmin(server, "root");
     const alex = await joinUser(server, admin, "alex");
     const sam = await joinUser(server, admin, "sam");
@@ -227,10 +234,26 @@ describe("deleting a User from their Spaces", () => {
     expect(await writeRecord(server, space.id, kim, space.key, 1)).toBe("read-only");
     const takeOver = await writeChange(space, sam, { type: "take-over" });
     expect(await sendEntries(server, space.id, sam, [takeOver.entry])).toBe("not-a-member");
+
+    const personal = randomUUID();
+    const { entry, key } = await writeOpenEntry(personal, kim);
+    const records = [];
+    for (const document of [nameDocument, treeDocument]) {
+      const header = { space: personal, kind: "change" as const, document, id: randomUUID(), key: 1 };
+      const sealed = await sealRecord({ ...header, author: kim.id, read: 0 }, Uint8Array.of(1), key, kim.keys.signing);
+      records.push(recordToWire(sealed));
+    }
+    const kept = await post(server, "/personal", kim, { space: personal, entry: entryToWire(entry), records });
+    expect(kept.json).toEqual({ space: personal });
+
+    expect((await post(server, `/spaces/${personal}/leave`, kim)).refusal).toBe("bad-request");
     expect((await post(server, `/spaces/${space.id}/leave`, kim)).status).toBe(204);
+    const [left] = await sql<{ head: string | null }[]>`select head from spaces where id = ${space.id}`;
+    expect(left?.head).toBeNull();
+    expect(await sql`select from records where space_id = ${space.id}`).toHaveLength(0);
   });
 
-  test("deletes a Space nobody else is in, which only its restored Owner can put back (D4, A11, A13)", async ({
+  test("deletes a Space nobody else is in, which only its restored last Member can put back (D4, A11, A13)", async ({
     server,
   }) => {
     const admin = await setupAdmin(server, "root");
@@ -406,7 +429,7 @@ test("takes a membership body past the default limit, as a large Space's key-rot
   expect(res.status).toBe(200);
 });
 
-test("numbers a batch granting more Users than one change notification can name (M9, M12)", async ({ server, sql }) => {
+test("numbers a batch granting more Users than one change notification can name (M9, N18)", async ({ server, sql }) => {
   const alex = await setupAdmin(server);
   let space: TestSpace = await openTestSpace(server, alex);
   const entries = [];
@@ -449,7 +472,7 @@ describe("membership heads", () => {
     else expect(written).toBe("not-a-member");
   });
 
-  test("fills the head of a Space whose log predates stored heads by replaying it once", async ({ server, sql }) => {
+  test("replays the log of a Space kept before stored heads once, on its next change", async ({ server, sql }) => {
     const alex = await setupAdmin(server);
     const sam = await joinUser(server, alex, "sam");
     let space = await openTestSpace(server, alex);
@@ -458,7 +481,6 @@ describe("membership heads", () => {
     await sql`delete from log_members where space_id = ${space.id}`;
     await sql`update spaces set head = null, successor = null where id = ${space.id}`;
 
-    await fillMembershipHeads(sql);
     expect((await change(server, space, alex, { type: "role", user: sam.id, role: "reader" })).number).toBe(3);
     const [held] = await sql<{ n: number }[]>`select count(*)::int as n from membership where hash is null`;
     expect(held?.n).toBe(0);
