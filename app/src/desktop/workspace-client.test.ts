@@ -33,6 +33,7 @@ async function makeHarness() {
     keep: async () => undefined,
     rewrap: async () => undefined,
     updateMetadata: async () => false,
+    syncServerDirectory: async () => [],
     take: async (o, u) => {
       accounts = accounts.filter((a) => !(a.serverAddress === o && a.username === u));
       return session.token;

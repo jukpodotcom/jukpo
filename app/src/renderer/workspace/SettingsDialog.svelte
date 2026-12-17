@@ -2,7 +2,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
-  import { initialOf, type Account, type AccountCatalog, type Bridge } from "../../bridge";
+  import { initialOf, type Account, type AccountCatalog, type Bridge, type ServerDirectory } from "../../bridge";
   import { rememberOpener, scheduleFocusReturn } from "../focus-return";
   import { describeConnection } from "../format";
   import {
@@ -37,6 +37,8 @@
   let selectedTab = $state.raw<SettingsTab | undefined>(undefined);
   const requestedTab = $derived(selectedTab ?? initial);
   const directoryStates = new SvelteMap<string, DirectoryState>();
+  const loadedKeys: Record<string, string> = {};
+  const loadVersions: Record<string, number> = {};
   let busy = $state(false);
   let problem = $state<string>();
   let dialogEl = $state<HTMLDivElement>();
@@ -62,17 +64,27 @@
     if (requestedTab?.kind !== "server" || shown?.kind === "server") return undefined;
     return groups.find((group) => group.serverAddress === requestedTab.serverAddress)?.serverName;
   });
-  const accountIds = $derived(catalog.map((entry) => entry.accountId).join(" "));
+  const accountKey = (entry: AccountCatalog): string => `${entry.account.role}:${entry.connection}`;
+  const syncFingerprint = $derived(catalog.map((entry) => `${entry.accountId}:${accountKey(entry)}`).join(" "));
+
+  function nextVersion(accountId: string): number {
+    const version = (loadVersions[accountId] ?? 0) + 1;
+    loadVersions[accountId] = version;
+    return version;
+  }
 
   async function loadDirectory(entry: AccountCatalog): Promise<void> {
+    const version = nextVersion(entry.accountId);
     if (!directoryStates.has(entry.accountId)) {
       directoryStates.set(entry.accountId, { kind: "loading" });
     }
     const { serverAddress, username } = entry.account;
     try {
       const directory = await bridge.accounts.serverDirectory(serverAddress, username);
+      if (loadVersions[entry.accountId] !== version) return;
       directoryStates.set(entry.accountId, { kind: "ready", directory });
     } catch (error: unknown) {
+      if (loadVersions[entry.accountId] !== version) return;
       const message = error instanceof Error ? error.message : String(error);
       if (directoryStates.get(entry.accountId)?.kind !== "ready") {
         directoryStates.set(entry.accountId, { kind: "error", message });
@@ -80,10 +92,54 @@
     }
   }
 
+  function applyServerDirectory(acting: AccountCatalog, next: ServerDirectory): void {
+    nextVersion(acting.accountId);
+    directoryStates.set(acting.accountId, { kind: "ready", directory: next });
+    if (next.kind !== "user") return;
+    for (const sibling of catalog) {
+      if (sibling.accountId === acting.accountId || sibling.account.serverAddress !== acting.account.serverAddress) {
+        continue;
+      }
+      nextVersion(sibling.accountId);
+      const deleted = next.deleted.find((user) => user.username === sibling.account.username);
+      if (deleted !== undefined) {
+        directoryStates.set(sibling.accountId, {
+          kind: "ready",
+          directory: { kind: "deleted", heldUntil: deleted.heldUntil },
+        });
+      } else if (next.users.some((user) => user.username === sibling.account.username)) {
+        directoryStates.set(sibling.accountId, { kind: "ready", directory: next });
+      } else {
+        directoryStates.delete(sibling.accountId);
+      }
+    }
+  }
+
   $effect(() => {
-    void accountIds;
+    void syncFingerprint;
     untrack(() => {
-      for (const entry of catalog) void loadDirectory(entry);
+      const activeIds = new Set(catalog.map((entry) => entry.accountId));
+      for (const id of Object.keys(loadedKeys)) {
+        if (!activeIds.has(id)) {
+          delete loadedKeys[id];
+          delete loadVersions[id];
+          directoryStates.delete(id);
+        }
+      }
+      for (const entry of catalog) {
+        const key = accountKey(entry);
+        const previousKey = loadedKeys[entry.accountId];
+        if (previousKey === key) continue;
+        loadedKeys[entry.accountId] = key;
+        const [previousRole, previousConnection] = previousKey?.split(":") ?? [];
+        const roleChanged = previousRole !== undefined && previousRole !== entry.account.role;
+        const deletedChanged =
+          previousConnection !== undefined && (previousConnection === "deleted") !== (entry.connection === "deleted");
+        if (roleChanged || deletedChanged) directoryStates.delete(entry.accountId);
+        if (previousKey === undefined || roleChanged || deletedChanged || entry.connection === "connected") {
+          void loadDirectory(entry);
+        }
+      }
     });
   });
 
@@ -275,7 +331,7 @@
               {bridge}
               account={admin.account}
               directoryState={state}
-              ondirectory={(next) => directoryStates.set(admin.accountId, { kind: "ready", directory: next })}
+              ondirectory={(next) => applyServerDirectory(admin, next)}
               onrefresh={() => loadDirectory(admin)}
             />
           {/key}

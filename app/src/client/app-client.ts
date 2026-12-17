@@ -2,7 +2,7 @@
 import type { AccountsBridge, ServersBridge, WorkspaceBridge, WorkspaceEvent } from "../bridge";
 import { createAuthClient } from "./auth-client";
 import type { AttachmentStore, HttpClient, SecretStore, SqlDriver } from "./ports";
-import { createSessionVault, type AccountMetadata } from "./sessions";
+import { createSessionVault, type AccountMetadataChange } from "./sessions";
 import { openStore } from "./store";
 import { createSyncEngine } from "./sync";
 import { createWorkspaceClient, type ClientAttachments } from "./workspace-client";
@@ -43,6 +43,20 @@ export async function createAppClient({
   const emit = (event: WorkspaceEvent): void => {
     onWorkspaceEvent?.(event);
   };
+  const serverMetadataEpochs = new Map<string, number>();
+  const epochOf = (origin: string): number => serverMetadataEpochs.get(origin) ?? 0;
+  const bumpEpoch = (origin: string): void => {
+    serverMetadataEpochs.set(origin, epochOf(origin) + 1);
+  };
+  let metadataQueue: Promise<void> = Promise.resolve();
+  const serializeMetadata = <T>(work: () => Promise<T>): Promise<T> => {
+    const next = metadataQueue.then(work, work);
+    metadataQueue = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  };
   const sync = createSyncEngine({
     store,
     attachments,
@@ -59,31 +73,48 @@ export async function createAppClient({
     onConnectionChange: () => {
       emit({ kind: "catalog-changed" });
     },
-    onAccountMetadata: (accountId, metadata) => {
-      void (async () => {
+    metadataEpoch: epochOf,
+    onAccountMetadata: (accountId, metadata, epoch) => {
+      void serializeMetadata(async () => {
         const stored = await store.accounts.get(accountId);
         if (stored === undefined) return;
         const { serverOrigin, username } = stored;
+        if (epoch !== undefined && epochOf(serverOrigin) !== epoch) return;
         if (await vault.updateMetadata(serverOrigin, username, metadata)) {
-          await syncAccountMetadataToStore(serverOrigin, username, metadata);
+          if (epoch !== undefined && epochOf(serverOrigin) !== epoch) return;
+          await syncAccountMetadataToStore(serverOrigin, [{ username, metadata }]);
         }
-      })().catch((error: unknown) => onSyncError?.(accountId, error));
+      }).catch((error: unknown) => onSyncError?.(accountId, error));
     },
     onError: onSyncError,
   });
   async function syncAccountMetadataToStore(
     origin: string,
-    username: string,
-    metadata: AccountMetadata,
+    changes: readonly AccountMetadataChange[],
+    serverName?: string,
   ): Promise<void> {
-    if (metadata.serverName !== undefined) await store.accounts.updateServerName(origin, metadata.serverName);
-    const own = (await store.accounts.list()).find((a) => a.serverOrigin === origin && a.username === username);
-    if (own !== undefined) {
-      await store.accounts.updateSyncState(own.id, { displayName: metadata.displayName, role: metadata.role });
+    const nextServerName = serverName ?? changes.find((c) => c.metadata.serverName !== undefined)?.metadata.serverName;
+    if (nextServerName !== undefined) await store.accounts.updateServerName(origin, nextServerName);
+    if (changes.length > 0) {
+      const accounts = await store.accounts.list();
+      for (const { username, metadata } of changes) {
+        const own = accounts.find((a) => a.serverOrigin === origin && a.username === username);
+        if (own !== undefined) {
+          await store.accounts.updateSyncState(own.id, { displayName: metadata.displayName, role: metadata.role });
+        }
+      }
+      emit({ kind: "catalog-changed" });
     }
-    emit({ kind: "catalog-changed" });
   }
-  const auth = createAuthClient({ secrets, fetch, vault, onAccountChanged: syncAccountMetadataToStore });
+  const auth = createAuthClient({
+    secrets,
+    fetch,
+    vault,
+    onDirectorySynced: (origin, serverName, changes) => {
+      bumpEpoch(origin);
+      return serializeMetadata(() => syncAccountMetadataToStore(origin, changes, serverName));
+    },
+  });
   const workspace = createWorkspaceClient({ store, attachments, vault, sync, emitEvent: emit, onSpaceRemoved, now });
   // Runs before any sync can write files; a failed sweep only leaves orphan files for the next start.
   await workspace.sweepAbandoned().catch(() => undefined);

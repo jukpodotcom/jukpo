@@ -219,4 +219,63 @@ describe("SyncEngine Account metadata", () => {
       await store.close();
     }
   });
+
+  it("drops stale metadata when metadataEpoch advances while GET /spaces is in flight", async () => {
+    const { store, context } = await makeAccountContext();
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    const keys = {
+      signingKey: encodeBase64(context.keys.signing.publicKey),
+      encryptionKey: encodeBase64(context.keys.encryption.publicKey),
+    };
+    const me = { id: context.userId, username: "ada", displayName: "Ada", role: "admin", disabled: false, ...keys };
+    let releaseSpaces: (() => void) | undefined;
+    let spacesEntered: (() => void) | undefined;
+    const spacesStarted = new Promise<void>((resolve) => {
+      spacesEntered = resolve;
+    });
+    const fetch: HttpClient = async (url) => {
+      const { pathname } = new URL(url);
+      if (pathname === "/spaces") {
+        spacesEntered?.();
+        await new Promise<void>((resolve) => {
+          releaseSpaces = resolve;
+        });
+        return json({ serverName: "Workshop", history: randomUUID(), spaces: [], lost: [], deletedUntil: null });
+      }
+      if (pathname === "/people") {
+        return json({ state: "user", serverName: "Workshop", users: [me], deleted: [], invites: [] });
+      }
+      if (pathname === "/events") {
+        const body = new ReadableStream<Uint8Array>({ start() {} });
+        return new Response(body, { status: 200, headers: { "content-type": "application/x-ndjson" } });
+      }
+      return new Response(JSON.stringify({ error: "bad-request", message: "no" }), { status: 400 });
+    };
+
+    let epoch = 0;
+    const reported: unknown[] = [];
+    const sync = createSyncEngine({
+      store,
+      attachments: createMemoryAttachmentStore(),
+      fetch,
+      metadataEpoch: () => epoch,
+      onAccountMetadata: (accountId, metadata) => reported.push({ accountId, metadata }),
+      onError: () => undefined,
+    });
+    try {
+      const following = sync.follow(context);
+      await spacesStarted;
+      await store.accounts.updateServerName(context.serverOrigin, "Atelier");
+      epoch++;
+      releaseSpaces?.();
+      await following;
+      expect((await store.accounts.get(context.accountId))?.lastSyncedAt).not.toBeNull();
+      expect((await store.accounts.get(context.accountId))?.serverName).toBe("Atelier");
+      expect(reported).toEqual([]);
+    } finally {
+      sync.stopAll();
+      await store.close();
+    }
+  });
 });

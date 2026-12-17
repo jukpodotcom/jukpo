@@ -103,6 +103,53 @@ describe("createSessionVault", () => {
     expect(await vault.tokenOf(origin, "ada")).toBe("tok-ada");
   });
 
+  it("syncServerDirectory updates every co-signed-in Account on that Server in one write", async () => {
+    let writes = 0;
+    const secrets = delayedSecrets();
+    const counted: SecretStore = {
+      read: () => secrets.read(),
+      async write(next) {
+        writes++;
+        await secrets.write(next);
+      },
+    };
+    const vault = createSessionVault(counted);
+    await vault.keep({ ...makeEntry("ada"), role: "admin" });
+    await vault.keep({ ...makeEntry("sam"), role: "admin" });
+    await vault.keep(makeEntry("lin", "https://other.example.com"));
+    writes = 0;
+
+    const origin = "https://notes.example.com";
+    const changes = await vault.syncServerDirectory(origin, "Atelier", [
+      { username: "ada", displayName: "Ada L.", role: "admin" },
+      { username: "sam", displayName: "Sam R.", role: "user" },
+    ]);
+    expect(changes).toEqual([
+      { username: "ada", metadata: { serverName: "Atelier", displayName: "Ada L.", role: "admin" } },
+      { username: "sam", metadata: { serverName: "Atelier", displayName: "Sam R.", role: "user" } },
+    ]);
+    expect(writes).toBe(1);
+    expect(await vault.list()).toEqual([
+      { serverAddress: origin, serverName: "Atelier", username: "ada", displayName: "Ada L.", role: "admin" },
+      { serverAddress: origin, serverName: "Atelier", username: "sam", displayName: "Sam R.", role: "user" },
+      {
+        serverAddress: "https://other.example.com",
+        serverName: "Studio",
+        username: "lin",
+        displayName: "lin",
+        role: "user",
+      },
+    ]);
+
+    expect(
+      await vault.syncServerDirectory(origin, "Atelier", [
+        { username: "ada", displayName: "Ada L.", role: "admin" },
+        { username: "sam", displayName: "Sam R.", role: "user" },
+      ]),
+    ).toEqual([]);
+    expect(writes).toBe(1);
+  });
+
   it("throws instead of silently wiping when vault payload is corrupt or has an unsupported version", async () => {
     const corrupt = createSessionVault(delayedSecrets("not-json"));
     await expect(corrupt.list()).rejects.toThrow(/corrupted/i);

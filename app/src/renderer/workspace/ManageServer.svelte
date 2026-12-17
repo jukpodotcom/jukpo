@@ -65,9 +65,14 @@
   let confirmEl = $state<HTMLDivElement>();
 
   const users = $derived(orderServerUsers(directory?.users ?? [], account.username));
-  const shownUsers = $derived(filterServerUsers(users, query));
+  const filterable = $derived(users.length >= filterThreshold);
+  const shownUsers = $derived(filterable ? filterServerUsers(users, query) : users);
   const enabledAdmins = $derived(countEnabledAdmins(users));
   const renamable = $derived(!busy && name.trim() !== "" && name.trim() !== serverName);
+
+  $effect(() => {
+    if (!filterable && query !== "") query = "";
+  });
 
   $effect(() => () => {
     if (copiedTimer !== undefined) window.clearTimeout(copiedTimer);
@@ -100,6 +105,10 @@
   }
 
   function openMenu(user: ServerUser, event: MouseEvent & { currentTarget: HTMLButtonElement }): void {
+    if (menu?.user.id === user.id) {
+      menu = undefined;
+      return;
+    }
     const rect = event.currentTarget.getBoundingClientRect();
     menu = { user, at: { x: rect.right, y: rect.bottom + 4, edge: "right" }, trigger: event.currentTarget };
   }
@@ -160,9 +169,13 @@
     const buttons = [...confirmEl.querySelectorAll<HTMLButtonElement>("button:not([disabled])")];
     const first = buttons[0];
     const last = buttons[buttons.length - 1];
-    if (first === undefined || last === undefined) return;
+    if (first === undefined || last === undefined) {
+      event.preventDefault();
+      confirmEl.focus();
+      return;
+    }
     const active = document.activeElement;
-    if (event.shiftKey && (active === first || !confirmEl.contains(active))) {
+    if (event.shiftKey && (active === first || active === confirmEl || !confirmEl.contains(active))) {
       event.preventDefault();
       last.focus();
     } else if (!event.shiftKey && (active === last || !confirmEl.contains(active))) {
@@ -197,7 +210,7 @@
   <section aria-labelledby="people-heading">
     <div class="section-head">
       <h3 id="people-heading">People ({users.length})</h3>
-      {#if users.length >= filterThreshold}
+      {#if filterable}
         <span class="filter">
           <Icon name="search" />
           <input type="search" aria-label="Filter people" placeholder="Filter people" bind:value={query} />

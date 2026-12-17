@@ -67,7 +67,7 @@ import {
 } from "../bridge";
 import type { HttpClient, SecretStore } from "./ports";
 import { isServerOrigin } from "../server-address";
-import { createSessionVault, type AccountMetadata, type SessionVault, type WrappedKeys } from "./sessions";
+import { createSessionVault, type AccountMetadataChange, type SessionVault, type WrappedKeys } from "./sessions";
 
 export type AuthClient = {
   servers: ServersBridge;
@@ -79,8 +79,12 @@ export type AuthClientDeps = {
   fetch: HttpClient;
   vault?: SessionVault;
   timeoutMs?: number;
-  /** Called once the vault saved new metadata the Server reported for a signed-in Account. */
-  onAccountChanged?: (origin: string, username: string, metadata: AccountMetadata) => Promise<void> | void;
+  /** Called after every `GET /people` or admin mutation with the Server name and any vault metadata changes. */
+  onDirectorySynced?: (
+    origin: string,
+    serverName: string,
+    changes: readonly AccountMetadataChange[],
+  ) => Promise<void> | void;
 };
 
 type Answer = { status: number; json: unknown };
@@ -93,7 +97,7 @@ export function createAuthClient({
   fetch,
   vault = createSessionVault(secrets),
   timeoutMs = defaultTimeoutMs,
-  onAccountChanged,
+  onDirectorySynced,
 }: AuthClientDeps): AuthClient {
   async function call(
     origin: string,
@@ -144,18 +148,13 @@ export function createAuthClient({
     return call(origin, method, route, body, token);
   }
 
-  async function parseAndSyncDirectory(origin: string, username: string, answer: Answer): Promise<ServerDirectory> {
+  async function parseAndSyncDirectory(origin: string, answer: Answer): Promise<ServerDirectory> {
     const parsed = parsePeopleAnswer(answer.json);
     if (parsed === undefined) return misunderstood(origin);
     const directory = toDirectory(origin, parsed);
     if (directory.kind === "deleted") return directory;
-    const me = directory.users.find((user) => user.username === username);
-    const metadata: AccountMetadata = {
-      serverName: directory.serverName,
-      displayName: me?.displayName,
-      role: me?.role,
-    };
-    if (await vault.updateMetadata(origin, username, metadata)) await onAccountChanged?.(origin, username, metadata);
+    const changes = await vault.syncServerDirectory(origin, directory.serverName, directory.users);
+    await onDirectorySynced?.(origin, directory.serverName, changes);
     return directory;
   }
 
@@ -524,7 +523,7 @@ export function createAuthClient({
       async serverDirectory(origin: string, username: string): Promise<ServerDirectory> {
         const answer = await asUser(origin, username, "GET", "/people");
         if (answer.status !== 200) throwSignedInRefusal(origin, parseRefusal(answer.json)?.error);
-        return parseAndSyncDirectory(origin, username, answer);
+        return parseAndSyncDirectory(origin, answer);
       },
 
       async renameServer(origin: string, username: string, name: string): Promise<ServerDirectory> {
@@ -532,7 +531,7 @@ export function createAuthClient({
         if (name.trim() === "") throw new RangeError(blank);
         const body: ServerNameBody = { name };
         const answer = await asUser(origin, username, "POST", "/server/name", body);
-        if (answer.status === 200) return parseAndSyncDirectory(origin, username, answer);
+        if (answer.status === 200) return parseAndSyncDirectory(origin, answer);
         const refused = parseRefusal(answer.json)?.error;
         if (refused === "bad-request") throw new RangeError(blank);
         throwAdminRefusal(origin, refused);
@@ -552,7 +551,7 @@ export function createAuthClient({
         if (!isUsername(targetUsername)) throw new Error(gone);
         const route = `/users/${encodeURIComponent(targetUsername)}/${change}`;
         const answer = await asUser(origin, username, "POST", route);
-        if (answer.status === 200) return parseAndSyncDirectory(origin, username, answer);
+        if (answer.status === 200) return parseAndSyncDirectory(origin, answer);
         const refused = parseRefusal(answer.json)?.error;
         if (refused === "unknown-user") throw new Error(gone);
         throwAdminRefusal(origin, refused);

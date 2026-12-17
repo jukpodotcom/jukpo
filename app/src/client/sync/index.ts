@@ -45,8 +45,10 @@ export type SyncEngineOptions = {
   onSpaceUpdated?: (accountId: string, spaceId: string) => void;
   onNoteUpdated?: (accountId: string, spaceId: string, noteId: string, update: Uint8Array) => void;
   onConnectionChange?: (accountId: string, state: ConnectionState) => void;
+  /** Monotonic per-Server counter used to drop stale sync metadata after a newer admin call. */
+  metadataEpoch?: (serverOrigin: string) => number;
   /** Reports the Server name, Display name, and role each Account sync read, changed or not. */
-  onAccountMetadata?: (accountId: string, metadata: AccountMetadata) => void;
+  onAccountMetadata?: (accountId: string, metadata: AccountMetadata, epoch?: number) => void;
   onError?: (accountId: string, error: unknown) => void;
   /** Called before a Space no Account holds any more has its Attachment files deleted. */
   onSpaceRemoved?: (spaceId: string) => Promise<void> | void;
@@ -102,6 +104,7 @@ export function createSyncEngine({
   onSpaceUpdated,
   onNoteUpdated,
   onConnectionChange,
+  metadataEpoch,
   onAccountMetadata,
   onError,
   onSpaceRemoved,
@@ -248,14 +251,16 @@ export function createSyncEngine({
   async function syncAccount(entry: FollowedAccount): Promise<void> {
     if (entry.stopped) return;
     const account = entry.context;
+    const epoch = metadataEpoch?.(account.serverOrigin);
     const listed = await http.listSpaces(account.serverOrigin, account.token);
     if (entry.stopped || !listed.ok) return;
     entry.needsInitialSync = false;
 
     const { spaces, lost, deletedUntil } = listed.data;
+    const metadataFresh = (): boolean => epoch === undefined || metadataEpoch?.(account.serverOrigin) === epoch;
     // Each Space list resets the Lease, a deleted User's too, so a Space held for them does not lock (D7).
     await store.accounts.updateSyncState(account.accountId, {
-      serverName: listed.data.serverName,
+      ...(metadataFresh() ? { serverName: listed.data.serverName } : {}),
       serverHistory: listed.data.history,
       lastSyncedAt: now(),
       deletedUntil,
@@ -263,8 +268,10 @@ export function createSyncEngine({
     const active = deletedUntil === null;
     const people = active ? await syncPeople(store, http, account) : undefined;
     if (entry.stopped) return;
-    const me = people?.state === "user" ? people.me : undefined;
-    onAccountMetadata?.(account.accountId, { serverName: listed.data.serverName, ...me });
+    if (metadataFresh()) {
+      const me = people?.state === "user" ? people.me : undefined;
+      onAccountMetadata?.(account.accountId, { serverName: listed.data.serverName, ...me }, epoch);
+    }
 
     const localSpaces = await store.spaces.listForAccount(account.accountId);
     if (entry.stopped) return;

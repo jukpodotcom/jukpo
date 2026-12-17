@@ -164,7 +164,13 @@ test.describe("Desktop server admin", () => {
 
       await chooseUserAction(admin.page, settings, "Sam Rivera", "Make admin");
       await expect(personRow(settings, "sam")).toContainText("Admin");
-      await settings.getByRole("button", { name: "More for Sam Rivera" }).click();
+      const samMore = settings.getByRole("button", { name: "More for Sam Rivera" });
+      await samMore.click();
+      await expect(admin.page.getByRole("menuitem", { name: "Remove admin" })).toBeVisible();
+      await samMore.click();
+      await expect(admin.page.getByRole("menu")).toBeHidden();
+      await expect(samMore).toHaveAttribute("aria-expanded", "false");
+      await samMore.click();
       await expect(admin.page.getByRole("menuitem", { name: "Remove admin" })).toBeVisible();
       await admin.page.keyboard.press("Escape");
       await expect(admin.page.getByRole("menu")).toBeHidden();
@@ -185,6 +191,9 @@ test.describe("Desktop server admin", () => {
       let confirm = admin.page.getByRole("dialog", { name: "Delete Sam Rivera?" });
       await expect(confirm).toContainText(`You can undo this until ${shortDate(Date.now() + leaseMs)}.`);
       await expect(confirm).toContainText("Shared spaces they don't own stay with the people in them");
+      await confirm.getByRole("heading", { name: "Delete Sam Rivera?" }).click();
+      await admin.page.keyboard.press("Shift+Tab");
+      await expect(confirm.getByRole("button", { name: "Delete" })).toBeFocused();
       await confirm.getByRole("button", { name: "Cancel" }).click();
       await expect(confirm).toBeHidden();
       await expect(personRow(settings, "sam")).toBeVisible();
@@ -194,6 +203,9 @@ test.describe("Desktop server admin", () => {
       await expect(confirm).toBeHidden();
       await expect(settings).toBeVisible();
 
+      samSettings = await openSettings(newcomer.page);
+      await expect(samSettings.getByText("Connected to Atelier")).toBeVisible();
+
       await chooseUserAction(admin.page, settings, "Sam Rivera", "Delete");
       await confirm.getByRole("button", { name: "Delete" }).click();
       await expect(confirm).toBeHidden();
@@ -201,6 +213,10 @@ test.describe("Desktop server admin", () => {
       const deletedList = settings.getByRole("list", { name: "Recently deleted" });
       await expect(deletedList).toContainText(`@sam · Until ${shortDate(Date.now() + leaseMs)}`);
 
+      await expect(samSettings.getByText(/An admin deleted this account\. They can undo it until/)).toBeVisible({
+        timeout: 20_000,
+      });
+      await newcomer.page.keyboard.press("Escape");
       await expect(newcomer.page.getByText("Your account was removed from Atelier.")).toBeVisible({ timeout: 20_000 });
       await newcomer.page.getByRole("button", { name: "Account settings" }).click();
       samSettings = newcomer.page.getByRole("dialog", { name: "Settings" });
@@ -303,7 +319,14 @@ test.describe("Desktop server admin", () => {
       await filter.fill("kim");
       await chooseUserAction(page, settings, "Kim Park", "Disable");
       await expect(personRow(settings, "kim")).toContainText("Disabled");
-      await filter.fill("");
+      await chooseUserAction(page, settings, "Kim Park", "Delete");
+      await page.getByRole("dialog", { name: "Delete Kim Park?" }).getByRole("button", { name: "Delete" }).click();
+      await expect(settings.getByRole("heading", { name: "People (6)" })).toBeVisible();
+      await expect(filter).toHaveCount(0);
+      await expect(peopleList(settings).getByRole("listitem")).toHaveCount(6);
+      await settings.getByRole("button", { name: "Undo deleting Kim Park" }).click();
+      await expect(settings.getByRole("heading", { name: "People (7)" })).toBeVisible();
+      await expect(filter).toHaveValue("");
       await expect(peopleList(settings).getByRole("listitem")).toHaveCount(7);
       expect(app.errors).toEqual([]);
     } finally {
