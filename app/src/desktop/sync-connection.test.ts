@@ -224,7 +224,7 @@ describe("SyncEngine Account metadata", () => {
     }
   });
 
-  it("drops a stale read ticket when a ServerMetadata write lands while GET /spaces is in flight", async () => {
+  it("drops a stale read ticket when a ServerMetadata write lands while GET /people is in flight", async () => {
     const { store, context } = await makeAccountContext();
     const json = (body: unknown) =>
       new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
@@ -233,21 +233,21 @@ describe("SyncEngine Account metadata", () => {
       encryptionKey: encodeBase64(context.keys.encryption.publicKey),
     };
     const me = { id: context.userId, username: "ada", displayName: "Ada", role: "admin", disabled: false, ...keys };
-    let releaseSpaces: (() => void) | undefined;
-    let spacesEntered: (() => void) | undefined;
-    const spacesStarted = new Promise<void>((resolve) => {
-      spacesEntered = resolve;
+    let releasePeople: (() => void) | undefined;
+    let peopleEntered: (() => void) | undefined;
+    const peopleStarted = new Promise<void>((resolve) => {
+      peopleEntered = resolve;
     });
     const fetch: HttpClient = async (url) => {
       const { pathname } = new URL(url);
       if (pathname === "/spaces") {
-        spacesEntered?.();
-        await new Promise<void>((resolve) => {
-          releaseSpaces = resolve;
-        });
         return json({ serverName: "Workshop", history: randomUUID(), spaces: [], lost: [], deletedUntil: null });
       }
       if (pathname === "/people") {
+        peopleEntered?.();
+        await new Promise<void>((resolve) => {
+          releasePeople = resolve;
+        });
         return json({ state: "user", serverName: "Workshop", users: [me], deleted: [], invites: [] });
       }
       if (pathname === "/events") {
@@ -268,17 +268,80 @@ describe("SyncEngine Account metadata", () => {
     });
     try {
       const following = sync.follow(context);
-      await spacesStarted;
+      await peopleStarted;
       await metadata.applyWrite(context.serverOrigin, {
         serverName: "Atelier",
-        users: [{ username: "ada", displayName: "Ada Lovelace", role: "admin" }],
+        users: [{ id: context.userId, username: "ada", displayName: "Ada Lovelace", role: "admin" }],
       });
       const changesAfterWrite = changes;
-      releaseSpaces?.();
+      releasePeople?.();
       await following;
       expect((await store.accounts.get(context.accountId))?.lastSyncedAt).not.toBeNull();
       expect((await store.accounts.get(context.accountId))?.serverName).toBe("Atelier");
       expect(changes).toBe(changesAfterWrite);
+    } finally {
+      sync.stopAll();
+      await store.close();
+    }
+  });
+
+  it("still applies D6 Space losses when metadata persistence fails", async () => {
+    const { store, context } = await makeAccountContext();
+    const spaceId = randomUUID();
+    await store.spaces.ensureRemote({
+      id: spaceId,
+      accountId: context.accountId,
+      serverOrigin: context.serverOrigin,
+      role: "editor",
+    });
+    const fetch: HttpClient = async (url) => {
+      const { pathname } = new URL(url);
+      if (pathname === "/spaces") {
+        return new Response(
+          JSON.stringify({
+            serverName: "Studio",
+            history: randomUUID(),
+            spaces: [],
+            lost: [{ id: spaceId, reason: "removed" }],
+            deletedUntil: null,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (pathname === "/people") {
+        return new Response(
+          JSON.stringify({ state: "user", serverName: "Studio", users: [], deleted: [], invites: [] }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (pathname === "/events") {
+        return new Response(new ReadableStream<Uint8Array>({ start() {} }), {
+          status: 200,
+          headers: { "content-type": "application/x-ndjson" },
+        });
+      }
+      return new Response(JSON.stringify({ error: "bad-request", message: "no" }), { status: 400 });
+    };
+
+    const errors: unknown[] = [];
+    const failingMetadata = {
+      beginRead: (origin: string) => ({ origin, seq: 1 }),
+      applyRead: async () => {
+        throw new Error("vault locked");
+      },
+      applyWrite: async () => undefined,
+    };
+    const sync = createSyncEngine({
+      store,
+      attachments: createMemoryAttachmentStore(),
+      fetch,
+      metadata: failingMetadata,
+      onError: (_accountId, error) => errors.push(error),
+    });
+    try {
+      await sync.follow(context);
+      expect(errors).toHaveLength(1);
+      expect(await store.spaces.listForAccount(context.accountId)).toEqual([]);
     } finally {
       sync.stopAll();
       await store.close();

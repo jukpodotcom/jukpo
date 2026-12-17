@@ -218,4 +218,25 @@ describe("Open Invites in GET /people", () => {
       expect(await listed()).toEqual([fromSam, fromAlex]);
     }
   });
+
+  test("refuses POST /me/display-name when another Admin disables that Admin concurrently", async ({ server }) => {
+    const alex = await setupAdmin(server);
+    const sam = await joinUser(server, alex, "sam");
+    expect((await post(server, `/users/${sam.username}/make-admin`, alex)).status).toBe(200);
+    await invite(server, alex);
+
+    const [disabled, renamed] = await Promise.all([
+      post(server, `/users/${sam.username}/disable`, alex),
+      post(server, "/me/display-name", sam, { displayName: "Sam Concurrent" }),
+    ]);
+    expect(disabled.status).toBe(200);
+    if (renamed.status === 403) {
+      expect(parseRefusal(renamed.json)?.error).toBe("disabled");
+    } else {
+      expect(renamed.status).toBe(200);
+    }
+    const afterDisable = await post(server, "/me/display-name", sam, { displayName: "After" });
+    expect(afterDisable.status).toBe(403);
+    expect(parseRefusal(afterDisable.json)?.error).toBe("disabled");
+  });
 });

@@ -6,7 +6,7 @@ import type { Store } from "./store";
 export type MetadataReadTicket = { readonly origin: string; readonly seq: number };
 
 export type ServerMetadataSnapshot = {
-  readonly serverName: string;
+  readonly serverName?: string;
   /** Every User read from `GET /people` or an admin answer; omitted when only `GET /spaces` answered (deleted User). */
   readonly users?: readonly DirectoryPersonMetadata[];
 };
@@ -23,14 +23,14 @@ export type ServerMetadataDeps = {
   onChanged?: () => void;
 };
 
-type OriginOrder = { seq: number; serverNameApplied: number; usersApplied: number };
+type OriginOrder = { seq: number; serverNameApplied: number; userApplied: Map<string, number> };
 
 export function createServerMetadata({ vault, store, onChanged }: ServerMetadataDeps): ServerMetadata {
   const orders = new Map<string, OriginOrder>();
   const orderOf = (origin: string): OriginOrder => {
     let order = orders.get(origin);
     if (order === undefined) {
-      order = { seq: 0, serverNameApplied: 0, usersApplied: 0 };
+      order = { seq: 0, serverNameApplied: 0, userApplied: new Map() };
       orders.set(origin, order);
     }
     return order;
@@ -60,9 +60,9 @@ export function createServerMetadata({ vault, store, onChanged }: ServerMetadata
       changed = true;
     }
     if (users !== undefined) {
-      const byUsername = new Map(users.map((user) => [user.username, user]));
+      const byUserId = new Map(users.map((user) => [user.id, user]));
       for (const account of accounts) {
-        const person = byUsername.get(account.username);
+        const person = byUserId.get(account.userId);
         if (person === undefined) continue;
         if (account.displayName !== person.displayName || account.role !== person.role) {
           await store.accounts.updateSyncState(account.id, { displayName: person.displayName, role: person.role });
@@ -84,6 +84,20 @@ export function createServerMetadata({ vault, store, onChanged }: ServerMetadata
     return vaultChanged || storeChanged;
   }
 
+  function advance(
+    order: OriginOrder,
+    seq: number,
+    serverName: string | undefined,
+    users: readonly DirectoryPersonMetadata[] | undefined,
+  ): void {
+    if (serverName !== undefined) order.serverNameApplied = Math.max(order.serverNameApplied, seq);
+    if (users !== undefined) {
+      for (const user of users) {
+        order.userApplied.set(user.id, Math.max(order.userApplied.get(user.id) ?? 0, seq));
+      }
+    }
+  }
+
   return {
     beginRead(origin) {
       return { origin, seq: ++orderOf(origin).seq };
@@ -92,12 +106,13 @@ export function createServerMetadata({ vault, store, onChanged }: ServerMetadata
     applyRead(ticket, snapshot) {
       return serialized(async () => {
         const order = orderOf(ticket.origin);
-        const serverName = ticket.seq >= order.serverNameApplied ? snapshot.serverName : undefined;
-        const users = snapshot.users !== undefined && ticket.seq >= order.usersApplied ? snapshot.users : undefined;
+        const serverName =
+          snapshot.serverName !== undefined && ticket.seq >= order.serverNameApplied ? snapshot.serverName : undefined;
+        const freshUsers = snapshot.users?.filter((user) => ticket.seq >= (order.userApplied.get(user.id) ?? 0));
+        const users = freshUsers !== undefined && freshUsers.length > 0 ? freshUsers : undefined;
         if (serverName === undefined && users === undefined) return;
         const changed = await persist(ticket.origin, serverName, users);
-        if (serverName !== undefined) order.serverNameApplied = ticket.seq;
-        if (users !== undefined) order.usersApplied = ticket.seq;
+        advance(order, ticket.seq, serverName, users);
         if (changed) onChanged?.();
       });
     },
@@ -105,10 +120,9 @@ export function createServerMetadata({ vault, store, onChanged }: ServerMetadata
     applyWrite(origin, snapshot) {
       const order = orderOf(origin);
       const seq = ++order.seq;
-      order.serverNameApplied = seq;
-      if (snapshot.users !== undefined) order.usersApplied = seq;
       return serialized(async () => {
         const changed = await persist(origin, snapshot.serverName, snapshot.users);
+        advance(order, seq, snapshot.serverName, snapshot.users);
         if (changed) onChanged?.();
       });
     },

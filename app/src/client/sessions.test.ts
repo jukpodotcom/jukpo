@@ -86,8 +86,8 @@ describe("createSessionVault", () => {
       await vault.syncServerMetadata(origin, {
         serverName: "Atelier",
         users: [
-          { username: "ada", displayName: "Ada L.", role: "admin" },
-          { username: "sam", displayName: "Sam R.", role: "user" },
+          { id: "id-ada", username: "ada", displayName: "Ada L.", role: "admin" },
+          { id: "id-sam", username: "sam", displayName: "Sam R.", role: "user" },
         ],
       }),
     ).toBe(true);
@@ -108,8 +108,9 @@ describe("createSessionVault", () => {
       await vault.syncServerMetadata(origin, {
         serverName: "Atelier",
         users: [
-          { username: "ada", displayName: "Ada L.", role: "admin" },
-          { username: "sam", displayName: "Sam R.", role: "user" },
+          { id: "id-ada", username: "ada", displayName: "Ada L.", role: "admin" },
+          { id: "id-sam", username: "sam", displayName: "Sam R.", role: "user" },
+          { id: "id-sam-reclaimed", username: "sam", displayName: "Impostor", role: "admin" },
         ],
       }),
     ).toBe(false);

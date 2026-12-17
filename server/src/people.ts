@@ -105,7 +105,14 @@ export function peopleRoutes(sql: Sql, now: () => Date): Hono {
       const at = now();
       const session = await sessionOf(tx, c, at);
       if (session.state !== "signed-in") return refuse(c, session.state);
-      await tx`update users set display_name = ${body.displayName.trim()} where id = ${session.user.id}`;
+      const [updated] = await tx<{ id: string }[]>`
+        update users set display_name = ${body.displayName.trim()}
+        where id = ${session.user.id} and not disabled and deleted_at is null
+        returning id`;
+      if (!updated) {
+        const current = await sessionOf(tx, c, at);
+        return refuse(c, current.state === "signed-in" ? "disabled" : current.state);
+      }
       return c.json(await peopleFor(tx, session.user.id, at));
     });
   });
@@ -147,10 +154,10 @@ export function peopleRoutes(sql: Sql, now: () => Date): Hono {
  * open Invites too (U21, A5, A15, I8).
  */
 async function peopleFor(tx: ISql, me: string, at: Date): Promise<PeopleAnswer> {
-  const [mine] = await tx<{ name: string; role: SignedIn["role"] }[]>`
-    select s.name, u.role from server s join users u on u.id = ${me}`;
+  const [mine] = await tx<{ name: string; role: SignedIn["role"]; disabled: boolean; deleted_at: Date | null }[]>`
+    select s.name, u.role, u.disabled, u.deleted_at from server s join users u on u.id = ${me}`;
   if (!mine) throw new Error(`User ${me}'s session outlived their record`);
-  const admin = mine.role === "admin";
+  const admin = mine.role === "admin" && !mine.disabled && mine.deleted_at === null;
   const users = await tx<
     {
       id: string;

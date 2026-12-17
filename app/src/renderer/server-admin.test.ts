@@ -71,9 +71,16 @@ describe("adminAccountFor", () => {
     expect(adminAccountFor(groupOf(demoted), new Map([["a", directory([user("ada")])]]))).toBeUndefined();
   });
 
-  it.each<ConnectionState>(["disabled", "deleted"])("leaves out a %s Account", (connection) => {
+  it.each<ConnectionState>(["disabled", "deleted", "unauthorized"])("leaves out a %s Account", (connection) => {
     const admin = { ...entry("a", home, "ada", "admin"), connection };
     expect(adminAccountFor(groupOf(admin), new Map())).toBeUndefined();
+  });
+
+  it("prefers a connected eligible Admin over an offline one on the same Server", () => {
+    const offline = { ...entry("a", home, "ada", "admin"), connection: "offline" as const };
+    const connected = entry("b", home, "bea", "admin");
+    expect(adminAccountFor(groupOf(offline, connected), new Map())).toBe(connected);
+    expect(adminAccountFor(groupOf(offline), new Map())).toBe(offline);
   });
 
   it("leaves out an Account its directory shows deleted or disabled", () => {
@@ -164,6 +171,6 @@ describe("display helpers", () => {
   });
 
   it("formats a short day", () => {
-    expect(formatShortDate(Date.UTC(2026, 11, 23, 12))).toBe("Dec 23");
+    expect(formatShortDate(new Date(2026, 11, 23, 12).getTime())).toBe("Dec 23");
   });
 });

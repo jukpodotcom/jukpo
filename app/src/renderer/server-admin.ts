@@ -24,7 +24,9 @@ export function groupCatalogByServer(catalog: readonly AccountCatalog[]): Server
 }
 
 export function managesServer(entry: AccountCatalog, directories: DirectoriesByAccountId): boolean {
-  if (entry.connection === "disabled" || entry.connection === "deleted") return false;
+  if (entry.connection === "disabled" || entry.connection === "deleted" || entry.connection === "unauthorized") {
+    return false;
+  }
   const directory = directories.get(entry.accountId);
   if (directory === undefined) return entry.account.role === "admin";
   if (directory.kind === "deleted") return false;
@@ -33,6 +35,7 @@ export function managesServer(entry: AccountCatalog, directories: DirectoriesByA
 }
 
 export const adminAccountFor = (group: ServerGroup, directories: DirectoriesByAccountId): AccountCatalog | undefined =>
+  group.entries.find((entry) => entry.connection === "connected" && managesServer(entry, directories)) ??
   group.entries.find((entry) => managesServer(entry, directories));
 
 export function resolveSettingsTab(

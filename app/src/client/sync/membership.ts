@@ -24,6 +24,7 @@ export type People =
   | { state: "deleted"; until: string }
   | {
       state: "user";
+      serverName: string;
       /** Every listed User whose keys matched their pin, for keeping co-signed-in Accounts' metadata current. */
       users: DirectoryPersonMetadata[];
       /** Enabled Users besides the Account's own, as a share picker offers them. */
@@ -64,12 +65,12 @@ export async function syncPeople(
       encryptionKey: keys.encryption,
     });
     if (!pinned.ok) continue;
-    users.push({ username: person.username, displayName: person.displayName, role: person.role });
+    users.push({ id: person.id, username: person.username, displayName: person.displayName, role: person.role });
     if (own || person.disabled) continue;
     grantable.set(person.username, { id: person.id, username: person.username, ...keys });
     shareable.push({ id: person.id, username: person.username, displayName: person.displayName });
   }
-  return { state: "user", users, shareable, grantable };
+  return { state: "user", serverName: res.data.serverName, users, shareable, grantable };
 }
 
 /**

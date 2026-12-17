@@ -96,6 +96,22 @@ export function createAuthClient({
   timeoutMs = defaultTimeoutMs,
   metadata = createServerMetadata({ vault }),
 }: AuthClientDeps): AuthClient {
+  const originWrites = new Map<string, Promise<unknown>>();
+  function serializeOriginWrite<T>(origin: string, task: () => Promise<T>): Promise<T> {
+    const previous = originWrites.get(origin) ?? Promise.resolve();
+    const run = previous.then(task, task);
+    const done = run.then(
+      () => {
+        if (originWrites.get(origin) === done) originWrites.delete(origin);
+      },
+      () => {
+        if (originWrites.get(origin) === done) originWrites.delete(origin);
+      },
+    );
+    originWrites.set(origin, done);
+    return run;
+  }
+
   async function call(
     origin: string,
     method: "GET" | "POST",
@@ -530,18 +546,21 @@ export function createAuthClient({
         return parseAndSyncDirectory(origin, answer, ticket);
       },
 
-      async renameServer(origin: string, username: string, name: string): Promise<ServerDirectory> {
+      renameServer(origin: string, username: string, name: string): Promise<ServerDirectory> {
         const blank = "The server name can't be blank.";
-        if (name.trim() === "") throw new RangeError(blank);
-        const body: ServerNameBody = { name };
-        const answer = await asUser(origin, username, "POST", "/server/name", body);
-        if (answer.status === 200) return parseAndSyncDirectory(origin, answer);
-        const refused = parseRefusal(answer.json)?.error;
-        if (refused === "bad-request") throw new RangeError(blank);
-        throwAdminRefusal(origin, refused);
+        if (name.trim() === "") return Promise.reject(new RangeError(blank));
+        assertOrigin(origin);
+        return serializeOriginWrite(origin, async () => {
+          const body: ServerNameBody = { name };
+          const answer = await asUser(origin, username, "POST", "/server/name", body);
+          if (answer.status === 200) return parseAndSyncDirectory(origin, answer);
+          const refused = parseRefusal(answer.json)?.error;
+          if (refused === "bad-request") throw new RangeError(blank);
+          throwAdminRefusal(origin, refused);
+        });
       },
 
-      async changeUser(
+      changeUser(
         origin: string,
         username: string,
         targetUsername: string,
@@ -552,13 +571,15 @@ export function createAuthClient({
           change === "restore"
             ? `The 7 days to undo deleting @${targetUsername} have passed.`
             : `${hostOf(origin)} no longer has @${targetUsername}.`;
-        if (!isUsername(targetUsername)) throw new Error(gone);
-        const route = `/users/${encodeURIComponent(targetUsername)}/${change}`;
-        const answer = await asUser(origin, username, "POST", route);
-        if (answer.status === 200) return parseAndSyncDirectory(origin, answer);
-        const refused = parseRefusal(answer.json)?.error;
-        if (refused === "unknown-user") throw new Error(gone);
-        throwAdminRefusal(origin, refused);
+        if (!isUsername(targetUsername)) return Promise.reject(new Error(gone));
+        return serializeOriginWrite(origin, async () => {
+          const route = `/users/${encodeURIComponent(targetUsername)}/${change}`;
+          const answer = await asUser(origin, username, "POST", route);
+          if (answer.status === 200) return parseAndSyncDirectory(origin, answer);
+          const refused = parseRefusal(answer.json)?.error;
+          if (refused === "unknown-user") throw new Error(gone);
+          throwAdminRefusal(origin, refused);
+        });
       },
     },
   };

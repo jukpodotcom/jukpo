@@ -37,7 +37,7 @@ export type Session = {
   keys: UserKeys;
 };
 
-export type DirectoryPersonMetadata = { username: string; displayName: string; role: Role };
+export type DirectoryPersonMetadata = { id: string; username: string; displayName: string; role: Role };
 
 export type ServerMetadataUpdate = {
   serverName?: string;
@@ -195,11 +195,11 @@ export function createSessionVault(secrets: SecretStore): SessionVault {
     syncServerMetadata(origin: string, update: ServerMetadataUpdate): Promise<boolean> {
       return serialized(async () => {
         const all = await readAll();
-        const byUsername = new Map((update.users ?? []).map((user) => [user.username, user]));
+        const byUserId = new Map((update.users ?? []).map((user) => [user.id, user]));
         let changed = false;
         for (const [key, current] of all) {
           if (current.origin !== origin) continue;
-          const person = byUsername.get(current.username);
+          const person = byUserId.get(current.userId);
           const next: StoredSession = {
             ...current,
             serverName: update.serverName ?? current.serverName,

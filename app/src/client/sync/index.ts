@@ -248,7 +248,7 @@ export function createSyncEngine({
   async function syncAccount(entry: FollowedAccount): Promise<void> {
     if (entry.stopped) return;
     const account = entry.context;
-    const ticket = metadata.beginRead(account.serverOrigin);
+    const spacesTicket = metadata.beginRead(account.serverOrigin);
     const listed = await http.listSpaces(account.serverOrigin, account.token);
     if (entry.stopped || !listed.ok) return;
     entry.needsInitialSync = false;
@@ -261,12 +261,18 @@ export function createSyncEngine({
       deletedUntil,
     });
     const active = deletedUntil === null;
+    const peopleTicket = active ? metadata.beginRead(account.serverOrigin) : undefined;
     const people = active ? await syncPeople(store, http, account) : undefined;
     if (entry.stopped) return;
-    await metadata.applyRead(ticket, {
-      serverName: listed.data.serverName,
-      users: people?.state === "user" ? people.users : undefined,
-    });
+    try {
+      if (people?.state === "user" && peopleTicket !== undefined) {
+        await metadata.applyRead(peopleTicket, { serverName: people.serverName, users: people.users });
+      } else {
+        await metadata.applyRead(spacesTicket, { serverName: listed.data.serverName });
+      }
+    } catch (error: unknown) {
+      onError?.(account.accountId, error);
+    }
 
     const localSpaces = await store.spaces.listForAccount(account.accountId);
     if (entry.stopped) return;
