@@ -28,7 +28,7 @@
     account: Account;
     directoryState: DirectoryState;
     ondirectory: (next: ServerDirectory) => void;
-    onrefresh: () => Promise<void>;
+    onrefresh: () => Promise<string | undefined>;
   } = $props();
 
   const directory = $derived(
@@ -85,10 +85,10 @@
     try {
       const next = await change();
       if (next !== undefined) ondirectory(next);
-      else await onrefresh();
+      else problem = await onrefresh();
     } catch (error: unknown) {
       problem = error instanceof Error ? error.message : String(error);
-      await onrefresh().catch(() => undefined);
+      await onrefresh();
     } finally {
       busy = false;
     }
@@ -131,14 +131,25 @@
     deleting = undefined;
   }
 
-  async function createInvite(): Promise<undefined> {
-    await bridge.accounts.createInvite(account.serverAddress, account.username);
-    return undefined;
+  async function createInvite(): Promise<ServerDirectory | undefined> {
+    const created = await bridge.accounts.createInvite(account.serverAddress, account.username);
+    if (directory === undefined) return undefined;
+    const creator = directory.users.find((user) => user.username === account.username);
+    const invite = {
+      token: created.token,
+      expiresAt: created.expiresAt,
+      createdBy: { username: account.username, displayName: creator?.displayName ?? account.displayName },
+    };
+    const invites = directory.invites.some((existing) => existing.token === created.token)
+      ? directory.invites
+      : [...directory.invites, invite];
+    return { ...directory, invites };
   }
 
-  async function revokeInvite(token: string): Promise<undefined> {
+  async function revokeInvite(token: string): Promise<ServerDirectory | undefined> {
     await bridge.accounts.revokeInvite(account.serverAddress, account.username, token);
-    return undefined;
+    if (directory === undefined) return undefined;
+    return { ...directory, invites: directory.invites.filter((invite) => invite.token !== token) };
   }
 
   async function copy(token: string): Promise<void> {

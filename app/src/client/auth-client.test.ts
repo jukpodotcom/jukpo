@@ -305,7 +305,10 @@ describe("Server admin calls", () => {
       secrets,
       fetch,
       vault,
-      onDirectorySynced: (...args) => void synced.push(args),
+      syncDirectory: async (origin, serverName, users, order) => {
+        synced.push([origin, serverName, users, order]);
+        await vault.syncServerDirectory(origin, serverName, users);
+      },
     });
     return { client, vault, synced };
   }
@@ -335,22 +338,12 @@ describe("Server admin calls", () => {
     expect(await vault.list()).toEqual([
       { serverAddress: origin, serverName: "Workshop", username: "ada", displayName: "Ada L.", role: "admin" },
     ]);
-    expect(synced).toEqual([
-      [
-        origin,
-        "Workshop",
-        [{ username: "ada", metadata: { serverName: "Workshop", displayName: "Ada L.", role: "admin" } }],
-      ],
-    ]);
+    expect(synced).toEqual([[origin, "Workshop", directory("Workshop").users, { kind: "read", ticket: 1 }]]);
 
     await client.accounts.serverDirectory(origin, "ada");
     expect(synced).toEqual([
-      [
-        origin,
-        "Workshop",
-        [{ username: "ada", metadata: { serverName: "Workshop", displayName: "Ada L.", role: "admin" } }],
-      ],
-      [origin, "Workshop", []],
+      [origin, "Workshop", directory("Workshop").users, { kind: "read", ticket: 1 }],
+      [origin, "Workshop", directory("Workshop").users, { kind: "read", ticket: 2 }],
     ]);
   });
 
@@ -450,13 +443,50 @@ describe("Server admin calls", () => {
 
     await client.accounts.changeUser(origin, "ada", "sam", "remove-admin");
     expect((await vault.list()).find((account) => account.username === "sam")?.role).toBe("user");
-    expect(synced[0]).toEqual([
+    expect(synced[0]).toEqual([origin, "Studio", directory("Studio").users, { kind: "write" }]);
+  });
+
+  it("drops a stale GET /people response that arrives after renameServer succeeds", async () => {
+    const secrets = memorySecrets();
+    const vault = createSessionVault(secrets);
+    await vault.keep({
       origin,
-      "Studio",
-      [
-        { username: "ada", metadata: { serverName: "Studio", displayName: "Ada L.", role: "admin" } },
-        { username: "sam", metadata: { serverName: "Studio", displayName: "Sam", role: "user" } },
-      ],
-    ]);
+      serverName: "Workshop",
+      username: "ada",
+      displayName: "Ada",
+      role: "admin",
+      token: "tok-ada",
+      userId: "11111111-1111-4111-8111-111111111111",
+      keys: "AAAA",
+      salt: "BBBB",
+      wrappedKeys: "CCCC",
+    });
+    let releaseRead: (() => void) | undefined;
+    const readStarted = new Promise<void>((resolve) => {
+      const prev = resolve;
+      releaseRead = prev;
+    });
+    let markReadStarted: (() => void) | undefined;
+    const started = new Promise<void>((resolve) => {
+      markReadStarted = resolve;
+    });
+    const fetch: HttpClient = async (url) => {
+      const { pathname } = new URL(url);
+      if (pathname === "/people") {
+        markReadStarted?.();
+        await readStarted;
+        return jsonResponse(people("Workshop"));
+      }
+      if (pathname === "/server/name") return jsonResponse(people("Atelier"));
+      return jsonResponse({ error: "bad-request", message: "no" }, 400);
+    };
+
+    const client = createAuthClient({ secrets, fetch, vault });
+    const staleRead = client.accounts.serverDirectory(origin, "ada");
+    await started;
+    await client.accounts.renameServer(origin, "ada", "Atelier");
+    releaseRead?.();
+    await staleRead;
+    expect((await vault.list())[0]?.serverName).toBe("Atelier");
   });
 });

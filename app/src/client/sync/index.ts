@@ -45,10 +45,12 @@ export type SyncEngineOptions = {
   onSpaceUpdated?: (accountId: string, spaceId: string) => void;
   onNoteUpdated?: (accountId: string, spaceId: string, noteId: string, update: Uint8Array) => void;
   onConnectionChange?: (accountId: string, state: ConnectionState) => void;
-  /** Monotonic per-Server counter used to drop stale sync metadata after a newer admin call. */
-  metadataEpoch?: (serverOrigin: string) => number;
+  /** Starts a metadata read for a Server, returning a ticket checked before applying its result. */
+  beginMetadataRead?: (serverOrigin: string) => number;
+  /** Whether a read ticket from `beginMetadataRead` has not been superseded by a newer metadata read or write. */
+  isMetadataCurrent?: (serverOrigin: string, ticket: number) => boolean;
   /** Reports the Server name, Display name, and role each Account sync read, changed or not. */
-  onAccountMetadata?: (accountId: string, metadata: AccountMetadata, epoch?: number) => void;
+  onAccountMetadata?: (accountId: string, metadata: AccountMetadata, ticket?: number) => void;
   onError?: (accountId: string, error: unknown) => void;
   /** Called before a Space no Account holds any more has its Attachment files deleted. */
   onSpaceRemoved?: (spaceId: string) => Promise<void> | void;
@@ -104,7 +106,8 @@ export function createSyncEngine({
   onSpaceUpdated,
   onNoteUpdated,
   onConnectionChange,
-  metadataEpoch,
+  beginMetadataRead,
+  isMetadataCurrent,
   onAccountMetadata,
   onError,
   onSpaceRemoved,
@@ -251,13 +254,14 @@ export function createSyncEngine({
   async function syncAccount(entry: FollowedAccount): Promise<void> {
     if (entry.stopped) return;
     const account = entry.context;
-    const epoch = metadataEpoch?.(account.serverOrigin);
+    const ticket = beginMetadataRead?.(account.serverOrigin);
     const listed = await http.listSpaces(account.serverOrigin, account.token);
     if (entry.stopped || !listed.ok) return;
     entry.needsInitialSync = false;
 
     const { spaces, lost, deletedUntil } = listed.data;
-    const metadataFresh = (): boolean => epoch === undefined || metadataEpoch?.(account.serverOrigin) === epoch;
+    const metadataFresh = (): boolean =>
+      ticket === undefined || (isMetadataCurrent?.(account.serverOrigin, ticket) ?? true);
     // Each Space list resets the Lease, a deleted User's too, so a Space held for them does not lock (D7).
     await store.accounts.updateSyncState(account.accountId, {
       ...(metadataFresh() ? { serverName: listed.data.serverName } : {}),
@@ -270,7 +274,7 @@ export function createSyncEngine({
     if (entry.stopped) return;
     if (metadataFresh()) {
       const me = people?.state === "user" ? people.me : undefined;
-      onAccountMetadata?.(account.accountId, { serverName: listed.data.serverName, ...me }, epoch);
+      onAccountMetadata?.(account.accountId, { serverName: listed.data.serverName, ...me }, ticket);
     }
 
     const localSpaces = await store.spaces.listForAccount(account.accountId);

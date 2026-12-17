@@ -73,7 +73,9 @@
     return version;
   }
 
-  async function loadDirectory(entry: AccountCatalog): Promise<void> {
+  const directoryRefreshMs = 5_000;
+
+  async function loadDirectory(entry: AccountCatalog): Promise<string | undefined> {
     const version = nextVersion(entry.accountId);
     if (!directoryStates.has(entry.accountId)) {
       directoryStates.set(entry.accountId, { kind: "loading" });
@@ -81,14 +83,16 @@
     const { serverAddress, username } = entry.account;
     try {
       const directory = await bridge.accounts.serverDirectory(serverAddress, username);
-      if (loadVersions[entry.accountId] !== version) return;
+      if (loadVersions[entry.accountId] !== version) return undefined;
       directoryStates.set(entry.accountId, { kind: "ready", directory });
+      return undefined;
     } catch (error: unknown) {
-      if (loadVersions[entry.accountId] !== version) return;
+      if (loadVersions[entry.accountId] !== version) return undefined;
       const message = error instanceof Error ? error.message : String(error);
       if (directoryStates.get(entry.accountId)?.kind !== "ready") {
         directoryStates.set(entry.accountId, { kind: "error", message });
       }
+      return message;
     }
   }
 
@@ -146,12 +150,28 @@
   onMount(() => {
     if (dialogEl !== undefined) rememberOpener(dialogEl, previous);
     dialogEl?.focus();
-    return () => scheduleFocusReturn(previous);
+    const timer = window.setInterval(() => {
+      for (const entry of catalog) {
+        if (entry.connection === "connected") void loadDirectory(entry);
+      }
+    }, directoryRefreshMs);
+    return () => {
+      window.clearInterval(timer);
+      scheduleFocusReturn(previous);
+    };
   });
 
   function show(next: SettingsTab): void {
     selectedTab = next;
     problem = undefined;
+    if (next.kind === "account") {
+      const target = catalog.find((entry) => entry.accountId === next.accountId);
+      if (target !== undefined) void loadDirectory(target);
+    } else {
+      const group = groups.find((candidate) => candidate.serverAddress === next.serverAddress);
+      const admin = group === undefined ? undefined : adminAccountFor(group, directories);
+      if (admin !== undefined) void loadDirectory(admin);
+    }
   }
 
   async function logOut(account: Account): Promise<void> {

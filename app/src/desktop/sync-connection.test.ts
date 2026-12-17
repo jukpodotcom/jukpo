@@ -253,13 +253,15 @@ describe("SyncEngine Account metadata", () => {
       return new Response(JSON.stringify({ error: "bad-request", message: "no" }), { status: 400 });
     };
 
-    let epoch = 0;
+    let seq = 0;
+    let applied = 0;
     const reported: unknown[] = [];
     const sync = createSyncEngine({
       store,
       attachments: createMemoryAttachmentStore(),
       fetch,
-      metadataEpoch: () => epoch,
+      beginMetadataRead: () => ++seq,
+      isMetadataCurrent: (_origin, ticket) => ticket >= applied,
       onAccountMetadata: (accountId, metadata) => reported.push({ accountId, metadata }),
       onError: () => undefined,
     });
@@ -267,7 +269,7 @@ describe("SyncEngine Account metadata", () => {
       const following = sync.follow(context);
       await spacesStarted;
       await store.accounts.updateServerName(context.serverOrigin, "Atelier");
-      epoch++;
+      applied = ++seq;
       releaseSpaces?.();
       await following;
       expect((await store.accounts.get(context.accountId))?.lastSyncedAt).not.toBeNull();

@@ -273,8 +273,7 @@ test.describe("Desktop server admin", () => {
       await expect(beaApp.page.getByRole("menuitem")).toHaveText(["Make admin", "Disable", "Delete"]);
       await beaApp.page.keyboard.press("Escape");
 
-      await reopened.getByRole("button", { name: "Create invite" }).click();
-      await expect(reopened.getByText("You're no longer an admin on Workshop.")).toBeVisible();
+      await expect(reopened.getByText("You're no longer an admin on Workshop.")).toBeVisible({ timeout: 15_000 });
       await expect(reopened.getByRole("button", { name: "Manage server" })).toHaveCount(0);
       await expect(reopened.getByRole("heading", { name: "Ada Lovelace" })).toBeVisible();
       await adaApp.page.keyboard.press("Escape");
