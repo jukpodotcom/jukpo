@@ -67,9 +67,8 @@ import {
 } from "../bridge";
 import type { HttpClient, SecretStore } from "./ports";
 import { isServerOrigin } from "../server-address";
-import { createSessionVault, type DirectoryPersonMetadata, type SessionVault, type WrappedKeys } from "./sessions";
-
-export type DirectorySyncOrder = { kind: "read"; ticket: number } | { kind: "write" };
+import { createServerMetadata, type MetadataReadTicket, type ServerMetadata } from "./server-metadata";
+import { createSessionVault, type SessionVault, type WrappedKeys } from "./sessions";
 
 export type AuthClient = {
   servers: ServersBridge;
@@ -81,15 +80,8 @@ export type AuthClientDeps = {
   fetch: HttpClient;
   vault?: SessionVault;
   timeoutMs?: number;
-  /** Starts a metadata read for `origin`, returning a ticket checked before applying the answer. */
-  beginMetadataRead?: (origin: string) => number;
-  /** Applies a directory snapshot (`read` drops stale tickets; `write` supersedes earlier reads). */
-  syncDirectory?: (
-    origin: string,
-    serverName: string,
-    users: readonly DirectoryPersonMetadata[],
-    order: DirectorySyncOrder,
-  ) => Promise<void>;
+  /** Shared coordinator for Server name, Display name, and role across sync and admin calls. */
+  metadata?: ServerMetadata;
 };
 
 type Answer = { status: number; json: unknown };
@@ -102,20 +94,8 @@ export function createAuthClient({
   fetch,
   vault = createSessionVault(secrets),
   timeoutMs = defaultTimeoutMs,
-  beginMetadataRead,
-  syncDirectory,
+  metadata = createServerMetadata({ vault }),
 }: AuthClientDeps): AuthClient {
-  const localOrders = new Map<string, { seq: number; applied: number }>();
-  const localOrder = (origin: string) => {
-    let state = localOrders.get(origin);
-    if (state === undefined) {
-      state = { seq: 0, applied: 0 };
-      localOrders.set(origin, state);
-    }
-    return state;
-  };
-  const startRead = (origin: string): number =>
-    beginMetadataRead !== undefined ? beginMetadataRead(origin) : ++localOrder(origin).seq;
   async function call(
     origin: string,
     method: "GET" | "POST",
@@ -168,24 +148,15 @@ export function createAuthClient({
   async function parseAndSyncDirectory(
     origin: string,
     answer: Answer,
-    order: DirectorySyncOrder,
+    ticket?: MetadataReadTicket,
   ): Promise<ServerDirectory> {
     const parsed = parsePeopleAnswer(answer.json);
     if (parsed === undefined) return misunderstood(origin);
     const directory = toDirectory(origin, parsed);
     if (directory.kind === "deleted") return directory;
-    if (syncDirectory !== undefined) {
-      await syncDirectory(origin, directory.serverName, directory.users, order);
-    } else {
-      const state = localOrder(origin);
-      if (order.kind === "write") {
-        state.applied = ++state.seq;
-      } else {
-        if (order.ticket < state.applied) return directory;
-        state.applied = order.ticket;
-      }
-      await vault.syncServerDirectory(origin, directory.serverName, directory.users);
-    }
+    const snapshot = { serverName: directory.serverName, users: directory.users };
+    if (ticket !== undefined) await metadata.applyRead(ticket, snapshot);
+    else await metadata.applyWrite(origin, snapshot);
     return directory;
   }
 
@@ -553,10 +524,10 @@ export function createAuthClient({
 
       async serverDirectory(origin: string, username: string): Promise<ServerDirectory> {
         assertOrigin(origin);
-        const ticket = startRead(origin);
+        const ticket = metadata.beginRead(origin);
         const answer = await asUser(origin, username, "GET", "/people");
         if (answer.status !== 200) throwSignedInRefusal(origin, parseRefusal(answer.json)?.error);
-        return parseAndSyncDirectory(origin, answer, { kind: "read", ticket });
+        return parseAndSyncDirectory(origin, answer, ticket);
       },
 
       async renameServer(origin: string, username: string, name: string): Promise<ServerDirectory> {
@@ -564,7 +535,7 @@ export function createAuthClient({
         if (name.trim() === "") throw new RangeError(blank);
         const body: ServerNameBody = { name };
         const answer = await asUser(origin, username, "POST", "/server/name", body);
-        if (answer.status === 200) return parseAndSyncDirectory(origin, answer, { kind: "write" });
+        if (answer.status === 200) return parseAndSyncDirectory(origin, answer);
         const refused = parseRefusal(answer.json)?.error;
         if (refused === "bad-request") throw new RangeError(blank);
         throwAdminRefusal(origin, refused);
@@ -584,7 +555,7 @@ export function createAuthClient({
         if (!isUsername(targetUsername)) throw new Error(gone);
         const route = `/users/${encodeURIComponent(targetUsername)}/${change}`;
         const answer = await asUser(origin, username, "POST", route);
-        if (answer.status === 200) return parseAndSyncDirectory(origin, answer, { kind: "write" });
+        if (answer.status === 200) return parseAndSyncDirectory(origin, answer);
         const refused = parseRefusal(answer.json)?.error;
         if (refused === "unknown-user") throw new Error(gone);
         throwAdminRefusal(origin, refused);

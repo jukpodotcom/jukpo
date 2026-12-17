@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConnectionState } from "../bridge";
 import { createMemoryAttachmentStore } from "../client/memory-attachment-store";
 import type { HttpClient } from "../client/ports";
+import { createServerMetadata } from "../client/server-metadata";
 import { openStore } from "../client/store";
 import { createSyncEngine } from "../client/sync";
 import { createDesktopSqlDriver } from "./sql-driver";
@@ -177,7 +178,7 @@ describe("SyncEngine connection state", () => {
 });
 
 describe("SyncEngine Account metadata", () => {
-  it("reports the Server name from GET /spaces and the Account's Display name and role from GET /people", async () => {
+  it("persists Server name, Display name, and role through ServerMetadata", async () => {
     const { store, context } = await makeAccountContext();
     const json = (body: unknown) =>
       new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
@@ -200,27 +201,30 @@ describe("SyncEngine Account metadata", () => {
       }
       return new Response(JSON.stringify({ error: "bad-request", message: "no" }), { status: 400 });
     };
-    const reported: unknown[] = [];
+    let changes = 0;
+    const metadata = createServerMetadata({ store, onChanged: () => changes++ });
     const sync = createSyncEngine({
       store,
       attachments: createMemoryAttachmentStore(),
       fetch,
-      onAccountMetadata: (accountId, metadata) => reported.push({ accountId, metadata }),
+      metadata,
       onError: () => undefined,
     });
     try {
       await sync.follow(context);
-      await vi.waitFor(() => expect(reported).toHaveLength(1));
-      expect(reported).toEqual([
-        { accountId: context.accountId, metadata: { serverName: "Atelier", displayName: "Ada L.", role: "user" } },
-      ]);
+      expect(await store.accounts.get(context.accountId)).toMatchObject({
+        serverName: "Atelier",
+        displayName: "Ada L.",
+        role: "user",
+      });
+      expect(changes).toBe(1);
     } finally {
       sync.stopAll();
       await store.close();
     }
   });
 
-  it("drops stale metadata when metadataEpoch advances while GET /spaces is in flight", async () => {
+  it("drops a stale read ticket when a ServerMetadata write lands while GET /spaces is in flight", async () => {
     const { store, context } = await makeAccountContext();
     const json = (body: unknown) =>
       new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
@@ -253,28 +257,127 @@ describe("SyncEngine Account metadata", () => {
       return new Response(JSON.stringify({ error: "bad-request", message: "no" }), { status: 400 });
     };
 
-    let seq = 0;
-    let applied = 0;
-    const reported: unknown[] = [];
+    let changes = 0;
+    const metadata = createServerMetadata({ store, onChanged: () => changes++ });
     const sync = createSyncEngine({
       store,
       attachments: createMemoryAttachmentStore(),
       fetch,
-      beginMetadataRead: () => ++seq,
-      isMetadataCurrent: (_origin, ticket) => ticket >= applied,
-      onAccountMetadata: (accountId, metadata) => reported.push({ accountId, metadata }),
+      metadata,
       onError: () => undefined,
     });
     try {
       const following = sync.follow(context);
       await spacesStarted;
-      await store.accounts.updateServerName(context.serverOrigin, "Atelier");
-      applied = ++seq;
+      await metadata.applyWrite(context.serverOrigin, {
+        serverName: "Atelier",
+        users: [{ username: "ada", displayName: "Ada Lovelace", role: "admin" }],
+      });
+      const changesAfterWrite = changes;
       releaseSpaces?.();
       await following;
       expect((await store.accounts.get(context.accountId))?.lastSyncedAt).not.toBeNull();
       expect((await store.accounts.get(context.accountId))?.serverName).toBe("Atelier");
-      expect(reported).toEqual([]);
+      expect(changes).toBe(changesAfterWrite);
+    } finally {
+      sync.stopAll();
+      await store.close();
+    }
+  });
+
+  it("keeps a sibling Account's demotion when two co-signed-in Accounts sync out of order", async () => {
+    const { store, context: ada } = await makeAccountContext();
+    const beaKeys = await newUserKeys();
+    const beaAccount = await store.accounts.upsert({
+      id: randomUUID(),
+      serverOrigin: ada.serverOrigin,
+      serverName: "Studio",
+      userId: randomUUID(),
+      username: "bea",
+      displayName: "Bea",
+      role: "admin",
+    });
+    const bea = {
+      accountId: beaAccount.id,
+      serverOrigin: beaAccount.serverOrigin,
+      userId: beaAccount.userId,
+      username: beaAccount.username,
+      token: "tok-bea",
+      keys: beaKeys,
+    };
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    const users = [
+      {
+        id: ada.userId,
+        username: "ada",
+        displayName: "Ada L.",
+        role: "user",
+        disabled: false,
+        signingKey: encodeBase64(ada.keys.signing.publicKey),
+        encryptionKey: encodeBase64(ada.keys.encryption.publicKey),
+      },
+      {
+        id: bea.userId,
+        username: "bea",
+        displayName: "Bea O.",
+        role: "admin",
+        disabled: false,
+        signingKey: encodeBase64(bea.keys.signing.publicKey),
+        encryptionKey: encodeBase64(bea.keys.encryption.publicKey),
+      },
+    ];
+    let releaseAdaSpaces: (() => void) | undefined;
+    let adaSpacesEntered: (() => void) | undefined;
+    const adaStarted = new Promise<void>((resolve) => {
+      adaSpacesEntered = resolve;
+    });
+    const fetch: HttpClient = async (url, init) => {
+      const { pathname } = new URL(url);
+      const auth = new Headers(init.headers).get("authorization");
+      if (pathname === "/spaces") {
+        if (auth === "Bearer tok-1") {
+          adaSpacesEntered?.();
+          await new Promise<void>((resolve) => {
+            releaseAdaSpaces = resolve;
+          });
+        }
+        return json({ serverName: "Atelier", history: randomUUID(), spaces: [], lost: [], deletedUntil: null });
+      }
+      if (pathname === "/people") {
+        return json({ state: "user", serverName: "Atelier", users, deleted: [], invites: [] });
+      }
+      if (pathname === "/events") {
+        const body = new ReadableStream<Uint8Array>({ start() {} });
+        return new Response(body, { status: 200, headers: { "content-type": "application/x-ndjson" } });
+      }
+      return new Response(JSON.stringify({ error: "bad-request", message: "no" }), { status: 400 });
+    };
+
+    const metadata = createServerMetadata({ store });
+    const sync = createSyncEngine({
+      store,
+      attachments: createMemoryAttachmentStore(),
+      fetch,
+      metadata,
+      onError: () => undefined,
+    });
+    try {
+      const adaSync = sync.follow(ada);
+      await adaStarted;
+      await sync.follow(bea);
+      releaseAdaSpaces?.();
+      await adaSync;
+      expect(await store.accounts.get(ada.accountId)).toMatchObject({
+        serverName: "Atelier",
+        displayName: "Ada L.",
+        role: "user",
+      });
+      expect(await store.accounts.get(bea.accountId)).toMatchObject({
+        serverName: "Atelier",
+        displayName: "Bea O.",
+        role: "admin",
+      });
     } finally {
       sync.stopAll();
       await store.close();

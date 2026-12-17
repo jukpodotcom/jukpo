@@ -1,7 +1,7 @@
 <!-- Server administration pane inside Settings: Server rename, People, Recently deleted, and open Invites. -->
 <script lang="ts">
   import { tick } from "svelte";
-  import { initialOf, type Account, type Bridge, type ServerDirectory, type ServerUser } from "../../bridge";
+  import { initialOf, LEASE_MS, type Account, type Bridge, type ServerDirectory, type ServerUser } from "../../bridge";
   import { formatInviteLink } from "../../server-address";
   import { rememberOpener, scheduleFocusReturn } from "../focus-return";
   import {
@@ -36,7 +36,6 @@
   );
   const loadError = $derived(directoryState.kind === "error" ? directoryState.message : undefined);
 
-  const leaseMs = 7 * 24 * 60 * 60 * 1000;
   const filterThreshold = 7;
   const actionLabels: Record<UserAction, string> = {
     "make-admin": "Make admin",
@@ -373,7 +372,7 @@
     >
       <h3 class="confirm-title">Delete {label}?</h3>
       <p>
-        {label} can no longer use {serverName}. You can undo this until {formatShortDate(Date.now() + leaseMs)}.
+        {label} can no longer use {serverName}. You can undo this until {formatShortDate(Date.now() + LEASE_MS)}.
       </p>
       <p class="hint">
         Until then, the spaces they own are held and nobody can open them. Shared spaces they don't own stay with the

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createAuthClient } from "./auth-client";
 import type { HttpClient, SecretStore } from "./ports";
 import { newRecoveryWords } from "../recovery-words";
+import { createServerMetadata } from "./server-metadata";
 import { createSessionVault } from "./sessions";
 
 function memorySecrets(): SecretStore {
@@ -300,17 +301,10 @@ describe("Server admin calls", () => {
       salt: "BBBB",
       wrappedKeys: "CCCC",
     });
-    const synced: unknown[] = [];
-    const client = createAuthClient({
-      secrets,
-      fetch,
-      vault,
-      syncDirectory: async (origin, serverName, users, order) => {
-        synced.push([origin, serverName, users, order]);
-        await vault.syncServerDirectory(origin, serverName, users);
-      },
-    });
-    return { client, vault, synced };
+    let changes = 0;
+    const metadata = createServerMetadata({ vault, onChanged: () => changes++ });
+    const client = createAuthClient({ secrets, fetch, vault, metadata });
+    return { client, vault, changes: () => changes };
   }
 
   function recording(answer: (path: string) => Response) {
@@ -331,30 +325,27 @@ describe("Server admin calls", () => {
 
   it("reads the directory and saves the Account's latest Server name, Display name, and role", async () => {
     const { fetch, calls } = recording(() => jsonResponse(people("Workshop")));
-    const { client, vault, synced } = await signedIn(fetch);
+    const { client, vault, changes } = await signedIn(fetch);
 
     expect(await client.accounts.serverDirectory(origin, "ada")).toEqual(directory("Workshop"));
     expect(calls).toEqual([{ method: "GET", path: "/people", body: undefined, auth: "Bearer tok-ada" }]);
     expect(await vault.list()).toEqual([
       { serverAddress: origin, serverName: "Workshop", username: "ada", displayName: "Ada L.", role: "admin" },
     ]);
-    expect(synced).toEqual([[origin, "Workshop", directory("Workshop").users, { kind: "read", ticket: 1 }]]);
+    expect(changes()).toBe(1);
 
     await client.accounts.serverDirectory(origin, "ada");
-    expect(synced).toEqual([
-      [origin, "Workshop", directory("Workshop").users, { kind: "read", ticket: 1 }],
-      [origin, "Workshop", directory("Workshop").users, { kind: "read", ticket: 2 }],
-    ]);
+    expect(changes()).toBe(1);
   });
 
   it("answers a deleted Account with its undo deadline and leaves its metadata alone (A10)", async () => {
     const { fetch } = recording(() => jsonResponse({ state: "deleted", until }));
-    const { client, synced } = await signedIn(fetch);
+    const { client, changes } = await signedIn(fetch);
     expect(await client.accounts.serverDirectory(origin, "ada")).toEqual({
       kind: "deleted",
       heldUntil: Date.parse(until),
     });
-    expect(synced).toEqual([]);
+    expect(changes()).toBe(0);
   });
 
   it("refuses answers it cannot read, such as an unparseable date", async () => {
@@ -427,7 +418,7 @@ describe("Server admin calls", () => {
 
   it("updates a co-signed-in Account's role in the vault when another local Admin changes it", async () => {
     const { fetch } = recording(() => jsonResponse(people("Studio")));
-    const { client, vault, synced } = await signedIn(fetch);
+    const { client, vault, changes } = await signedIn(fetch);
     await vault.keep({
       origin,
       serverName: "Studio",
@@ -443,7 +434,7 @@ describe("Server admin calls", () => {
 
     await client.accounts.changeUser(origin, "ada", "sam", "remove-admin");
     expect((await vault.list()).find((account) => account.username === "sam")?.role).toBe("user");
-    expect(synced[0]).toEqual([origin, "Studio", directory("Studio").users, { kind: "write" }]);
+    expect(changes()).toBe(1);
   });
 
   it("drops a stale GET /people response that arrives after renameServer succeeds", async () => {

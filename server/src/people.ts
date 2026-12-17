@@ -142,6 +142,10 @@ export function peopleRoutes(sql: Sql, now: () => Date): Hono {
   return routes;
 }
 
+/**
+ * What the Server holds that User `me` may see: Users not deleted, and for an Admin, disabled and deleted Users and
+ * open Invites too (U21, A5, A15, I8).
+ */
 async function peopleFor(tx: ISql, me: string, at: Date): Promise<PeopleAnswer> {
   const [mine] = await tx<{ name: string; role: SignedIn["role"] }[]>`
     select s.name, u.role from server s join users u on u.id = ${me}`;

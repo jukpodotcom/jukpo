@@ -7,7 +7,7 @@ import { emptyNameAndLook } from "@jukpo/core/space-name";
 import { emptyTreeState } from "@jukpo/core/space-tree";
 import type { ConnectionState, MemberChange, MemberUpdateResult, ShareablePerson } from "../../bridge";
 import type { AttachmentStore, HttpClient } from "../ports";
-import type { AccountMetadata } from "../sessions";
+import { createServerMetadata, type ServerMetadata } from "../server-metadata";
 import type {
   AttachmentFile,
   DroppedFiles,
@@ -45,12 +45,8 @@ export type SyncEngineOptions = {
   onSpaceUpdated?: (accountId: string, spaceId: string) => void;
   onNoteUpdated?: (accountId: string, spaceId: string, noteId: string, update: Uint8Array) => void;
   onConnectionChange?: (accountId: string, state: ConnectionState) => void;
-  /** Starts a metadata read for a Server, returning a ticket checked before applying its result. */
-  beginMetadataRead?: (serverOrigin: string) => number;
-  /** Whether a read ticket from `beginMetadataRead` has not been superseded by a newer metadata read or write. */
-  isMetadataCurrent?: (serverOrigin: string, ticket: number) => boolean;
-  /** Reports the Server name, Display name, and role each Account sync read, changed or not. */
-  onAccountMetadata?: (accountId: string, metadata: AccountMetadata, ticket?: number) => void;
+  /** Shared coordinator for Server name, Display name, and role across sync and admin calls. */
+  metadata?: ServerMetadata;
   onError?: (accountId: string, error: unknown) => void;
   /** Called before a Space no Account holds any more has its Attachment files deleted. */
   onSpaceRemoved?: (spaceId: string) => Promise<void> | void;
@@ -106,9 +102,7 @@ export function createSyncEngine({
   onSpaceUpdated,
   onNoteUpdated,
   onConnectionChange,
-  beginMetadataRead,
-  isMetadataCurrent,
-  onAccountMetadata,
+  metadata = createServerMetadata({ store }),
   onError,
   onSpaceRemoved,
 }: SyncEngineOptions): SyncEngine {
@@ -254,17 +248,14 @@ export function createSyncEngine({
   async function syncAccount(entry: FollowedAccount): Promise<void> {
     if (entry.stopped) return;
     const account = entry.context;
-    const ticket = beginMetadataRead?.(account.serverOrigin);
+    const ticket = metadata.beginRead(account.serverOrigin);
     const listed = await http.listSpaces(account.serverOrigin, account.token);
     if (entry.stopped || !listed.ok) return;
     entry.needsInitialSync = false;
 
     const { spaces, lost, deletedUntil } = listed.data;
-    const metadataFresh = (): boolean =>
-      ticket === undefined || (isMetadataCurrent?.(account.serverOrigin, ticket) ?? true);
     // Each Space list resets the Lease, a deleted User's too, so a Space held for them does not lock (D7).
     await store.accounts.updateSyncState(account.accountId, {
-      ...(metadataFresh() ? { serverName: listed.data.serverName } : {}),
       serverHistory: listed.data.history,
       lastSyncedAt: now(),
       deletedUntil,
@@ -272,10 +263,10 @@ export function createSyncEngine({
     const active = deletedUntil === null;
     const people = active ? await syncPeople(store, http, account) : undefined;
     if (entry.stopped) return;
-    if (metadataFresh()) {
-      const me = people?.state === "user" ? people.me : undefined;
-      onAccountMetadata?.(account.accountId, { serverName: listed.data.serverName, ...me }, ticket);
-    }
+    await metadata.applyRead(ticket, {
+      serverName: listed.data.serverName,
+      users: people?.state === "user" ? people.users : undefined,
+    });
 
     const localSpaces = await store.spaces.listForAccount(account.accountId);
     if (entry.stopped) return;

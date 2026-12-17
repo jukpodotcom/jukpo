@@ -111,10 +111,25 @@
           kind: "ready",
           directory: { kind: "deleted", heldUntil: deleted.heldUntil },
         });
-      } else if (next.users.some((user) => user.username === sibling.account.username)) {
-        directoryStates.set(sibling.accountId, { kind: "ready", directory: next });
       } else {
-        directoryStates.delete(sibling.accountId);
+        const person = next.users.find((user) => user.username === sibling.account.username);
+        if (person === undefined) {
+          directoryStates.delete(sibling.accountId);
+        } else if (person.role === "admin" && !person.disabled) {
+          directoryStates.set(sibling.accountId, { kind: "ready", directory: next });
+        } else {
+          // A5, A15, I8: non-Admins do not receive disabled Users, deleted Users, or open Invites.
+          directoryStates.set(sibling.accountId, {
+            kind: "ready",
+            directory: {
+              kind: "user",
+              serverName: next.serverName,
+              users: next.users.filter((user) => !user.disabled),
+              deleted: [],
+              invites: [],
+            },
+          });
+        }
       }
     }
   }
@@ -151,9 +166,8 @@
     if (dialogEl !== undefined) rememberOpener(dialogEl, previous);
     dialogEl?.focus();
     const timer = window.setInterval(() => {
-      for (const entry of catalog) {
-        if (entry.connection === "connected") void loadDirectory(entry);
-      }
+      const target = shownEntry ?? shownAdmin;
+      if (target !== undefined && target.connection === "connected") void loadDirectory(target);
     }, directoryRefreshMs);
     return () => {
       window.clearInterval(timer);

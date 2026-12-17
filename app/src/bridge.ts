@@ -444,6 +444,7 @@ export type WebBridge = {
 };
 
 export const CLOSE_FLUSH_BUDGET_MS = 2_000;
+export const LEASE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type Bridge = {
   servers: ServersBridge;
