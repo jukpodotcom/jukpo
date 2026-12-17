@@ -36,31 +36,56 @@
     }
   });
 
+  let accountsRequest = 0;
+
   async function refreshAccounts(): Promise<void> {
     if (bridge === undefined) return;
+    const request = ++accountsRequest;
     try {
-      accounts = await bridge.accounts.list();
+      const next = await bridge.accounts.list();
+      if (request !== accountsRequest) return;
+      accounts = next;
       screen = accounts.length > 0 ? { kind: "signed-in" } : { kind: "connect" };
     } catch (error: unknown) {
+      if (request !== accountsRequest) return;
       screen = { kind: "error", message: error instanceof Error ? error.message : String(error) };
     }
   }
 
+  $effect(() => {
+    if (bridge === undefined) return;
+    const listing = bridge.accounts;
+    return bridge.onWorkspaceEvent((event) => {
+      if (event.kind !== "catalog-changed" || screen.kind !== "signed-in") return;
+      const request = ++accountsRequest;
+      void listing.list().then(
+        (next) => {
+          if (request === accountsRequest && screen.kind === "signed-in" && next.length > 0) accounts = next;
+        },
+        () => undefined,
+      );
+    });
+  });
+
   function handleAccountsChange(next: Account[]): void {
+    accountsRequest++;
     accounts = next;
     screen = next.length > 0 ? { kind: "signed-in" } : { kind: "connect" };
   }
 </script>
 
 {#if accounts.length > 0 && bridge !== undefined}
-  {@const Workspace = platform === "desktop" ? DesktopWorkspace : MobileWorkspace}
   <div class="workspace-host" class:hidden={screen.kind !== "signed-in"}>
-    <Workspace
-      {bridge}
-      {accounts}
-      onadd={() => (screen = { kind: "connect" })}
-      onaccountschange={handleAccountsChange}
-    />
+    {#if platform === "desktop"}
+      <DesktopWorkspace {bridge} onadd={() => (screen = { kind: "connect" })} onaccountschange={handleAccountsChange} />
+    {:else}
+      <MobileWorkspace
+        {bridge}
+        {accounts}
+        onadd={() => (screen = { kind: "connect" })}
+        onaccountschange={handleAccountsChange}
+      />
+    {/if}
   </div>
 {/if}
 

@@ -13,6 +13,7 @@ import {
   isServerSetup,
   isSpaceLookChange,
   isTreeItem,
+  isUserChange,
   isWebAddress,
   isWorkspaceEvent,
   parseEmojiIcon,
@@ -47,6 +48,15 @@ describe("bridge validators", () => {
     expect(isOrigin("https://notes.example.com/path")).toBe(false);
     expect(isOrigin("ftp://notes.example.com")).toBe(false);
     expect(isOrigin(123)).toBe(false);
+  });
+
+  it("accepts only the User changes an Admin can make", () => {
+    for (const change of ["make-admin", "remove-admin", "disable", "enable", "delete", "restore"]) {
+      expect(isUserChange(change)).toBe(true);
+    }
+    for (const value of ["admin", "Delete", "", null, undefined, 1, ["delete"]]) {
+      expect(isUserChange(value)).toBe(false);
+    }
   });
 
   it("allows only https:// URLs in isWebAddress", () => {

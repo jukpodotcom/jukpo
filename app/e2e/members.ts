@@ -1,5 +1,5 @@
 // A real Server's Admin driven over HTTP, and the App steps that bring its Users into shared Spaces, for E2E suites
-// where several Devices share Spaces and the App has no Admin UI to act through yet.
+// where several Devices share Spaces and a Server needs Users no App signs in as.
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -10,6 +10,7 @@ import {
   parseSessionAnswer,
   PROTOCOL_HEADER,
   PROTOCOL_VERSION,
+  type UserChange,
 } from "@jukpo/core";
 import { expect, type Page } from "@playwright/test";
 import type { RunningServer } from "./real-server";
@@ -20,8 +21,8 @@ const leaseAndADayMs = 8 * 24 * 60 * 60 * 1000;
 export type ServerAdmin = {
   /** A fresh Invite link for one newcomer. */
   invite(): Promise<string>;
-  /** Deletes a User, holding the Spaces they own for the Lease (D4), or brings a deleted one back (A11). */
-  act(username: string, change: "delete" | "restore"): Promise<void>;
+  /** Changes another User, such as deleting them, which holds the Spaces they own for the Lease (D4). */
+  act(username: string, change: UserChange): Promise<void>;
   /** Joins a User who never opens an App, so Owners can grant them Spaces. */
   join(username: string, displayName: string): Promise<void>;
 };

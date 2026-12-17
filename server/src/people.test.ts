@@ -1,5 +1,6 @@
 import { parsePeopleAnswer, parseRefusal, type PeopleAnswer } from "@jukpo/core";
 import { describe, expect } from "vitest";
+import { makeAdminInvite } from "./invites";
 import { test, type TestServer } from "./test-app";
 import {
   change,
@@ -148,5 +149,94 @@ describe("Admin changes to Users", () => {
     expect((await post(server, `/users/${kim.username}/restore`, alex)).refusal).toBe("unknown-user");
     const later = await peopleOf(server, alex);
     expect(later.state === "user" && later.deleted).toEqual([]);
+  });
+});
+
+describe("Open Invites in GET /people", () => {
+  async function invite(server: TestServer, admin: TestUser): Promise<string> {
+    const created = await post(server, "/invites", admin);
+    const token: unknown = typeof created.json === "object" && created.json ? Reflect.get(created.json, "token") : null;
+    if (typeof token !== "string") throw new Error("Expected an Invite");
+    return token;
+  }
+
+  async function invitesOf(server: TestServer, user: TestUser) {
+    const answer = await peopleOf(server, user);
+    return answer.state === "user" ? answer.invites : [];
+  }
+
+  test("lists open Invites to Admins only, oldest first, with their maker's current name (I8)", async ({
+    server,
+    sql,
+  }) => {
+    const alex = await setupAdmin(server);
+    const sam = await joinUser(server, alex, "sam");
+    const first = await invite(server, alex);
+    server.wait(1_000);
+    const second = await invite(server, alex);
+    expect(await makeAdminInvite(sql, "https://jukpo.example", server.now())).toHaveProperty("link");
+    expect((await post(server, "/me/display-name", alex, { displayName: "Alex A." })).status).toBe(200);
+
+    const expiresAt = (offset: number) => new Date(server.now().getTime() - offset + leaseMs).toISOString();
+    const createdBy = { username: "alex", displayName: "Alex A." };
+    expect(await invitesOf(server, alex)).toEqual([
+      { token: first, expiresAt: expiresAt(1_000), createdBy },
+      { token: second, expiresAt: expiresAt(0), createdBy },
+    ]);
+    expect(await invitesOf(server, sam)).toEqual([]);
+  });
+
+  test("leaves out used, revoked, and expired Invites (I8)", async ({ server }) => {
+    const alex = await setupAdmin(server);
+    await joinUser(server, alex, "sam");
+    const revoked = await invite(server, alex);
+    expect((await post(server, `/invites/${revoked}/revoke`, alex)).status).toBe(204);
+    const open = await invite(server, alex);
+    expect((await invitesOf(server, alex)).map((listed) => listed.token)).toEqual([open]);
+    server.wait(leaseMs);
+    expect(await invitesOf(server, alex)).toEqual([]);
+  });
+
+  test("leaves out Invites whose maker is no longer an enabled, non-deleted Admin (I8, I9)", async ({ server }) => {
+    const alex = await setupAdmin(server);
+    const sam = await joinUser(server, alex, "sam");
+    expect((await post(server, `/users/${sam.username}/make-admin`, alex)).status).toBe(200);
+    const fromSam = await invite(server, sam);
+    server.wait(1_000);
+    const fromAlex = await invite(server, alex);
+    const listed = async () => (await invitesOf(server, alex)).map((open) => open.token);
+    expect(await listed()).toEqual([fromSam, fromAlex]);
+
+    for (const [hide, show] of [
+      ["remove-admin", "make-admin"],
+      ["disable", "enable"],
+      ["delete", "restore"],
+    ] as const) {
+      expect((await post(server, `/users/${sam.username}/${hide}`, alex)).status).toBe(200);
+      expect(await listed()).toEqual([fromAlex]);
+      expect((await post(server, `/users/${sam.username}/${show}`, alex)).status).toBe(200);
+      expect(await listed()).toEqual([fromSam, fromAlex]);
+    }
+  });
+
+  test("refuses POST /me/display-name when another Admin disables that Admin concurrently", async ({ server }) => {
+    const alex = await setupAdmin(server);
+    const sam = await joinUser(server, alex, "sam");
+    expect((await post(server, `/users/${sam.username}/make-admin`, alex)).status).toBe(200);
+    await invite(server, alex);
+
+    const [disabled, renamed] = await Promise.all([
+      post(server, `/users/${sam.username}/disable`, alex),
+      post(server, "/me/display-name", sam, { displayName: "Sam Concurrent" }),
+    ]);
+    expect(disabled.status).toBe(200);
+    if (renamed.status === 403) {
+      expect(parseRefusal(renamed.json)?.error).toBe("disabled");
+    } else {
+      expect(renamed.status).toBe(200);
+    }
+    const afterDisable = await post(server, "/me/display-name", sam, { displayName: "After" });
+    expect(afterDisable.status).toBe(403);
+    expect(parseRefusal(afterDisable.json)?.error).toBe("disabled");
   });
 });

@@ -1,11 +1,11 @@
-import { newUserKeys } from "@jukpo/core";
+import { encodeBase64, newUserKeys, PROTOCOL_HEADER, PROTOCOL_VERSION } from "@jukpo/core";
 import { NoteDoc, noteLinkTypes } from "@jukpo/core/note-doc";
 import { describe, expect, it, vi } from "vitest";
 import type { Account, SearchResult, WorkspaceEvent } from "../bridge";
 import { createAppClient } from "../client/app-client";
 import { createMemoryAttachmentStore } from "../client/memory-attachment-store";
-import type { HttpClient } from "../client/ports";
-import type { Session, SessionVault } from "../client/sessions";
+import type { HttpClient, SecretStore, SqlDriver } from "../client/ports";
+import { createSessionVault, type Session, type SessionVault } from "../client/sessions";
 import { openStore } from "../client/store";
 import { createSyncEngine, type SyncAccountContext, type SyncEngine } from "../client/sync";
 import { createWorkspaceClient } from "../client/workspace-client";
@@ -32,6 +32,7 @@ async function makeHarness() {
     isPassword: async () => true,
     keep: async () => undefined,
     rewrap: async () => undefined,
+    syncServerMetadata: async () => false,
     take: async (o, u) => {
       accounts = accounts.filter((a) => !(a.serverAddress === o && a.username === u));
       return session.token;
@@ -677,6 +678,155 @@ describe("local Attachment files", () => {
     try {
       expect(removedSpaces).toEqual([orphan]);
       expect(await files.listSpaces()).toEqual([kept]);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("drops stale GET /people after renameServer and self-heals SQLite after a failed write", async () => {
+    const origin = "https://notes.example.com";
+    const userId = "11111111-1111-4111-8111-111111111111";
+    const keyBytes = encodeBase64(new Uint8Array(32).fill(1));
+    let secretPayload: string | undefined;
+    const secrets: SecretStore = {
+      read: async () => secretPayload,
+      write: async (next) => {
+        secretPayload = next;
+      },
+    };
+    const vault = createSessionVault(secrets);
+    await vault.keep({
+      origin,
+      serverName: "Workshop",
+      username: "ada",
+      displayName: "Ada",
+      role: "admin",
+      token: "tok-ada",
+      userId,
+      keys: "AAAA",
+      salt: "BBBB",
+      wrappedKeys: "CCCC",
+    });
+
+    const baseSql = createDesktopSqlDriver(":memory:");
+    let failAccountUpdate = false;
+    const sql: SqlDriver = {
+      query: (statement, params) => baseSql.query(statement, params),
+      execute: async (statement, params) => {
+        if (failAccountUpdate && /update accounts set/i.test(statement)) throw new Error("sqlite busy");
+        return baseSql.execute(statement, params);
+      },
+      transaction: (work) =>
+        baseSql.transaction((tx) =>
+          work({
+            query: (statement, params) => tx.query(statement, params),
+            execute: async (statement, params) => {
+              if (failAccountUpdate && /update accounts set/i.test(statement)) throw new Error("sqlite busy");
+              return tx.execute(statement, params);
+            },
+          }),
+        ),
+      close: () => baseSql.close(),
+    };
+    const seeded = await openStore(sql);
+    const storedAccount = await seeded.accounts.upsert({
+      id: crypto.randomUUID(),
+      serverOrigin: origin,
+      serverName: "Workshop",
+      userId,
+      username: "ada",
+      displayName: "Ada",
+      role: "admin",
+    });
+
+    const peopleJson = (serverName: string, displayName: string, role: "admin" | "user") =>
+      new Response(
+        JSON.stringify({
+          state: "user",
+          serverName,
+          users: [
+            {
+              id: userId,
+              username: "ada",
+              displayName,
+              role,
+              disabled: false,
+              signingKey: keyBytes,
+              encryptionKey: keyBytes,
+            },
+          ],
+          deleted: [],
+          invites: [],
+        }),
+        { status: 200, headers: { "content-type": "application/json", [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) } },
+      );
+
+    let releaseSlowRead: (() => void) | undefined;
+    let markSlowRead: (() => void) | undefined;
+    const slowReadStarted = new Promise<void>((resolve) => {
+      markSlowRead = resolve;
+    });
+    const slowReadGate = new Promise<void>((resolve) => {
+      releaseSlowRead = resolve;
+    });
+    let peopleCall = 0;
+    const events: WorkspaceEvent[] = [];
+    const fetch: HttpClient = async (url) => {
+      const { pathname } = new URL(url);
+      if (pathname === "/people") {
+        peopleCall++;
+        if (peopleCall === 1) {
+          markSlowRead?.();
+          await slowReadGate;
+          return peopleJson("Workshop", "Ada", "admin");
+        }
+        return peopleJson("Studio Two", "Ada L.", "user");
+      }
+      if (pathname === "/server/name") return peopleJson("Atelier", "Ada", "admin");
+      return new Response(JSON.stringify({ error: "bad-request", message: "no" }), {
+        status: 400,
+        headers: { "content-type": "application/json", [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) },
+      });
+    };
+
+    const client = await createAppClient({
+      secrets,
+      sql,
+      attachments: createMemoryAttachmentStore(),
+      fetch,
+      onWorkspaceEvent: (event) => events.push(event),
+    });
+    try {
+      const stale = client.accounts.serverDirectory(origin, "ada");
+      await slowReadStarted;
+      await client.accounts.renameServer(origin, "ada", "Atelier");
+      releaseSlowRead?.();
+      await stale;
+      expect((await client.accounts.list())[0]?.serverName).toBe("Atelier");
+      expect((await seeded.accounts.get(storedAccount.id))?.serverName).toBe("Atelier");
+
+      failAccountUpdate = true;
+      await expect(client.accounts.serverDirectory(origin, "ada")).rejects.toThrow("sqlite busy");
+      expect((await client.accounts.list())[0]).toMatchObject({
+        serverName: "Studio Two",
+        displayName: "Ada L.",
+        role: "user",
+      });
+      expect(await seeded.accounts.get(storedAccount.id)).toMatchObject({
+        serverName: "Atelier",
+        displayName: "Ada",
+        role: "admin",
+      });
+
+      failAccountUpdate = false;
+      const beforeEvents = events.length;
+      await client.accounts.serverDirectory(origin, "ada");
+      expect(await seeded.accounts.get(storedAccount.id)).toMatchObject({
+        serverName: "Studio Two",
+        displayName: "Ada L.",
+        role: "user",
+      });
+      expect(events.slice(beforeEvents)).toContainEqual({ kind: "catalog-changed" });
     } finally {
       await client.close();
     }

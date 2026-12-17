@@ -2,6 +2,7 @@
 import type { AccountsBridge, ServersBridge, WorkspaceBridge, WorkspaceEvent } from "../bridge";
 import { createAuthClient } from "./auth-client";
 import type { AttachmentStore, HttpClient, SecretStore, SqlDriver } from "./ports";
+import { createServerMetadata } from "./server-metadata";
 import { createSessionVault } from "./sessions";
 import { openStore } from "./store";
 import { createSyncEngine } from "./sync";
@@ -43,11 +44,17 @@ export async function createAppClient({
   const emit = (event: WorkspaceEvent): void => {
     onWorkspaceEvent?.(event);
   };
+  const metadata = createServerMetadata({
+    vault,
+    store,
+    onChanged: () => emit({ kind: "catalog-changed" }),
+  });
   const sync = createSyncEngine({
     store,
     attachments,
     fetch,
     now,
+    metadata,
     onSpaceRemoved,
     onSpaceUpdated: (_accountId, spaceId) => {
       emit({ kind: "space-changed", spaceId });
@@ -61,7 +68,7 @@ export async function createAppClient({
     },
     onError: onSyncError,
   });
-  const auth = createAuthClient({ secrets, fetch, vault });
+  const auth = createAuthClient({ secrets, fetch, vault, metadata });
   const workspace = createWorkspaceClient({ store, attachments, vault, sync, emitEvent: emit, onSpaceRemoved, now });
   // Runs before any sync can write files; a failed sweep only leaves orphan files for the next start.
   await workspace.sweepAbandoned().catch(() => undefined);

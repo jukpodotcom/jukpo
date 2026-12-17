@@ -11,6 +11,7 @@ import {
   type WireMembershipEntry,
 } from "@jukpo/core/membership";
 import type { MemberChange, ShareablePerson } from "../../bridge";
+import type { DirectoryPersonMetadata } from "../sessions";
 import type { KnownUser, Store } from "../store";
 import type { SyncHttp } from "./http";
 import { isPinnedMemberKeys, loadSpaceKeys, matchesAccountKeys, type SyncAccountContext } from "./keys";
@@ -23,6 +24,9 @@ export type People =
   | { state: "deleted"; until: string }
   | {
       state: "user";
+      serverName: string;
+      /** Every listed User whose keys matched their pin, for keeping co-signed-in Accounts' metadata current. */
+      users: DirectoryPersonMetadata[];
       /** Enabled Users besides the Account's own, as a share picker offers them. */
       shareable: ShareablePerson[];
       /** The Users a grant can name, by username, with their pinned keys. */
@@ -44,6 +48,7 @@ export async function syncPeople(
   const res = await http.getPeople(account.serverOrigin, account.token);
   if (!res.ok) return undefined;
   if (res.data.state === "deleted") return { state: "deleted", until: res.data.until };
+  const users: DirectoryPersonMetadata[] = [];
   const shareable: ShareablePerson[] = [];
   const grantable = new Map<string, MemberUser>();
   for (const person of res.data.users) {
@@ -60,11 +65,12 @@ export async function syncPeople(
       encryptionKey: keys.encryption,
     });
     if (!pinned.ok) continue;
+    users.push({ id: person.id, username: person.username, displayName: person.displayName, role: person.role });
     if (own || person.disabled) continue;
     grantable.set(person.username, { id: person.id, username: person.username, ...keys });
     shareable.push({ id: person.id, username: person.username, displayName: person.displayName });
   }
-  return { state: "user", shareable, grantable };
+  return { state: "user", serverName: res.data.serverName, users, shareable, grantable };
 }
 
 /**

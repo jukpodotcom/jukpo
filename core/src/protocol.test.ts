@@ -237,8 +237,13 @@ describe("response and refusal parsers", () => {
       serverName: "Home",
       users: [person],
       deleted: [{ username: "kim", displayName: "Kim", until: "2026-12-19T00:00:00Z" }],
+      invites: [
+        { token: "Ab-_09", expiresAt: "2026-12-20T00:00:00Z", createdBy: { username: "ada", displayName: "Ada" } },
+      ],
     };
+    const invite = people.invites[0];
     expect(parsePeopleAnswer(people)).toEqual(people);
+    expect(parsePeopleAnswer({ ...people, invites: [] })).toEqual({ ...people, invites: [] });
     expect(parsePeopleAnswer({ state: "deleted", until: "2026-12-19T00:00:00Z" })).toEqual({
       state: "deleted",
       until: "2026-12-19T00:00:00Z",
@@ -254,6 +259,20 @@ describe("response and refusal parsers", () => {
       expect(parsePeopleAnswer({ ...people, users: [{ ...person, encryptionKey: bad }] })).toBeUndefined();
     }
     expect(parsePeopleAnswer({ ...people, state: "admin" })).toBeUndefined();
+    const { state, serverName, users, deleted } = people;
+    expect(parsePeopleAnswer({ state, serverName, users, deleted })).toBeUndefined();
+    for (const bad of [
+      { ...invite, token: "not a token" },
+      { ...invite, token: 7 },
+      { ...invite, expiresAt: null },
+      { ...invite, createdBy: null },
+      { ...invite, createdBy: { username: "ada" } },
+      { ...invite, createdBy: { username: "ada", displayName: "Ada", role: "admin" } },
+      { ...invite, extra: true },
+    ]) {
+      expect(parsePeopleAnswer({ ...people, invites: [bad] })).toBeUndefined();
+    }
+    expect(parsePeopleAnswer({ ...people, invites: {} })).toBeUndefined();
 
     expect(parseMembershipAnswer({ numbers: [2, 3] })).toEqual({ numbers: [2, 3] });
     expect(parseMembershipAnswer({ numbers: [0] })).toBeUndefined();

@@ -36,8 +36,17 @@ export type AccountsStore = {
   list(): Promise<StoredAccount[]>;
   updateSyncState(
     id: string,
-    update: { serverName?: string; serverHistory?: string | null; lastSyncedAt?: number; deletedUntil?: string | null },
+    update: {
+      serverName?: string;
+      serverHistory?: string | null;
+      lastSyncedAt?: number;
+      deletedUntil?: string | null;
+      displayName?: string;
+      role?: StoredAccountRole;
+    },
   ): Promise<void>;
+  /** Renames the Server for every Account on it. */
+  updateServerName(serverOrigin: string, serverName: string): Promise<void>;
   /**
    * Deletes the Account with its unsent changes and pending uploads, and every local Space no other Account holds.
    * The caller deletes the files the result names.
@@ -114,7 +123,17 @@ export function createAccountsStore(driver: SqlDriver): AccountsStore {
         if (update.deletedUntil !== undefined) {
           await tx.execute(`update accounts set deleted_until = ? where id = ?`, [update.deletedUntil, id]);
         }
+        if (update.displayName !== undefined) {
+          await tx.execute(`update accounts set display_name = ? where id = ?`, [update.displayName, id]);
+        }
+        if (update.role !== undefined) {
+          await tx.execute(`update accounts set role = ? where id = ?`, [update.role, id]);
+        }
       });
+    },
+
+    async updateServerName(serverOrigin, serverName) {
+      await driver.execute(`update accounts set server_name = ? where server_origin = ?`, [serverName, serverOrigin]);
     },
 
     async remove(id) {

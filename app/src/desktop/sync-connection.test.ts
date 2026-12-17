@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
+import { encodeBase64 } from "@jukpo/core";
 import { newUserKeys } from "@jukpo/core/user-keys";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConnectionState } from "../bridge";
 import { createMemoryAttachmentStore } from "../client/memory-attachment-store";
 import type { HttpClient } from "../client/ports";
+import { createServerMetadata } from "../client/server-metadata";
 import { openStore } from "../client/store";
 import { createSyncEngine } from "../client/sync";
 import { createDesktopSqlDriver } from "./sql-driver";
@@ -168,6 +170,277 @@ describe("SyncEngine connection state", () => {
       await new Promise((resolve) => setTimeout(resolve, 10));
       expect(transitions).toEqual([]);
       expect(errors).toEqual([]);
+    } finally {
+      sync.stopAll();
+      await store.close();
+    }
+  });
+});
+
+describe("SyncEngine Account metadata", () => {
+  it("persists Server name, Display name, and role through ServerMetadata", async () => {
+    const { store, context } = await makeAccountContext();
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    const keys = {
+      signingKey: encodeBase64(context.keys.signing.publicKey),
+      encryptionKey: encodeBase64(context.keys.encryption.publicKey),
+    };
+    const me = { id: context.userId, username: "ada", displayName: "Ada L.", role: "user", disabled: false, ...keys };
+    const fetch: HttpClient = async (url) => {
+      const { pathname } = new URL(url);
+      if (pathname === "/spaces") {
+        return json({ serverName: "Atelier", history: randomUUID(), spaces: [], lost: [], deletedUntil: null });
+      }
+      if (pathname === "/people") {
+        return json({ state: "user", serverName: "Atelier", users: [me], deleted: [], invites: [] });
+      }
+      if (pathname === "/events") {
+        const body = new ReadableStream<Uint8Array>({ start() {} });
+        return new Response(body, { status: 200, headers: { "content-type": "application/x-ndjson" } });
+      }
+      return new Response(JSON.stringify({ error: "bad-request", message: "no" }), { status: 400 });
+    };
+    let changes = 0;
+    const metadata = createServerMetadata({ store, onChanged: () => changes++ });
+    const sync = createSyncEngine({
+      store,
+      attachments: createMemoryAttachmentStore(),
+      fetch,
+      metadata,
+      onError: () => undefined,
+    });
+    try {
+      await sync.follow(context);
+      expect(await store.accounts.get(context.accountId)).toMatchObject({
+        serverName: "Atelier",
+        displayName: "Ada L.",
+        role: "user",
+      });
+      expect(changes).toBe(1);
+    } finally {
+      sync.stopAll();
+      await store.close();
+    }
+  });
+
+  it("drops a stale read ticket when a ServerMetadata write lands while GET /people is in flight", async () => {
+    const { store, context } = await makeAccountContext();
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    const keys = {
+      signingKey: encodeBase64(context.keys.signing.publicKey),
+      encryptionKey: encodeBase64(context.keys.encryption.publicKey),
+    };
+    const me = { id: context.userId, username: "ada", displayName: "Ada", role: "admin", disabled: false, ...keys };
+    let releasePeople: (() => void) | undefined;
+    let peopleEntered: (() => void) | undefined;
+    const peopleStarted = new Promise<void>((resolve) => {
+      peopleEntered = resolve;
+    });
+    const fetch: HttpClient = async (url) => {
+      const { pathname } = new URL(url);
+      if (pathname === "/spaces") {
+        return json({ serverName: "Workshop", history: randomUUID(), spaces: [], lost: [], deletedUntil: null });
+      }
+      if (pathname === "/people") {
+        peopleEntered?.();
+        await new Promise<void>((resolve) => {
+          releasePeople = resolve;
+        });
+        return json({ state: "user", serverName: "Workshop", users: [me], deleted: [], invites: [] });
+      }
+      if (pathname === "/events") {
+        const body = new ReadableStream<Uint8Array>({ start() {} });
+        return new Response(body, { status: 200, headers: { "content-type": "application/x-ndjson" } });
+      }
+      return new Response(JSON.stringify({ error: "bad-request", message: "no" }), { status: 400 });
+    };
+
+    let changes = 0;
+    const metadata = createServerMetadata({ store, onChanged: () => changes++ });
+    const sync = createSyncEngine({
+      store,
+      attachments: createMemoryAttachmentStore(),
+      fetch,
+      metadata,
+      onError: () => undefined,
+    });
+    try {
+      const following = sync.follow(context);
+      await peopleStarted;
+      await metadata.applyWrite(context.serverOrigin, {
+        serverName: "Atelier",
+        users: [{ id: context.userId, username: "ada", displayName: "Ada Lovelace", role: "admin" }],
+      });
+      const changesAfterWrite = changes;
+      releasePeople?.();
+      await following;
+      expect((await store.accounts.get(context.accountId))?.lastSyncedAt).not.toBeNull();
+      expect((await store.accounts.get(context.accountId))?.serverName).toBe("Atelier");
+      expect(changes).toBe(changesAfterWrite);
+    } finally {
+      sync.stopAll();
+      await store.close();
+    }
+  });
+
+  it("still applies D6 Space losses when metadata persistence fails", async () => {
+    const { store, context } = await makeAccountContext();
+    const spaceId = randomUUID();
+    await store.spaces.ensureRemote({
+      id: spaceId,
+      accountId: context.accountId,
+      serverOrigin: context.serverOrigin,
+      role: "editor",
+    });
+    const fetch: HttpClient = async (url) => {
+      const { pathname } = new URL(url);
+      if (pathname === "/spaces") {
+        return new Response(
+          JSON.stringify({
+            serverName: "Studio",
+            history: randomUUID(),
+            spaces: [],
+            lost: [{ id: spaceId, reason: "removed" }],
+            deletedUntil: null,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (pathname === "/people") {
+        return new Response(
+          JSON.stringify({ state: "user", serverName: "Studio", users: [], deleted: [], invites: [] }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (pathname === "/events") {
+        return new Response(new ReadableStream<Uint8Array>({ start() {} }), {
+          status: 200,
+          headers: { "content-type": "application/x-ndjson" },
+        });
+      }
+      return new Response(JSON.stringify({ error: "bad-request", message: "no" }), { status: 400 });
+    };
+
+    const errors: unknown[] = [];
+    const failingMetadata = {
+      beginRead: (origin: string) => ({ origin, seq: 1 }),
+      applyRead: async () => {
+        throw new Error("vault locked");
+      },
+      applyWrite: async () => undefined,
+    };
+    const sync = createSyncEngine({
+      store,
+      attachments: createMemoryAttachmentStore(),
+      fetch,
+      metadata: failingMetadata,
+      onError: (_accountId, error) => errors.push(error),
+    });
+    try {
+      await sync.follow(context);
+      expect(errors).toHaveLength(1);
+      expect(await store.spaces.listForAccount(context.accountId)).toEqual([]);
+    } finally {
+      sync.stopAll();
+      await store.close();
+    }
+  });
+
+  it("keeps a sibling Account's demotion when two co-signed-in Accounts sync out of order", async () => {
+    const { store, context: ada } = await makeAccountContext();
+    const beaKeys = await newUserKeys();
+    const beaAccount = await store.accounts.upsert({
+      id: randomUUID(),
+      serverOrigin: ada.serverOrigin,
+      serverName: "Studio",
+      userId: randomUUID(),
+      username: "bea",
+      displayName: "Bea",
+      role: "admin",
+    });
+    const bea = {
+      accountId: beaAccount.id,
+      serverOrigin: beaAccount.serverOrigin,
+      userId: beaAccount.userId,
+      username: beaAccount.username,
+      token: "tok-bea",
+      keys: beaKeys,
+    };
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    const users = [
+      {
+        id: ada.userId,
+        username: "ada",
+        displayName: "Ada L.",
+        role: "user",
+        disabled: false,
+        signingKey: encodeBase64(ada.keys.signing.publicKey),
+        encryptionKey: encodeBase64(ada.keys.encryption.publicKey),
+      },
+      {
+        id: bea.userId,
+        username: "bea",
+        displayName: "Bea O.",
+        role: "admin",
+        disabled: false,
+        signingKey: encodeBase64(bea.keys.signing.publicKey),
+        encryptionKey: encodeBase64(bea.keys.encryption.publicKey),
+      },
+    ];
+    let releaseAdaSpaces: (() => void) | undefined;
+    let adaSpacesEntered: (() => void) | undefined;
+    const adaStarted = new Promise<void>((resolve) => {
+      adaSpacesEntered = resolve;
+    });
+    const fetch: HttpClient = async (url, init) => {
+      const { pathname } = new URL(url);
+      const auth = new Headers(init.headers).get("authorization");
+      if (pathname === "/spaces") {
+        if (auth === "Bearer tok-1") {
+          adaSpacesEntered?.();
+          await new Promise<void>((resolve) => {
+            releaseAdaSpaces = resolve;
+          });
+        }
+        return json({ serverName: "Atelier", history: randomUUID(), spaces: [], lost: [], deletedUntil: null });
+      }
+      if (pathname === "/people") {
+        return json({ state: "user", serverName: "Atelier", users, deleted: [], invites: [] });
+      }
+      if (pathname === "/events") {
+        const body = new ReadableStream<Uint8Array>({ start() {} });
+        return new Response(body, { status: 200, headers: { "content-type": "application/x-ndjson" } });
+      }
+      return new Response(JSON.stringify({ error: "bad-request", message: "no" }), { status: 400 });
+    };
+
+    const metadata = createServerMetadata({ store });
+    const sync = createSyncEngine({
+      store,
+      attachments: createMemoryAttachmentStore(),
+      fetch,
+      metadata,
+      onError: () => undefined,
+    });
+    try {
+      const adaSync = sync.follow(ada);
+      await adaStarted;
+      await sync.follow(bea);
+      releaseAdaSpaces?.();
+      await adaSync;
+      expect(await store.accounts.get(ada.accountId)).toMatchObject({
+        serverName: "Atelier",
+        displayName: "Ada L.",
+        role: "user",
+      });
+      expect(await store.accounts.get(bea.accountId)).toMatchObject({
+        serverName: "Atelier",
+        displayName: "Bea O.",
+        role: "admin",
+      });
     } finally {
       sync.stopAll();
       await store.close();

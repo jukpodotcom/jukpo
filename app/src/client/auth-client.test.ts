@@ -1,8 +1,9 @@
-import { PROTOCOL_HEADER, PROTOCOL_VERSION } from "@jukpo/core";
+import { encodeBase64, PROTOCOL_HEADER, PROTOCOL_VERSION } from "@jukpo/core";
 import { describe, expect, it } from "vitest";
 import { createAuthClient } from "./auth-client";
 import type { HttpClient, SecretStore } from "./ports";
 import { newRecoveryWords } from "../recovery-words";
+import { createServerMetadata } from "./server-metadata";
 import { createSessionVault } from "./sessions";
 
 function memorySecrets(): SecretStore {
@@ -240,5 +241,243 @@ describe("createAuthClient", () => {
     online = false;
     expect(await reloaded.accounts.logOut(origin, "ada")).toEqual([]);
     expect(await vault.session(origin, "ada")).toBeUndefined();
+  });
+});
+
+describe("Server admin calls", () => {
+  const origin = "https://notes.example.com";
+  const until = "2026-12-23T00:00:00.000Z";
+  const keys = {
+    signingKey: encodeBase64(new Uint8Array(32).fill(1)),
+    encryptionKey: encodeBase64(new Uint8Array(32)),
+  };
+  const person = (id: string, username: string, displayName: string, role: "admin" | "user", disabled = false) => ({
+    id,
+    username,
+    displayName,
+    role,
+    disabled,
+    ...keys,
+  });
+  const people = (serverName: string, adaRole: "admin" | "user" = "admin") => ({
+    state: "user",
+    serverName,
+    users: [
+      person("11111111-1111-4111-8111-111111111111", "ada", "Ada L.", adaRole),
+      person("22222222-2222-4222-8222-222222222222", "sam", "Sam", "user", true),
+    ],
+    deleted: [{ username: "kim", displayName: "Kim", until }],
+    invites: [{ token: "inv-1", expiresAt: until, createdBy: { username: "ada", displayName: "Ada L." } }],
+  });
+  const directory = (serverName: string, adaRole: "admin" | "user" = "admin") => ({
+    kind: "user",
+    serverName,
+    users: [
+      {
+        id: "11111111-1111-4111-8111-111111111111",
+        username: "ada",
+        displayName: "Ada L.",
+        role: adaRole,
+        disabled: false,
+      },
+      { id: "22222222-2222-4222-8222-222222222222", username: "sam", displayName: "Sam", role: "user", disabled: true },
+    ],
+    deleted: [{ username: "kim", displayName: "Kim", heldUntil: Date.parse(until) }],
+    invites: [{ token: "inv-1", expiresAt: Date.parse(until), createdBy: { username: "ada", displayName: "Ada L." } }],
+  });
+
+  async function signedIn(fetch: HttpClient) {
+    const secrets = memorySecrets();
+    const vault = createSessionVault(secrets);
+    await vault.keep({
+      origin,
+      serverName: "Studio",
+      username: "ada",
+      displayName: "Ada",
+      role: "admin",
+      token: "tok-ada",
+      userId: "11111111-1111-4111-8111-111111111111",
+      keys: "AAAA",
+      salt: "BBBB",
+      wrappedKeys: "CCCC",
+    });
+    let changes = 0;
+    const metadata = createServerMetadata({ vault, onChanged: () => changes++ });
+    const client = createAuthClient({ secrets, fetch, vault, metadata });
+    return { client, vault, changes: () => changes };
+  }
+
+  function recording(answer: (path: string) => Response) {
+    const calls: { method: string; path: string; body: unknown; auth: string | null }[] = [];
+    const fetch: HttpClient = async (url, init) => {
+      const { pathname } = new URL(url);
+      const body = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+      calls.push({
+        method: init.method ?? "GET",
+        path: pathname,
+        body,
+        auth: new Headers(init.headers).get("authorization"),
+      });
+      return answer(pathname);
+    };
+    return { fetch, calls };
+  }
+
+  it("reads the directory and saves the Account's latest Server name, Display name, and role", async () => {
+    const { fetch, calls } = recording(() => jsonResponse(people("Workshop")));
+    const { client, vault, changes } = await signedIn(fetch);
+
+    expect(await client.accounts.serverDirectory(origin, "ada")).toEqual(directory("Workshop"));
+    expect(calls).toEqual([{ method: "GET", path: "/people", body: undefined, auth: "Bearer tok-ada" }]);
+    expect(await vault.list()).toEqual([
+      { serverAddress: origin, serverName: "Workshop", username: "ada", displayName: "Ada L.", role: "admin" },
+    ]);
+    expect(changes()).toBe(1);
+
+    await client.accounts.serverDirectory(origin, "ada");
+    expect(changes()).toBe(1);
+  });
+
+  it("answers a deleted Account with its undo deadline and leaves its metadata alone (A10)", async () => {
+    const { fetch } = recording(() => jsonResponse({ state: "deleted", until }));
+    const { client, changes } = await signedIn(fetch);
+    expect(await client.accounts.serverDirectory(origin, "ada")).toEqual({
+      kind: "deleted",
+      heldUntil: Date.parse(until),
+    });
+    expect(changes()).toBe(0);
+  });
+
+  it("refuses answers it cannot read, such as an unparseable date", async () => {
+    const badDate = { ...people("Studio"), deleted: [{ username: "kim", displayName: "Kim", until: "soon" }] };
+    const { fetch } = recording(() => jsonResponse(badDate));
+    const { client } = await signedIn(fetch);
+    await expect(client.accounts.serverDirectory(origin, "ada")).rejects.toThrow(/doesn't understand/i);
+  });
+
+  it("renames the Server, refusing a blank name before and after asking (A1, S8)", async () => {
+    let answer = jsonResponse(people("Atelier"));
+    const { fetch, calls } = recording(() => answer);
+    const { client, vault } = await signedIn(fetch);
+
+    expect(await client.accounts.renameServer(origin, "ada", "Atelier")).toEqual(directory("Atelier"));
+    expect(calls).toEqual([
+      { method: "POST", path: "/server/name", body: { name: "Atelier" }, auth: "Bearer tok-ada" },
+    ]);
+    expect((await vault.list())[0]?.serverName).toBe("Atelier");
+
+    await expect(client.accounts.renameServer(origin, "ada", "   ")).rejects.toThrow("The server name can't be blank.");
+    expect(calls).toHaveLength(1);
+    answer = jsonResponse({ error: "bad-request", message: "no" }, 400);
+    await expect(client.accounts.renameServer(origin, "ada", " ")).rejects.toThrow(/can't be blank/);
+  });
+
+  it.each(["make-admin", "remove-admin", "disable", "enable", "delete", "restore"] as const)(
+    "sends %s for another User and answers with the directory (A1)",
+    async (change) => {
+      const { fetch, calls } = recording(() => jsonResponse(people("Studio")));
+      const { client } = await signedIn(fetch);
+      expect(await client.accounts.changeUser(origin, "ada", "sam", change)).toEqual(directory("Studio"));
+      expect(calls).toEqual([
+        { method: "POST", path: `/users/sam/${change}`, body: undefined, auth: "Bearer tok-ada" },
+      ]);
+    },
+  );
+
+  it("explains each refusal of an Admin change (A1, A3, A11)", async () => {
+    let refusal = "own-user";
+    const { fetch, calls } = recording(() => jsonResponse({ error: refusal, message: "no" }, 403));
+    const { client } = await signedIn(fetch);
+    const change = (change: "disable" | "restore") => client.accounts.changeUser(origin, "ada", "sam", change);
+
+    await expect(change("disable")).rejects.toThrow("Ask another admin to change your own account.");
+    refusal = "not-admin";
+    await expect(change("disable")).rejects.toThrow("You're no longer an admin on notes.example.com.");
+    await expect(client.accounts.renameServer(origin, "ada", "Mine")).rejects.toThrow(/no longer an admin/);
+    refusal = "unknown-user";
+    await expect(change("disable")).rejects.toThrow("notes.example.com no longer has @sam.");
+    await expect(change("restore")).rejects.toThrow("The 7 days to undo deleting @sam have passed.");
+    refusal = "disabled";
+    await expect(change("disable")).rejects.toThrow(/disabled this account/);
+    refusal = "deleted";
+    await expect(client.accounts.serverDirectory(origin, "ada")).rejects.toThrow(/removed this account/);
+    refusal = "logged-out";
+    await expect(change("disable")).rejects.toThrow(/logged this device out/);
+
+    const sent = calls.length;
+    await expect(client.accounts.changeUser(origin, "ada", "Not A User", "disable")).rejects.toThrow(/no longer has/);
+    expect(calls).toHaveLength(sent);
+  });
+
+  it("learns the acting Account lost its Admin role from any directory answer", async () => {
+    const { fetch } = recording(() => jsonResponse(people("Studio", "user")));
+    const { client, vault } = await signedIn(fetch);
+    await client.accounts.serverDirectory(origin, "ada");
+    expect((await vault.list())[0]?.role).toBe("user");
+  });
+
+  it("updates a co-signed-in Account's role in the vault when another local Admin changes it", async () => {
+    const { fetch } = recording(() => jsonResponse(people("Studio")));
+    const { client, vault, changes } = await signedIn(fetch);
+    await vault.keep({
+      origin,
+      serverName: "Studio",
+      username: "sam",
+      displayName: "Sam",
+      role: "admin",
+      token: "tok-sam",
+      userId: "22222222-2222-4222-8222-222222222222",
+      keys: "AAAA",
+      salt: "BBBB",
+      wrappedKeys: "CCCC",
+    });
+
+    await client.accounts.changeUser(origin, "ada", "sam", "remove-admin");
+    expect((await vault.list()).find((account) => account.username === "sam")?.role).toBe("user");
+    expect(changes()).toBe(1);
+  });
+
+  it("drops a stale GET /people response that arrives after renameServer succeeds", async () => {
+    const secrets = memorySecrets();
+    const vault = createSessionVault(secrets);
+    await vault.keep({
+      origin,
+      serverName: "Workshop",
+      username: "ada",
+      displayName: "Ada",
+      role: "admin",
+      token: "tok-ada",
+      userId: "11111111-1111-4111-8111-111111111111",
+      keys: "AAAA",
+      salt: "BBBB",
+      wrappedKeys: "CCCC",
+    });
+    let releaseRead: (() => void) | undefined;
+    const readStarted = new Promise<void>((resolve) => {
+      const prev = resolve;
+      releaseRead = prev;
+    });
+    let markReadStarted: (() => void) | undefined;
+    const started = new Promise<void>((resolve) => {
+      markReadStarted = resolve;
+    });
+    const fetch: HttpClient = async (url) => {
+      const { pathname } = new URL(url);
+      if (pathname === "/people") {
+        markReadStarted?.();
+        await readStarted;
+        return jsonResponse(people("Workshop"));
+      }
+      if (pathname === "/server/name") return jsonResponse(people("Atelier"));
+      return jsonResponse({ error: "bad-request", message: "no" }, 400);
+    };
+
+    const client = createAuthClient({ secrets, fetch, vault });
+    const staleRead = client.accounts.serverDirectory(origin, "ada");
+    await started;
+    await client.accounts.renameServer(origin, "ada", "Atelier");
+    releaseRead?.();
+    await staleRead;
+    expect((await vault.list())[0]?.serverName).toBe("Atelier");
   });
 });

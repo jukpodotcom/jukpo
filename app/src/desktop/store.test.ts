@@ -71,6 +71,20 @@ describe("shared domain SQLite store", () => {
       expect(updatedAccount?.serverName).toBe("Updated House");
       expect(updatedAccount?.lastSyncedAt).toBe(1000);
 
+      const sam = await store.accounts.upsert(makeAccount(origin, "sam"));
+      const lin = await store.accounts.upsert(makeAccount("https://elsewhere.example", "lin"));
+      await store.accounts.updateServerName(origin, "Renamed House");
+      await store.accounts.updateSyncState(sam.id, { displayName: "Sam R.", role: "admin" });
+      expect(await store.accounts.get(alex.id)).toMatchObject({ serverName: "Renamed House", role: alex.role });
+      expect(await store.accounts.get(sam.id)).toMatchObject({
+        serverName: "Renamed House",
+        displayName: "Sam R.",
+        role: "admin",
+      });
+      expect((await store.accounts.get(lin.id))?.serverName).toBe(lin.serverName);
+      await store.accounts.remove(sam.id);
+      await store.accounts.remove(lin.id);
+
       // Space creation + name/Look update.
       const spaceId = randomUUID();
       const space = await store.spaces.create({

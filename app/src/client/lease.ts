@@ -1,8 +1,9 @@
 // The Lease lock (D7): a shared Space locks once no signed-in Account holding it has listed its Spaces for one Lease,
 // until a sync or that Account's Password, checked on this Device alone, opens it. Unlocks last until the App quits.
+import { LEASE_MS } from "../bridge";
 import type { Store } from "./store";
 
-export const LEASE_MS = 7 * 24 * 60 * 60 * 1000;
+export { LEASE_MS };
 
 export type LeaseGuard = {
   /**

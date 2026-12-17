@@ -65,6 +65,7 @@
     if (closed) return;
     if (event.key === "Escape") {
       event.preventDefault();
+      event.stopPropagation();
       close();
       returnFocus(opener);
       return;
@@ -97,7 +98,7 @@
     if (trigger !== undefined && path.includes(trigger)) return;
     if (menuEl !== undefined && !path.includes(menuEl)) close();
   }}
-  onkeydown={handleKeydown}
+  onkeydowncapture={handleKeydown}
 />
 
 <!-- Focus moving elsewhere, as when a shortcut opens search, closes the menu; a window losing focus does not. -->
@@ -143,7 +144,7 @@
 <style>
   .menu {
     position: fixed;
-    z-index: 40;
+    z-index: 60;
     min-width: 168px;
     padding: 4px;
     background: var(--bg-2);

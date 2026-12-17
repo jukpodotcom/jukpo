@@ -13,6 +13,7 @@ import {
   parseCreatedInviteAnswer,
   parseInviteAnswer,
   parseLoginAnswer,
+  parsePeopleAnswer,
   parseRecoveryAnswer,
   parseRefusal,
   parseSalt,
@@ -29,6 +30,7 @@ import {
   type LoginBody,
   type NewUserBody,
   type PasswordBody,
+  type PeopleAnswer,
   type RecoveryBody,
   type RecoveryKeyBody,
   type RefusalCode,
@@ -36,8 +38,10 @@ import {
   type Salt,
   type SessionAnswer,
   type SetupBody,
+  type ServerNameBody,
   type SetupCodeBody,
   type UnlockBody,
+  type UserChange,
   type UserKeys,
 } from "@jukpo/core";
 import {
@@ -52,6 +56,7 @@ import {
   type LoginResult,
   type Newcomer,
   type ResetResult,
+  type ServerDirectory,
   type ServerSetup,
   type ServersBridge,
   type SetupCheck,
@@ -62,6 +67,7 @@ import {
 } from "../bridge";
 import type { HttpClient, SecretStore } from "./ports";
 import { isServerOrigin } from "../server-address";
+import { createServerMetadata, type MetadataReadTicket, type ServerMetadata } from "./server-metadata";
 import { createSessionVault, type SessionVault, type WrappedKeys } from "./sessions";
 
 export type AuthClient = {
@@ -74,6 +80,8 @@ export type AuthClientDeps = {
   fetch: HttpClient;
   vault?: SessionVault;
   timeoutMs?: number;
+  /** Shared coordinator for Server name, Display name, and role across sync and admin calls. */
+  metadata?: ServerMetadata;
 };
 
 type Answer = { status: number; json: unknown };
@@ -86,7 +94,24 @@ export function createAuthClient({
   fetch,
   vault = createSessionVault(secrets),
   timeoutMs = defaultTimeoutMs,
+  metadata = createServerMetadata({ vault }),
 }: AuthClientDeps): AuthClient {
+  const originWrites = new Map<string, Promise<unknown>>();
+  function serializeOriginWrite<T>(origin: string, task: () => Promise<T>): Promise<T> {
+    const previous = originWrites.get(origin) ?? Promise.resolve();
+    const run = previous.then(task, task);
+    const done = run.then(
+      () => {
+        if (originWrites.get(origin) === done) originWrites.delete(origin);
+      },
+      () => {
+        if (originWrites.get(origin) === done) originWrites.delete(origin);
+      },
+    );
+    originWrites.set(origin, done);
+    return run;
+  }
+
   async function call(
     origin: string,
     method: "GET" | "POST",
@@ -134,6 +159,21 @@ export function createAuthClient({
     const token = await vault.tokenOf(origin, username);
     if (token === undefined) throw new Error(`${hostOf(origin)} has logged this device out. Log in again.`);
     return call(origin, method, route, body, token);
+  }
+
+  async function parseAndSyncDirectory(
+    origin: string,
+    answer: Answer,
+    ticket?: MetadataReadTicket,
+  ): Promise<ServerDirectory> {
+    const parsed = parsePeopleAnswer(answer.json);
+    if (parsed === undefined) return misunderstood(origin);
+    const directory = toDirectory(origin, parsed);
+    if (directory.kind === "deleted") return directory;
+    const snapshot = { serverName: directory.serverName, users: directory.users };
+    if (ticket !== undefined) await metadata.applyRead(ticket, snapshot);
+    else await metadata.applyWrite(origin, snapshot);
+    return directory;
   }
 
   async function saltOf(origin: string, username: string): Promise<Salt | "unknown-user" | TooManyTries> {
@@ -497,8 +537,87 @@ export function createAuthClient({
         }
         throwSignedInRefusal(origin, refused?.error);
       },
+
+      async serverDirectory(origin: string, username: string): Promise<ServerDirectory> {
+        assertOrigin(origin);
+        const ticket = metadata.beginRead(origin);
+        const answer = await asUser(origin, username, "GET", "/people");
+        if (answer.status !== 200) throwSignedInRefusal(origin, parseRefusal(answer.json)?.error);
+        return parseAndSyncDirectory(origin, answer, ticket);
+      },
+
+      renameServer(origin: string, username: string, name: string): Promise<ServerDirectory> {
+        const blank = "The server name can't be blank.";
+        if (name.trim() === "") return Promise.reject(new RangeError(blank));
+        assertOrigin(origin);
+        return serializeOriginWrite(origin, async () => {
+          const body: ServerNameBody = { name };
+          const answer = await asUser(origin, username, "POST", "/server/name", body);
+          if (answer.status === 200) return parseAndSyncDirectory(origin, answer);
+          const refused = parseRefusal(answer.json)?.error;
+          if (refused === "bad-request") throw new RangeError(blank);
+          throwAdminRefusal(origin, refused);
+        });
+      },
+
+      changeUser(
+        origin: string,
+        username: string,
+        targetUsername: string,
+        change: UserChange,
+      ): Promise<ServerDirectory> {
+        assertOrigin(origin);
+        const gone =
+          change === "restore"
+            ? `The 7 days to undo deleting @${targetUsername} have passed.`
+            : `${hostOf(origin)} no longer has @${targetUsername}.`;
+        if (!isUsername(targetUsername)) return Promise.reject(new Error(gone));
+        return serializeOriginWrite(origin, async () => {
+          const route = `/users/${encodeURIComponent(targetUsername)}/${change}`;
+          const answer = await asUser(origin, username, "POST", route);
+          if (answer.status === 200) return parseAndSyncDirectory(origin, answer);
+          const refused = parseRefusal(answer.json)?.error;
+          if (refused === "unknown-user") throw new Error(gone);
+          throwAdminRefusal(origin, refused);
+        });
+      },
     },
   };
+}
+
+function toDirectory(origin: string, answer: PeopleAnswer): ServerDirectory {
+  const time = (iso: string): number => {
+    const parsed = Date.parse(iso);
+    return Number.isNaN(parsed) ? misunderstood(origin) : parsed;
+  };
+  if (answer.state === "deleted") return { kind: "deleted", heldUntil: time(answer.until) };
+  return {
+    kind: "user",
+    serverName: answer.serverName,
+    users: answer.users.map(({ id, username, displayName, role, disabled }) => ({
+      id,
+      username,
+      displayName,
+      role,
+      disabled,
+    })),
+    deleted: answer.deleted.map(({ username, displayName, until }) => ({
+      username,
+      displayName,
+      heldUntil: time(until),
+    })),
+    invites: answer.invites.map(({ token, expiresAt, createdBy }) => ({
+      token,
+      expiresAt: time(expiresAt),
+      createdBy,
+    })),
+  };
+}
+
+function throwAdminRefusal(origin: string, code: RefusalCode | undefined): never {
+  if (code === "not-admin") throw new Error(`You're no longer an admin on ${hostOf(origin)}.`);
+  if (code === "own-user") throw new Error("Ask another admin to change your own account.");
+  throwSignedInRefusal(origin, code);
 }
 
 async function buildNewUser(person: Newcomer): Promise<{ user: NewUserBody; keys: UserKeys }> {

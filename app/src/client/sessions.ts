@@ -37,6 +37,13 @@ export type Session = {
   keys: UserKeys;
 };
 
+export type DirectoryPersonMetadata = { id: string; username: string; displayName: string; role: Role };
+
+export type ServerMetadataUpdate = {
+  serverName?: string;
+  users?: readonly DirectoryPersonMetadata[];
+};
+
 export type SessionVault = {
   list(): Promise<Account[]>;
   tokenOf(origin: string, username: string): Promise<string | undefined>;
@@ -45,6 +52,11 @@ export type SessionVault = {
   keep(entry: StoredSession): Promise<string | undefined>;
   rewrap(origin: string, username: string, wrapped: WrappedKeys): Promise<void>;
   take(origin: string, username: string): Promise<string | undefined>;
+  /**
+   * Applies `serverName` and each matching User's Display name and role across every kept Account on `origin`,
+   * returning whether any stored field changed.
+   */
+  syncServerMetadata(origin: string, update: ServerMetadataUpdate): Promise<boolean>;
 };
 
 const storedFields = [
@@ -177,6 +189,29 @@ export function createSessionVault(secrets: SecretStore): SessionVault {
         if (current === undefined) return;
         all.set(key, { ...current, ...wrapped });
         await writeAll(all);
+      });
+    },
+
+    syncServerMetadata(origin: string, update: ServerMetadataUpdate): Promise<boolean> {
+      return serialized(async () => {
+        const all = await readAll();
+        const byUserId = new Map((update.users ?? []).map((user) => [user.id, user]));
+        let changed = false;
+        for (const [key, current] of all) {
+          if (current.origin !== origin) continue;
+          const person = byUserId.get(current.userId);
+          const next: StoredSession = {
+            ...current,
+            serverName: update.serverName ?? current.serverName,
+            displayName: person?.displayName ?? current.displayName,
+            role: person?.role ?? current.role,
+          };
+          if (storedFields.every((field) => next[field] === current[field])) continue;
+          all.set(key, next);
+          changed = true;
+        }
+        if (changed) await writeAll(all);
+        return changed;
       });
     },
 

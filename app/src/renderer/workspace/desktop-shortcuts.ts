@@ -10,7 +10,8 @@ export type DesktopShortcut =
   | { readonly kind: "enter-space"; readonly index: number }
   | { readonly kind: "toggle-sidebar" }
   | { readonly kind: "new-tab" }
-  | { readonly kind: "close" };
+  | { readonly kind: "close" }
+  | { readonly kind: "settings" };
 
 const choiceInputTypes = ["checkbox", "radio", "button", "submit", "reset"];
 
@@ -19,9 +20,10 @@ export function desktopShortcut(event: KeyboardEvent): DesktopShortcut | undefin
   if (target !== null && target.closest("dialog, [role='dialog']") !== null) return undefined;
   const mod = event.metaKey || event.ctrlKey;
   const plainMod = mod && !event.altKey && !event.shiftKey;
-  // Search and split work even while writing, as Cmd/Ctrl+K and Cmd/Ctrl+\ mean nothing in a text field.
+  // Search, split, and settings work even while writing, as Cmd/Ctrl+K, \, and , mean nothing in a text field.
   if (plainMod && event.key.toLowerCase() === "k") return { kind: "search" };
   if (plainMod && event.key === "\\") return { kind: "toggle-split" };
+  if (plainMod && event.key === ",") return { kind: "settings" };
   const inText =
     target !== null &&
     (target.isContentEditable ||
