@@ -11,7 +11,7 @@ import {
   readEntry,
   writeEntry,
   writeOpenEntry,
-  writersOf,
+  membersOf,
   type AppliedEntry,
   type AppliedMembership,
   type EntryKey,
@@ -20,6 +20,7 @@ import {
   type MemberUser,
   type Membership,
   type MembershipChange,
+  type SpaceRole,
   type UnverifiedMembershipEntry,
 } from "./membership";
 import { openRecord, sealRecord, treeDocument, type RecordHeader } from "./record";
@@ -400,11 +401,11 @@ describe("openKeys", () => {
   });
 });
 
-describe("writersOf", () => {
-  const signing = (user: User) => user.keys.signing.publicKey;
-  /** The writer lookup for `chain` with its entries numbered 10, 20, 30, and so on, leaving room for records. */
-  const writers = (chain: Chain) =>
-    writersOf(chain.log.map((applied, index) => ({ ...applied, number: 10 * index + 10 })));
+describe("membersOf", () => {
+  const as = (user: User, role: SpaceRole) => ({ signing: user.keys.signing.publicKey, role });
+  /** The Member lookup for `chain` with its entries numbered 10, 20, 30, and so on, leaving room for records. */
+  const members = (chain: Chain) =>
+    membersOf(chain.log.map((applied, index) => ({ ...applied, number: 10 * index + 10 })));
   /** The Space log number of a record written right after the chain's `entries`-th entry. */
   const after = (entries: number) => 10 * entries + 5;
 
@@ -412,18 +413,18 @@ describe("writersOf", () => {
     const removed = await append(team, { type: "remove", user: kim.id });
     const back = await append(removed, grant(kim, "editor"));
     expect(await openKeys(spaceId, back.log, kim)).toEqual(keysNumbered(back, [1, 2]));
-    expect(writers(back)(kim.id, 2, after(4))).toBeUndefined();
-    expect(writers(back)(kim.id, 1, after(5))).toBeUndefined();
-    expect(writers(back)(kim.id, 2, after(5))).toEqual(signing(kim));
+    expect(members(back)(kim.id, 2, after(4))).toBeUndefined();
+    expect(members(back)(kim.id, 1, after(5))).toBeUndefined();
+    expect(members(back)(kim.id, 2, after(5))).toEqual(as(kim, "editor"));
   });
 
   it("admits a removed Editor's records numbered before the removal, and none numbered after it", async () => {
     const chain = await append(team, { type: "remove", user: sam.id });
-    expect(writers(chain)(sam.id, 1, after(3))).toEqual(signing(sam));
-    expect(writers(chain)(sam.id, 1, after(4))).toBeUndefined();
-    expect(writers(chain)(sam.id, 2, after(4))).toBeUndefined();
+    expect(members(chain)(sam.id, 1, after(3))).toEqual(as(sam, "editor"));
+    expect(members(chain)(sam.id, 1, after(4))).toBeUndefined();
+    expect(members(chain)(sam.id, 2, after(4))).toBeUndefined();
 
-    const reader = { space: spaceId, key: (number: number) => chain.keys.get(number), writer: writers(chain) };
+    const reader = { space: spaceId, key: (number: number) => chain.keys.get(number), member: members(chain) };
     const key = chain.keys.get(1);
     if (key === undefined) throw new Error("Missing key");
     const header: RecordHeader = {
@@ -437,34 +438,34 @@ describe("writersOf", () => {
     };
     const sealed = await sealRecord(header, Uint8Array.of(7), key, sam.keys.signing);
     const record = (number: number) => openRecord({ ...sealed, number, at: 1_000 }, reader);
-    expect(await record(after(3))).toEqual({ ok: true, content: Uint8Array.of(7) });
+    expect(await record(after(3))).toEqual({ ok: true, content: Uint8Array.of(7), role: "editor" });
     expect(await record(after(4))).toEqual({ ok: false, reason: "not-a-writer" });
   });
 
-  it("admits an Editor demoted to Reader only before the demotion, even under the key they still hold", async () => {
+  it("gives an Editor demoted to Reader the Reader role from the demotion on, under the same key", async () => {
     const chain = await append(team, { type: "role", user: sam.id, role: "reader" });
-    expect(writers(chain)(sam.id, 1, after(3))).toEqual(signing(sam));
-    expect(writers(chain)(sam.id, 1, after(4))).toBeUndefined();
+    expect(members(chain)(sam.id, 1, after(3))).toEqual(as(sam, "editor"));
+    expect(members(chain)(sam.id, 1, after(4))).toEqual(as(sam, "reader"));
   });
 
-  it("never admits a Reader, a key not current at the record, or a record numbered before the log", async () => {
+  it("admits a Reader as a Reader, never a non-Member, a stale key, or a record before the log", async () => {
     const chain = await append(team, { type: "rekey" });
-    expect(writers(chain)(kim.id, 1, after(3))).toBeUndefined();
-    expect(writers(chain)(bob.id, 1, after(3))).toBeUndefined();
-    expect(writers(chain)(sam.id, 1, after(4))).toBeUndefined();
-    expect(writers(chain)(sam.id, 2, after(4))).toEqual(signing(sam));
-    expect(writers(chain)(sam.id, 2, after(3))).toBeUndefined();
-    expect(writers(chain)(alex.id, 1, 5)).toBeUndefined();
+    expect(members(chain)(kim.id, 1, after(3))).toEqual(as(kim, "reader"));
+    expect(members(chain)(bob.id, 1, after(3))).toBeUndefined();
+    expect(members(chain)(sam.id, 1, after(4))).toBeUndefined();
+    expect(members(chain)(sam.id, 2, after(4))).toEqual(as(sam, "editor"));
+    expect(members(chain)(sam.id, 2, after(3))).toBeUndefined();
+    expect(members(chain)(alex.id, 1, 5)).toBeUndefined();
   });
 
-  it("admits an Owner only until they hand the Space over, and the new Owner from then on", async () => {
+  it("admits an Owner as Owner until they hand the Space over, and the new Owner from then on", async () => {
     let chain = await append(team, { type: "hand-over", to: sam.id });
     chain = await append(chain, { type: "rekey" }, sam);
-    expect(writers(chain)(alex.id, 1, after(3))).toEqual(signing(alex));
-    expect(writers(chain)(alex.id, 1, after(4))).toBeUndefined();
-    expect(writers(chain)(sam.id, 1, after(4))).toEqual(signing(sam));
-    expect(writers(chain)(sam.id, 2, after(5))).toEqual(signing(sam));
-    expect(writers(chain)(sam.id, 3, after(5))).toBeUndefined();
+    expect(members(chain)(alex.id, 1, after(3))).toEqual(as(alex, "owner"));
+    expect(members(chain)(alex.id, 1, after(4))).toBeUndefined();
+    expect(members(chain)(sam.id, 1, after(4))).toEqual(as(sam, "owner"));
+    expect(members(chain)(sam.id, 2, after(5))).toEqual(as(sam, "owner"));
+    expect(members(chain)(sam.id, 3, after(5))).toBeUndefined();
   });
 });
 
@@ -582,9 +583,9 @@ describe("open membership entry", () => {
       rekeyOwed: false,
     });
     expect(applied.signer).toEqual(userOf(alex));
-    const writers = writersOf([{ ...applied, number: 1 }]);
-    expect(writers(alex.id, 1, 2)).toEqual(alex.keys.signing.publicKey);
-    expect(writers(sam.id, 1, 2)).toBeUndefined();
+    const members = membersOf([{ ...applied, number: 1 }]);
+    expect(members(alex.id, 1, 2)).toEqual({ signing: alex.keys.signing.publicKey, role: "owner" });
+    expect(members(sam.id, 1, 2)).toBeUndefined();
 
     expect(await openKeys(spaceId, [applied], alex)).toEqual(new Map([[1, key]]));
     expect((await openKeys(spaceId, [applied], sam)).size).toBe(0);

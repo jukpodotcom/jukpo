@@ -26,7 +26,7 @@ const header: AttachmentHeader = {
 const reader: RecordReader = {
   space: header.space,
   key: (number) => (number === 1 ? key : undefined),
-  writer: (author) => (author === header.author ? alex.signing.publicKey : undefined),
+  member: (author) => (author === header.author ? { signing: alex.signing.publicKey, role: "editor" } : undefined),
 };
 
 /** Seals and opens `payload` through the public contract, so every framing rule is checked end to end. */

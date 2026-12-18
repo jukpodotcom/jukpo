@@ -508,9 +508,9 @@ describe("gapless record log, verification, roles, and pagination (N1 to N16)", 
     const opened = await openRecord(firstItem.record, {
       space,
       key: (n) => keys.get(n),
-      writer: (author) => (author === alex.id ? alex.keys.signing.publicKey : undefined),
+      member: (author) => (author === alex.id ? { signing: alex.keys.signing.publicKey, role: "owner" } : undefined),
     });
-    expect(opened).toEqual({ ok: true, content: new Uint8Array([10, 20, 30]) });
+    expect(opened).toEqual({ ok: true, content: new Uint8Array([10, 20, 30]), role: "owner" });
 
     // Invalid `after` query parameters are refused.
     expect((await server.request(`/spaces/${space}/records`, { token: alex.token })).status).toBe(400);

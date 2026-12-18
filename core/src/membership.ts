@@ -26,6 +26,12 @@ import {
 
 export type MemberRole = "editor" | "reader";
 
+/** A User's role in a Space: its one Owner, or a Member's role. */
+export type SpaceRole = "owner" | MemberRole;
+
+/** A record author's signing key and the role they held where the record sits in the Space log. */
+export type VerifiedAuthor = { signing: SigningPublicKey; role: SpaceRole };
+
 /** A User named in a membership entry with verified public signing and encryption keys. */
 export type MemberUser = {
   id: string;
@@ -229,19 +235,19 @@ export async function openKeys(
 export type NumberedAppliedEntry = AppliedEntry & { number: number };
 
 /**
- * Looks up, in a verified log ordered by number, the signing key that verifies `author`'s record numbered `number`
- * under Space key `key`, so nobody removed, demoted, or handed over from writes past that entry, even under a key they
- * still hold. The log must hold every entry numbered below the record, or a missing one goes unjudged.
+ * Looks up, in a verified log ordered by number, `author`'s signing key and role for their record numbered `number`
+ * under Space key `key`, so nobody removed, demoted, or handed over keeps their old rights past that entry, even
+ * under a key they still hold. The log must hold every entry numbered below the record, or a missing one goes unjudged.
  */
-export function writersOf(
+export function membersOf(
   log: readonly NumberedAppliedEntry[],
-): (author: string, key: number, number: number) => SigningPublicKey | undefined {
+): (author: string, key: number, number: number) => VerifiedAuthor | undefined {
   return (author, key, number) => {
     const membership = log.findLast((entry) => entry.number < number)?.membership;
     if (membership?.key !== key) return undefined;
-    if (membership.owner.id === author) return membership.owner.signing;
+    if (membership.owner.id === author) return { signing: membership.owner.signing, role: "owner" };
     const member = membership.members.find((candidate) => candidate.id === author);
-    return member?.role === "editor" ? member.signing : undefined;
+    return member && { signing: member.signing, role: member.role };
   };
 }
 
