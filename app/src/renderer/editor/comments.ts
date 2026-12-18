@@ -34,12 +34,11 @@ export type Located = Span & Pick<ResolvedSpan, "via">;
 /** What the editor needs of a thread to draw its span. */
 export type AnchoredThread = { readonly id: string; readonly anchor: CommentAnchor; readonly status: CommentStatus };
 
-/** The threads to draw, the one being looked at, and the span/anchor a new comment is being written on, if any. */
+/** The threads to draw, the one being looked at, and the anchor of a new comment being written, if any. */
 export type ShownComments = {
   readonly threads: readonly AnchoredThread[];
   readonly activeThreadId: string | undefined;
-  readonly draftRange: Span | undefined;
-  readonly draftAnchor?: CommentAnchor;
+  readonly draft: CommentAnchor | undefined;
 };
 
 /** Characters of context kept either side of a quote, well inside what the anchor codec allows. */
@@ -130,16 +129,56 @@ function sharedSpan(state: EditorState, anchor: CommentAnchor): SharedAnchor {
   const fromDeleted = isItemDeleted(sync.doc, fromRel);
   const toDeleted = isItemDeleted(sync.doc, toRel);
   if (from === undefined || to === undefined) {
-    const live = from !== undefined && !fromDeleted ? from : to !== undefined && !toDeleted ? to : undefined;
-    const $live = live === undefined ? undefined : state.doc.resolve(live);
-    if ($live === undefined || !$live.parent.isTextblock) return { kind: "deleted-block" };
-    const survivor = live === from ? { from: $live.pos, to: $live.end() } : { from: $live.start(), to: $live.pos };
-    return { kind: "deleted-block", survivor: holdsText(state.doc, survivor) ? survivor : undefined };
+    const survivor =
+      from !== undefined && !fromDeleted
+        ? survivingFrom(state.doc, from, anchor.quote)
+        : to !== undefined && !toDeleted
+          ? survivingTo(state.doc, to, anchor.quote)
+          : undefined;
+    return { kind: "deleted-block", survivor: survivor && holdsText(state.doc, survivor) ? survivor : undefined };
   }
   if (from < to && !fromDeleted && !toDeleted) {
     return holdsText(state.doc, { from, to }) ? { kind: "found", span: { from, to } } : { kind: "deleted" };
   }
   return recoverEditedSpan(state.doc, from, to, fromDeleted, toDeleted, anchor);
+}
+
+// From a live start, the rest of its block and then each following block still holding a middle line of the quote;
+// the block that held the erased end is not among them.
+function survivingFrom(doc: Node, from: number, quote: string): Span | undefined {
+  const $from = doc.resolve(from);
+  if (!$from.parent.isTextblock) return undefined;
+  let to = $from.end();
+  const middle = quote.split("\n").slice(1, -1);
+  for (const wanted of middle) {
+    const next = nextTextblockAfter(doc, to + 1);
+    if (next === undefined || next.node.textBetween(0, next.node.content.size, "\n") !== wanted) break;
+    to = next.start + next.node.content.size;
+  }
+  return { from, to };
+}
+
+// The mirror of `survivingFrom` for a live end, walking back through the blocks before it.
+function survivingTo(doc: Node, to: number, quote: string): Span | undefined {
+  const $to = doc.resolve(to);
+  if (!$to.parent.isTextblock) return undefined;
+  let from = $to.start();
+  const middle = quote.split("\n").slice(1, -1).reverse();
+  for (const wanted of middle) {
+    const previous = previousTextblockBefore(doc, from - 1);
+    if (previous === undefined || previous.node.textBetween(0, previous.node.content.size, "\n") !== wanted) break;
+    from = previous.start;
+  }
+  return { from, to };
+}
+
+function previousTextblockBefore(doc: Node, beforePos: number): { node: Node; start: number } | undefined {
+  let found: { node: Node; start: number } | undefined;
+  doc.nodesBetween(0, Math.max(0, beforePos), (node, pos) => {
+    if (node.isTextblock && pos + node.nodeSize <= beforePos) found = { node, start: pos + 1 };
+    return !node.isTextblock;
+  });
+  return found;
 }
 
 // A Yjs item deleted and garbage-collected on another Device still leaves its (client, clock) in the store's state
@@ -179,6 +218,8 @@ function recoverEditedSpan(
 ): SharedAnchor {
   if (rawFrom >= rawTo && isEmptyTrailingParagraph(doc, rawFrom)) return { kind: "deleted-block" };
   if (rawFrom >= rawTo) {
+    const restored = fromDeleted && toDeleted ? restoredAround(doc, rawFrom, anchor) : undefined;
+    if (restored !== undefined) return { kind: "found", span: restored };
     const split = recoverSplitAfter(doc, rawFrom, anchor);
     if (split !== undefined) return { kind: "found", span: split };
   }
@@ -188,6 +229,32 @@ function recoverEditedSpan(
   }
   const replaced = recoverInBlock(doc, rawFrom, rawTo, fromDeleted, toDeleted, anchor);
   return replaced !== undefined && holdsText(doc, replaced) ? { kind: "found", span: replaced } : { kind: "deleted" };
+}
+
+// Undo puts erased words back as new Yjs items, and a Device that did not undo sees the old endpoints collapse on
+// either side of them, so the exact quote with its same-line context is looked for on both sides.
+function restoredAround(doc: Node, pos: number, { prefix, quote, suffix }: CommentAnchor): Span | undefined {
+  if (quote.includes("\n") || pos < 0 || pos > doc.content.size) return undefined;
+  const $pos = doc.resolve(pos);
+  if (!$pos.parent.isTextblock) return undefined;
+  const block = $pos.parent;
+  const blockStart = $pos.start();
+  const text = block.textBetween(0, block.content.size, "\n");
+  const offset = doc.textBetween(blockStart, pos, "\n").length;
+  const before = lineBefore(prefix);
+  const after = lineAfter(suffix);
+  for (const start of [offset - quote.length, offset]) {
+    if (start < 0 || text.slice(start, start + quote.length) !== quote) continue;
+    const head = text.slice(0, start);
+    const tail = text.slice(start + quote.length);
+    if (!(prefix.includes("\n") || prefix.length < contextLength ? head === before : head.endsWith(before))) continue;
+    if (!(suffix.includes("\n") || suffix.length < contextLength ? tail === after : tail.startsWith(after))) continue;
+    return {
+      from: posAtBlockTextOffset(block, blockStart, start),
+      to: posAtBlockTextOffset(block, blockStart, start + quote.length),
+    };
+  }
+  return undefined;
 }
 
 function isEmptyTrailingParagraph(doc: Node, pos: number): boolean {
@@ -322,7 +389,8 @@ function recoverInBlock(
     const tail = blockText.slice(endOffset);
     const wantedSuffix = lineAfter(anchor.suffix);
     if (wantedSuffix === "") {
-      if (tail.trim().length > 0) endOffset = blockText.length;
+      // Nothing followed the span, so only the rest of a retyped word joins it, never words added after it.
+      endOffset += /^[\p{L}\p{N}]+/u.exec(tail)?.[0].length ?? 0;
     } else {
       const needle = wantedSuffix.slice(0, Math.min(wantedSuffix.length, strictContextLength));
       const at = tail.indexOf(needle);
@@ -478,18 +546,17 @@ const lastChars = (text: string, max: number): string =>
     .replace(/^[\uDC00-\uDFFF]/, "")
     .toWellFormed();
 
-type Anchoring = ShownComments & {
+// What is shown plus the span the draft has followed since it was first drawn.
+type Drawable = ShownComments & { readonly draftSpan: Span | undefined };
+
+type Anchoring = Drawable & {
   readonly resolved: ReadonlyMap<string, ResolvedSpan>;
   readonly drawn: DecorationSet;
 };
 
 const key = new PluginKey<Anchoring>("commentAnchors");
 
-function anchor(
-  state: EditorState,
-  shown: ShownComments,
-  locate: (thread: AnchoredThread) => Located | null,
-): Anchoring {
+function anchor(state: EditorState, shown: Drawable, locate: (thread: AnchoredThread) => Located | null): Anchoring {
   const resolved = new Map<string, ResolvedSpan>();
   for (const thread of shown.threads) {
     const span = locate(thread);
@@ -508,31 +575,16 @@ function anchor(
     const attrs = { nodeName: "span", class: classes.join(" "), "data-comment-thread": span.threadId };
     decorations.push(Decoration.inline(span.from, span.to, attrs));
   }
-  const draft = shown.draftRange;
-  if (draft !== undefined && draft.from < draft.to && draft.to <= state.doc.content.size) {
-    decorations.push(Decoration.inline(draft.from, draft.to, { nodeName: "span", class: "comment-draft" }));
+  const { threads, activeThreadId, draft, draftSpan } = shown;
+  if (draftSpan !== undefined && draftSpan.from < draftSpan.to && draftSpan.to <= state.doc.content.size) {
+    decorations.push(Decoration.inline(draftSpan.from, draftSpan.to, { nodeName: "span", class: "comment-draft" }));
   }
-  const { threads, activeThreadId, draftRange, draftAnchor } = shown;
-  return {
-    threads,
-    activeThreadId,
-    draftRange,
-    draftAnchor,
-    resolved,
-    drawn: DecorationSet.create(state.doc, decorations),
-  };
+  return { threads, activeThreadId, draft, draftSpan, resolved, drawn: DecorationSet.create(state.doc, decorations) };
 }
 
-function resolveDraft(
-  state: EditorState,
-  draftAnchor: CommentAnchor | undefined,
-  fallback: Span | undefined,
-): Span | undefined {
-  if (draftAnchor !== undefined) {
-    const located = resolveCommentAnchor(state, draftAnchor);
-    return located === null ? undefined : { from: located.from, to: located.to };
-  }
-  return fallback !== undefined && holdsText(state.doc, fallback) ? fallback : undefined;
+function locateDraft(state: EditorState, draft: CommentAnchor | undefined): Span | undefined {
+  const located = draft === undefined ? null : resolveCommentAnchor(state, draft);
+  return located === null ? undefined : { from: located.from, to: located.to };
 }
 
 const sameSpan = (a: Span | undefined, b: Span | undefined): boolean =>
@@ -544,14 +596,12 @@ const sameSpan = (a: Span | undefined, b: Span | undefined): boolean =>
 function follow(transaction: Transaction, anchoring: Anchoring, state: EditorState): Anchoring {
   const sync: unknown = transaction.getMeta(ySyncPluginKey);
   if (typeof sync === "object" && sync !== null && Reflect.get(sync, "isChangeOrigin") === true) {
-    const nextDraft = resolveDraft(state, anchoring.draftAnchor, anchoring.draftRange);
-    return anchor(state, { ...anchoring, draftRange: nextDraft }, (thread) =>
-      resolveCommentAnchor(state, thread.anchor),
-    );
+    const draftSpan = locateDraft(state, anchoring.draft);
+    return anchor(state, { ...anchoring, draftSpan }, (thread) => resolveCommentAnchor(state, thread.anchor));
   }
-  const mappedDraft = anchoring.draftRange === undefined ? undefined : mapped(transaction, anchoring.draftRange);
-  const nextDraft = mappedDraft !== undefined && holdsText(state.doc, mappedDraft) ? mappedDraft : undefined;
-  return anchor(state, { ...anchoring, draftRange: nextDraft }, (thread) => {
+  const mappedDraft = anchoring.draftSpan === undefined ? undefined : mapped(transaction, anchoring.draftSpan);
+  const draftSpan = mappedDraft !== undefined && holdsText(state.doc, mappedDraft) ? mappedDraft : undefined;
+  return anchor(state, { ...anchoring, draftSpan }, (thread) => {
     const was = anchoring.resolved.get(thread.id);
     if (was === undefined) return null;
     const span = { ...mapped(transaction, was), via: was.via };
@@ -582,7 +632,7 @@ export const CommentAnchors = Extension.create<{ onopen: (threadId: string) => v
   addOptions: () => ({ onopen: () => {} }),
   addProseMirrorPlugins() {
     const { options } = this;
-    const nothing: ShownComments = { threads: [], activeThreadId: undefined, draftRange: undefined };
+    const nothing: Drawable = { threads: [], activeThreadId: undefined, draft: undefined, draftSpan: undefined };
     return [
       new Plugin<Anchoring>({
         key,
@@ -590,14 +640,14 @@ export const CommentAnchors = Extension.create<{ onopen: (threadId: string) => v
           init: (_, state) => anchor(state, nothing, () => null),
           apply: (transaction, anchoring, _, state) => {
             const asked: ShownComments | "reconcile" | undefined = transaction.getMeta(key);
+            const locate = (thread: AnchoredThread) => resolveCommentAnchor(state, thread.anchor);
             if (asked === "reconcile") {
-              const draftRange = resolveDraft(state, anchoring.draftAnchor, anchoring.draftRange);
-              return anchor(state, { ...anchoring, draftRange }, (thread) =>
-                resolveCommentAnchor(state, thread.anchor),
-              );
+              return anchor(state, { ...anchoring, draftSpan: locateDraft(state, anchoring.draft) }, locate);
             }
             if (asked !== undefined) {
-              return anchor(state, asked, (thread) => resolveCommentAnchor(state, thread.anchor));
+              // The same draft keeps the span it has followed through edits; a new one starts at its anchor.
+              const draftSpan = asked.draft === anchoring.draft ? anchoring.draftSpan : locateDraft(state, asked.draft);
+              return anchor(state, { ...asked, draftSpan }, locate);
             }
             return transaction.docChanged ? follow(transaction, anchoring, state) : anchoring;
           },
@@ -608,11 +658,7 @@ export const CommentAnchors = Extension.create<{ onopen: (threadId: string) => v
             update(view, prevState) {
               if (view.state.doc.eq(prevState.doc)) return;
               const current = key.getState(view.state);
-              if (
-                current === undefined ||
-                (current.threads.length === 0 && current.draftAnchor === undefined) ||
-                scheduled
-              ) {
+              if (current === undefined || (current.threads.length === 0 && current.draft === undefined) || scheduled) {
                 return;
               }
               scheduled = true;
@@ -620,12 +666,12 @@ export const CommentAnchors = Extension.create<{ onopen: (threadId: string) => v
                 scheduled = false;
                 if (view.isDestroyed) return;
                 const latest = key.getState(view.state);
-                if (latest === undefined || (latest.threads.length === 0 && latest.draftAnchor === undefined)) return;
-                const freshDraft = resolveDraft(view.state, latest.draftAnchor, latest.draftRange);
-                const fresh = anchor(view.state, { ...latest, draftRange: freshDraft }, (thread) =>
+                if (latest === undefined || (latest.threads.length === 0 && latest.draft === undefined)) return;
+                const draftSpan = locateDraft(view.state, latest.draft);
+                const fresh = anchor(view.state, { ...latest, draftSpan }, (thread) =>
                   resolveCommentAnchor(view.state, thread.anchor),
                 );
-                if (!sameResolved(latest.resolved, fresh.resolved) || !sameSpan(latest.draftRange, freshDraft)) {
+                if (!sameResolved(latest.resolved, fresh.resolved) || !sameSpan(latest.draftSpan, draftSpan)) {
                   view.dispatch(view.state.tr.setMeta(key, "reconcile"));
                 }
               });
@@ -665,7 +711,7 @@ export function resolvedCommentsIn(state: EditorState): ReadonlyMap<string, Reso
 
 /** The span a new comment is being written on, following edits made since. */
 export function commentDraftIn(state: EditorState): Span | undefined {
-  return key.getState(state)?.draftRange;
+  return key.getState(state)?.draftSpan;
 }
 
 function hitThreadsAt(target: Element, root: Element): ReadonlySet<string> {

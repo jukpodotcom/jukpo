@@ -7,7 +7,6 @@
   import { onMount, tick, untrack } from "svelte";
   import { layoutMarginComments, type MarginItem } from "../comment-layout";
   import { formatEdited } from "../format";
-  import type { CommentStatus } from "../../bridge";
   import type { CommentFocus, PageComments } from "../page-comments.svelte";
   import CommentThread from "./CommentThread.svelte";
   import Icon from "./Icon.svelte";
@@ -105,12 +104,21 @@
 
   const nothingFocused = (): boolean => document.activeElement === null || document.activeElement === document.body;
 
-  // Resolving or reopening moves the card to the other tab, taking focus with it, so focus lands on the current tab.
-  async function changeStatus(status: CommentStatus, threadId: string): Promise<void> {
-    await comments.setStatus(threadId, status);
-    await tick();
-    if (nothingFocused()) panelHead?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
-  }
+  // A card can leave the list with focus inside it (resolved, reopened, or gone on another Device), so focus that would
+  // otherwise drop to the page lands on the current tab instead.
+  let listHadFocus = false;
+  $effect.pre(() => {
+    void shown;
+    void activeId;
+    listHadFocus = list?.contains(document.activeElement) ?? false;
+  });
+  $effect(() => {
+    void shown;
+    void activeId;
+    if (!listHadFocus || !nothingFocused()) return;
+    listHadFocus = false;
+    panelHead?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+  });
 
   // Switching between drawer and margin remounts the panel, so once the other layout's panel is gone and the margin has
   // placed (and so shown) the expanded card, that card takes back the focus it lost.
@@ -289,7 +297,7 @@
             sending={comments.isReplying(thread.id)}
             ondraft={(body) => comments.setDraft(thread.id, body)}
             onreply={(body) => comments.reply(thread.id, body)}
-            onstatus={(status) => void changeStatus(status, thread.id)}
+            onstatus={(status) => void comments.setStatus(thread.id, status)}
             onclose={() => closeCard(thread.id)}
           />
         {:else}

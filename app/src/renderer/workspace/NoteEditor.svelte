@@ -18,7 +18,6 @@
     captureCommentAnchor,
     commentableSelection,
     CommentAnchors,
-    commentDraftIn,
     resolvedCommentsIn,
     showCommentAnchors,
     type ResolvedSpan,
@@ -470,7 +469,7 @@
     const span = commentableSelection(current);
     const anchor = span === undefined ? undefined : captureCommentAnchor(current.state, span.from, span.to);
     if (span === undefined || anchor === undefined) return false;
-    return comments.startComposing(span.from, span.to, anchor);
+    return comments.startComposing(anchor);
   }
 
   $effect(() => {
@@ -482,8 +481,6 @@
     untrack(() => void comments?.reload());
   });
 
-  // The comment being written, as first drawn; its span then follows edits, so a reload must not put it back.
-  let drafting: CommentFocus | undefined;
   // The thread last picked in the panel, whose words were brought into view.
   let revealed: CommentFocus | undefined;
 
@@ -492,12 +489,9 @@
     if (view === undefined || comments === undefined) return;
     const { threads, focus } = comments;
     untrack(() => {
-      const draftRange =
-        focus.kind !== "composing" ? undefined : focus === drafting ? commentDraftIn(view.state) : focus;
-      const draftAnchor = focus.kind === "composing" ? focus.anchor : undefined;
-      drafting = focus.kind === "composing" ? focus : undefined;
+      const draft = focus.kind === "composing" ? focus.anchor : undefined;
       const activeThreadId = focus.kind === "thread" ? focus.threadId : undefined;
-      showCommentAnchors(view, { threads, activeThreadId, draftRange, draftAnchor });
+      showCommentAnchors(view, { threads, activeThreadId, draft });
       if (focus.kind !== "thread" || focus.via !== "panel" || focus === revealed) return;
       revealed = focus;
       const span = view.dom.querySelector(`[data-comment-thread="${CSS.escape(focus.threadId)}"]`);

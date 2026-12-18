@@ -8,7 +8,7 @@ import type { CommentAnchor, CommentStatus, CommentsBridge, CommentThreadSummary
 /** What the Page's comments are focused on: nothing, a new comment on a span, or one thread. */
 export type CommentFocus =
   | { readonly kind: "idle" }
-  | { readonly kind: "composing"; readonly from: number; readonly to: number; readonly anchor: CommentAnchor }
+  | { readonly kind: "composing"; readonly anchor: CommentAnchor }
   | { readonly kind: "thread"; readonly threadId: string; readonly via: "highlight" | "panel" };
 
 export type CommentsTab = "open" | "resolved";
@@ -33,7 +33,7 @@ export type PageComments = {
   /** Withdrawing the right to comment ends a comment being written. */
   setCanComment(canComment: boolean): void;
   /** Starts composing on `anchor`, unless a non-empty draft is already open; returns whether it started. */
-  startComposing(from: number, to: number, anchor: CommentAnchor): boolean;
+  startComposing(anchor: CommentAnchor): boolean;
   setComposeDraft(body: string): void;
   openThread(threadId: string, via: "highlight" | "panel"): void;
   closeFocus(): void;
@@ -49,7 +49,6 @@ export type PageComments = {
   draftOf(threadId: string): string;
   /** Ignored while a reply to `threadId` is being sent, so the reply that lands is the draft it clears. */
   setDraft(threadId: string, body: string): void;
-  /** Resolves once the threads have loaded again, so the thread shows its new status. */
   setStatus(threadId: string, status: CommentStatus): Promise<void>;
 };
 
@@ -195,9 +194,9 @@ export function createPageComments(
       if (!canComment && focus.kind === "composing") focusOn(idle);
       else changed();
     },
-    startComposing(from, to, anchor) {
+    startComposing(anchor) {
       if (!canComment || hasComposeDraft() || creating) return false;
-      focusOn({ kind: "composing", from, to, anchor });
+      focusOn({ kind: "composing", anchor });
       return true;
     },
     setComposeDraft(body) {
@@ -290,7 +289,7 @@ export function createPageComments(
         fail(error);
       } finally {
         changed();
-        await reload();
+        void reload();
       }
     },
   };

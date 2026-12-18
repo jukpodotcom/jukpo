@@ -2,7 +2,7 @@
 import { encodeBase64 } from "@jukpo/core";
 import { maxAnchorQuoteLength, type CommentAnchor, type CommentStatus } from "@jukpo/core/comments";
 import type { Editor, JSONContent } from "@tiptap/core";
-import { ySyncPluginKey } from "@tiptap/y-tiptap";
+import { ySyncPluginKey, yUndoPluginKey } from "@tiptap/y-tiptap";
 import { describe, expect, it, vi } from "vitest";
 import {
   captureCommentAnchor,
@@ -43,7 +43,7 @@ const thread = (id: string, anchor: CommentAnchor, status: CommentStatus = "open
 });
 
 function show(editor: Editor, threads: readonly AnchoredThread[], activeThreadId?: string): void {
-  showCommentAnchors(editor.view, { threads, activeThreadId, draftRange: undefined });
+  showCommentAnchors(editor.view, { threads, activeThreadId, draft: undefined });
 }
 
 const highlights = (editor: Editor) =>
@@ -180,7 +180,7 @@ describe("a comment anchor", () => {
     expect(spanText(only.mine, onlyAnchor)).toBe("hello");
     expect(spanText(only.theirs, onlyAnchor)).toBe("hello");
 
-    // Multi-paragraph: heading conversion survives replacing the commented word, editing a neighbor, or duplicating.
+    // Multi-paragraph: the converted heading is found again by its words and unchanged context.
     const { mine, theirs } = sharedNoteEditors([line("say hello now"), line("keep this paragraph")]);
     const anchor = anchorOn(mine, "hello");
     show(mine, [thread("a", anchor)]);
@@ -264,13 +264,25 @@ describe("a comment anchor", () => {
     const { mine, theirs } = sharedNoteEditors([line("keep these words hereafter")]);
     const anchor = anchorOn(mine, "these words");
     const to = after(mine, "these words");
+    // Keep the Page's setup out of the step that Undo takes back.
+    yUndoPluginKey.getState(mine.state)?.undoManager.stopCapturing();
     mine.view.dispatch(mine.state.tr.delete(to - "these words".length, to));
     expect(spanText(mine, anchor)).toBeNull();
     expect(spanText(theirs, anchor)).toBeNull();
-    // Simulate a synced Undo re-insertion (fresh Yjs items, no local redone pointer on `theirs`).
-    mine.view.dispatch(mine.state.tr.insertText("these words", to - "these words".length));
+    mine.commands.undo();
+    expect(theirs.getText()).toBe("keep these words hereafter");
     expect(spanText(mine, anchor)).toBe("these words");
     expect(spanText(theirs, anchor)).toBe("these words");
+  });
+
+  it("never lets a span absorb words added after it when its last letter is deleted", () => {
+    const { mine, theirs } = sharedNoteEditors([line("hello world")]);
+    const anchor = anchorOn(mine, "world");
+    const to = after(mine, "world");
+    mine.commands.insertContentAt(to, " and more");
+    mine.view.dispatch(mine.state.tr.delete(to - 1, to));
+    expect(spanText(mine, anchor)).toBe("worl");
+    expect(spanText(theirs, anchor)).toBe("worl");
   });
 
   it("stays detached when erased, even if identical or shared-context blocks exist elsewhere", async () => {
@@ -352,15 +364,21 @@ describe("a comment anchor", () => {
     expect(spanText(lastTwin.theirs, lastAnchor)).toBeNull();
   });
 
-  it("keeps the surviving half of a span across blocks when the block holding its other end is deleted", async () => {
+  it("keeps the surviving part of a span across blocks when the block holding one end is deleted", async () => {
     for (const [deleted, kept] of [
-      [1, "beta"],
-      [0, "gamma"],
+      [2, "beta\nmiddle"],
+      [0, "middle\ngamma"],
     ] as const) {
-      const { mine, theirs } = sharedNoteEditors([line("alpha beta"), line("gamma delta"), line("end")]);
+      const { mine, theirs } = sharedNoteEditors([
+        line("alpha beta"),
+        line("middle"),
+        line("gamma delta"),
+        line("end"),
+      ]);
       const across = captureCommentAnchor(mine.state, after(mine, "alpha "), after(mine, "gamma"));
       if (across === undefined) throw new Error("No anchor across blocks.");
-      const start = deleted === 1 ? mine.state.doc.child(0).nodeSize : 0;
+      let start = 0;
+      for (let index = 0; index < deleted; index++) start += mine.state.doc.child(index).nodeSize;
       mine.view.dispatch(mine.state.tr.delete(start, start + mine.state.doc.child(deleted).nodeSize));
       await Promise.resolve();
       expect(spanText(mine, across)).toBe(kept);
@@ -474,15 +492,14 @@ describe("drawn comment spans", () => {
     const { mine, theirs } = sharedNoteEditors([line(`${"lead ".repeat(20)}draft on this`), line("second line")]);
     const to = after(mine, "this");
     const draftAnchor = anchorOn(mine, "this");
-    showCommentAnchors(mine.view, {
-      threads: [],
-      activeThreadId: undefined,
-      draftRange: { from: to - 4, to },
-      draftAnchor,
-    });
+    showCommentAnchors(mine.view, { threads: [], activeThreadId: undefined, draft: draftAnchor });
+    expect(commentDraftIn(mine.state)).toEqual({ from: to - 4, to });
     mine.commands.insertContentAt(1, "A ");
     expect(commentDraftIn(mine.state)).toEqual({ from: to - 2, to: to + 2 });
     expect(mine.view.dom.querySelector(".comment-draft")?.textContent).toBe("this");
+    // Showing the same draft again, as a reload of the threads does, keeps the span it has followed.
+    showCommentAnchors(mine.view, { threads: [], activeThreadId: undefined, draft: draftAnchor });
+    expect(commentDraftIn(mine.state)).toEqual({ from: to - 2, to: to + 2 });
 
     // Remote block replacement (paragraph -> heading) keeps the draft span anchored instead of inverting it.
     theirs.chain().setTextSelection(after(theirs, "this")).setHeading({ level: 2 }).run();
@@ -516,7 +533,7 @@ describe("drawn comment spans", () => {
     const anchor = anchorOn(mine, "body");
     show(mine, [thread("a", anchor)], "a");
     show(theirs, [thread("a", anchor, "resolved")], "a");
-    showCommentAnchors(mine.view, { threads: [], activeThreadId: undefined, draftRange: { from: 1, to: 5 } });
+    showCommentAnchors(mine.view, { threads: [], activeThreadId: undefined, draft: anchor });
     resolveCommentAnchor(theirs.state, anchor);
     commentThreadAt(mine.state, 3);
 

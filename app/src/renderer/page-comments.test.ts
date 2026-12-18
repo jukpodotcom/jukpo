@@ -57,8 +57,8 @@ describe("createPageComments", () => {
     const api = bridge();
     const { comments } = controller(api);
     comments.setTab("resolved");
-    comments.startComposing(3, 8, anchor);
-    expect(comments.focus).toEqual({ kind: "composing", from: 3, to: 8, anchor });
+    comments.startComposing(anchor);
+    expect(comments.focus).toEqual({ kind: "composing", anchor });
 
     api.list.mockResolvedValue([thread("new")]);
     expect(await comments.create("Nice")).toBe(true);
@@ -152,12 +152,12 @@ describe("createPageComments", () => {
     const { comments } = controller(api);
     await comments.reload();
 
-    expect(comments.startComposing(1, 5, anchor)).toBe(true);
+    expect(comments.startComposing(anchor)).toBe(true);
     comments.setComposeDraft("Important draft");
     const otherAnchor = { ...anchor, quote: "other" };
-    expect(comments.startComposing(10, 15, otherAnchor)).toBe(false);
+    expect(comments.startComposing(otherAnchor)).toBe(false);
     comments.openThread("t1", "highlight");
-    expect(comments.focus).toEqual({ kind: "composing", from: 1, to: 5, anchor });
+    expect(comments.focus).toEqual({ kind: "composing", anchor });
     expect(comments.composeDraft).toBe("Important draft");
 
     comments.closeFocus();
@@ -172,7 +172,7 @@ describe("createPageComments", () => {
     const api = bridge([thread("new")]);
     api.create.mockReturnValueOnce(pending.promise);
     const { comments } = controller(api);
-    comments.startComposing(1, 4, anchor);
+    comments.startComposing(anchor);
     comments.setComposeDraft("Hello");
     const sending = comments.create("Hello");
     expect(comments.creating).toBe(true);
@@ -215,10 +215,10 @@ describe("createPageComments", () => {
 
   it("ends a comment being written once the right to comment is withdrawn, and starts none without it", () => {
     const { comments } = controller(bridge());
-    comments.startComposing(1, 4, anchor);
+    comments.startComposing(anchor);
     comments.setCanComment(false);
     expect(comments.focus).toEqual({ kind: "idle" });
-    comments.startComposing(1, 4, anchor);
+    comments.startComposing(anchor);
     expect(comments.focus).toEqual({ kind: "idle" });
     expect(comments.canComment).toBe(false);
   });
@@ -227,7 +227,7 @@ describe("createPageComments", () => {
     const api = bridge();
     api.create.mockRejectedValueOnce(new Error("You were removed from this space."));
     const { comments } = controller(api);
-    comments.startComposing(1, 4, anchor);
+    comments.startComposing(anchor);
     expect(await comments.create("Hello")).toBe(false);
     expect(comments.actionError).toBe("You were removed from this space.");
     expect(comments.focus.kind).toBe("composing");
