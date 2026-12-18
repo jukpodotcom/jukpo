@@ -6,7 +6,7 @@ import { emptyTreeState } from "@jukpo/core/space-tree";
 import type { RefusedEdits, RefusedNoteEdit } from "../../bridge";
 import type { SqlConnection, SqlDriver } from "../ports";
 import { toAttachmentFile, type DroppedFiles } from "./attachments";
-import { dropFiledCommentsTx, dropPendingCommentsForUnfiledNotesTx } from "./comments";
+import { dropFiledCommentsTx, dropOrphanedPendingCommentsTx, dropPendingCommentsForUnfiledNotesTx } from "./comments";
 import { bytesCol, keptRefusalCol, nullableBytesCol, refusalCol, stringCol } from "./schema";
 import { detachAccountTx } from "./spaces";
 
@@ -250,6 +250,7 @@ export function createRefusedEditsStore(driver: SqlDriver): RefusedEditsStore {
 
     async clearPendingRevert(spaceId) {
       await driver.transaction(async (tx) => {
+        await dropOrphanedPendingCommentsTx(tx, spaceId);
         await tx.execute(`delete from pending_reverts where space_id = ?`, [spaceId]);
         await tx.execute(`delete from revert_fallbacks where space_id = ?`, [spaceId]);
       });

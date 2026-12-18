@@ -269,7 +269,9 @@ describe("Page comments against a real Server", () => {
       await samDev.bridge.comments.create(samId, spaceId, localOnly.id, anchor, "Must not orphan-file");
       await samDev.bridge.comments.setStatus(samId, spaceId, filed.id, alexThread.id, "resolved");
 
-      // Alex demotes Sam to Reader before Sam reconnects.
+      // Alex also makes an unrelated tree edit and demotes Sam to Reader before Sam reconnects.
+      await alexDev.bridge.notes.create(alexId, spaceId, null, "Unrelated Remote Page");
+      await alexDev.sync.flushSpace(alexId, spaceId);
       await alexDev.bridge.spaces.updateMembers(alexId, spaceId, [{ kind: "role", username: "sam", role: "reader" }]);
 
       samDev.setOffline(false);

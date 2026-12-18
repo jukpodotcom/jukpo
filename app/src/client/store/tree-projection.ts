@@ -62,6 +62,16 @@ export async function applyTreeEditTx(
   });
 }
 
+/** Note IDs whose creation is carried in `update` itself (not pre-existing local notes merged beside it). */
+function notesInTreeUpdate(update: Uint8Array): Set<string> {
+  const deltaTree = new SpaceTree(update);
+  try {
+    return new Set(deltaTree.view(() => undefined).notes.map((note) => note.id));
+  } finally {
+    deltaTree.destroy();
+  }
+}
+
 export async function applyRemoteTreeUpdateTx(
   tx: SqlConnection,
   spaceId: string,
@@ -70,7 +80,10 @@ export async function applyRemoteTreeUpdateTx(
   authorId?: string,
   erasedFallbacks?: ReadonlyMap<string, ErasedNoteFallback>,
 ): Promise<{ view: TreeView; newlyErased: string[]; unreferencedAttachments: string[] }> {
-  return applyTreeDeltaTx(tx, spaceId, update, now, authorId, erasedFallbacks, { mode: "remote" });
+  return applyTreeDeltaTx(tx, spaceId, update, now, authorId, erasedFallbacks, {
+    mode: "remote",
+    filedNotes: notesInTreeUpdate(update),
+  });
 }
 
 export async function replayPendingTreeUpdateTx(
@@ -223,7 +236,8 @@ export async function loadNoteStatesTx(tx: SqlConnection, spaceId: string): Prom
   return (id) => map.get(id);
 }
 
-type TreeProjectionOrigin = { mode: "local" } | { mode: "remote" } | { mode: "pending"; accountId: string };
+type TreeProjectionOrigin =
+  { mode: "local" } | { mode: "remote"; filedNotes: ReadonlySet<string> } | { mode: "pending"; accountId: string };
 
 export async function projectTreeViewTx(
   tx: SqlConnection,
@@ -269,12 +283,13 @@ export async function projectTreeViewTx(
       );
       await indexBlankPageTx(tx, spaceId, note.id);
     } else {
+      const clearUnfiled = origin.mode === "remote" && origin.filedNotes.has(note.id) ? 1 : 0;
       await tx.execute(
         `update notes
          set parent_id = ?, icon = ?, created_at = ?, deleted_at = ?,
              unfiled_by = case when ? then null else unfiled_by end
          where space_id = ? and id = ?`,
-        [note.parent, note.icon, note.createdAt, note.deletedAt, origin.mode === "remote" ? 1 : 0, spaceId, note.id],
+        [note.parent, note.icon, note.createdAt, note.deletedAt, clearUnfiled, spaceId, note.id],
       );
       if ((nullableNumberCol(stored, "deleted_at") === null) !== (note.deletedAt === null)) trashChanged.push(note.id);
     }

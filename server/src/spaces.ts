@@ -591,13 +591,13 @@ async function lockMemberLog(
   tx: ISql,
   space: string,
   sender: string,
-): Promise<{ latest: number; key: number; lock: SpaceLock } | "not-a-member"> {
+): Promise<{ latest: number; key: number; role: SpaceRole; lock: SpaceLock } | "not-a-member"> {
   const [log] = await tx<{ latest: string; key: number }[]>`
     select latest, key from spaces where id = ${space} for update`;
   if (!log) return "not-a-member";
   const [member] = await tx<{ role: SpaceRole }[]>`
     select role from members where space_id = ${space} and user_id = ${sender}`;
-  return member ? { latest: Number(log.latest), key: log.key, lock: lockOf(space) } : "not-a-member";
+  return member ? { latest: Number(log.latest), key: log.key, role: member.role, lock: lockOf(space) } : "not-a-member";
 }
 
 /**
@@ -609,12 +609,9 @@ async function lockWritableLog(
   space: string,
   sender: string,
 ): Promise<{ latest: number; key: number; lock: SpaceLock } | WriteRefusal> {
-  const [log] = await tx<{ latest: string; key: number }[]>`
-    select latest, key from spaces where id = ${space} for update`;
-  if (!log) return "not-a-member";
-  const [member] = await tx<{ role: SpaceRole }[]>`
-    select role from members where space_id = ${space} and user_id = ${sender}`;
-  return writerRefusalFor(member?.role) ?? { latest: Number(log.latest), key: log.key, lock: lockOf(space) };
+  const member = await lockMemberLog(tx, space, sender);
+  if (typeof member === "string") return member;
+  return writerRefusalFor(member.role) ?? { latest: member.latest, key: member.key, lock: member.lock };
 }
 
 /**

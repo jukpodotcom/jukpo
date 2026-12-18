@@ -33,15 +33,13 @@ export type CommentsStore = {
    * Keeps a filed event, replacing a pending copy of it; answers false, keeping nothing, when its Page is erased here.
    */
   upsertConfirmed(event: ConfirmedCommentEvent): Promise<boolean>;
-  /** The Account's unsent events in the Space, in the order they were written. */
-  listPending(accountId: string, spaceId: string): Promise<PendingCommentEvent[]>;
   /**
    * Pending comment events `accountId` may send now: only for filed, non-erased Pages, never during a pending Space
-   * revert, and never ahead of an earlier pending comment from another local Account on the same Page.
+   * revert, and never ahead of an earlier pending comment from another live local Account on the same Page.
    */
   listSendable(accountId: string, spaceId: string): Promise<PendingCommentEvent[]>;
   /**
-   * Whether `accountId` has a pending comment waiting on another local Account (a Space revert, another Account's
+   * Whether `accountId` has a pending comment waiting on another live local Account (a Space revert, another Account's
    * unfiled Page creation, or another Account's earlier pending comment on the same Page).
    */
   hasWaitingOnOther(accountId: string, spaceId: string): Promise<boolean>;
@@ -92,6 +90,22 @@ export async function dropPendingCommentsForUnfiledNotesTx(
 export async function dropAccountCommentsTx(tx: SqlConnection, spaceId: string, accountId: string): Promise<void> {
   await dropPendingCommentsForUnfiledNotesTx(tx, spaceId, accountId);
   await tx.execute(`delete from comment_events where account_id = ? and space_id = ?`, [accountId, spaceId]);
+}
+
+/**
+ * Drops pending comment events whose Page no longer exists in `notes` (for example after a shared-Device revert drops
+ * another Account's dependent tree creation).
+ */
+export async function dropOrphanedPendingCommentsTx(tx: SqlConnection, spaceId: string): Promise<void> {
+  await tx.execute(
+    `delete from comment_events
+     where space_id = ? and record_number is null
+       and not exists (
+         select 1 from notes n
+         where n.space_id = comment_events.space_id and n.id = comment_events.note_id and n.erased = 0
+       )`,
+    [spaceId],
+  );
 }
 
 const formerMember = "Former member";
@@ -170,16 +184,6 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
       });
     },
 
-    async listPending(accountId, spaceId) {
-      const rows = await driver.query(
-        `select id, note_id, read_to, payload from comment_events
-         where account_id = ? and space_id = ? and record_number is null
-         order by local_seq asc`,
-        [accountId, spaceId],
-      );
-      return rows.map(toPendingComment);
-    },
-
     async listSendable(accountId, spaceId) {
       const rows = await driver.query(
         `select e.id, e.note_id, e.read_to, e.payload
@@ -190,11 +194,13 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
            and not exists (select 1 from pending_reverts pr where pr.space_id = e.space_id)
            and not exists (
              select 1 from comment_events earlier
+             join account_spaces asp on asp.account_id = earlier.account_id and asp.space_id = earlier.space_id
              where earlier.space_id = e.space_id
                and earlier.note_id = e.note_id
                and earlier.record_number is null
                and earlier.account_id != e.account_id
                and earlier.local_seq < e.local_seq
+               and asp.access = 'live'
            )
          order by e.local_seq asc`,
         [accountId, spaceId],
@@ -211,14 +217,23 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
            and n.erased = 0
            and (
              exists (select 1 from pending_reverts pr where pr.space_id = e.space_id)
-             or (n.unfiled_by is not null and n.unfiled_by != e.account_id)
+             or (
+               n.unfiled_by is not null
+               and n.unfiled_by != e.account_id
+               and exists (
+                 select 1 from account_spaces asp
+                 where asp.account_id = n.unfiled_by and asp.space_id = e.space_id and asp.access = 'live'
+               )
+             )
              or exists (
                select 1 from comment_events earlier
+               join account_spaces asp on asp.account_id = earlier.account_id and asp.space_id = earlier.space_id
                where earlier.space_id = e.space_id
                  and earlier.note_id = e.note_id
                  and earlier.record_number is null
                  and earlier.account_id != e.account_id
                  and earlier.local_seq < e.local_seq
+                 and asp.access = 'live'
              )
            )
          limit 1`,

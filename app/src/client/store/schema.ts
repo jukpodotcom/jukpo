@@ -1,6 +1,7 @@
 // Versioned SQLite schema migrations and typed row decoders shared by all client store domain modules.
 import { applyEntry, readEntry, type Membership } from "@jukpo/core/membership";
 import { NoteDoc } from "@jukpo/core/note-doc";
+import { treeDocument } from "@jukpo/core/record";
 import { SpaceTree, type NoteStates } from "@jukpo/core/space-tree";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 import { indexNoteReferencesTx } from "./note-references";
@@ -379,6 +380,7 @@ export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
       if (!columns.some((col) => stringCol(col, "name") === "unfiled_by")) {
         await tx.execute(`alter table notes add column unfiled_by text references accounts (id) on delete set null`);
       }
+      await backfillUnfiledNotesTx(tx);
     }
     await tx.execute(`pragma user_version = ${STORE_SCHEMA_VERSION}`);
   });
@@ -509,6 +511,30 @@ async function backfillTrashItemsTx(tx: SqlConnection): Promise<void> {
       }
     } finally {
       tree.destroy();
+    }
+  }
+}
+
+// Marks pre-v11 locally-created Pages whose tree outbox entry has not yet been filed on the Server.
+async function backfillUnfiledNotesTx(tx: SqlConnection): Promise<void> {
+  const rows = await tx.query(`select account_id, space_id, content from outbox where document = ? order by seq asc`, [
+    treeDocument,
+  ]);
+  for (const row of rows) {
+    const accountId = stringCol(row, "account_id");
+    const spaceId = stringCol(row, "space_id");
+    const tree = new SpaceTree(bytesCol(row, "content"));
+    let createdNoteIds: string[];
+    try {
+      createdNoteIds = tree.view(() => undefined).notes.map((note) => note.id);
+    } finally {
+      tree.destroy();
+    }
+    for (const noteId of createdNoteIds) {
+      await tx.execute(
+        `update notes set unfiled_by = ? where space_id = ? and id = ? and erased = 0 and unfiled_by is null`,
+        [accountId, spaceId, noteId],
+      );
     }
   }
 }

@@ -5,7 +5,7 @@ import path from "node:path";
 import { encodeBase64 } from "@jukpo/core";
 import { encodeCommentPayload, type CommentAnchor } from "@jukpo/core/comments";
 import { treeDocument } from "@jukpo/core/record";
-import { SpaceTree } from "@jukpo/core/space-tree";
+import { emptyTreeState, SpaceTree } from "@jukpo/core/space-tree";
 import { afterEach, describe, expect, it } from "vitest";
 import { openStore, STORE_SCHEMA_VERSION, type Store } from "../client/store";
 import { createDesktopSqlDriver } from "./sql-driver";
@@ -72,6 +72,7 @@ describe("comments store", () => {
     const file = path.join(dir, "jukpo.sqlite");
     const first = await openStore(createDesktopSqlDriver(file));
     const { alex, spaceId, noteId } = await seed(first);
+    const localDraft = await first.notes.create(alex.id, spaceId, { title: "Local draft" });
     await first.close();
 
     const downgrade = createDesktopSqlDriver(file);
@@ -84,6 +85,8 @@ describe("comments store", () => {
     try {
       expect(STORE_SCHEMA_VERSION).toBe(11);
       expect((await upgraded.notes.get(spaceId, noteId))?.title).toBe("Plan");
+      expect((await upgraded.notes.get(spaceId, noteId))?.unfiledBy).toBeNull();
+      expect((await upgraded.notes.get(spaceId, localDraft.id))?.unfiledBy).toBe(alex.id);
       await upgraded.comments.recordLocal(alex.id, spaceId, noteId, create(randomUUID(), "After upgrade"));
       expect(await upgraded.comments.countPending(alex.id, spaceId)).toBe(1);
     } finally {
@@ -98,7 +101,7 @@ describe("comments store", () => {
       const threadId = randomUUID();
       const first = await store.comments.recordLocal(sam.id, spaceId, noteId, create(threadId, "Why?"), 100);
       const second = await store.comments.recordLocal(sam.id, spaceId, noteId, reply(threadId, "Well?"), 200);
-      expect((await store.comments.listPending(sam.id, spaceId)).map((item) => [item.id, item.readTo])).toEqual([
+      expect((await store.comments.listSendable(sam.id, spaceId)).map((item) => [item.id, item.readTo])).toEqual([
         [first, 7],
         [second, 7],
       ]);
@@ -248,6 +251,36 @@ describe("comments store", () => {
       const late = { spaceId, noteId, id: randomUUID(), recordNumber: 30, author: alex.userId, at: 1 };
       const payload = reply(threadId, "Late");
       expect(await store.comments.upsertConfirmed({ ...late, authorRole: "owner", payload })).toBe(false);
+    });
+  });
+
+  it("keeps unfiled_by across unrelated remote tree updates and ignores lost Accounts' pending comments", async () => {
+    await withStore(async (store) => {
+      const { alex, sam, spaceId, noteId } = await seed(store);
+      const localDraft = await store.notes.create(alex.id, spaceId, { title: "Local draft" });
+      await store.comments.recordLocal(alex.id, spaceId, localDraft.id, create(randomUUID(), "Draft comment"));
+
+      // An unrelated remote tree update adding a different Page must NOT clear `localDraft.unfiledBy`.
+      const remoteTree = new SpaceTree(emptyTreeState, 99);
+      const otherNoteId = randomUUID();
+      const unrelatedDelta = remoteTree.edit(
+        { type: "addNote", id: otherNoteId, parent: null, at: 50 },
+        () => undefined,
+      );
+      remoteTree.destroy();
+      if (unrelatedDelta === undefined) throw new Error("Expected unrelated delta");
+      await store.notes.applyRemoteTreeUpdate(spaceId, unrelatedDelta, 50, sam.userId);
+      expect((await store.notes.get(spaceId, localDraft.id))?.unfiledBy).toBe(alex.id);
+      expect(await store.comments.listSendable(alex.id, spaceId)).toEqual([]);
+
+      // A lost Account's earlier pending comment on a filed Page must NOT block a live Account on the same Page.
+      await store.comments.recordLocal(alex.id, spaceId, noteId, create(randomUUID(), "Lost Account comment"));
+      await store.comments.recordLocal(sam.id, spaceId, noteId, create(randomUUID(), "Live Account comment"));
+      expect(await store.comments.listSendable(sam.id, spaceId)).toEqual([]);
+      expect(await store.comments.hasWaitingOnOther(sam.id, spaceId)).toBe(true);
+      await store.spaces.setAccess(alex.id, spaceId, "lost");
+      expect(await store.comments.listSendable(sam.id, spaceId)).toHaveLength(1);
+      expect(await store.comments.hasWaitingOnOther(sam.id, spaceId)).toBe(false);
     });
   });
 });

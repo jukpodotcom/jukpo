@@ -14,7 +14,7 @@ export const PUSH_DEBOUNCE_MS = 250;
 /** Rotations a push follows before giving up for this run; each re-seals the outbox under the newest key (N12). */
 const maxKeyRetries = 3;
 /** Wire budget per comment-only POST batch so large offline comment queues stay well under the Server's 16 MB cap. */
-export const MAX_COMMENT_BATCH_BYTES = 4 * 1024 * 1024;
+const maxCommentBatchBytes = 4 * 1024 * 1024;
 export const MAX_COMMENT_BATCH_COUNT = 100;
 const commentHeaderWireBytes = 512;
 
@@ -67,6 +67,7 @@ export function createOutboxPusher(store: Store, http: SyncHttp, callbacks: Push
     }
 
     const run = (async (): Promise<PushResult> => {
+      let resyncAfter = false;
       try {
         let totalPushed = 0;
         let totalCheckpoints = 0;
@@ -79,7 +80,10 @@ export function createOutboxPusher(store: Store, http: SyncHttp, callbacks: Push
           if (isCancelled()) {
             return { ok: false, status: 0 };
           }
-          if (!result.ok) return result;
+          if (!result.ok) {
+            resyncAfter = dirty.has(key) && (result.refusal === "read-only" || result.waiting === true);
+            return result;
+          }
           totalPushed += result.pushed;
           totalCheckpoints += result.checkpointsSent;
           if (!dirty.has(key)) {
@@ -90,6 +94,11 @@ export function createOutboxPusher(store: Store, http: SyncHttp, callbacks: Push
         if (!isCancelled()) {
           inFlight.delete(key);
           dirty.delete(key);
+          if (resyncAfter) {
+            void flush(account, spaceId).catch((error: unknown) => {
+              callbacks.onError?.(account.accountId, spaceId, error);
+            });
+          }
         }
       }
     })();
@@ -356,8 +365,8 @@ async function drainComments(
     onPushed?.(accountId, spaceId);
     pushed += batch.length;
 
-    const firstNumber = res.data.numbers[0];
-    if (firstNumber !== undefined && firstNumber > (spaceBefore?.readTo ?? 0) + 1) {
+    const expectedStart = (spaceBefore?.readTo ?? 0) + 1;
+    if (res.data.numbers.some((number, index) => number !== expectedStart + index)) {
       // Intervening Server entries may include a role change that judges these comments at their filed numbers.
       const pulled = await pull(account, spaceId, pullOptions);
       if (pulled.ok && pulled.applied > 0) onSpaceUpdated?.(accountId, spaceId);
@@ -370,10 +379,7 @@ function takeCommentBatch<T extends { payload: Uint8Array }>(items: readonly T[]
   let wireBytes = 0;
   for (const item of items) {
     const estimate = Math.ceil((item.payload.byteLength * 4) / 3) + commentHeaderWireBytes;
-    if (
-      batch.length > 0 &&
-      (batch.length >= MAX_COMMENT_BATCH_COUNT || wireBytes + estimate > MAX_COMMENT_BATCH_BYTES)
-    ) {
+    if (batch.length > 0 && (batch.length >= MAX_COMMENT_BATCH_COUNT || wireBytes + estimate > maxCommentBatchBytes)) {
       break;
     }
     batch.push(item);
