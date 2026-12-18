@@ -290,11 +290,12 @@
         {#key admin.accountId}
           <ManageServer
             {bridge}
+            accountId={admin.accountId}
             account={admin.account}
             directoryState={state}
             layout="mobile"
-            ondirectory={(next) => dirs.apply(admin, next)}
-            onrefresh={() => dirs.load(admin)}
+            ondirectory={(acting, next) => dirs.apply(acting, next)}
+            onrefresh={(acting) => dirs.refresh(acting)}
           />
         {/key}
       {/if}
@@ -322,7 +323,7 @@
   .backdrop {
     position: fixed;
     inset: 0;
-    z-index: 50;
+    z-index: 70;
     display: flex;
     background: var(--bg);
   }

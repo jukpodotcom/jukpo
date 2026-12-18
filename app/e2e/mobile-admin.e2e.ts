@@ -14,7 +14,14 @@ const sam: Member = { username: "sam", displayName: "Sam Rivera", password: "sam
 const bea: Member = { username: "bea", displayName: "Bea Okafor", password: "bea-password-123" };
 
 async function expectNoOverflow(page: Page): Promise<void> {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+  const overflow = await page.evaluate(() => {
+    if (document.documentElement.scrollWidth > window.innerWidth) return true;
+    for (const el of document.querySelectorAll<HTMLElement>('[role="dialog"], [role="dialog"] .body')) {
+      if (el.clientWidth > 0 && el.scrollWidth > el.clientWidth) return true;
+    }
+    return false;
+  });
+  expect(overflow).toBe(false);
 }
 
 async function withPhones(body: (browser: Browser, bundle: MobileBundleServer) => Promise<void>): Promise<void> {
@@ -256,21 +263,31 @@ test.describe("Mobile server admin", () => {
         await expect(newcomer.page.getByText("Your account was removed from Atelier.")).toBeVisible({
           timeout: 20_000,
         });
+        await expect(newcomer.page.getByRole("button", { name: /^Personal/ })).toContainText("Read-only");
         await newcomer.page.getByRole("button", { name: "Account settings" }).click();
         samSettings = newcomer.page.getByRole("dialog", { name: "Settings" });
         await expect(samSettings.getByText(/An admin deleted this account\. They can undo it until/)).toBeVisible();
-        await samSettings.getByRole("button", { name: "Log out" }).click();
-        await expect(newcomer.page.getByRole("heading", { name: "Connect your server" })).toBeVisible();
-        await logIn(newcomer.page, server, sam, "Atelier", "There's no @sam on Atelier.");
 
+        // A7: while deleted, fresh logins on another Device are refused as unknown.
+        const loginProbe = await openPhone(browser, bundle.origin);
+        phones.push(loginProbe);
+        await logIn(loginProbe.page, server, sam, "Atelier", "There's no @sam on Atelier.");
+
+        // A10, A11: Undo restores Sam on their original Device without logging out and reopens their held Space.
         await deletedList.getByRole("button", { name: "Undo deleting Sam Rivera" }).click();
         await expect(personRow(settings, "sam")).toBeVisible();
         await expect(settings.getByRole("heading", { name: "Recently deleted" })).toHaveCount(0);
-        await logIn(newcomer.page, server, sam, "Atelier");
+        await expect(samSettings.getByText("Connected to Atelier")).toBeVisible({ timeout: 20_000 });
+        await expect(samSettings.getByText(/An admin deleted this account/)).toHaveCount(0);
+        await samSettings.getByRole("button", { name: "Close" }).click();
+        await expect(newcomer.page.getByRole("button", { name: /^Personal/ })).not.toContainText("Read-only", {
+          timeout: 20_000,
+        });
 
         // Intentional 401/403/404 login probes in WebView log network errors; allow only those expected refusal logs.
         expect(admin.errors).toEqual([]);
         expect(newcomer.errors.filter((error) => !/status of (401|403|404)\b/.test(error))).toEqual([]);
+        expect(loginProbe.errors.filter((error) => !/status of (401|403|404)\b/.test(error))).toEqual([]);
       } finally {
         await Promise.all(phones.map((phone) => phone.context.close()));
       }
@@ -438,29 +455,111 @@ test.describe("Mobile server admin", () => {
         const invite = await createInvite(settings);
         await expect(settings.getByRole("listitem").filter({ hasText: invite })).toContainText("Created by Bea Okafor");
 
-        // Long unbreakable names keep the Delete confirmation buttons inside the 390px viewport.
+        // Long unbreakable names keep Delete confirmation buttons inside the 390px viewport above workspace banners.
         await chooseUserAction(page, settings, longName, "Delete");
         const confirm = page.getByRole("dialog", { name: `Delete ${longName}?` });
         await expect(confirm).toBeVisible();
+        await expectNoOverflow(page);
         const confirmBox = await confirm.boundingBox();
         const deleteBox = await confirm.getByRole("button", { name: "Delete" }).boundingBox();
         expect(confirmBox).not.toBeNull();
         expect(deleteBox).not.toBeNull();
         expect((confirmBox?.x ?? -1) >= 0 && (confirmBox?.x ?? 999) + (confirmBox?.width ?? 999) <= 390).toBe(true);
         expect((deleteBox?.x ?? -1) >= 0 && (deleteBox?.x ?? 999) + (deleteBox?.width ?? 999) <= 390).toBe(true);
+        await expect(page.locator(".workspace-shell")).toHaveAttribute("inert", "");
+        const deleteTargetInside = await page.evaluate(
+          ({ x, y }) => {
+            const hit = document.elementFromPoint(x, y);
+            return hit?.closest('[role="dialog"]')?.getAttribute("aria-label")?.startsWith("Delete ") ?? false;
+          },
+          {
+            x: (deleteBox?.x ?? 0) + (deleteBox?.width ?? 0) / 2,
+            y: (deleteBox?.y ?? 0) + (deleteBox?.height ?? 0) / 2,
+          },
+        );
+        expect(deleteTargetInside).toBe(true);
         await confirm.getByRole("button", { name: "Cancel" }).click();
 
-        // An open ActionSheet refreshes live on remote role changes and closes on remote deletion.
+        // A live refresh replacing a focused action moves focus to Cancel so Enter cannot run the opposite action.
         await settings.getByRole("button", { name: `More for ${longName}` }).click();
         const sheet = page.getByRole("dialog", { name: longName });
-        await expect(sheet.getByRole("menuitem", { name: "Make admin" })).toBeVisible();
+        await expect(sheet.getByRole("menuitem", { name: "Make admin" })).toBeFocused();
         await root.act("sam", "make-admin");
         await expect(sheet.getByRole("menuitem", { name: "Remove admin" })).toBeVisible({ timeout: 15_000 });
+        await expect(sheet.getByRole("button", { name: "Cancel" })).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(sheet).toBeHidden();
+        await expect(personRow(settings, "sam")).toContainText("Admin");
+
+        // Deleting the target closes the open ActionSheet and keeps focus inside Settings.
+        await settings.getByRole("button", { name: `More for ${longName}` }).click();
+        await expect(sheet.getByRole("menuitem", { name: "Remove admin" })).toBeVisible();
         await root.act("sam", "delete");
         await expect(sheet).toBeHidden({ timeout: 15_000 });
         await expect.poll(() => settings.evaluate((el) => el.contains(document.activeElement))).toBe(true);
 
-        expect(phone.errors).toEqual([]);
+        // A transient poll failure after load shows a stale-refresh alert with Try again, then clears on retry.
+        let failPeople = true;
+        await page.route(`${server.origin}/people`, async (route) => {
+          if (failPeople) await route.abort("failed");
+          else await route.continue();
+        });
+        await expect(settings.getByText(/Couldn't reach/)).toBeVisible({ timeout: 15_000 });
+        await expect(settings.getByRole("button", { name: "Try again" })).toBeVisible();
+        failPeople = false;
+        await settings.getByRole("button", { name: "Try again" }).click();
+        await expect(settings.getByText(/Couldn't reach/)).toHaveCount(0);
+        await page.unroute(`${server.origin}/people`);
+
+        // A delayed pre-demotion write response from Bea cannot repopulate Bea's admin cache or overwrite Ada's pane.
+        let releaseRename: (() => void) | undefined;
+        let renameIntercepted: (() => void) | undefined;
+        let renameDelivered: (() => void) | undefined;
+        const renameHeld = new Promise<void>((resolve) => {
+          renameIntercepted = resolve;
+        });
+        const renameDone = new Promise<void>((resolve) => {
+          renameDelivered = resolve;
+        });
+        await page.route(`${server.origin}/server/name`, async (route) => {
+          const response = await route.fetch();
+          const body = await response.body();
+          renameIntercepted?.();
+          await new Promise<void>((resolve) => {
+            releaseRename = resolve;
+          });
+          await route.fulfill({ response, body });
+          renameDelivered?.();
+        });
+        const renamedServer = "Renamed".concat("Z".repeat(20));
+        await settings.getByLabel("Server name").fill(renamedServer);
+        await settings.getByRole("button", { name: "Rename" }).click();
+        await renameHeld;
+        await root.act("bea", "remove-admin");
+        await expect(settings.getByText(/as @ada\b/)).toBeVisible({ timeout: 15_000 });
+        releaseRename?.();
+        await renameDone;
+        await page.unroute(`${server.origin}/server/name`);
+
+        // An authoritative refusal from /people evicts cached privileged data and drops ManageServer immediately.
+        await page.route(`${server.origin}/people`, async (route) => {
+          await route.fulfill({
+            status: 403,
+            contentType: "application/json",
+            headers: { "jukpo-protocol": "1" },
+            body: JSON.stringify({ error: "disabled", message: "disabled" }),
+          });
+        });
+        await expect(settings.getByRole("heading", { name: "Open invites" })).toHaveCount(0, { timeout: 15_000 });
+        await expect(settings.getByRole("button", { name: "Manage server" })).toHaveCount(0);
+        await page.unroute(`${server.origin}/people`);
+
+        await settings.getByRole("button", { name: "Back to Settings" }).click();
+        await settings.getByRole("button", { name: /@bea\b/ }).click();
+        await expect(settings.getByRole("button", { name: "Manage server" })).toHaveCount(0);
+        await expect(settings.getByText("Admin", { exact: true })).toHaveCount(0);
+
+        expect(phone.errors.filter((error) => !/(ERR_FAILED|status of 403\b)/.test(error))).toEqual([]);
       } finally {
         await phone.context.close();
       }

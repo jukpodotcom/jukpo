@@ -2,15 +2,18 @@
 import { untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import type { AccountCatalog, Bridge, ServerDirectory } from "../bridge";
-import type { DirectoryState } from "./server-admin";
+import { managesServer, type DirectoryState } from "./server-admin";
 
 const directoryRefreshMs = 5_000;
+
+export type ActingAccount = { readonly accountId: string; readonly serverAddress: string };
 
 export type SettingsDirectories = {
   readonly states: ReadonlyMap<string, DirectoryState>;
   readonly ready: ReadonlyMap<string, ServerDirectory>;
   load(entry: AccountCatalog): Promise<string | undefined>;
-  apply(acting: AccountCatalog, next: ServerDirectory): void;
+  apply(acting: ActingAccount, next: ServerDirectory): void;
+  refresh(acting: ActingAccount): Promise<string | undefined>;
   startPolling(getTargets: () => readonly AccountCatalog[]): () => void;
 };
 
@@ -60,7 +63,10 @@ export function createSettingsDirectories(
     } catch (error: unknown) {
       if (loadVersions[entry.accountId] !== version) return undefined;
       const message = error instanceof Error ? error.message : String(error);
-      if (states.get(entry.accountId)?.kind !== "ready") {
+      const previous = states.get(entry.accountId);
+      if (previous?.kind === "ready" && previous.directory.kind === "user") {
+        states.set(entry.accountId, { kind: "ready", directory: previous.directory, refreshError: message });
+      } else {
         states.set(entry.accountId, { kind: "error", message });
       }
       return message;
@@ -71,7 +77,23 @@ export function createSettingsDirectories(
     }
   }
 
-  function apply(acting: AccountCatalog, next: ServerDirectory): void {
+  function replacementAdminFor(serverAddress: string, excludeAccountId: string): AccountCatalog | undefined {
+    const siblings = getCatalog().filter(
+      (entry) => entry.account.serverAddress === serverAddress && entry.accountId !== excludeAccountId,
+    );
+    return (
+      siblings.find((entry) => entry.connection === "connected" && managesServer(entry, ready)) ??
+      siblings.find((entry) => managesServer(entry, ready))
+    );
+  }
+
+  function apply(target: ActingAccount, next: ServerDirectory): void {
+    const acting = getCatalog().find((entry) => entry.accountId === target.accountId);
+    if (acting === undefined || !managesServer(acting, ready)) {
+      const replacement = replacementAdminFor(target.serverAddress, target.accountId);
+      if (replacement !== undefined) void load(replacement);
+      return;
+    }
     nextVersion(acting.accountId);
     states.set(acting.accountId, { kind: "ready", directory: next });
     if (next.kind !== "user") return;
@@ -107,6 +129,13 @@ export function createSettingsDirectories(
         }
       }
     }
+  }
+
+  function refresh(target: ActingAccount): Promise<string | undefined> {
+    const acting = getCatalog().find((entry) => entry.accountId === target.accountId);
+    if (acting !== undefined && managesServer(acting, ready)) return load(acting);
+    const replacement = replacementAdminFor(target.serverAddress, target.accountId);
+    return replacement !== undefined ? load(replacement) : Promise.resolve(undefined);
   }
 
   $effect(() => {
@@ -155,6 +184,7 @@ export function createSettingsDirectories(
     },
     load,
     apply,
+    refresh,
     startPolling,
   };
 }

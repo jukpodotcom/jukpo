@@ -17,6 +17,7 @@
 
   const previous = document.activeElement;
   let sheetEl = $state<HTMLElement | undefined>(undefined);
+  let cancelEl = $state<HTMLButtonElement | undefined>(undefined);
 
   $effect(() => {
     if (sheetEl === undefined) return;
@@ -25,6 +26,17 @@
       sheetEl.querySelector<HTMLElement>('.actions button[aria-checked="true"]') ??
       sheetEl.querySelector<HTMLElement>(".actions button");
     (preferred ?? sheetEl).focus();
+  });
+
+  $effect(() => {
+    void actions;
+    if (sheetEl === undefined) return;
+    // If a live update removes the focused action button, move focus to Cancel rather than reusing its slot.
+    void tick().then(() => {
+      if (sheetEl !== undefined && !sheetEl.contains(document.activeElement)) {
+        (cancelEl ?? sheetEl).focus();
+      }
+    });
   });
 
   function cancel(): void {
@@ -118,7 +130,7 @@
   >
     <p class="title">{label}</p>
     <div class="actions" role="menu" aria-label={label}>
-      {#each actions as action, index (index)}
+      {#each actions as action, index (action.id ?? action.label)}
         <button
           type="button"
           role={action.checked !== undefined ? "menuitemradio" : "menuitem"}
@@ -138,7 +150,7 @@
         </button>
       {/each}
     </div>
-    <button type="button" class="cancel" onclick={cancel}>Cancel</button>
+    <button bind:this={cancelEl} type="button" class="cancel" onclick={cancel}>Cancel</button>
   </div>
 </div>
 
@@ -146,7 +158,7 @@
   .backdrop {
     position: fixed;
     inset: 0;
-    z-index: 60;
+    z-index: 80;
     display: flex;
     align-items: flex-end;
     background: var(--modal-backdrop);

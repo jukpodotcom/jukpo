@@ -7,7 +7,9 @@ export type SettingsTab =
   { kind: "account"; accountId: string } | { kind: "server"; serverAddress: string; accountId?: string };
 
 export type DirectoryState =
-  { kind: "loading" } | { kind: "ready"; directory: ServerDirectory } | { kind: "error"; message: string };
+  | { kind: "loading" }
+  | { kind: "ready"; directory: ServerDirectory; refreshError?: string }
+  | { kind: "error"; message: string };
 
 export type DirectoriesByAccountId = ReadonlyMap<string, ServerDirectory>;
 
@@ -30,7 +32,7 @@ export function managesServer(entry: AccountCatalog, directories: DirectoriesByA
   }
   const directory = directories.get(entry.accountId);
   if (directory === undefined) return entry.account.role === "admin";
-  if (directory.kind === "deleted") return false;
+  if (directory.kind !== "user") return false;
   const me = directory.users.find((user) => user.username === entry.account.username);
   return me !== undefined && me.role === "admin" && !me.disabled;
 }

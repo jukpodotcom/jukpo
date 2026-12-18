@@ -132,6 +132,59 @@ describe("SyncEngine connection state", () => {
     }
   });
 
+  it("reconnects a deleted Account once an Admin restores it without logging out (A10, A11)", async () => {
+    vi.useFakeTimers();
+    const { store, context } = await makeAccountContext();
+    let deleted = true;
+    let spacesCalls = 0;
+
+    const fetch: HttpClient = async (input) => {
+      if (input.endsWith("/spaces")) {
+        spacesCalls++;
+        return emptySpacesResponse();
+      }
+      if (deleted) {
+        return new Response(JSON.stringify({ error: "deleted", message: "deleted" }), {
+          status: 403,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      const body = new ReadableStream<Uint8Array>({ start() {} });
+      return new Response(body, { status: 200, headers: { "content-type": "application/x-ndjson" } });
+    };
+
+    const transitions: ConnectionState[] = [];
+    const errors: unknown[] = [];
+    const sync = createSyncEngine({
+      store,
+      attachments: createMemoryAttachmentStore(),
+      fetch,
+      onConnectionChange: (_accountId, state) => transitions.push(state),
+      onError: (_accountId, error) => errors.push(error),
+    });
+    try {
+      await sync.follow(context);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sync.connectionState(context.accountId)).toBe("deleted");
+      expect(errors).toHaveLength(1);
+      const spacesBeforeRestore = spacesCalls;
+
+      // Stay deleted across one retry; error and transition must not repeat.
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(sync.connectionState(context.accountId)).toBe("deleted");
+      expect(errors).toHaveLength(1);
+
+      deleted = false;
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(sync.connectionState(context.accountId)).toBe("connected");
+      expect(transitions).toEqual(["deleted", "connected"]);
+      expect(spacesCalls).toBeGreaterThan(spacesBeforeRestore);
+    } finally {
+      sync.stopAll();
+      await store.close();
+    }
+  });
+
   it("does not emit connection changes or errors after stop() during a pending refusal read", async () => {
     const { store, context } = await makeAccountContext();
     let releaseJson: ((value: unknown) => void) | undefined;

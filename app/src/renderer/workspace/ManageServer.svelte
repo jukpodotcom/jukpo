@@ -14,12 +14,14 @@
     type DirectoryState,
     type UserAction,
   } from "../server-admin";
+  import type { ActingAccount } from "../settings-directories.svelte";
   import ActionSheet from "./ActionSheet.svelte";
   import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
 
   let {
     bridge,
+    accountId,
     account,
     directoryState,
     layout = "desktop",
@@ -27,17 +29,24 @@
     onrefresh,
   }: {
     bridge: Pick<Bridge, "accounts">;
+    accountId: string;
     account: Account;
     directoryState: DirectoryState;
     layout?: "desktop" | "mobile";
-    ondirectory: (next: ServerDirectory) => void;
-    onrefresh: () => Promise<string | undefined>;
+    ondirectory: (acting: ActingAccount, next: ServerDirectory) => void;
+    onrefresh: (acting: ActingAccount) => Promise<string | undefined>;
   } = $props();
 
   const directory = $derived(
     directoryState.kind === "ready" && directoryState.directory.kind === "user" ? directoryState.directory : undefined,
   );
-  const loadError = $derived(directoryState.kind === "error" ? directoryState.message : undefined);
+  const loadError = $derived(
+    directoryState.kind === "error"
+      ? directoryState.message
+      : directoryState.kind === "ready"
+        ? directoryState.refreshError
+        : undefined,
+  );
 
   const filterThreshold = 7;
   const actionLabels: Record<UserAction, string> = {
@@ -100,31 +109,42 @@
     }
   });
 
+  let mounted = true;
   $effect(() => () => {
+    mounted = false;
     if (copiedTimer !== undefined) window.clearTimeout(copiedTimer);
   });
 
+  const currentActing = (): ActingAccount => ({ accountId, serverAddress: account.serverAddress });
+
   async function attempt(change: () => Promise<ServerDirectory | undefined>, focusBack?: HTMLElement): Promise<void> {
     if (busy) return;
+    const acting = currentActing();
     busy = true;
     problem = undefined;
     try {
       const next = await change();
-      if (next !== undefined) ondirectory(next);
-      else problem = await onrefresh();
+      if (next !== undefined) {
+        ondirectory(acting, next);
+      } else {
+        const refreshError = await onrefresh(acting);
+        if (mounted) problem = refreshError;
+      }
     } catch (error: unknown) {
-      problem = error instanceof Error ? error.message : String(error);
-      await onrefresh();
+      if (mounted) problem = error instanceof Error ? error.message : String(error);
+      await onrefresh(acting);
     } finally {
-      busy = false;
-      if (focusBack !== undefined) {
-        await tick();
-        const active = document.activeElement;
-        if (
-          (active === null || active === document.body || active === document.documentElement) &&
-          focusBack.isConnected
-        ) {
-          focusBack.focus();
+      if (mounted) {
+        busy = false;
+        if (focusBack !== undefined) {
+          await tick();
+          const active = document.activeElement;
+          if (
+            (active === null || active === document.body || active === document.documentElement) &&
+            focusBack.isConnected
+          ) {
+            focusBack.focus();
+          }
         }
       }
     }
@@ -155,6 +175,7 @@
   function menuActions(user: ServerUser): MenuAction[] {
     const trigger = menu?.trigger;
     return userActionsFor(user, account.username, enabledAdmins).map((action) => ({
+      id: action,
       label: actionLabels[action],
       icon: actionIcons[action],
       destructive: action === "delete",
@@ -284,10 +305,15 @@
     {#if loadError !== undefined}
       <div class="load-error" role="alert">
         <span>{loadError}</span>
-        <button type="button" class="secondary" disabled={busy} onclick={() => void onrefresh()}>Try again</button>
+        <button type="button" class="secondary" disabled={busy} onclick={() => void onrefresh(currentActing())}>
+          Try again
+        </button>
       </div>
-    {:else if directory === undefined}
-      <p class="hint">Loading people…</p>
+    {/if}
+    {#if directory === undefined}
+      {#if loadError === undefined}
+        <p class="hint">Loading people…</p>
+      {/if}
     {:else if shownUsers.length === 0}
       <p class="hint">No one matches “{query.trim()}”.</p>
     {:else}
@@ -693,7 +719,7 @@
   .confirm-backdrop {
     position: fixed;
     inset: 0;
-    z-index: 55;
+    z-index: 75;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     place-items: center;

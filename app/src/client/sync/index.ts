@@ -582,12 +582,13 @@ export function createSyncEngine({
                   : refusal === "disabled" || status === 403
                     ? "disabled"
                     : "unauthorized";
+          const changed = entry.connection !== next;
           setConnection(entry, next);
-          if (refusal === "deleted" && !entry.stopped) {
+          if (refusal === "deleted" && changed && !entry.stopped) {
             // A10, D4, D6: GET /spaces still answers a deleted User with held/lost Spaces and the undo deadline.
             void enqueueAccount(entry, () => syncAccount(entry));
           }
-          if (!entry.stopped) onError?.(account.accountId, new Error(`Events stream refused: ${refusal}`));
+          if (changed && !entry.stopped) onError?.(account.accountId, new Error(`Events stream refused: ${refusal}`));
         },
       });
       const entry: FollowedAccount = {

@@ -169,7 +169,7 @@ export function createAuthClient({
     const parsed = parsePeopleAnswer(answer.json);
     if (parsed === undefined) return misunderstood(origin);
     const directory = toDirectory(origin, parsed);
-    if (directory.kind === "deleted") return directory;
+    if (directory.kind !== "user") return directory;
     const snapshot = { serverName: directory.serverName, users: directory.users };
     if (ticket !== undefined) await metadata.applyRead(ticket, snapshot);
     else await metadata.applyWrite(origin, snapshot);
@@ -541,8 +541,22 @@ export function createAuthClient({
       async serverDirectory(origin: string, username: string): Promise<ServerDirectory> {
         assertOrigin(origin);
         const ticket = metadata.beginRead(origin);
-        const answer = await asUser(origin, username, "GET", "/people");
-        if (answer.status !== 200) throwSignedInRefusal(origin, parseRefusal(answer.json)?.error);
+        const token = await vault.tokenOf(origin, username);
+        if (token === undefined) {
+          return {
+            kind: "refused",
+            reason: "logged-out",
+            message: signedInRefusalMessage(origin, "logged-out"),
+          };
+        }
+        const answer = await call(origin, "GET", "/people", undefined, token);
+        if (answer.status !== 200) {
+          const code = parseRefusal(answer.json)?.error;
+          if (code === "logged-out" || code === "disabled" || code === "deleted") {
+            return { kind: "refused", reason: code, message: signedInRefusalMessage(origin, code) };
+          }
+          return misunderstood(origin);
+        }
         return parseAndSyncDirectory(origin, answer, ticket);
       },
 
@@ -681,10 +695,16 @@ function parseExpectedRefusal<Code extends RefusalCode>(
   throwSignedInRefusal(origin, refused?.error);
 }
 
+function signedInRefusalMessage(origin: string, code: "logged-out" | "disabled" | "deleted"): string {
+  if (code === "logged-out") return `${hostOf(origin)} has logged this device out. Log in again.`;
+  if (code === "disabled") return `An admin disabled this account on ${hostOf(origin)}.`;
+  return `An admin removed this account from ${hostOf(origin)}.`;
+}
+
 function throwSignedInRefusal(origin: string, code: RefusalCode | undefined): never {
-  if (code === "logged-out") throw new Error(`${hostOf(origin)} has logged this device out. Log in again.`);
-  if (code === "disabled") throw new Error(`An admin disabled this account on ${hostOf(origin)}.`);
-  if (code === "deleted") throw new Error(`An admin removed this account from ${hostOf(origin)}.`);
+  if (code === "logged-out" || code === "disabled" || code === "deleted") {
+    throw new Error(signedInRefusalMessage(origin, code));
+  }
   return misunderstood(origin);
 }
 

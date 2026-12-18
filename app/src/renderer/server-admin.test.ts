@@ -91,10 +91,12 @@ describe("adminAccountFor", () => {
     expect(adminAccountFor(groupOf(ada, bea), beaDemoted, "b")).toBe(ada);
   });
 
-  it("leaves out an Account its directory shows deleted or disabled", () => {
+  it("leaves out an Account its directory shows deleted, disabled, or refused", () => {
     const admin = entry("a", home, "ada", "admin");
     const deleted: ServerDirectory = { kind: "deleted", heldUntil: 1 };
+    const refused: ServerDirectory = { kind: "refused", reason: "disabled", message: "disabled" };
     expect(adminAccountFor(groupOf(admin), new Map([["a", deleted]]))).toBeUndefined();
+    expect(adminAccountFor(groupOf(admin), new Map([["a", refused]]))).toBeUndefined();
     const disabled = directory([user("ada", "admin", true)]);
     expect(adminAccountFor(groupOf(admin), new Map([["a", disabled]]))).toBeUndefined();
   });

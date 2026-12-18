@@ -399,9 +399,23 @@ describe("Server admin calls", () => {
     await expect(change("restore")).rejects.toThrow("The 7 days to undo deleting @sam have passed.");
     refusal = "disabled";
     await expect(change("disable")).rejects.toThrow(/disabled this account/);
+    await expect(client.accounts.serverDirectory(origin, "ada")).resolves.toEqual({
+      kind: "refused",
+      reason: "disabled",
+      message: "An admin disabled this account on notes.example.com.",
+    });
     refusal = "deleted";
-    await expect(client.accounts.serverDirectory(origin, "ada")).rejects.toThrow(/removed this account/);
+    await expect(client.accounts.serverDirectory(origin, "ada")).resolves.toEqual({
+      kind: "refused",
+      reason: "deleted",
+      message: "An admin removed this account from notes.example.com.",
+    });
     refusal = "logged-out";
+    await expect(client.accounts.serverDirectory(origin, "ada")).resolves.toEqual({
+      kind: "refused",
+      reason: "logged-out",
+      message: "notes.example.com has logged this device out. Log in again.",
+    });
     await expect(change("disable")).rejects.toThrow(/logged this device out/);
 
     const sent = calls.length;

@@ -477,249 +477,255 @@
     {/if}
   {/snippet}
 
-  {#if view.kind === "spaces"}
-    <MobileSpaces
-      catalog={catalog.entries}
-      loading={catalog.loading}
-      {openNotes}
-      {bridge}
-      refreshVersion={homeVersion}
-      onenter={enterSpace}
-      onopenrecent={(accountId, spaceId, noteId) => void openRecentPage(accountId, spaceId, noteId)}
-      oncreatespace={askNewSpace}
-      onspaceoptions={showSpaceOptions}
-      onsettings={() => (settings = { open: true })}
-      onerror={(error) => workspace.reportError(error)}
-    />
-  {:else if view.kind === "locked"}
-    {@const { active } = view}
-    <MobileBar back={toSpaces} />
-    <UnlockSpacesGate
-      account={active.entry.account}
-      spaceName={active.space.name}
-      onunlock={async (password) => {
-        const unlocked = await workspace.spaces.unlock(active.entry.accountId, password);
-        if (unlocked) void openNotes.flushAll();
-        return unlocked;
-      }}
-    />
-  {:else if view.kind === "contents"}
-    {@const { active, folder } = view}
-    <MobileSpaceContents
-      accountId={active.entry.accountId}
-      space={active.space}
-      folders={workspace.items.folders}
-      notes={workspace.items.notes}
-      {folder}
-      {openNotes}
-      {bridge}
-      {tasksVersion}
-      sort={noteSort.current}
-      {canEdit}
-      back={folder === undefined ? toSpaces : backTo(active, folder.parentId)}
-      notice={stateBanner}
-      onopenfolder={(folderId) => (pane = { kind: "contents", folderId })}
-      onopennote={(noteId) => openNoteInPane(noteId, folder?.id ?? null)}
-      onopenadd={() => showAddMenu(active.space.id, folder?.id ?? null)}
-      onopensort={() => showSortMenu(active.space.id)}
-      onmoveitem={(item, targetParentId) => void workspace.items.move(item, targetParentId)}
-      onitemoptions={(item, name, icon) => showItemOptions(active, item, name, icon)}
-      oneditspace={spaceCapabilities(active.space).canManageSpace ? () => openSpaceDialog(active, "edit") : undefined}
-      onoptions={folder === undefined
-        ? hasSpaceActions(active.space)
-          ? () => showSpaceOptions(active.entry.accountId, active.space)
-          : undefined
-        : canEdit
-          ? () => showItemOptions(active, { kind: "folder", id: folder.id }, folder.name, folder.icon)
-          : undefined}
-      onsearch={() => (searchTarget = { spaceId: active.space.id })}
-      onsearchscoped={() =>
-        (searchTarget = {
-          spaceId: active.space.id,
-          folder: folder !== undefined ? { id: folder.id, name: folder.name } : undefined,
-          scopeName: folder?.name ?? active.space.name,
-        })}
-      trashCount={workspace.items.trash.length}
-      ontrash={() => {
-        undoToast.clear();
-        showTrash = true;
-      }}
-      onerror={(error) => workspace.reportError(error)}
-    />
-  {:else}
-    {@const { active, note } = view}
-    {#key `${active.entry.accountId}:${active.space.id}:${note.id}:${workspace.spaces.revisionOf(active.space.id)}`}
-      <MobileNote
-        notes={openNotes}
+  <div class="workspace-shell" inert={settings.open}>
+    {#if view.kind === "spaces"}
+      <MobileSpaces
+        catalog={catalog.entries}
+        loading={catalog.loading}
+        {openNotes}
         {bridge}
+        refreshVersion={homeVersion}
+        onenter={enterSpace}
+        onopenrecent={(accountId, spaceId, noteId) => void openRecentPage(accountId, spaceId, noteId)}
+        oncreatespace={askNewSpace}
+        onspaceoptions={showSpaceOptions}
+        onsettings={() => (settings = { open: true })}
+        onerror={(error) => workspace.reportError(error)}
+      />
+    {:else if view.kind === "locked"}
+      {@const { active } = view}
+      <MobileBar back={toSpaces} />
+      <UnlockSpacesGate
+        account={active.entry.account}
+        spaceName={active.space.name}
+        onunlock={async (password) => {
+          const unlocked = await workspace.spaces.unlock(active.entry.accountId, password);
+          if (unlocked) void openNotes.flushAll();
+          return unlocked;
+        }}
+      />
+    {:else if view.kind === "contents"}
+      {@const { active, folder } = view}
+      <MobileSpaceContents
         accountId={active.entry.accountId}
         space={active.space}
         folders={workspace.items.folders}
-        spaceNotes={workspace.items.notes}
-        {note}
+        notes={workspace.items.notes}
+        {folder}
+        {openNotes}
+        {bridge}
+        {tasksVersion}
+        sort={noteSort.current}
         {canEdit}
-        back={backTo(active, note.parentId)}
+        back={folder === undefined ? toSpaces : backTo(active, folder.parentId)}
         notice={stateBanner}
-        onpickicon={() => (iconTarget = { item: { kind: "note", id: note.id }, current: note.icon })}
-        ontitle={(noteId, title) => workspace.items.showLiveTitle(noteId, title)}
-        onerror={(error) => workspace.reportError(error)}
-        onopennote={(noteId) => {
-          const linked = workspace.items.notes.find((candidate) => candidate.id === noteId);
-          if (linked !== undefined) pane = { kind: "note", noteId, folderId: linked.parentId };
+        onopenfolder={(folderId) => (pane = { kind: "contents", folderId })}
+        onopennote={(noteId) => openNoteInPane(noteId, folder?.id ?? null)}
+        onopenadd={() => showAddMenu(active.space.id, folder?.id ?? null)}
+        onopensort={() => showSortMenu(active.space.id)}
+        onmoveitem={(item, targetParentId) => void workspace.items.move(item, targetParentId)}
+        onitemoptions={(item, name, icon) => showItemOptions(active, item, name, icon)}
+        oneditspace={spaceCapabilities(active.space).canManageSpace ? () => openSpaceDialog(active, "edit") : undefined}
+        onoptions={folder === undefined
+          ? hasSpaceActions(active.space)
+            ? () => showSpaceOptions(active.entry.accountId, active.space)
+            : undefined
+          : canEdit
+            ? () => showItemOptions(active, { kind: "folder", id: folder.id }, folder.name, folder.icon)
+            : undefined}
+        onsearch={() => (searchTarget = { spaceId: active.space.id })}
+        onsearchscoped={() =>
+          (searchTarget = {
+            spaceId: active.space.id,
+            folder: folder !== undefined ? { id: folder.id, name: folder.name } : undefined,
+            scopeName: folder?.name ?? active.space.name,
+          })}
+        trashCount={workspace.items.trash.length}
+        ontrash={() => {
+          undoToast.clear();
+          showTrash = true;
         }}
-        oncreatepage={async () => (await workspace.items.addNote(note.parentId))?.id}
+        onerror={(error) => workspace.reportError(error)}
       />
-    {/key}
-  {/if}
-
-  {#if searchTarget !== undefined && workspace.active?.space.id === searchTarget.spaceId}
-    {@const target = searchTarget}
-    <SearchPanel
-      bind:this={searchPanel}
-      layout="mobile"
-      placeholder={target.scopeName !== undefined ? `Search pages in ${target.scopeName}…` : undefined}
-      emptySpaceText={target.folder !== undefined ? `No pages in ${target.folder.name} yet` : undefined}
-      search={(query) => spaceSearch.search(target.spaceId, query, target.folder?.id)}
-      onopen={(noteId) => {
-        searchTarget = undefined;
-        openNoteInPane(noteId, pane.kind === "contents" ? pane.folderId : null);
-      }}
-      onclose={() => (searchTarget = undefined)}
-    />
-  {/if}
-
-  {#if catalog.error !== undefined || workspace.actionError !== undefined}
-    <div class="banner" role="alert">
-      <span>{workspace.actionError ?? catalog.error}</span>
-      <button type="button" class="inline-action" onclick={dismissBanner}>Dismiss</button>
-    </div>
-  {:else if workspace.spaces.vanished !== undefined}
-    <div class="banner notice" role="status">
-      <span>You no longer have access to “{workspace.spaces.vanished}” — it was deleted or you were removed.</span>
-      <button type="button" class="inline-action" onclick={() => workspace.spaces.dismissVanished()}>Dismiss</button>
-    </div>
-  {:else if connectionAlert !== undefined}
-    <div class="banner connection-banner" class:offline={connectionAlert.severity === "offline"} role="status">
-      <span>{connectionAlert.message}</span>
-      {#if connectionAlert.showAccounts}
-        <button
-          type="button"
-          class="inline-action"
-          onclick={() =>
-            (settings = { open: true, initial: { kind: "account", accountId: connectionAlert.accountId } })}
-        >
-          Account settings
-        </button>
-      {/if}
-      <button type="button" class="inline-action" onclick={() => connectionAlerts.dismiss()}>Dismiss</button>
-    </div>
-  {/if}
-  {#if sheet?.kind === "actions"}
-    <ActionSheet label={sheet.label} actions={sheet.actions} onclose={() => (sheet = undefined)} />
-  {:else if spaceSheetView !== undefined}
-    <ActionSheet label={spaceSheetView.label} actions={spaceSheetView.actions} onclose={() => (sheet = undefined)} />
-  {:else if sheet?.kind === "name"}
-    {@const request = sheet}
-    {#key request}
-      <NameSheet
-        title={request.title}
-        label={request.label}
-        confirm={request.confirm}
-        initial={request.initial}
-        onsubmit={request.submit}
-        onclose={() => (sheet = undefined)}
-      />
-    {/key}
-  {/if}
-
-  {#if dialogTarget !== undefined}
-    {@const { entry, space, action } = dialogTarget}
-    {@const close = () => (spaceDialog = undefined)}
-    {#if action === "edit"}
-      <EditSpaceDialog
-        layout="mobile"
-        {space}
-        onsave={(change) => void workspace.spaces.updateLook(entry.accountId, space.id, change)}
-        onclose={close}
-      />
-    {:else if action === "share"}
-      <ShareSpaceDialog
-        {bridge}
-        account={entry.account}
-        {space}
-        onupdate={(changes) => workspace.spaces.updateMembers(entry.accountId, space.id, changes)}
-        onleave={() => (spaceDialog = { accountId: entry.accountId, spaceId: space.id, action: "leave" })}
-        onclose={close}
-      />
-    {:else if action === "leave"}
-      <LeaveSpaceDialog
-        {bridge}
-        {space}
-        onleave={() => workspace.spaces.leave(entry.accountId, space.id)}
-        onhandover={(toUsername) => workspace.spaces.handOver(entry.accountId, space.id, toUsername)}
-        onclose={close}
-      />
-    {:else if action === "delete"}
-      <DeleteSpaceDialog {space} ondelete={() => workspace.spaces.remove(entry.accountId, space.id)} onclose={close} />
     {:else}
-      <RefusedEditsDialog
-        {bridge}
-        {space}
-        noteTitles={space.id === workspace.active?.space.id
-          ? new Map(workspace.items.notes.map((note) => [note.id, note.title]))
-          : undefined}
-        ondrop={(noteId) => workspace.spaces.dropRefusedEdits(entry.accountId, space.id, noteId)}
-        onclose={close}
+      {@const { active, note } = view}
+      {#key `${active.entry.accountId}:${active.space.id}:${note.id}:${workspace.spaces.revisionOf(active.space.id)}`}
+        <MobileNote
+          notes={openNotes}
+          {bridge}
+          accountId={active.entry.accountId}
+          space={active.space}
+          folders={workspace.items.folders}
+          spaceNotes={workspace.items.notes}
+          {note}
+          {canEdit}
+          back={backTo(active, note.parentId)}
+          notice={stateBanner}
+          onpickicon={() => (iconTarget = { item: { kind: "note", id: note.id }, current: note.icon })}
+          ontitle={(noteId, title) => workspace.items.showLiveTitle(noteId, title)}
+          onerror={(error) => workspace.reportError(error)}
+          onopennote={(noteId) => {
+            const linked = workspace.items.notes.find((candidate) => candidate.id === noteId);
+            if (linked !== undefined) pane = { kind: "note", noteId, folderId: linked.parentId };
+          }}
+          oncreatepage={async () => (await workspace.items.addNote(note.parentId))?.id}
+        />
+      {/key}
+    {/if}
+
+    {#if searchTarget !== undefined && workspace.active?.space.id === searchTarget.spaceId}
+      {@const target = searchTarget}
+      <SearchPanel
+        bind:this={searchPanel}
+        layout="mobile"
+        placeholder={target.scopeName !== undefined ? `Search pages in ${target.scopeName}…` : undefined}
+        emptySpaceText={target.folder !== undefined ? `No pages in ${target.folder.name} yet` : undefined}
+        search={(query) => spaceSearch.search(target.spaceId, query, target.folder?.id)}
+        onopen={(noteId) => {
+          searchTarget = undefined;
+          openNoteInPane(noteId, pane.kind === "contents" ? pane.folderId : null);
+        }}
+        onclose={() => (searchTarget = undefined)}
       />
     {/if}
-  {/if}
 
-  {#if iconTarget !== undefined}
-    {@const target = iconTarget}
-    <IconPicker
-      layout="mobile"
-      kind={target.item.kind}
-      current={target.current}
-      onchoose={(icon) => void workspace.items.setIcon(target.item, icon)}
-      onclose={() => (iconTarget = undefined)}
-    />
-  {/if}
+    {#if catalog.error !== undefined || workspace.actionError !== undefined}
+      <div class="banner" role="alert">
+        <span>{workspace.actionError ?? catalog.error}</span>
+        <button type="button" class="inline-action" onclick={dismissBanner}>Dismiss</button>
+      </div>
+    {:else if workspace.spaces.vanished !== undefined}
+      <div class="banner notice" role="status">
+        <span>You no longer have access to “{workspace.spaces.vanished}” — it was deleted or you were removed.</span>
+        <button type="button" class="inline-action" onclick={() => workspace.spaces.dismissVanished()}>Dismiss</button>
+      </div>
+    {:else if connectionAlert !== undefined}
+      <div class="banner connection-banner" class:offline={connectionAlert.severity === "offline"} role="status">
+        <span>{connectionAlert.message}</span>
+        {#if connectionAlert.showAccounts}
+          <button
+            type="button"
+            class="inline-action"
+            onclick={() =>
+              (settings = { open: true, initial: { kind: "account", accountId: connectionAlert.accountId } })}
+          >
+            Account settings
+          </button>
+        {/if}
+        <button type="button" class="inline-action" onclick={() => connectionAlerts.dismiss()}>Dismiss</button>
+      </div>
+    {/if}
+    {#if sheet?.kind === "actions"}
+      <ActionSheet label={sheet.label} actions={sheet.actions} onclose={() => (sheet = undefined)} />
+    {:else if spaceSheetView !== undefined}
+      <ActionSheet label={spaceSheetView.label} actions={spaceSheetView.actions} onclose={() => (sheet = undefined)} />
+    {:else if sheet?.kind === "name"}
+      {@const request = sheet}
+      {#key request}
+        <NameSheet
+          title={request.title}
+          label={request.label}
+          confirm={request.confirm}
+          initial={request.initial}
+          onsubmit={request.submit}
+          onclose={() => (sheet = undefined)}
+        />
+      {/key}
+    {/if}
 
-  {#if showTrash && view.kind !== "spaces" && view.kind !== "locked"}
-    {@const active = view.active}
-    <TrashPanel
-      layout="mobile"
-      spaceName={active.space.name}
-      items={workspace.items.trash}
-      canEdit={spaceCapabilities(active.space).canEdit}
-      onrestore={(item) => workspace.items.restore(item)}
-      onerase={(item) => workspace.items.erase(item)}
-      onempty={() => workspace.items.emptyTrash()}
-      onclose={() => (showTrash = false)}
-    />
-  {/if}
+    {#if dialogTarget !== undefined}
+      {@const { entry, space, action } = dialogTarget}
+      {@const close = () => (spaceDialog = undefined)}
+      {#if action === "edit"}
+        <EditSpaceDialog
+          layout="mobile"
+          {space}
+          onsave={(change) => void workspace.spaces.updateLook(entry.accountId, space.id, change)}
+          onclose={close}
+        />
+      {:else if action === "share"}
+        <ShareSpaceDialog
+          {bridge}
+          account={entry.account}
+          {space}
+          onupdate={(changes) => workspace.spaces.updateMembers(entry.accountId, space.id, changes)}
+          onleave={() => (spaceDialog = { accountId: entry.accountId, spaceId: space.id, action: "leave" })}
+          onclose={close}
+        />
+      {:else if action === "leave"}
+        <LeaveSpaceDialog
+          {bridge}
+          {space}
+          onleave={() => workspace.spaces.leave(entry.accountId, space.id)}
+          onhandover={(toUsername) => workspace.spaces.handOver(entry.accountId, space.id, toUsername)}
+          onclose={close}
+        />
+      {:else if action === "delete"}
+        <DeleteSpaceDialog
+          {space}
+          ondelete={() => workspace.spaces.remove(entry.accountId, space.id)}
+          onclose={close}
+        />
+      {:else}
+        <RefusedEditsDialog
+          {bridge}
+          {space}
+          noteTitles={space.id === workspace.active?.space.id
+            ? new Map(workspace.items.notes.map((note) => [note.id, note.title]))
+            : undefined}
+          ondrop={(noteId) => workspace.spaces.dropRefusedEdits(entry.accountId, space.id, noteId)}
+          onclose={close}
+        />
+      {/if}
+    {/if}
 
-  {#if undoToast.current !== undefined}
-    {@const toast = undoToast.current}
-    <div class="undo-toast" role="status" aria-live="polite">
-      <span class="undo-text">Moved "{toast.label}" to Trash</span>
-      <button
-        type="button"
-        class="undo-btn"
-        onclick={() => {
-          const item = undoToast.take();
-          if (item !== undefined) {
-            void workspace.items.restore(item).catch((err: unknown) => workspace.reportError(err));
-          }
-        }}
-      >
-        Undo
-      </button>
-      <button type="button" class="undo-close" aria-label="Dismiss" onclick={() => undoToast.clear()}>
-        <Icon name="close" />
-      </button>
-    </div>
-  {/if}
+    {#if iconTarget !== undefined}
+      {@const target = iconTarget}
+      <IconPicker
+        layout="mobile"
+        kind={target.item.kind}
+        current={target.current}
+        onchoose={(icon) => void workspace.items.setIcon(target.item, icon)}
+        onclose={() => (iconTarget = undefined)}
+      />
+    {/if}
+
+    {#if showTrash && view.kind !== "spaces" && view.kind !== "locked"}
+      {@const active = view.active}
+      <TrashPanel
+        layout="mobile"
+        spaceName={active.space.name}
+        items={workspace.items.trash}
+        canEdit={spaceCapabilities(active.space).canEdit}
+        onrestore={(item) => workspace.items.restore(item)}
+        onerase={(item) => workspace.items.erase(item)}
+        onempty={() => workspace.items.emptyTrash()}
+        onclose={() => (showTrash = false)}
+      />
+    {/if}
+
+    {#if undoToast.current !== undefined}
+      {@const toast = undoToast.current}
+      <div class="undo-toast" role="status" aria-live="polite">
+        <span class="undo-text">Moved "{toast.label}" to Trash</span>
+        <button
+          type="button"
+          class="undo-btn"
+          onclick={() => {
+            const item = undoToast.take();
+            if (item !== undefined) {
+              void workspace.items.restore(item).catch((err: unknown) => workspace.reportError(err));
+            }
+          }}
+        >
+          Undo
+        </button>
+        <button type="button" class="undo-close" aria-label="Dismiss" onclick={() => undoToast.clear()}>
+          <Icon name="close" />
+        </button>
+      </div>
+    {/if}
+  </div>
 
   {#if settings.open}
     <MobileSettings
@@ -740,6 +746,13 @@
     height: calc(100dvh - var(--keyboard-inset));
     overflow: hidden;
     background: var(--bg);
+  }
+
+  .workspace-shell {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
   }
 
   .banner {

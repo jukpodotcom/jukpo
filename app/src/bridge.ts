@@ -95,6 +95,7 @@ export type OpenServerInvite = { token: string; expiresAt: number; createdBy: Pe
  */
 export type ServerDirectory =
   | { kind: "deleted"; heldUntil: number }
+  | { kind: "refused"; reason: "logged-out" | "disabled" | "deleted"; message: string }
   | {
       kind: "user";
       serverName: string;
