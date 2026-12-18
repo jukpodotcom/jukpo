@@ -186,7 +186,7 @@ Add multi-user sharing, cryptographic key rotation, offline lease protection, in
 
 ### Decisions to lock in
 
-- **Inline Page comments and Reader permissions (S4.6, S5.2).** Store comment anchors as a Tiptap `comment` mark (`threadId`) inside `Y.XmlFragment("body")`. Store each thread (`status`, `quote`, and a `Y.Array` of replies) in a sibling `Y.Map("comments")` on `NoteDoc`. Threads inside `NoteDoc` let Editors comment and merge replies through Yjs without new Server routes. If Readers must comment without Editor rights on the Page, store comment threads as separate signed records so the Server enforces Reader permissions independently. In S5.2, export comments to Markdown as Obsidian-compatible highlights and footnotes (`==text==[^c1]`) with indented reply bullets and a hidden `<!-- jukpo-comment ... -->` metadata tag.
+- **Inline Page comments and Reader permissions (S4.6, S5.2).** Readers must comment without Editor rights on the Page, so comments never touch `NoteDoc`, `Y.XmlFragment("body")`, or Markdown export, and an exported `.md` stays pure Obsidian Markdown. Each comment event (`create`, `reply`, `resolve`, `reopen`) is a signed, encrypted `comment` record in the Space log whose document is the Page ID, and any Member may post batches of them (`N5`). A thread anchors to its span with Yjs relative positions plus the quoted text and some context. Every Device replays a Page's events in log order into the same threads, judging each author by their role at the record's number, so only the thread's creator, the Owner, and Editors can resolve or reopen it even if a Reader forges a resolve. In S5.2, export comments only when the User asks, as Obsidian-compatible highlights and footnotes (`==text==[^c1]`) with indented reply bullets and a hidden `<!-- jukpo-comment ... -->` metadata tag.
 
 ### Issues
 
@@ -219,13 +219,17 @@ Add multi-user sharing, cryptographic key rotation, offline lease protection, in
   - Scope. Adapt **ManageServer** for Mobile settings navigation and touch actions.
   - Depends on. S4.4b, S4.5a.
   - Done when. Mobile viewport admin end-to-end tests pass.
-- **S4.6a. `core/` and `app/` Desktop inline Page comments and threads.**
-  - Scope. Add the `comment` mark (`threadId`) in `Y.XmlFragment("body")` and `Y.Map("comments")` in `NoteDoc` with thread status, quoted text, and a `Y.Array` of replies with each reply's author and timestamp. Build Desktop comment creation, thread popover, reply, and resolve controls.
-  - Depends on. S3.3a, S4.4a.
-  - Done when. Yjs concurrent-reply and overlapping-mark unit tests and Desktop multi-user comment end-to-end tests pass.
+- **S4.6.1. `core/`, `server/`, and `app/` signed comment records, sync, and `Bridge.comments`.**
+  - Scope. Add the `comment` record kind any Member may author, the comment payload codec and deterministic replay, the Server's Reader comment batches (`N5`, `N8`, `N10`, `N17`), the local `comment_events` store with push and pull, and `Bridge.comments` with Desktop IPC, without changing the Page body.
+  - Depends on. S4.3.
+  - Done when. Codec, replay, and permission unit tests, Server contract tests, and real-Server integration tests for Reader comments, forged resolves, key rotation, and erasure pass.
+- **S4.6a. `app/` Desktop inline Page comments and threads.**
+  - Scope. Show each thread's span in the Desktop editor by resolving its anchor, and build comment creation, thread popover, reply, and resolve controls on `Bridge.comments`.
+  - Depends on. S3.3a, S4.4a, S4.6.1.
+  - Done when. Desktop multi-user comment end-to-end tests pass, a Reader included.
 - **S4.6b. `app/` Mobile inline Page comments and threads.**
   - Scope. Adapt comment creation, thread sheets, reply, and resolve controls for Mobile viewports.
-  - Depends on. S3.3b, S4.4b, S4.6a.
+  - Depends on. S3.3b, S4.4b, S4.6.1, S4.6a.
   - Done when. Mobile viewport comment end-to-end tests pass.
 
 ## Slice 5. Version history, Markdown I/O, backups, polish, and packaging
