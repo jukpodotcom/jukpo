@@ -70,7 +70,7 @@
   function handleAccountsChange(next: Account[]): void {
     accountsRequest++;
     accounts = next;
-    screen = next.length > 0 ? { kind: "signed-in" } : { kind: "connect" };
+    if (next.length === 0) screen = { kind: "connect" };
   }
 </script>
 

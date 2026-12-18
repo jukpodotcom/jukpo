@@ -21,6 +21,8 @@ export function createSettingsDirectories(
   const states = new SvelteMap<string, DirectoryState>();
   const loadedKeys: Record<string, string> = {};
   const loadVersions: Record<string, number> = {};
+  const inFlight: Record<string, number> = {};
+  let versionSeq = 0;
 
   const ready = $derived(
     new SvelteMap(
@@ -38,13 +40,14 @@ export function createSettingsDirectories(
   );
 
   function nextVersion(accountId: string): number {
-    const version = (loadVersions[accountId] ?? 0) + 1;
+    const version = ++versionSeq;
     loadVersions[accountId] = version;
     return version;
   }
 
   async function load(entry: AccountCatalog): Promise<string | undefined> {
     const version = nextVersion(entry.accountId);
+    inFlight[entry.accountId] = (inFlight[entry.accountId] ?? 0) + 1;
     if (!states.has(entry.accountId)) {
       states.set(entry.accountId, { kind: "loading" });
     }
@@ -61,6 +64,10 @@ export function createSettingsDirectories(
         states.set(entry.accountId, { kind: "error", message });
       }
       return message;
+    } finally {
+      const remaining = (inFlight[entry.accountId] ?? 1) - 1;
+      if (remaining <= 0) delete inFlight[entry.accountId];
+      else inFlight[entry.accountId] = remaining;
     }
   }
 
@@ -109,7 +116,7 @@ export function createSettingsDirectories(
       for (const id of Object.keys(loadedKeys)) {
         if (!catalog.some((entry) => entry.accountId === id)) {
           delete loadedKeys[id];
-          delete loadVersions[id];
+          nextVersion(id);
           states.delete(id);
         }
       }
@@ -133,7 +140,7 @@ export function createSettingsDirectories(
   function startPolling(getTargets: () => readonly AccountCatalog[]): () => void {
     const timer = window.setInterval(() => {
       for (const target of getTargets()) {
-        if (target.connection === "connected") void load(target);
+        if (target.connection === "connected" && (inFlight[target.accountId] ?? 0) === 0) void load(target);
       }
     }, directoryRefreshMs);
     return () => window.clearInterval(timer);

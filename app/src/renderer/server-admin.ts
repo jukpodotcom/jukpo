@@ -3,7 +3,8 @@ import type { AccountCatalog, Person, ServerDirectory, ServerUser, UserChange } 
 
 export type ServerGroup = { serverAddress: string; serverName: string; entries: AccountCatalog[] };
 
-export type SettingsTab = { kind: "account"; accountId: string } | { kind: "server"; serverAddress: string };
+export type SettingsTab =
+  { kind: "account"; accountId: string } | { kind: "server"; serverAddress: string; accountId?: string };
 
 export type DirectoryState =
   { kind: "loading" } | { kind: "ready"; directory: ServerDirectory } | { kind: "error"; message: string };
@@ -34,9 +35,22 @@ export function managesServer(entry: AccountCatalog, directories: DirectoriesByA
   return me !== undefined && me.role === "admin" && !me.disabled;
 }
 
-export const adminAccountFor = (group: ServerGroup, directories: DirectoriesByAccountId): AccountCatalog | undefined =>
-  group.entries.find((entry) => entry.connection === "connected" && managesServer(entry, directories)) ??
-  group.entries.find((entry) => managesServer(entry, directories));
+export function adminAccountFor(
+  group: ServerGroup,
+  directories: DirectoriesByAccountId,
+  preferredAccountId?: string,
+): AccountCatalog | undefined {
+  if (preferredAccountId !== undefined) {
+    const preferred = group.entries.find(
+      (entry) => entry.accountId === preferredAccountId && managesServer(entry, directories),
+    );
+    if (preferred !== undefined) return preferred;
+  }
+  return (
+    group.entries.find((entry) => entry.connection === "connected" && managesServer(entry, directories)) ??
+    group.entries.find((entry) => managesServer(entry, directories))
+  );
+}
 
 export function resolveSettingsTab(
   tab: SettingsTab | undefined,

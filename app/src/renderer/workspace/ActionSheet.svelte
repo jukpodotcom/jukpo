@@ -1,7 +1,7 @@
 <!-- Touch bottom sheet of actions or choices (Space, Folder, Page, Sort, or New), kept clear of the home indicator. -->
 <script lang="ts">
   import { tick } from "svelte";
-  import { returnFocus, scheduleFocusReturn } from "../focus-return";
+  import { rememberOpener, returnFocus, scheduleFocusReturn } from "../focus-return";
   import type { MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
 
@@ -20,6 +20,7 @@
 
   $effect(() => {
     if (sheetEl === undefined) return;
+    rememberOpener(sheetEl, previous);
     const preferred =
       sheetEl.querySelector<HTMLElement>('.actions button[aria-checked="true"]') ??
       sheetEl.querySelector<HTMLElement>(".actions button");
@@ -28,6 +29,7 @@
 
   function cancel(): void {
     onclose();
+    returnFocus(previous);
     void tick().then(() => scheduleFocusReturn(previous));
   }
 
@@ -98,7 +100,13 @@
 <svelte:window onkeydowncapture={trapFocus} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="backdrop" onclick={cancel}>
+<div
+  class="backdrop"
+  onmousedown={(event) => {
+    if (event.target === event.currentTarget) event.preventDefault();
+  }}
+  onclick={cancel}
+>
   <div
     bind:this={sheetEl}
     class="sheet"

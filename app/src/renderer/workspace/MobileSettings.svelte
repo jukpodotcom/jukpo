@@ -1,6 +1,6 @@
 <!-- Full-screen Mobile Settings stack: grouped Servers/Accounts root, Account detail, and touch ManageServer. -->
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { initialOf, type Account, type AccountCatalog, type Bridge } from "../../bridge";
   import { rememberOpener, scheduleFocusReturn } from "../focus-return";
   import { describeConnection } from "../format";
@@ -49,7 +49,31 @@
   const shownGroup = $derived(
     shown?.kind === "server" ? groups.find((group) => group.serverAddress === shown.serverAddress) : undefined,
   );
-  const shownAdmin = $derived(shownGroup === undefined ? undefined : adminAccountFor(shownGroup, dirs.ready));
+  const shownAdmin = $derived(
+    shownGroup === undefined
+      ? undefined
+      : adminAccountFor(shownGroup, dirs.ready, shown?.kind === "server" ? shown.accountId : undefined),
+  );
+  const viewKey = $derived(
+    shown === undefined
+      ? "root"
+      : shown.kind === "account"
+        ? `account:${shown.accountId}`
+        : `server:${shown.serverAddress}`,
+  );
+  let lastViewKey: string | undefined;
+
+  $effect(() => {
+    const current = viewKey;
+    const changed = lastViewKey !== undefined && lastViewKey !== current;
+    lastViewKey = current;
+    if (!changed) return;
+    void tick().then(() => {
+      if (dialogEl !== undefined && !dialogEl.contains(document.activeElement)) {
+        dialogEl.focus();
+      }
+    });
+  });
   const lostServer = $derived.by(() => {
     const requested = selectedTab;
     if (requested?.kind !== "server" || shown?.kind === "server") return undefined;
@@ -77,7 +101,7 @@
       if (target !== undefined) void dirs.load(target);
     } else {
       const group = groups.find((candidate) => candidate.serverAddress === next.serverAddress);
-      const admin = group === undefined ? undefined : adminAccountFor(group, dirs.ready);
+      const admin = group === undefined ? undefined : adminAccountFor(group, dirs.ready, next.accountId);
       if (admin !== undefined) void dirs.load(admin);
     }
   }
@@ -167,6 +191,7 @@
       {#if shown === undefined}
         <div class="groups">
           {#each groups as group (group.serverAddress)}
+            {@const groupAdmin = adminAccountFor(group, dirs.ready)}
             <section class="group" role="group" aria-label={group.serverName}>
               <div class="group-head">
                 <span class="group-name">{group.serverName}</span>
@@ -193,11 +218,12 @@
                     <span class="chevron" aria-hidden="true"><Icon name="chevron" /></span>
                   </button>
                 {/each}
-                {#if adminAccountFor(group, dirs.ready) !== undefined}
+                {#if groupAdmin !== undefined}
                   <button
                     type="button"
                     class="row manage-row"
-                    onclick={() => show({ kind: "server", serverAddress: group.serverAddress })}
+                    onclick={() =>
+                      show({ kind: "server", serverAddress: group.serverAddress, accountId: groupAdmin.accountId })}
                   >
                     <span class="row-icon" aria-hidden="true"><Icon name="server" /></span>
                     <span class="row-name">Manage server</span>
@@ -243,7 +269,8 @@
               <button
                 type="button"
                 class="secondary"
-                onclick={() => show({ kind: "server", serverAddress: account.serverAddress })}
+                onclick={() =>
+                  show({ kind: "server", serverAddress: account.serverAddress, accountId: entry.accountId })}
               >
                 Manage server
               </button>
@@ -390,6 +417,7 @@
   .notice,
   .alert {
     margin: 0;
+    overflow-wrap: anywhere;
   }
 
   .groups {
@@ -623,6 +651,7 @@
     gap: 6px;
     min-width: 0;
     margin: 0;
+    overflow-wrap: anywhere;
     color: var(--tx);
   }
 

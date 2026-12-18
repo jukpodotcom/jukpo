@@ -193,6 +193,7 @@ test.describe("Mobile server admin", () => {
 
         await chooseUserAction(admin.page, settings, "Sam Rivera", "Make admin");
         await expect(personRow(settings, "sam")).toContainText("Admin");
+        await expect(settings.getByRole("button", { name: "More for Sam Rivera" })).toBeFocused();
 
         await settings.getByRole("button", { name: "More for Sam Rivera" }).click();
         const samSheet = admin.page.getByRole("dialog", { name: "Sam Rivera" });
@@ -200,6 +201,13 @@ test.describe("Mobile server admin", () => {
         await admin.page.keyboard.press("Escape");
         await expect(samSheet).toBeHidden();
         await expect(settings).toBeVisible();
+        await expect(settings.getByRole("button", { name: "More for Sam Rivera" })).toBeFocused();
+
+        await settings.getByRole("button", { name: "More for Sam Rivera" }).click();
+        await expect(samSheet).toBeVisible();
+        await admin.page.mouse.click(195, 40);
+        await expect(samSheet).toBeHidden();
+        await expect(settings.getByRole("button", { name: "More for Sam Rivera" })).toBeFocused();
 
         await chooseUserAction(admin.page, settings, "Sam Rivera", "Remove admin");
         await expect(personRow(settings, "sam")).not.toContainText("Admin");
@@ -364,6 +372,94 @@ test.describe("Mobile server admin", () => {
         await expect(settings.getByRole("heading", { name: "People (7)" })).toBeVisible();
         await expect(filter).toHaveValue("");
         await expect(peopleList(settings).getByRole("listitem")).toHaveCount(7);
+
+        // Clipboard failure stays visible while scrolled down to Invites and clears on retry.
+        await createInvite(settings);
+        const copyButton = settings.getByRole("button", { name: "Copy link" });
+        await copyButton.scrollIntoViewIfNeeded();
+        await page.evaluate(() => {
+          let fail = true;
+          Object.defineProperty(navigator, "clipboard", {
+            configurable: true,
+            value: {
+              writeText: async () => {
+                if (fail) {
+                  fail = false;
+                  throw new Error("denied");
+                }
+              },
+            },
+          });
+        });
+        await copyButton.click();
+        const alert = settings.getByRole("alert");
+        await expect(alert).toContainText("Couldn't copy the link.");
+        const alertBox = await alert.boundingBox();
+        expect(alertBox).not.toBeNull();
+        expect((alertBox?.y ?? -1) >= 0 && (alertBox?.y ?? 999) + (alertBox?.height ?? 999) <= 844).toBe(true);
+        await copyButton.click();
+        await expect(settings.getByRole("button", { name: "Copied" })).toBeVisible();
+        await expect(alert).toHaveCount(0);
+
+        expect(phone.errors).toEqual([]);
+      } finally {
+        await phone.context.close();
+      }
+    });
+  });
+
+  test("keeps acting admin, live action sheets, and long-name layouts consistent on Mobile", async ({
+    startServer,
+  }) => {
+    const longServer = "Server".concat("X".repeat(79));
+    const longName = "Display".concat("Y".repeat(78));
+    const server = await startServer();
+    const root = await setUpServerAdmin(server, longServer);
+    await root.join("sam", longName);
+
+    await withPhones(async (browser, bundle) => {
+      const phone = await openPhone(browser, bundle.origin);
+      try {
+        const { page } = phone;
+        await joinOnPhone(page, await root.invite(), ada);
+        await root.act("ada", "make-admin");
+        let settings = await openSettings(page);
+        await settings.getByRole("button", { name: "Add a server" }).click();
+        await joinOnPhone(page, await root.invite(), bea);
+        await root.act("bea", "make-admin");
+
+        // Opening Manage server from Bea's Account detail executes as Bea, not Ada.
+        settings = await openSettings(page);
+        await settings.getByRole("button", { name: /@bea\b/ }).click();
+        await expect(settings.getByRole("heading", { name: "Bea Okafor" })).toBeVisible();
+        await expect(settings.evaluate((el) => el.scrollWidth <= el.clientWidth)).resolves.toBe(true);
+        await settings.getByRole("button", { name: "Manage server" }).click();
+        await expect(settings.getByText(/as @bea\b/)).toBeVisible();
+        const invite = await createInvite(settings);
+        await expect(settings.getByRole("listitem").filter({ hasText: invite })).toContainText("Created by Bea Okafor");
+
+        // Long unbreakable names keep the Delete confirmation buttons inside the 390px viewport.
+        await chooseUserAction(page, settings, longName, "Delete");
+        const confirm = page.getByRole("dialog", { name: `Delete ${longName}?` });
+        await expect(confirm).toBeVisible();
+        const confirmBox = await confirm.boundingBox();
+        const deleteBox = await confirm.getByRole("button", { name: "Delete" }).boundingBox();
+        expect(confirmBox).not.toBeNull();
+        expect(deleteBox).not.toBeNull();
+        expect((confirmBox?.x ?? -1) >= 0 && (confirmBox?.x ?? 999) + (confirmBox?.width ?? 999) <= 390).toBe(true);
+        expect((deleteBox?.x ?? -1) >= 0 && (deleteBox?.x ?? 999) + (deleteBox?.width ?? 999) <= 390).toBe(true);
+        await confirm.getByRole("button", { name: "Cancel" }).click();
+
+        // An open ActionSheet refreshes live on remote role changes and closes on remote deletion.
+        await settings.getByRole("button", { name: `More for ${longName}` }).click();
+        const sheet = page.getByRole("dialog", { name: longName });
+        await expect(sheet.getByRole("menuitem", { name: "Make admin" })).toBeVisible();
+        await root.act("sam", "make-admin");
+        await expect(sheet.getByRole("menuitem", { name: "Remove admin" })).toBeVisible({ timeout: 15_000 });
+        await root.act("sam", "delete");
+        await expect(sheet).toBeHidden({ timeout: 15_000 });
+        await expect.poll(() => settings.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+
         expect(phone.errors).toEqual([]);
       } finally {
         await phone.context.close();

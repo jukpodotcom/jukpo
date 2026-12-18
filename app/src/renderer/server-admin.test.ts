@@ -83,6 +83,14 @@ describe("adminAccountFor", () => {
     expect(adminAccountFor(groupOf(offline), new Map())).toBe(offline);
   });
 
+  it("honors a preferred eligible Admin accountId and falls back if it stops managing the Server", () => {
+    const ada = entry("a", home, "ada", "admin");
+    const bea = entry("b", home, "bea", "admin");
+    expect(adminAccountFor(groupOf(ada, bea), new Map(), "b")).toBe(bea);
+    const beaDemoted = new Map([["b", directory([user("ada", "admin"), user("bea")])]]);
+    expect(adminAccountFor(groupOf(ada, bea), beaDemoted, "b")).toBe(ada);
+  });
+
   it("leaves out an Account its directory shows deleted or disabled", () => {
     const admin = entry("a", home, "ada", "admin");
     const deleted: ServerDirectory = { kind: "deleted", heldUntil: 1 };

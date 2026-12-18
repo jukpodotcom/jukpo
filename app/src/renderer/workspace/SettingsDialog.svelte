@@ -50,7 +50,11 @@
   const shownGroup = $derived(
     shown?.kind === "server" ? groups.find((group) => group.serverAddress === shown.serverAddress) : undefined,
   );
-  const shownAdmin = $derived(shownGroup === undefined ? undefined : adminAccountFor(shownGroup, dirs.ready));
+  const shownAdmin = $derived(
+    shownGroup === undefined
+      ? undefined
+      : adminAccountFor(shownGroup, dirs.ready, shown?.kind === "server" ? shown.accountId : undefined),
+  );
   const lostServer = $derived.by(() => {
     if (requestedTab?.kind !== "server" || shown?.kind === "server") return undefined;
     return groups.find((group) => group.serverAddress === requestedTab.serverAddress)?.serverName;
@@ -77,7 +81,7 @@
       if (target !== undefined) void dirs.load(target);
     } else {
       const group = groups.find((candidate) => candidate.serverAddress === next.serverAddress);
-      const admin = group === undefined ? undefined : adminAccountFor(group, dirs.ready);
+      const admin = group === undefined ? undefined : adminAccountFor(group, dirs.ready, next.accountId);
       if (admin !== undefined) void dirs.load(admin);
     }
   }
@@ -142,6 +146,7 @@
     <nav class="nav" aria-label="Settings sections">
       <h2 class="nav-title">Settings</h2>
       {#each groups as group (group.serverAddress)}
+        {@const groupAdmin = adminAccountFor(group, dirs.ready)}
         <div class="group" role="group" aria-label={group.serverName}>
           <div class="group-label">{group.serverName}</div>
           {#each group.entries as entry (entry.accountId)}
@@ -158,14 +163,15 @@
               <span class="nav-handle">@{entry.account.username}</span>
             </button>
           {/each}
-          {#if adminAccountFor(group, dirs.ready) !== undefined}
+          {#if groupAdmin !== undefined}
             {@const active = shown?.kind === "server" && shown.serverAddress === group.serverAddress}
             <button
               type="button"
               class="nav-item"
               class:active
               aria-current={active ? "page" : undefined}
-              onclick={() => show({ kind: "server", serverAddress: group.serverAddress })}
+              onclick={() =>
+                show({ kind: "server", serverAddress: group.serverAddress, accountId: groupAdmin.accountId })}
             >
               <Icon name="server" />
               <span class="nav-name">Manage server</span>
@@ -241,7 +247,8 @@
                 <button
                   type="button"
                   class="secondary"
-                  onclick={() => show({ kind: "server", serverAddress: account.serverAddress })}
+                  onclick={() =>
+                    show({ kind: "server", serverAddress: account.serverAddress, accountId: entry.accountId })}
                 >
                   Manage server
                 </button>
@@ -461,6 +468,7 @@
   .notice,
   .alert {
     margin: 0;
+    overflow-wrap: anywhere;
   }
 
   .account {
@@ -538,10 +546,12 @@
 
   .facts dd {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
     min-width: 0;
     margin: 0;
+    overflow-wrap: anywhere;
     color: var(--tx);
   }
 
