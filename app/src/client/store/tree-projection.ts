@@ -278,6 +278,7 @@ export async function projectTreeViewTx(
     await dropNotePropertiesTx(tx, spaceId, erasedId);
     await dropNoteTagsTx(tx, spaceId, erasedId);
     await tx.execute(`delete from note_tasks where space_id = ? and note_id = ?`, [spaceId, erasedId]);
+    await tx.execute(`delete from comment_events where space_id = ? and note_id = ?`, [spaceId, erasedId]);
     await forgetPageTx(tx, spaceId, erasedId);
   }
   await reindexTaskLinksTx(tx, spaceId, newlyErased);

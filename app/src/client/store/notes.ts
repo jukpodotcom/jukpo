@@ -552,6 +552,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
         await dropNoteTasksTx(tx, spaceId, noteId);
         await dropNotePropertiesTx(tx, spaceId, noteId);
         await dropNoteTagsTx(tx, spaceId, noteId);
+        await tx.execute(`delete from comment_events where space_id = ? and note_id = ?`, [spaceId, noteId]);
         await forgetPageTx(tx, spaceId, noteId);
       });
     },

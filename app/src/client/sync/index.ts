@@ -44,6 +44,8 @@ export type SyncEngineOptions = {
   now?: () => number;
   onSpaceUpdated?: (accountId: string, spaceId: string) => void;
   onNoteUpdated?: (accountId: string, spaceId: string, noteId: string, update: Uint8Array) => void;
+  /** Called when a Page's comment threads may have changed, from a pull or a sent comment the Server filed. */
+  onCommentsUpdated?: (accountId: string, spaceId: string, noteId: string) => void;
   onConnectionChange?: (accountId: string, state: ConnectionState) => void;
   /** Shared coordinator for Server name, Display name, and role across sync and admin calls. */
   metadata?: ServerMetadata;
@@ -101,6 +103,7 @@ export function createSyncEngine({
   now = () => Date.now(),
   onSpaceUpdated,
   onNoteUpdated,
+  onCommentsUpdated,
   onConnectionChange,
   metadata = createServerMetadata({ store }),
   onError,
@@ -156,6 +159,10 @@ export function createSyncEngine({
     onNoteUpdated: (accountId: string, spaceId: string, noteId: string, update: Uint8Array) => {
       const current = accounts.get(accountId);
       if (current && !current.stopped) onNoteUpdated?.(accountId, spaceId, noteId, update);
+    },
+    onCommentsUpdated: (accountId: string, spaceId: string, noteId: string) => {
+      const current = accounts.get(accountId);
+      if (current && !current.stopped) onCommentsUpdated?.(accountId, spaceId, noteId);
     },
     onAttachmentsRemoved: removeAttachmentFiles,
     onError: (accountId: string, _spaceId: string, error: unknown) => {
@@ -241,6 +248,9 @@ export function createSyncEngine({
     shouldStop: () => entry.stopped,
     onNoteUpdated: (noteId: string, update: Uint8Array) => {
       if (!entry.stopped) onNoteUpdated?.(entry.context.accountId, spaceId, noteId, update);
+    },
+    onCommentsUpdated: (noteId: string) => {
+      if (!entry.stopped) onCommentsUpdated?.(entry.context.accountId, spaceId, noteId);
     },
     onAttachmentsRemoved: removeAttachmentFiles,
   });
@@ -329,12 +339,17 @@ export function createSyncEngine({
     for (const spaceId of serverSpaceIds) {
       if (entry.stopped) return;
       const hold = await store.spaces.getForAccount(account.accountId, spaceId);
-      if (hold === undefined || hold.access !== "live" || hold.refusal !== null) continue;
-      if ((await store.outbox.countPending(account.accountId, spaceId)) > 0) {
+      if (hold === undefined || hold.access !== "live") continue;
+      // Refused edits wait for the User, while comments still go out (N13).
+      const editable = hold.refusal === null;
+      if (
+        (editable && (await store.outbox.countPending(account.accountId, spaceId)) > 0) ||
+        (await store.comments.countPending(account.accountId, spaceId)) > 0
+      ) {
         await pusher.flush(account, spaceId);
       }
       if (entry.stopped) return;
-      fileLane.scheduleUpload(account, spaceId);
+      if (editable) fileLane.scheduleUpload(account, spaceId);
     }
   }
 
@@ -541,9 +556,10 @@ export function createSyncEngine({
       if (holder.accountId === excludeAccountId || holder.access !== "live") continue;
       const candidate = accounts.get(holder.accountId);
       if (candidate === undefined || candidate.stopped) continue;
-      if ((await store.outbox.countPending(holder.accountId, spaceId)) > 0) {
-        pusher.schedule(candidate.context, spaceId);
-      }
+      const pending =
+        (await store.outbox.countPending(holder.accountId, spaceId)) > 0 ||
+        (await store.comments.countPending(holder.accountId, spaceId)) > 0;
+      if (pending) pusher.schedule(candidate.context, spaceId);
     }
   }
 

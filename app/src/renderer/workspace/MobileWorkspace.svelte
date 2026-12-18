@@ -200,7 +200,7 @@
           void workspace.spaces.reload(event.spaceId);
           spaceSearch.refreshIfIdle(searchPanel);
         }
-      } else {
+      } else if (event.kind === "note-updated") {
         openNotes.applyRemoteUpdate(event.spaceId, event.noteId, event.update);
         homeVersion++;
         if (workspace.active?.space.id === event.spaceId) {

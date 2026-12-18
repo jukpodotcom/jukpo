@@ -1,12 +1,12 @@
-// Debounced (250 ms) outbox pusher: drains pending CRDT edits without stranding concurrent updates, re-seals them
-// under a rotated key (N12), sets aside edits the Server refuses (N13), and triggers checkpoints.
+// Debounced (250 ms) pusher: drains pending CRDT edits without stranding concurrent updates, then pending comments,
+// re-sealing both under a rotated key (N12). Sets aside edits the Server refuses (N13), and triggers checkpoints.
 import type { RefusalCode } from "@jukpo/core";
 import { recordToWire, sealRecord, type WireRecord } from "@jukpo/core/record";
 import type { AttachmentFile, Store } from "../store";
 import { sendCheckpoints } from "./checkpoint";
 import type { SyncHttp } from "./http";
 import { loadSpaceKeys, type SyncAccountContext } from "./keys";
-import type { PullSpaceFn } from "./puller";
+import type { PullOptions, PullSpaceFn } from "./puller";
 
 export const PUSH_DEBOUNCE_MS = 250;
 
@@ -32,6 +32,7 @@ type PusherCallbacks = {
   /** The Server refused the Account's writes to the Space because it became a Reader or lost the Space (N13). */
   onRefused?: (accountId: string, spaceId: string, refusal: "read-only" | "not-a-member") => Promise<void> | void;
   onNoteUpdated?: (accountId: string, spaceId: string, noteId: string, update: Uint8Array) => void;
+  onCommentsUpdated?: (accountId: string, spaceId: string, noteId: string) => void;
   onAttachmentsRemoved?: (files: readonly AttachmentFile[]) => Promise<void> | void;
   onError?: (accountId: string, spaceId: string, error: unknown) => void;
 };
@@ -69,7 +70,7 @@ export function createOutboxPusher(store: Store, http: SyncHttp, callbacks: Push
             return { ok: false, status: 0 };
           }
           dirty.delete(key);
-          const result = await drainOutbox(store, http, account, spaceId, callbacks);
+          const result = await drainSpace(store, http, account, spaceId, callbacks);
           if (isCancelled()) {
             return { ok: false, status: 0 };
           }
@@ -146,23 +147,44 @@ export function createOutboxPusher(store: Store, http: SyncHttp, callbacks: Push
   };
 }
 
-async function drainOutbox(
+/**
+ * Sends the Account's pending edits, then its pending comments. Edits the Server refused, or a Space it holds, wait
+ * for the User or Undo; comments go out even after a `read-only` refusal, which is still reported once they have.
+ */
+async function drainSpace(
   store: Store,
   http: SyncHttp,
   account: SyncAccountContext,
   spaceId: string,
   callbacks: PusherCallbacks,
 ): Promise<PushResult> {
-  const { pullSpace: pull, onSpaceUpdated, onPushed, onNoteUpdated, onAttachmentsRemoved, onRefused } = callbacks;
-  // Edits the Server refused, or a Space it holds, wait for the User or Undo rather than being sent again.
   const hold = await store.spaces.getForAccount(account.accountId, spaceId);
-  if (hold === undefined || hold.access !== "live" || hold.refusal !== null) {
-    return { ok: true, pushed: 0, checkpointsSent: 0 };
-  }
-  const pullOptions = {
-    onNoteUpdated: (noteId: string, update: Uint8Array) => onNoteUpdated?.(account.accountId, spaceId, noteId, update),
+  if (hold === undefined || hold.access !== "live") return { ok: true, pushed: 0, checkpointsSent: 0 };
+  const { onNoteUpdated, onCommentsUpdated, onAttachmentsRemoved } = callbacks;
+  const pullOptions: PullOptions = {
+    onNoteUpdated: (noteId, update) => onNoteUpdated?.(account.accountId, spaceId, noteId, update),
+    onCommentsUpdated: (noteId) => onCommentsUpdated?.(account.accountId, spaceId, noteId),
     ...(onAttachmentsRemoved ? { onAttachmentsRemoved } : {}),
   };
+  const edits =
+    hold.refusal === null
+      ? await drainOutbox(store, http, account, spaceId, callbacks, pullOptions)
+      : { ok: true as const, pushed: 0, checkpointsSent: 0 };
+  if (!edits.ok && edits.refusal !== "read-only") return edits;
+  const comments = await drainComments(store, http, account, spaceId, callbacks, pullOptions);
+  if (!edits.ok || !comments.ok) return edits.ok ? comments : edits;
+  return { ok: true, pushed: edits.pushed + comments.pushed, checkpointsSent: edits.checkpointsSent };
+}
+
+async function drainOutbox(
+  store: Store,
+  http: SyncHttp,
+  account: SyncAccountContext,
+  spaceId: string,
+  callbacks: PusherCallbacks,
+  pullOptions: PullOptions,
+): Promise<PushResult> {
+  const { pullSpace: pull, onSpaceUpdated, onPushed, onRefused } = callbacks;
   let totalPushed = 0;
   let totalCheckpoints = 0;
   let keyRetries = 0;
@@ -241,5 +263,82 @@ async function drainOutbox(
         totalCheckpoints += await sendCheckpoints(store, http, account, spaceId, res.data.checkpoints);
       }
     }
+  }
+}
+
+/**
+ * Sends the Account's pending comments in comment-only batches, which the Server takes from any Member. A refusal
+ * never sets Page edits aside: only a lost Space is reported, and a `read-only` one from an older Server just waits.
+ */
+async function drainComments(
+  store: Store,
+  http: SyncHttp,
+  account: SyncAccountContext,
+  spaceId: string,
+  callbacks: PusherCallbacks,
+  pullOptions: PullOptions,
+): Promise<PushResult> {
+  const { pullSpace: pull, onSpaceUpdated, onCommentsUpdated, onRefused } = callbacks;
+  const { accountId } = account;
+  let pushed = 0;
+  let keyRetries = 0;
+  let retriedErased = false;
+
+  for (;;) {
+    const hold = await store.spaces.getForAccount(accountId, spaceId);
+    if (hold === undefined || hold.access !== "live") return { ok: true, pushed, checkpointsSent: 0 };
+    const pending = await store.comments.listPending(accountId, spaceId);
+    if (pending.length === 0) return { ok: true, pushed, checkpointsSent: 0 };
+
+    const keyState = await loadSpaceKeys(store, account, spaceId);
+    if (!keyState) return { ok: false, status: 409 };
+    const wireRecords: WireRecord[] = [];
+    for (const item of pending) {
+      const header = {
+        space: spaceId,
+        kind: "comment" as const,
+        document: item.noteId,
+        id: item.id,
+        key: keyState.membership.key,
+        author: account.userId,
+        read: item.readTo,
+      };
+      wireRecords.push(recordToWire(await sealRecord(header, item.payload, keyState.currentKey, account.keys.signing)));
+    }
+
+    const res = await http.postRecords(account.serverOrigin, account.token, spaceId, wireRecords);
+    if (!res.ok) {
+      if (res.refusal === "old-key" && keyRetries < maxKeyRetries) {
+        keyRetries++;
+        const pulled = await pull(account, spaceId, pullOptions);
+        if (!pulled.ok) return pulled;
+        if (pulled.applied > 0) onSpaceUpdated?.(accountId, spaceId);
+        continue;
+      }
+      if (res.refusal === "erased" && !retriedErased) {
+        retriedErased = true;
+        const pulled = await pull(account, spaceId, pullOptions);
+        if (pulled.ok) {
+          if (pulled.applied > 0) onSpaceUpdated?.(accountId, spaceId);
+          // Pulling the erasure drops the erased Pages' comments, unsent ones included.
+          const remaining = new Set((await store.comments.listPending(accountId, spaceId)).map((item) => item.id));
+          if (pending.some((item) => !remaining.has(item.id))) continue;
+        }
+        return { ok: false, status: res.status, refusal: "erased" };
+      }
+      if (res.refusal === "not-a-member") await onRefused?.(accountId, spaceId, res.refusal);
+      return { ok: false, status: res.status, ...(res.refusal ? { refusal: res.refusal } : {}) };
+    }
+
+    keyRetries = 0;
+    retriedErased = false;
+    const filed = pending.flatMap((item, index) => {
+      const recordNumber = res.data.numbers[index];
+      return recordNumber === undefined ? [] : [{ id: item.id, recordNumber }];
+    });
+    for (const noteId of await store.comments.acknowledgePending(spaceId, filed)) {
+      onCommentsUpdated?.(accountId, spaceId, noteId);
+    }
+    pushed += pending.length;
   }
 }

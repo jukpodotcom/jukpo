@@ -11,7 +11,7 @@ import { createSearchIndexTx } from "./search";
 import type { SpaceRefusal } from "../../bridge";
 import type { LocalSpaceRole } from "./spaces";
 
-export const STORE_SCHEMA_VERSION = 10;
+export const STORE_SCHEMA_VERSION = 11;
 
 const v1Statements: readonly string[] = [
   `create table if not exists accounts (
@@ -291,6 +291,32 @@ const v10Statements: readonly string[] = [
   `create index if not exists outbox_space_doc_seq_idx on outbox (space_id, document, seq)`,
 ];
 
+// Each Page's comment events, filed by the Server (`record_number`) or waiting for one local Account to send them
+// (`account_id`). They sit beside `notes` without a foreign key, since a comment can arrive before its Page.
+const v11Statements: readonly string[] = [
+  `create table if not exists comment_events (
+    space_id text not null references spaces (id) on delete cascade,
+    note_id text not null,
+    id text not null,
+    account_id text references accounts (id) on delete cascade,
+    record_number integer,
+    local_seq integer not null default 0,
+    read_to integer not null default 0,
+    author text not null,
+    author_role text not null check (author_role in ('owner', 'editor', 'reader')),
+    at integer not null,
+    payload blob not null,
+    primary key (space_id, id),
+    check ((record_number is null) = (account_id is not null))
+  ) strict`,
+
+  `create index if not exists comment_events_space_note_idx
+   on comment_events (space_id, note_id, record_number, local_seq)`,
+
+  `create index if not exists comment_events_pending_idx
+   on comment_events (account_id, space_id, local_seq) where record_number is null`,
+];
+
 const migrations: readonly (readonly string[])[] = [
   v1Statements,
   v2Statements,
@@ -302,6 +328,7 @@ const migrations: readonly (readonly string[])[] = [
   v8Statements,
   v9Statements,
   v10Statements,
+  v11Statements,
 ];
 
 export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {

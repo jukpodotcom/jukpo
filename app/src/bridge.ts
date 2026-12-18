@@ -1,5 +1,6 @@
 // Typed Bridge contract shared by Desktop (Electron IPC), Mobile (Capacitor in-process), and Renderer UI.
 import { hasExactKeys, isUsername as isUsernameText, userChanges, type UserChange } from "@jukpo/core";
+import type { CommentAnchor, CommentStatus } from "@jukpo/core/comments";
 import type { PropertyType } from "@jukpo/core/note-doc";
 import { isServerOrigin } from "./server-address";
 import { isNullableItemIcon, isSpaceColor, type SpaceColor, type SpaceLook } from "./space-look";
@@ -19,6 +20,7 @@ export {
 } from "./space-look";
 export { isNonEmptyBytes, isWorkspaceEvent, type WorkspaceEvent } from "./workspace-events";
 export type { UserChange } from "@jukpo/core";
+export { isCommentAnchor, isCommentStatus, type CommentAnchor, type CommentStatus } from "@jukpo/core/comments";
 
 export type Role = "admin" | "user";
 
@@ -385,6 +387,46 @@ export type IndexBridge = {
   tags(spaceId: string, excludeNoteId?: string): Promise<string[]>;
 };
 
+/** Who wrote a comment, named as the member list names them; `username` is null for a User this Device never knew. */
+export type CommentAuthor = { userId: string; username: string | null; displayName: string };
+
+export type CommentReplySummary = {
+  id: string;
+  author: CommentAuthor;
+  body: string;
+  createdAt: number;
+  /** Not yet filed by the Server. */
+  pending: boolean;
+};
+
+/** A comment thread on a Page, its comments oldest first; the first is the one that opened it. */
+export type CommentThreadSummary = {
+  id: string;
+  creator: CommentAuthor;
+  anchor: CommentAnchor;
+  status: CommentStatus;
+  createdAt: number;
+  replies: CommentReplySummary[];
+  /** Whether the Account may resolve or reopen it: the Owner, an Editor, or the thread's creator. */
+  canResolve: boolean;
+};
+
+/** Comment threads on a Page, kept beside its body so its Markdown never changes; any Member may comment. */
+export type CommentsBridge = {
+  /** The Page's threads in the order they were opened. */
+  list(accountId: string, spaceId: string, noteId: string): Promise<CommentThreadSummary[]>;
+  create(
+    accountId: string,
+    spaceId: string,
+    noteId: string,
+    anchor: CommentAnchor,
+    body: string,
+  ): Promise<CommentThreadSummary>;
+  reply(accountId: string, spaceId: string, noteId: string, threadId: string, body: string): Promise<void>;
+  /** Resolves or reopens a thread; does nothing when it already has `status`. */
+  setStatus(accountId: string, spaceId: string, noteId: string, threadId: string, status: CommentStatus): Promise<void>;
+};
+
 /**
  * `pending-upload`: on this Device, not yet on the Server. `ready`: on this Device and the Server.
  * `remote`: on the Server only, downloaded when first viewed or opened.
@@ -458,6 +500,7 @@ export type Bridge = {
   tree: TreeBridge;
   trash: TrashBridge;
   index: IndexBridge;
+  comments: CommentsBridge;
   attachments: AttachmentsBridge;
   clipboard: ClipboardBridge;
   files: FilesBridge;
@@ -471,7 +514,7 @@ export type Bridge = {
 };
 
 /** The part of Bridge that reads and edits Spaces, their trees, and their Pages, identical on every platform. */
-export type WorkspaceBridge = Pick<Bridge, "spaces" | "notes" | "tree" | "trash" | "index">;
+export type WorkspaceBridge = Pick<Bridge, "spaces" | "notes" | "tree" | "trash" | "index" | "comments">;
 
 export const isOrigin = (value: unknown): value is string => typeof value === "string" && isServerOrigin(value);
 

@@ -381,6 +381,7 @@ export async function detachAccountTx(tx: SqlConnection, accountId: string, spac
   ]);
   await tx.execute(`delete from attachments where account_id = ? and space_id = ?`, [accountId, spaceId]);
   await tx.execute(`delete from outbox where account_id = ? and space_id = ?`, [accountId, spaceId]);
+  await tx.execute(`delete from comment_events where account_id = ? and space_id = ?`, [accountId, spaceId]);
   await tx.execute(`delete from refused_notes where account_id = ? and space_id = ?`, [accountId, spaceId]);
   await tx.execute(`delete from reverted_space_changes where account_id = ? and space_id = ?`, [accountId, spaceId]);
   await tx.execute(`delete from account_spaces where account_id = ? and space_id = ?`, [accountId, spaceId]);

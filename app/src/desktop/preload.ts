@@ -96,6 +96,15 @@ const bridge: Bridge = {
     propertyKeys: (spaceId) => invoke("index", "propertyKeys", spaceId),
     tags: (spaceId, excludeNoteId) => invoke("index", "tags", spaceId, excludeNoteId),
   },
+  comments: {
+    list: (accountId, spaceId, noteId) => invoke("comments", "list", accountId, spaceId, noteId),
+    create: (accountId, spaceId, noteId, anchor, body) =>
+      invoke("comments", "create", accountId, spaceId, noteId, anchor, body),
+    reply: (accountId, spaceId, noteId, threadId, body) =>
+      invoke("comments", "reply", accountId, spaceId, noteId, threadId, body),
+    setStatus: (accountId, spaceId, noteId, threadId, status) =>
+      invoke("comments", "setStatus", accountId, spaceId, noteId, threadId, status),
+  },
   attachments: {
     add: (accountId, spaceId, noteId, file) => invoke("attachments", "add", accountId, spaceId, noteId, file),
     get: (spaceId, attachmentId) => invoke("attachments", "get", spaceId, attachmentId),

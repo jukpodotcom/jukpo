@@ -175,6 +175,9 @@ describe("bridge validators", () => {
     );
     expect(isWorkspaceEvent({ kind: "note-updated", spaceId: "s1", noteId: "n1", update: [1, 2, 3] })).toBe(false);
     expect(isWorkspaceEvent({ kind: "note-updated", spaceId: "s1", noteId: "n1", update, extra: 1 })).toBe(false);
+    expect(isWorkspaceEvent({ kind: "comments-changed", spaceId: "s1", noteId: "n1" })).toBe(true);
+    expect(isWorkspaceEvent({ kind: "comments-changed", spaceId: "s1", noteId: "" })).toBe(false);
+    expect(isWorkspaceEvent({ kind: "comments-changed", spaceId: "s1", noteId: "n1", update })).toBe(false);
   });
 
   it("accepts only non-empty byte arrays in isNonEmptyBytes", () => {

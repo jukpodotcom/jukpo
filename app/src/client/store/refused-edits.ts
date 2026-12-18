@@ -339,4 +339,6 @@ async function resetSpaceCopyTx(tx: SqlConnection, spaceId: string): Promise<voi
   await tx.execute(`delete from folders where space_id = ?`, [spaceId]);
   // Deleting a Page drops its links, Attachment references, tasks, properties, tags, and search entry with it.
   await tx.execute(`delete from notes where space_id = ?`, [spaceId]);
+  // Filed comments come back with the pull from the start; other Accounts' unsent ones stay to be sent.
+  await tx.execute(`delete from comment_events where space_id = ? and record_number is not null`, [spaceId]);
 }

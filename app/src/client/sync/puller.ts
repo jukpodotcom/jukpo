@@ -14,6 +14,8 @@ export type PullOptions = {
   shouldStop?: () => boolean;
   /** Receives each Note update right after it is merged into the store, so open editors can apply it live. */
   onNoteUpdated?: (noteId: string, update: Uint8Array) => void;
+  /** Called with each Page whose comment threads a pulled comment event may have changed. */
+  onCommentsUpdated?: (noteId: string) => void;
   /** Called with Attachment files whose metadata rows were removed after remote Page erasures. */
   onAttachmentsRemoved?: (files: readonly AttachmentFile[]) => Promise<void> | void;
   /** Pre-revert Page states for other local Accounts' pending edits, preserved if a tree erasure lands during pull. */
@@ -25,7 +27,7 @@ export async function pullSpace(
   http: Pick<SyncHttp, "getRecords">,
   account: SyncAccountContext,
   spaceId: string,
-  { shouldStop, onNoteUpdated, onAttachmentsRemoved, erasedFallbacks }: PullOptions = {},
+  { shouldStop, onNoteUpdated, onCommentsUpdated, onAttachmentsRemoved, erasedFallbacks }: PullOptions = {},
 ): Promise<PullResult> {
   if (shouldStop?.()) return { ok: false, status: 0 };
   const existingSpace = await store.spaces.get(spaceId);
@@ -89,7 +91,20 @@ export async function pullSpace(
         return { ok: false, status: 502 };
       }
 
-      if (record.document === nameDocument) {
+      if (record.kind === "comment") {
+        // Kept even when this App cannot read its payload, so a later version can replay it without pulling again.
+        const kept = await store.comments.upsertConfirmed({
+          spaceId,
+          noteId: record.document,
+          id: record.id,
+          recordNumber: record.number,
+          author: record.author,
+          authorRole: opened.role,
+          at: record.at,
+          payload: opened.content,
+        });
+        if (kept) onCommentsUpdated?.(record.document);
+      } else if (record.document === nameDocument) {
         await store.spaces.applyRemoteNameUpdate(spaceId, opened.content, record.at);
       } else if (record.document === treeDocument) {
         const { unreferencedAttachments } = await store.notes.applyRemoteTreeUpdate(

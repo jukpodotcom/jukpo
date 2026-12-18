@@ -2,7 +2,8 @@
 export type WorkspaceEvent =
   | { kind: "catalog-changed" }
   | { kind: "space-changed"; spaceId: string }
-  | { kind: "note-updated"; spaceId: string; noteId: string; update: Uint8Array };
+  | { kind: "note-updated"; spaceId: string; noteId: string; update: Uint8Array }
+  | { kind: "comments-changed"; spaceId: string; noteId: string };
 
 export const isNonEmptyBytes = (value: unknown): value is Uint8Array => value instanceof Uint8Array && value.length > 0;
 
@@ -14,6 +15,9 @@ export function isWorkspaceEvent(value: unknown): value is WorkspaceEvent {
   const keyCount = Object.keys(value).length;
   if (kind === "catalog-changed") return keyCount === 1;
   if (kind === "space-changed") return keyCount === 2 && isId(Reflect.get(value, "spaceId"));
+  if (kind === "comments-changed") {
+    return keyCount === 3 && isId(Reflect.get(value, "spaceId")) && isId(Reflect.get(value, "noteId"));
+  }
   if (kind === "note-updated") {
     return (
       keyCount === 4 &&

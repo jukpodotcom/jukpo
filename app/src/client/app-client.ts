@@ -63,6 +63,9 @@ export async function createAppClient({
     onNoteUpdated: (_accountId, spaceId, noteId, update) => {
       emit({ kind: "note-updated", spaceId, noteId, update });
     },
+    onCommentsUpdated: (_accountId, spaceId, noteId) => {
+      emit({ kind: "comments-changed", spaceId, noteId });
+    },
     onConnectionChange: () => {
       emit({ kind: "catalog-changed" });
     },
