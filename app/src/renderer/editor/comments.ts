@@ -63,8 +63,8 @@ export function captureCommentAnchor(state: EditorState, from: number, to: numbe
   const { doc } = state;
   if (sync === undefined || from < 0 || to > doc.content.size || from >= to) return undefined;
   const anchor = {
-    fromRel: startAt(sync, from),
-    toRel: endAt(sync, to),
+    fromRel: positionAt(sync, from),
+    toRel: positionAt(sync, to),
     prefix: lastChars(doc.textBetween(0, from, "\n"), contextLength),
     quote: firstChars(doc.textBetween(from, to, "\n"), maxAnchorQuoteLength),
     suffix: firstChars(doc.textBetween(to, doc.content.size, "\n"), contextLength),
@@ -73,13 +73,15 @@ export function captureCommentAnchor(state: EditorState, from: number, to: numbe
 }
 
 /**
- * Where `anchor`'s span is in `state`'s body: where its Yjs positions now point, or else the copy of its quote whose
- * context best matches, earliest first on a tie; null once its text is gone.
+ * Where `anchor`'s span is in `state`'s body: where its Yjs positions now point, or by its quoted words when those
+ * positions come from another history or a block whose surrounding context stayed intact; null once its text is gone.
  */
 export function resolveCommentAnchor(state: EditorState, anchor: CommentAnchor): Located | null {
   const shared = sharedSpan(state, anchor);
-  if (shared !== undefined) return { ...shared, via: "yjs" };
-  const quoted = quotedSpan(bodyText(state.doc), anchor);
+  if (shared.kind === "found") return { ...shared.span, via: "yjs" };
+  if (shared.kind === "deleted") return null;
+  const body = bodyText(state.doc);
+  const quoted = shared.kind === "deleted-block" ? strictQuotedSpan(body, anchor) : quotedSpan(body, anchor);
   return quoted === undefined ? null : { ...quoted, via: "quote" };
 }
 
@@ -89,35 +91,58 @@ function sharedBody(state: EditorState): SyncState | undefined {
   return sync !== undefined && sync.binding.type.length > 0 ? sync : undefined;
 }
 
-// A span holds the characters it was taken on and any written between them, but not words written at either edge: its
-// start sticks to its first character and its end to its last, as ProseMirror maps an edit made here (`follow`).
-function startAt(sync: SyncState, pos: number): string {
+// A span holds the characters it was taken on and edits that change or replace them: both endpoints use Yjs `assoc = 0`
+// so words typed before the span stay outside, while typing inside, fixing either end, or replacing the words stays
+// linked, and erasing the span leaves both endpoints collapsed at the same spot.
+function positionAt(sync: SyncState, pos: number): string {
   const before = absolutePositionToRelativePosition(pos, sync.type, sync.binding.mapping);
   const at = Y.createAbsolutePositionFromRelativePosition(before, sync.doc);
-  const start = at === null ? before : Y.createRelativePositionFromTypeIndex(at.type, at.index, 0);
-  return encodeBase64(Y.encodeRelativePosition(start));
+  const relative = at === null ? before : Y.createRelativePositionFromTypeIndex(at.type, at.index, 0);
+  return encodeBase64(Y.encodeRelativePosition(relative));
 }
 
-function endAt(sync: SyncState, pos: number): string {
-  return encodeBase64(
-    Y.encodeRelativePosition(absolutePositionToRelativePosition(pos, sync.type, sync.binding.mapping)),
-  );
-}
+type SharedAnchor =
+  | { readonly kind: "found"; readonly span: Span }
+  | { readonly kind: "deleted" }
+  | { readonly kind: "deleted-block" }
+  | { readonly kind: "unknown" };
 
-function sharedSpan(state: EditorState, anchor: CommentAnchor): Span | undefined {
+function sharedSpan(state: EditorState, anchor: CommentAnchor): SharedAnchor {
   const sync = sharedBody(state);
-  if (sync === undefined) return undefined;
-  const from = absoluteAt(sync, anchor.fromRel);
-  const to = absoluteAt(sync, anchor.toRel);
-  return from !== undefined && to !== undefined && holdsText(state.doc, { from, to }) ? { from, to } : undefined;
+  if (sync === undefined) return { kind: "unknown" };
+  const fromRel = decodeRelative(anchor.fromRel);
+  const toRel = decodeRelative(anchor.toRel);
+  if (fromRel === undefined || toRel === undefined) return { kind: "unknown" };
+  const fromKnown = isKnownInDoc(sync.doc, fromRel);
+  const toKnown = isKnownInDoc(sync.doc, toRel);
+  if (!fromKnown && !toKnown) return { kind: "unknown" };
+  const from = resolveRelative(sync, fromRel);
+  const to = resolveRelative(sync, toRel);
+  if (from === undefined || to === undefined) return { kind: "deleted-block" };
+  return holdsText(state.doc, { from, to }) ? { kind: "found", span: { from, to } } : { kind: "deleted" };
 }
 
-// Another Device's anchor is only as sound as its record, so bytes Yjs cannot read point nowhere rather than throw.
-function absoluteAt(sync: SyncState, encoded: string): number | undefined {
+// A Yjs item deleted and garbage-collected on another Device still leaves its (client, clock) in the store's state
+// vector, distinguishing an erased block in this Page from an anchor imported from another Yjs history.
+function isKnownInDoc(doc: Y.Doc, relative: Y.RelativePosition): boolean {
+  const id = relative.item ?? relative.type;
+  if (id !== null) return id.clock < Y.getState(doc.store, id.client);
+  return relative.tname !== null && doc.share.has(relative.tname);
+}
+
+// Another Device's anchor is only as sound as its record, so bytes Yjs cannot read stay unknown rather than throw.
+function decodeRelative(encoded: string): Y.RelativePosition | undefined {
   const bytes = decodeBase64(encoded);
   if (bytes === undefined) return undefined;
   try {
-    const relative = Y.decodeRelativePosition(bytes);
+    return Y.decodeRelativePosition(bytes);
+  } catch {
+    return undefined;
+  }
+}
+
+function resolveRelative(sync: SyncState, relative: Y.RelativePosition): number | undefined {
+  try {
     const pos = relativePositionToAbsolutePosition(sync.doc, sync.type, relative, sync.binding.mapping);
     return pos === null || isMisresolvedTextPosition(sync.doc, relative, pos) ? undefined : pos;
   } catch {
@@ -153,6 +178,31 @@ function bodyText(doc: Node): BodyText {
     else for (let index = 0; index < shown.length; index++) add(shown.charAt(index), pos + index, pos + index + 1);
   });
   return body;
+}
+
+const strictContextLength = 16;
+
+// When a block's Yjs node was replaced (such as turning a paragraph into a heading) rather than erased, the surrounding
+// characters on that block still match verbatim; an unrelated copy of the same words elsewhere does not.
+function strictQuotedSpan(body: BodyText, { prefix, quote, suffix }: CommentAnchor): Span | undefined {
+  if (quote.trim() === "") return undefined;
+  const linePrefix = prefix.slice(prefix.lastIndexOf("\n") + 1);
+  const suffixBreak = suffix.indexOf("\n");
+  const lineSuffix = suffixBreak < 0 ? suffix : suffix.slice(0, suffixBreak);
+  const sameBlock = linePrefix !== "" || lineSuffix !== "";
+  const needBefore = (sameBlock ? linePrefix : prefix).slice(-strictContextLength);
+  const needAfter = (sameBlock ? lineSuffix : suffix).slice(0, strictContextLength);
+  let match: Span | undefined;
+  for (let at = body.text.indexOf(quote); at >= 0; at = body.text.indexOf(quote, at + 1)) {
+    const end = at + quote.length;
+    if (needBefore !== "" && body.text.slice(Math.max(0, at - needBefore.length), at) !== needBefore) continue;
+    if (needAfter !== "" && body.text.slice(end, end + needAfter.length) !== needAfter) continue;
+    const span = spanOf(body, at, end);
+    if (span === undefined) continue;
+    if (match !== undefined) return undefined;
+    match = span;
+  }
+  return match;
 }
 
 function quotedSpan(body: BodyText, { prefix, quote, suffix }: CommentAnchor): Span | undefined {
@@ -239,7 +289,8 @@ function anchor(
 }
 
 // Another Device's change, or a Yjs undo, reaches the editor already in the shared document, so Yjs places every span
-// afresh; an edit made here reaches Yjs only after this transaction, so ProseMirror's own mapping follows it exactly.
+// afresh; an edit made here reaches Yjs just after this transaction, so ProseMirror's mapping holds the spans until
+// the plugin view reconciles them against Yjs in the same frame.
 function follow(transaction: Transaction, anchoring: Anchoring, state: EditorState): Anchoring {
   const draft = anchoring.draftRange;
   const shown = { ...anchoring, draftRange: draft && mapped(transaction, draft) };
@@ -247,22 +298,30 @@ function follow(transaction: Transaction, anchoring: Anchoring, state: EditorSta
   if (typeof sync === "object" && sync !== null && Reflect.get(sync, "isChangeOrigin") === true) {
     return anchor(state, shown, (thread) => resolveCommentAnchor(state, thread.anchor));
   }
-  let body: BodyText | undefined;
   return anchor(state, shown, (thread) => {
     const was = anchoring.resolved.get(thread.id);
-    const span = was === undefined ? undefined : { ...mapped(transaction, was), via: was.via };
-    if (span !== undefined && holdsText(state.doc, span)) return span;
-    body ??= bodyText(state.doc);
-    const quoted = quotedSpan(body, thread.anchor);
-    return quoted === undefined ? null : { ...quoted, via: "quote" };
+    if (was === undefined) return null;
+    const span = { ...mapped(transaction, was), via: was.via };
+    return holdsText(state.doc, span) ? span : null;
   });
 }
 
-// Words written at either edge of a span stay outside it, as they do in Yjs (`startAt`, `endAt`).
+// Matches `positionAt`: words typed before `from` stay outside, while edits at or inside the span stay with it.
 const mapped = (transaction: Transaction, { from, to }: Span): Span => ({
   from: transaction.mapping.map(from, 1),
-  to: transaction.mapping.map(to, -1),
+  to: transaction.mapping.map(to, 1),
 });
+
+function sameResolved(a: ReadonlyMap<string, ResolvedSpan>, b: ReadonlyMap<string, ResolvedSpan>): boolean {
+  if (a.size !== b.size) return false;
+  for (const [id, left] of a) {
+    const right = b.get(id);
+    if (right === undefined || left.from !== right.from || left.to !== right.to || left.via !== right.via) {
+      return false;
+    }
+  }
+  return true;
+}
 
 /** Draws what `showCommentAnchors` asks for over the body, following it as it changes; a click on a span opens it. */
 export const CommentAnchors = Extension.create<{ onopen: (threadId: string) => void }>({
@@ -277,11 +336,36 @@ export const CommentAnchors = Extension.create<{ onopen: (threadId: string) => v
         state: {
           init: (_, state) => anchor(state, nothing, () => null),
           apply: (transaction, anchoring, _, state) => {
-            const shown: ShownComments | undefined = transaction.getMeta(key);
-            if (shown !== undefined)
-              return anchor(state, shown, (thread) => resolveCommentAnchor(state, thread.anchor));
+            const asked: ShownComments | "reconcile" | undefined = transaction.getMeta(key);
+            if (asked === "reconcile") {
+              return anchor(state, anchoring, (thread) => resolveCommentAnchor(state, thread.anchor));
+            }
+            if (asked !== undefined) {
+              return anchor(state, asked, (thread) => resolveCommentAnchor(state, thread.anchor));
+            }
             return transaction.docChanged ? follow(transaction, anchoring, state) : anchoring;
           },
+        },
+        view() {
+          let scheduled = false;
+          return {
+            update(view, prevState) {
+              if (view.state.doc.eq(prevState.doc)) return;
+              const current = key.getState(view.state);
+              if (current === undefined || current.threads.length === 0 || scheduled) return;
+              scheduled = true;
+              queueMicrotask(() => {
+                scheduled = false;
+                if (view.isDestroyed) return;
+                const latest = key.getState(view.state);
+                if (latest === undefined || latest.threads.length === 0) return;
+                const fresh = anchor(view.state, latest, (thread) => resolveCommentAnchor(view.state, thread.anchor));
+                if (!sameResolved(latest.resolved, fresh.resolved)) {
+                  view.dispatch(view.state.tr.setMeta(key, "reconcile"));
+                }
+              });
+            },
+          };
         },
         props: {
           decorations: (state) => key.getState(state)?.drawn,

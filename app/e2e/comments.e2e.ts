@@ -209,20 +209,31 @@ test.describe("Desktop inline Page comments", () => {
       await owner.keyboard.press("ArrowRight");
       await owner.keyboard.type(" remote");
       await expect(ownerBody).toContainText("Please Review the design with the whole remote team.");
-      // Words written inside a span join it; words written at its edge stay outside it.
+      // Words written inside a span join it; replacing the commented words keeps the thread linked on both Devices.
       await expect.poll(() => drawnOn(reader, "design with the whole remote team")).toEqual(plain);
       await expect.poll(() => drawnOn(reader, "the whole")).toEqual(plain);
       await expect.poll(() => drawnOn(owner, "design with the whole remote team")).toEqual(plain);
+      await dragSelect(owner, "the whole");
+      await owner.keyboard.type("everyone");
+      await expect(ownerBody).toContainText("Please Review the design with everyone remote team.");
+      await expect.poll(() => drawnOn(owner, "everyone")).toEqual(plain);
+      await expect.poll(() => drawnOn(reader, "everyone")).toEqual(plain);
+      await expect.poll(() => drawnOn(reader, "design with everyone remote team")).toEqual(plain);
 
-      // A thread whose words are deleted stays readable, repliable, and resolvable from the panel.
+      // A thread whose words are deleted stays detached even when another copy exists, and stays usable in the panel.
       await comment(reader, "comments feature", "Scope check.");
       await reader.keyboard.press("Escape");
       await expect.poll(() => drawnOn(owner, "comments feature")).toBeDefined();
+      await ownerBody.getByText("Shared plan").click();
+      await owner.keyboard.press("End");
+      await owner.keyboard.type(" Notes on the comments feature.");
+      await expect(ownerBody).toContainText("Notes on the comments feature.");
       await ownerBody.getByText("Ship the comments").click();
       await owner.keyboard.press("End");
       await owner.keyboard.press("Shift+Home");
       await owner.keyboard.press("Backspace");
-      await expect(ownerBody).not.toContainText("comments feature");
+      await expect(ownerBody).not.toContainText("Ship the comments");
+      await expect.poll(() => drawnOn(owner, "comments feature")).toBeUndefined();
       await expect.poll(() => drawnOn(reader, "comments feature")).toBeUndefined();
 
       await reader.getByRole("button", { name: "Comments (3 open)" }).click();
