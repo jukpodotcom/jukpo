@@ -1,6 +1,8 @@
 import "./theme.css";
 import { mount } from "svelte";
 import App from "./App.svelte";
+// Loaded before mounting so the first frame already shows the chosen theme.
+import "./theme-choice.svelte";
 
 const visualViewport = window.visualViewport;
 if (visualViewport !== null) {

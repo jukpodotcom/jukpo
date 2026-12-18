@@ -16,6 +16,7 @@
   import { createSettingsDirectories } from "../settings-directories.svelte";
   import Icon from "./Icon.svelte";
   import ManageServer from "./ManageServer.svelte";
+  import ThemePicker from "./ThemePicker.svelte";
 
   let {
     bridge,
@@ -40,6 +41,7 @@
   let busy = $state(false);
   let problem = $state<string>();
   let dialogEl = $state<HTMLDivElement>();
+  let paneBody = $state<HTMLDivElement>();
   const previous = document.activeElement;
 
   const groups = $derived(groupCatalogByServer(catalog));
@@ -76,6 +78,9 @@
   function show(next: SettingsTab): void {
     selectedTab = next;
     problem = undefined;
+    // Each pane opens at its top, not where the previous one was scrolled to.
+    paneBody?.scrollTo({ top: 0 });
+    if (next.kind === "appearance") return;
     if (next.kind === "account") {
       const target = catalog.find((entry) => entry.accountId === next.accountId);
       if (target !== undefined) void dirs.load(target);
@@ -110,7 +115,7 @@
     if (event.key !== "Tab" || dialogEl === undefined) return;
     const focusables = [
       ...dialogEl.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        'button:not([disabled]), input:not([disabled], [type="radio"]:not(:checked)), [tabindex]:not([tabindex="-1"])',
       ),
     ];
     const first = focusables[0];
@@ -145,6 +150,16 @@
   <div bind:this={dialogEl} class="dialog" role="dialog" aria-modal="true" aria-label="Settings" tabindex="-1">
     <nav class="nav" aria-label="Settings sections">
       <h2 class="nav-title">Settings</h2>
+      <button
+        type="button"
+        class="nav-item"
+        class:active={shown?.kind === "appearance"}
+        aria-current={shown?.kind === "appearance" ? "page" : undefined}
+        onclick={() => show({ kind: "appearance" })}
+      >
+        <Icon name="appearance" />
+        <span class="nav-name">Appearance</span>
+      </button>
       {#each groups as group (group.serverAddress)}
         {@const groupAdmin = adminAccountFor(group, dirs.ready)}
         <div class="group" role="group" aria-label={group.serverName}>
@@ -195,7 +210,10 @@
     <section class="pane">
       <header class="pane-head">
         <div class="pane-titles">
-          {#if shownEntry !== undefined}
+          {#if shown?.kind === "appearance"}
+            <h2>Appearance</h2>
+            <p class="pane-sub">Theme for this device</p>
+          {:else if shownEntry !== undefined}
             <h2>{personDisplayName(shownEntry.account)}</h2>
             <p class="pane-sub">{shownEntry.account.serverName} · {hostOf(shownEntry.account.serverAddress)}</p>
           {:else if shownGroup !== undefined && shownAdmin !== undefined}
@@ -208,7 +226,7 @@
         </button>
       </header>
 
-      <div class="pane-body">
+      <div bind:this={paneBody} class="pane-body">
         {#if lostServer !== undefined}
           <p class="warning notice" role="status">You're no longer an admin on {lostServer}.</p>
         {/if}
@@ -216,7 +234,9 @@
           <p class="alert" role="alert">{problem}</p>
         {/if}
 
-        {#if shownEntry !== undefined}
+        {#if shown?.kind === "appearance"}
+          <ThemePicker />
+        {:else if shownEntry !== undefined}
           {@const entry = shownEntry}
           {@const account = entry.account}
           {@const directory = dirs.ready.get(entry.accountId)}
