@@ -267,7 +267,8 @@
               accountId={admin.accountId}
               account={admin.account}
               directoryState={state}
-              ondirectory={(acting, next) => dirs.apply(acting, next)}
+              onbeginaction={(acting) => dirs.beginAction(acting)}
+              ondirectory={(ticket, next) => dirs.apply(ticket, next)}
               onrefresh={(acting) => dirs.refresh(acting)}
             />
           {/key}

@@ -129,7 +129,7 @@
   style:top="{place.top}px"
   bind:this={menuEl}
 >
-  {#each actions as action (action.id ?? action.label)}
+  {#each actions as action, index (action.id ?? `${index}:${action.label}`)}
     {#if action.dividerBefore === true}
       <div class="divider" role="separator"></div>
     {/if}

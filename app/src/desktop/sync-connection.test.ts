@@ -137,12 +137,14 @@ describe("SyncEngine connection state", () => {
     const { store, context } = await makeAccountContext();
     let deleted = true;
     let spacesCalls = 0;
+    let eventsCalls = 0;
 
     const fetch: HttpClient = async (input) => {
       if (input.endsWith("/spaces")) {
         spacesCalls++;
         return emptySpacesResponse();
       }
+      eventsCalls++;
       if (deleted) {
         return new Response(JSON.stringify({ error: "deleted", message: "deleted" }), {
           status: 403,
@@ -166,16 +168,23 @@ describe("SyncEngine connection state", () => {
       await sync.follow(context);
       await vi.advanceTimersByTimeAsync(0);
       expect(sync.connectionState(context.accountId)).toBe("deleted");
+      expect(eventsCalls).toBe(1);
       expect(errors).toHaveLength(1);
       const spacesBeforeRestore = spacesCalls;
 
-      // Stay deleted across retries; error and transition must not repeat, and retry stays bounded at 5 s.
-      await vi.advanceTimersByTimeAsync(5_000);
+      // Retry cadence stays fixed at 5 s (not exponential backoff) and does not repeat errors.
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(eventsCalls).toBe(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(eventsCalls).toBe(2);
       expect(sync.connectionState(context.accountId)).toBe("deleted");
       expect(errors).toHaveLength(1);
 
       deleted = false;
-      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(eventsCalls).toBe(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(eventsCalls).toBe(3);
       expect(sync.connectionState(context.accountId)).toBe("connected");
       expect(transitions).toEqual(["deleted", "connected"]);
       expect(spacesCalls).toBeGreaterThan(spacesBeforeRestore);

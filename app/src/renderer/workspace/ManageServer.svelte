@@ -14,7 +14,7 @@
     type DirectoryState,
     type UserAction,
   } from "../server-admin";
-  import type { ActingAccount } from "../settings-directories.svelte";
+  import type { ActingAccount, DirectoryActionTicket } from "../settings-directories.svelte";
   import ActionSheet from "./ActionSheet.svelte";
   import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
@@ -25,6 +25,7 @@
     account,
     directoryState,
     layout = "desktop",
+    onbeginaction,
     ondirectory,
     onrefresh,
   }: {
@@ -33,7 +34,8 @@
     account: Account;
     directoryState: DirectoryState;
     layout?: "desktop" | "mobile";
-    ondirectory: (acting: ActingAccount, next: ServerDirectory) => void;
+    onbeginaction: (acting: ActingAccount) => DirectoryActionTicket;
+    ondirectory: (ticket: DirectoryActionTicket, next: ServerDirectory) => void;
     onrefresh: (acting: ActingAccount) => Promise<string | undefined>;
   } = $props();
 
@@ -120,12 +122,13 @@
   async function attempt(change: () => Promise<ServerDirectory | undefined>, focusBack?: HTMLElement): Promise<void> {
     if (busy) return;
     const acting = currentActing();
+    const ticket = onbeginaction(acting);
     busy = true;
     problem = undefined;
     try {
       const next = await change();
       if (next !== undefined) {
-        ondirectory(acting, next);
+        ondirectory(ticket, next);
       } else {
         const refreshError = await onrefresh(acting);
         if (mounted) problem = refreshError;
@@ -737,7 +740,9 @@
     gap: 10px;
     width: min(400px, 100% - 32px);
     min-width: 0;
+    max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
     padding: 16px;
+    overflow-y: auto;
     font-size: 13px;
     line-height: 1.45;
     color: var(--tx-2);

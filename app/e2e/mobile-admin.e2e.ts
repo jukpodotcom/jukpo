@@ -472,7 +472,13 @@ test.describe("Mobile server admin", () => {
         expect(
           (confirmBox?.x ?? -1) >= 0 && (confirmBox?.x ?? 999) + (confirmBox?.width ?? 999) <= viewport.width,
         ).toBe(true);
+        expect(
+          (confirmBox?.y ?? -1) >= 0 && (confirmBox?.y ?? 999) + (confirmBox?.height ?? 999) <= viewport.height,
+        ).toBe(true);
         expect((deleteBox?.x ?? -1) >= 0 && (deleteBox?.x ?? 999) + (deleteBox?.width ?? 999) <= viewport.width).toBe(
+          true,
+        );
+        expect((deleteBox?.y ?? -1) >= 0 && (deleteBox?.y ?? 999) + (deleteBox?.height ?? 999) <= viewport.height).toBe(
           true,
         );
         await expect(page.locator(".workspace-shell")).toHaveAttribute("inert", "");
@@ -575,16 +581,78 @@ test.describe("Mobile server admin", () => {
         await page.unroute(`${server.origin}/server/name`);
         await page.unroute(`${server.origin}/people`);
 
-        // An authoritative refusal from /people evicts cached privileged data and drops ManageServer immediately.
+        // A delayed write from an Admin who stays eligible (Ada) also cannot restore a sibling's (Bea's) Admin state.
+        await root.act("bea", "make-admin");
+        await settings.getByRole("button", { name: "Back to Settings" }).click();
+        await settings.getByRole("button", { name: /@ada\b/ }).click();
+        await settings.getByRole("button", { name: "Manage server" }).click();
+        await expect(settings.getByText(/as @ada\b/)).toBeVisible();
+        await expect(personRow(settings, "bea")).toContainText("Admin", { timeout: 15_000 });
+        let releaseAdaRename: (() => void) | undefined;
+        let adaRenameIntercepted: (() => void) | undefined;
+        let adaRenameDelivered: (() => void) | undefined;
+        const adaRenameHeld = new Promise<void>((resolve) => {
+          adaRenameIntercepted = resolve;
+        });
+        const adaRenameDone = new Promise<void>((resolve) => {
+          adaRenameDelivered = resolve;
+        });
+        await page.route(`${server.origin}/server/name`, async (route) => {
+          const response = await route.fetch();
+          const body = await response.body();
+          adaRenameIntercepted?.();
+          await new Promise<void>((resolve) => {
+            releaseAdaRename = resolve;
+          });
+          await route.fulfill({ response, body });
+          adaRenameDelivered?.();
+        });
+        await settings.getByLabel("Server name").fill("SiblingSafe".concat("Q".repeat(12)));
+        await settings.getByRole("button", { name: "Rename" }).click();
+        await adaRenameHeld;
+        await root.act("bea", "remove-admin");
+        await expect(personRow(settings, "bea")).not.toContainText("Admin", { timeout: 15_000 });
+        let holdAfterSiblingDemote = true;
+        let adaRefreshHits = 0;
+        const releaseAdaPeople: (() => void)[] = [];
+        await page.route(`${server.origin}/people`, async (route) => {
+          adaRefreshHits++;
+          if (holdAfterSiblingDemote) {
+            await new Promise<void>((resolve) => {
+              releaseAdaPeople.push(resolve);
+            });
+          }
+          await route.continue();
+        });
+        releaseAdaRename?.();
+        await adaRenameDone;
+        await expect.poll(() => adaRefreshHits, { timeout: 5_000 }).toBeGreaterThan(0);
+        await settings.getByRole("button", { name: "Back to Settings" }).click();
+        await settings.getByRole("button", { name: /@bea\b/ }).click();
+        await expect(settings.getByRole("button", { name: "Manage server" })).toHaveCount(0);
+        await expect(settings.getByText("Admin", { exact: true })).toHaveCount(0);
+        holdAfterSiblingDemote = false;
+        for (const release of releaseAdaPeople) release();
+        await page.unroute(`${server.origin}/server/name`);
+        await page.unroute(`${server.origin}/people`);
+
+        // An authoritative refusal from /people evicts cached privileged data and stays evicted across network errors.
         await settings.getByRole("button", { name: "Back to Settings" }).click();
         await settings.getByRole("button", { name: "Manage server" }).click();
         await expect(settings.getByRole("heading", { name: "Invites" })).toBeVisible();
         await createInvite(settings);
         await expect(settings.getByRole("list", { name: "Open invites" })).toBeVisible();
         let refusalHits = 0;
+        let failAfterRefusal = false;
+        let networkFailuresAfterRefusal = 0;
         await page.route(`${server.origin}/people`, async (route) => {
           if (route.request().method() !== "GET") {
             await route.continue();
+            return;
+          }
+          if (failAfterRefusal) {
+            networkFailuresAfterRefusal++;
+            await route.abort("failed");
             return;
           }
           refusalHits++;
@@ -603,6 +671,13 @@ test.describe("Mobile server admin", () => {
         await expect(settings.getByText(/You're no longer an admin on/)).toBeVisible({ timeout: 15_000 });
         await expect(settings.getByRole("heading", { name: "Invites" })).toHaveCount(0);
         await expect(settings.getByRole("list", { name: "Open invites" })).toHaveCount(0);
+        await expect(settings.getByRole("button", { name: "Manage server" })).toHaveCount(0);
+
+        // A transient network failure after an authoritative refusal must not bring Manage server back.
+        failAfterRefusal = true;
+        await settings.getByRole("button", { name: "Back to Settings" }).click();
+        await settings.getByRole("button", { name: /@ada\b/ }).click();
+        await expect.poll(() => networkFailuresAfterRefusal, { timeout: 10_000 }).toBeGreaterThan(0);
         await expect(settings.getByRole("button", { name: "Manage server" })).toHaveCount(0);
         await page.unroute(`${server.origin}/people`);
 

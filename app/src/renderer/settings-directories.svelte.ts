@@ -7,12 +7,14 @@ import { adminAccountFor, directoryForSibling, managesServer, type DirectoryStat
 const directoryRefreshMs = 5_000;
 
 export type ActingAccount = { readonly accountId: string; readonly serverAddress: string };
+export type DirectoryActionTicket = ActingAccount & { readonly startedSeq: number };
 
 export type SettingsDirectories = {
   readonly states: ReadonlyMap<string, DirectoryState>;
   readonly ready: ReadonlyMap<string, ServerDirectory>;
   load(entry: AccountCatalog): Promise<string | undefined>;
-  apply(acting: ActingAccount, next: ServerDirectory): void;
+  beginAction(acting: ActingAccount): DirectoryActionTicket;
+  apply(ticket: DirectoryActionTicket, next: ServerDirectory): void;
   refresh(acting: ActingAccount): Promise<string | undefined>;
   startPolling(getTargets: () => readonly AccountCatalog[]): () => void;
 };
@@ -24,6 +26,7 @@ export function createSettingsDirectories(
   const states = new SvelteMap<string, DirectoryState>();
   const loadedKeys: Record<string, string> = {};
   const loadVersions: Record<string, number> = {};
+  const serverVersions: Record<string, number> = {};
   const inFlight: Record<string, number> = {};
   let versionSeq = 0;
 
@@ -58,13 +61,15 @@ export function createSettingsDirectories(
     try {
       const directory = await bridge.accounts.serverDirectory(serverAddress, username);
       if (loadVersions[entry.accountId] !== version) return undefined;
+      serverVersions[serverAddress] = Math.max(serverVersions[serverAddress] ?? 0, version);
       states.set(entry.accountId, { kind: "ready", directory });
       return undefined;
     } catch (error: unknown) {
       if (loadVersions[entry.accountId] !== version) return undefined;
       const message = error instanceof Error ? error.message : String(error);
       const previous = states.get(entry.accountId);
-      if (previous?.kind === "ready" && previous.directory.kind === "user") {
+      if (previous?.kind === "ready") {
+        // Retain prior snapshot (including authoritative refusals and deleted deadlines) across transient failures.
         states.set(entry.accountId, { kind: "ready", directory: previous.directory, refreshError: message });
       } else {
         states.set(entry.accountId, { kind: "error", message });
@@ -84,14 +89,24 @@ export function createSettingsDirectories(
     return adminAccountFor({ serverAddress, serverName: "", entries }, ready);
   }
 
-  function apply(target: ActingAccount, next: ServerDirectory): void {
-    const acting = getCatalog().find((entry) => entry.accountId === target.accountId);
+  function beginAction(acting: ActingAccount): DirectoryActionTicket {
+    return { ...acting, startedSeq: ++versionSeq };
+  }
+
+  function apply(ticket: DirectoryActionTicket, next: ServerDirectory): void {
+    const acting = getCatalog().find((entry) => entry.accountId === ticket.accountId);
     if (acting === undefined || !managesServer(acting, ready)) {
-      const replacement = replacementAdminFor(target.serverAddress, target.accountId);
+      const replacement = replacementAdminFor(ticket.serverAddress, ticket.accountId);
       if (replacement !== undefined) void load(replacement);
       return;
     }
-    nextVersion(acting.accountId);
+    if ((serverVersions[ticket.serverAddress] ?? 0) > ticket.startedSeq) {
+      // A fresher /people response for this Server settled after this write started; refetch instead of reverting it.
+      void load(acting);
+      return;
+    }
+    const appliedVersion = nextVersion(acting.accountId);
+    serverVersions[ticket.serverAddress] = Math.max(serverVersions[ticket.serverAddress] ?? 0, appliedVersion);
     states.set(acting.accountId, { kind: "ready", directory: next });
     if (next.kind !== "user") return;
     for (const sibling of getCatalog()) {
@@ -157,6 +172,7 @@ export function createSettingsDirectories(
       return ready;
     },
     load,
+    beginAction,
     apply,
     refresh,
     startPolling,

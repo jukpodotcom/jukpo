@@ -383,12 +383,14 @@
       }))
       .sort((left, right) => left.path.localeCompare(right.path));
     const actions: MenuAction[] = targets.map((target) => ({
+      id: `folder:${target.id}`,
       label: target.path,
       icon: "folder",
       run: () => void workspace.items.move(item, target.id),
     }));
     if (currentParent !== null) {
       actions.unshift({
+        id: "root",
         label: `Top of ${spaceName}`,
         icon: "spaces",
         run: () => void workspace.items.move(item, null),

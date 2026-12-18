@@ -130,7 +130,7 @@
   >
     <p class="title">{label}</p>
     <div class="actions" role="menu" aria-label={label}>
-      {#each actions as action, index (action.id ?? action.label)}
+      {#each actions as action, index (action.id ?? `${index}:${action.label}`)}
         <button
           type="button"
           role={action.checked !== undefined ? "menuitemradio" : "menuitem"}
