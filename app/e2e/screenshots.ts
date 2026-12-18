@@ -487,13 +487,13 @@ test.describe("Auth screenshots", () => {
       await share(page, "rae", "reader");
       await openPage(reader.page, "Fieldwork", "Ridge survey");
 
-      // A Reader's question, the Owner's reply, and a note of the Owner's own, all on the Page at once.
+      // A Reader's question near the top, a resolved note, and an open note lower down so margin alignment shows.
       await comment(reader.page, "north ridge", "Should we start from the south trailhead instead?");
       await reader.page.keyboard.press("Escape");
-      await comment(page, "every site", "Including the old cairns.");
+      await comment(page, "above the tree line", "Mark the line on the map first.");
       await page.getByRole("dialog", { name: "Comment thread" }).getByRole("button", { name: "Resolve" }).click();
       await page.keyboard.press("Escape");
-      await comment(page, "above the tree line", "Mark the line on the map first.");
+      await comment(page, "every site", "Including the old cairns.");
       await page.keyboard.press("Escape");
       const highlight = page.getByLabel("Page body").locator("[data-comment-thread]", { hasText: "north ridge" });
       await highlight.click();
@@ -508,7 +508,7 @@ test.describe("Auth screenshots", () => {
       await page.getByRole("button", { name: "Comments (2 open)" }).click();
       const panel = page.getByRole("complementary", { name: "Comments" });
       await expect(panel.getByRole("tab", { name: "Resolved (1)" })).toBeVisible();
-      await panel.getByRole("article").filter({ hasText: "above the tree line" }).getByRole("button").click();
+      await panel.getByRole("article").filter({ hasText: "every site" }).getByRole("button").click();
       await expect(panel.getByRole("textbox", { name: "Reply" })).toBeVisible();
       await page.mouse.move(0, 0);
       await captureThemes(page, dir, "02-panel");

@@ -81,9 +81,28 @@
   let commentsVersion = $state(0);
   let searchPanel = $state<SearchPanel>();
   let paneEditors = $state<Partial<Record<PaneId, NoteEditor>>>({});
+  let paneWidths = $state<Partial<Record<PaneId, number>>>({});
   const nav = createOverviewNav(workspace);
   const drop = createPaneDrop(workspace.tabs, () => nav.close());
   let splitPanes = $state<SplitPanes>();
+
+  // Stable per-pane attachment functions so ResizeObservers never re-attach or mutate tracked state synchronously.
+  const rowMeasurers: Partial<Record<PaneId, (node: HTMLElement) => () => void>> = {};
+  function measureRow(paneId: PaneId) {
+    let measurer = rowMeasurers[paneId];
+    if (measurer === undefined) {
+      measurer = (node: HTMLElement) => {
+        const observer = new ResizeObserver(() => {
+          const next = Math.round(node.clientWidth);
+          if (paneWidths[paneId] !== next) paneWidths[paneId] = next;
+        });
+        observer.observe(node);
+        return () => observer.disconnect();
+      };
+      rowMeasurers[paneId] = measurer;
+    }
+    return measurer;
+  }
 
   const modKey = modKeyLabel();
 
@@ -475,44 +494,58 @@
         {@render bannerSlot?.()}
 
         {#if paneNote !== undefined}
-          <div class="page-row">
-            <div class="note-surface">
-              <article class="note-sheet">
-                {#key `${active.entry.accountId}:${active.space.id}:${paneNote.id}:${spaceRevision}`}
-                  <NoteEditor
-                    bind:this={paneEditors[paneId]}
-                    active={isActivePane && !nav.isOpen}
-                    {covered}
-                    notes={openNotes}
-                    {bridge}
-                    accountId={active.entry.accountId}
-                    spaceId={active.space.id}
-                    noteId={paneNote.id}
-                    spaceNotes={workspace.items.notes}
-                    spaceFolders={workspace.items.folders}
-                    {canEdit}
-                    {canComment}
-                    {commentsVersion}
-                    ontitle={(noteId, title) => workspace.items.showLiveTitle(noteId, title, `pane-${paneId}`)}
-                    onerror={(error) => workspace.reportError(error)}
-                    onopen={(noteId, mode) => workspace.tabs.open(noteId, mode, paneId)}
-                    oncreatepage={async () => (await workspace.items.addNote(paneNote.parentId))?.id}
-                  >
-                    {#snippet leading()}
-                      <PageIconButton
-                        icon={paneNote.icon}
-                        onpick={canEdit
-                          ? (at) =>
-                              (iconTarget = { item: { kind: "note", id: paneNote.id }, current: paneNote.icon, at })
-                          : undefined}
-                      />
-                    {/snippet}
-                  </NoteEditor>
-                {/key}
-              </article>
+          {@const useMargin = (paneWidths[paneId] ?? 900) >= 720}
+          {@const showMargin = pageComments?.panelOpen === true && useMargin}
+          <div class="page-row" {@attach measureRow(paneId)}>
+            <div class="note-surface" class:with-margin={showMargin}>
+              <div class="page-stage">
+                <article class="note-sheet">
+                  {#key `${active.entry.accountId}:${active.space.id}:${paneNote.id}:${spaceRevision}`}
+                    <NoteEditor
+                      bind:this={paneEditors[paneId]}
+                      active={isActivePane && !nav.isOpen}
+                      {covered}
+                      notes={openNotes}
+                      {bridge}
+                      accountId={active.entry.accountId}
+                      spaceId={active.space.id}
+                      noteId={paneNote.id}
+                      spaceNotes={workspace.items.notes}
+                      spaceFolders={workspace.items.folders}
+                      {canEdit}
+                      {canComment}
+                      {commentsVersion}
+                      ontitle={(noteId, title) => workspace.items.showLiveTitle(noteId, title, `pane-${paneId}`)}
+                      onerror={(error) => workspace.reportError(error)}
+                      onopen={(noteId, mode) => workspace.tabs.open(noteId, mode, paneId)}
+                      oncreatepage={async () => (await workspace.items.addNote(paneNote.parentId))?.id}
+                    >
+                      {#snippet leading()}
+                        <PageIconButton
+                          icon={paneNote.icon}
+                          onpick={canEdit
+                            ? (at) =>
+                                (iconTarget = { item: { kind: "note", id: paneNote.id }, current: paneNote.icon, at })
+                            : undefined}
+                        />
+                      {/snippet}
+                    </NoteEditor>
+                  {/key}
+                </article>
+                {#if showMargin && pageComments !== undefined}
+                  <CommentsPanel
+                    mode="margin"
+                    comments={pageComments}
+                    detached={(threadId) => paneEditor?.isDetached(threadId) ?? false}
+                    anchorOf={(threadId) => paneEditor?.commentAnchor(threadId)}
+                    layoutVersion={paneEditor?.commentLayout() ?? 0}
+                  />
+                {/if}
+              </div>
             </div>
-            {#if pageComments?.panelOpen === true}
+            {#if pageComments?.panelOpen === true && !useMargin}
               <CommentsPanel
+                mode="drawer"
                 comments={pageComments}
                 detached={(threadId) => paneEditor?.isDetached(threadId) ?? false}
               />
@@ -979,6 +1012,18 @@
     padding: 16px 64px 40px;
   }
 
+  .note-surface.with-margin {
+    padding-inline: 44px 24px;
+  }
+
+  .page-stage {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 28px;
+    min-height: 100%;
+  }
+
   /* A narrow pane gives most of its margins to the Note, so the text and the find bar keep room; the left one still
      holds the Note's icon. */
   @container sheet (max-width: 560px) {
@@ -996,6 +1041,12 @@
   .note-sheet {
     max-width: 680px;
     margin: 0 auto;
+  }
+
+  .page-stage > .note-sheet {
+    flex: 1 1 680px;
+    min-width: 0;
+    margin: 0;
   }
 
   .nothing {

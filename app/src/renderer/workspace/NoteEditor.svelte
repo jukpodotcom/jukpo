@@ -303,14 +303,17 @@
             onTransaction: ({ transaction }) => {
               if (closed) return;
               // An edit moves the matches but never the view; only the writer's own finding scrolls.
-              if (transaction.docChanged) revealPending = false;
+              const docChanged = transaction.docChanged;
+              if (docChanged) revealPending = false;
               // After the transaction, since the find effect below dispatches transactions of its own.
               queueMicrotask(() => {
                 if (closed) return;
                 const found = foundIn(created.state);
                 if (found !== bodyFound) bodyFound = found;
                 const spans = resolvedCommentsIn(created.state);
-                if (spans !== commentSpans) commentSpans = spans;
+                const spansChanged = spans !== commentSpans;
+                if (spansChanged) commentSpans = spans;
+                if (docChanged || spansChanged) commentLayoutVersion++;
               });
             },
           });
@@ -430,10 +433,29 @@
 
   // Each thread's span as last drawn, read after each transaction so the panel can tell which threads lost their words.
   let commentSpans = $state.raw<ReadonlyMap<string, ResolvedSpan>>(new Map());
+  let commentLayoutVersion = $state(0);
+
+  /** Reactive counter bumped whenever edits or comment-span updates may shift highlighted text vertically. */
+  export function commentLayout(): number {
+    return commentLayoutVersion;
+  }
 
   /** Whether a thread's words are gone from the Page, once it has opened. */
   export function isDetached(threadId: string): boolean {
     return editor !== undefined && !commentSpans.has(threadId);
+  }
+
+  /** Where `threadId`'s highlighted words start in the viewport, and their doc offset, or undefined if detached. */
+  export function commentAnchor(threadId: string): { top: number; pos: number } | undefined {
+    const current = editor;
+    if (current === undefined || current.isDestroyed) return undefined;
+    const span = commentSpans.get(threadId);
+    if (span === undefined || span.from > current.state.doc.content.size) return undefined;
+    try {
+      return { top: current.view.coordsAtPos(span.from).top, pos: span.from };
+    } catch {
+      return undefined;
+    }
   }
 
   /** Starts a comment on the selected words; false when there are none or the Account may not comment. */
@@ -474,7 +496,7 @@
       if (focus.kind !== "thread" || focus.via !== "panel" || focus === revealed) return;
       revealed = focus;
       const span = view.dom.querySelector(`[data-comment-thread="${CSS.escape(focus.threadId)}"]`);
-      span?.scrollIntoView({ block: "center", behavior: "smooth" });
+      span?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     });
   });
 

@@ -220,6 +220,34 @@ test.describe("Desktop inline Page comments", () => {
       await expect.poll(() => drawnOn(reader, "everyone")).toEqual(plain);
       await expect.poll(() => drawnOn(reader, "design with everyone remote team")).toEqual(plain);
 
+      // Open cards in the margin line up vertically with their highlighted text and stack without overlap.
+      const ownerApp = apps[0];
+      if (ownerApp === undefined) throw new Error("Missing Owner app.");
+      await ownerApp.electron.evaluate(({ BrowserWindow }) => {
+        for (const window of BrowserWindow.getAllWindows()) window.setSize(1180, 760);
+      });
+      await expect.poll(() => owner.evaluate(() => window.innerWidth)).toBeGreaterThan(1000);
+      const filler = Array.from({ length: 10 }, (_, index) => `Spacer line ${index + 1}.`).join("\n");
+      await ownerBody.getByText("Shared plan").click();
+      await owner.keyboard.press("End");
+      await owner.keyboard.press("Enter");
+      await owner.keyboard.type(filler);
+      await owner.getByRole("button", { name: "Comments (2 open)" }).click();
+      await expect(panel(owner)).toBeVisible();
+      await expect
+        .poll(async () => {
+          const spanBox = await ownerBody.locator("[data-comment-thread]", { hasText: "design" }).first().boundingBox();
+          const outerBox = await card(owner, "Who is the whole team?").boundingBox();
+          const innerBox = await card(owner, "Everyone in Studio.").boundingBox();
+          if (spanBox === null || outerBox === null || innerBox === null) return null;
+          return {
+            aligned: Math.abs(outerBox.y - spanBox.y) < 16,
+            stackedWithoutOverlap: innerBox.y >= outerBox.y + outerBox.height,
+          };
+        })
+        .toEqual({ aligned: true, stackedWithoutOverlap: true });
+      await owner.getByRole("button", { name: "Close comments" }).click();
+
       // A thread whose words are deleted stays detached even when another copy exists, and stays usable in the panel.
       await comment(reader, "comments feature", "Scope check.");
       await reader.keyboard.press("Escape");
