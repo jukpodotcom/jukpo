@@ -125,39 +125,33 @@ describe("a comment anchor", () => {
     theirs.commands.insertContentAt(after(theirs, "zero one "), "~");
     expect(spanText(mine, anchor)).toBe("two and a half three");
 
-    // Replacing the whole commented span in one step keeps the thread linked on both Devices.
-    const replaceTo = after(mine, "two and a half three");
-    const replaceFrom = replaceTo - "two and a half three".length;
+    // Fixing either the first or last letter keeps the edited character inside the highlight.
+    const edgeTo = after(mine, "two and a half three");
+    const edgeFrom = edgeTo - "two and a half three".length;
+    mine.view.dispatch(mine.state.tr.delete(edgeTo - 1, edgeTo));
+    mine.view.dispatch(mine.state.tr.insertText("y", edgeTo - 1));
+    mine.view.dispatch(mine.state.tr.delete(edgeFrom, edgeFrom + 1));
+    mine.view.dispatch(mine.state.tr.insertText("T", edgeFrom));
+    await Promise.resolve();
+    expect(spanText(mine, anchor)).toBe("Two and a half threy");
+    expect(spanText(theirs, anchor)).toBe("Two and a half threy");
+    expect(highlights(mine)[0]?.text).toBe("Two and a half threy");
+
+    // Replacing every word of the span detaches it on both Devices: Yjs cannot tell that from new words typed later.
+    const replaceTo = after(mine, "Two and a half threy");
+    const replaceFrom = replaceTo - "Two and a half threy".length;
     mine.view.dispatch(mine.state.tr.insertText("updated span", replaceFrom, replaceTo));
     await Promise.resolve();
-    expect(spanText(mine, anchor)).toBe("updated span");
-    expect(spanText(theirs, anchor)).toBe("updated span");
-    expect(highlights(mine)[0]?.text).toBe("updated span");
-
-    // Backspacing the whole span detaches it while empty, and typing a replacement re-links it live.
-    const delTo = after(mine, "updated span");
-    const delFrom = delTo - "updated span".length;
-    mine.view.dispatch(mine.state.tr.delete(delFrom, delTo));
-    await Promise.resolve();
     expect(spanText(mine, anchor)).toBeNull();
+    expect(spanText(theirs, anchor)).toBeNull();
     expect(highlights(mine)).toEqual([]);
-    mine.view.dispatch(mine.state.tr.insertText("fresh", delFrom));
-    await Promise.resolve();
-    expect(spanText(mine, anchor)).toBe("fresh");
-    expect(spanText(theirs, anchor)).toBe("fresh");
-    expect(highlights(mine)[0]?.text).toBe("fresh");
 
-    // Fixing either the first or last letter keeps the edited character inside the highlight.
-    const edgeTo = after(mine, "fresh");
-    const edgeFrom = edgeTo - "fresh".length;
-    mine.view.dispatch(mine.state.tr.delete(edgeTo - 1, edgeTo));
-    mine.view.dispatch(mine.state.tr.insertText("t", edgeTo - 1));
-    mine.view.dispatch(mine.state.tr.delete(edgeFrom, edgeFrom + 1));
-    mine.view.dispatch(mine.state.tr.insertText("c", edgeFrom));
+    // Its original words coming back to that spot, as an Undo does, re-link it live.
+    mine.view.dispatch(mine.state.tr.insertText("two three", replaceFrom, after(mine, "updated span")));
     await Promise.resolve();
-    expect(spanText(mine, anchor)).toBe("crest");
-    expect(spanText(theirs, anchor)).toBe("crest");
-    expect(highlights(mine)[0]?.text).toBe("crest");
+    expect(spanText(mine, anchor)).toBe("two three");
+    expect(spanText(theirs, anchor)).toBe("two three");
+    expect(highlights(mine)[0]?.text).toBe("two three");
   });
 
   it("is found by its words and their context once its Yjs positions belong to another history", () => {
@@ -309,6 +303,34 @@ describe("a comment anchor", () => {
     longDup.mine.view.dispatch(longDup.mine.state.tr.delete(0, longDup.mine.state.doc.child(0).nodeSize));
     expect(spanText(longDup.mine, longAnchor)).toBeNull();
     expect(spanText(longDup.theirs, longAnchor)).toBeNull();
+
+    // Deleting the first or last of two adjacent identical blocks never moves the thread to the one left behind.
+    const firstTwin = sharedNoteEditors([line("target"), line("target"), line("other")]);
+    const firstAnchor = anchorOn(firstTwin.mine, "target");
+    firstTwin.mine.view.dispatch(firstTwin.mine.state.tr.delete(0, firstTwin.mine.state.doc.child(0).nodeSize));
+    await Promise.resolve();
+    expect(spanText(firstTwin.mine, firstAnchor)).toBeNull();
+    expect(spanText(firstTwin.theirs, firstAnchor)).toBeNull();
+
+    const lastTwin = sharedNoteEditors([line("other"), line("target"), line("target")]);
+    const lastEnd = lastTwin.mine.state.doc.content.size - 1;
+    const lastAnchor = captureCommentAnchor(lastTwin.mine.state, lastEnd - "target".length, lastEnd);
+    if (lastAnchor === undefined) throw new Error("No anchor on the last block.");
+    const lastStart = lastTwin.mine.state.doc.content.size - lastTwin.mine.state.doc.child(2).nodeSize;
+    lastTwin.mine.view.dispatch(lastTwin.mine.state.tr.delete(lastStart, lastTwin.mine.state.doc.content.size));
+    await Promise.resolve();
+    expect(spanText(lastTwin.mine, lastAnchor)).toBeNull();
+    expect(spanText(lastTwin.theirs, lastAnchor)).toBeNull();
+  });
+
+  it("resolves an erased block's anchor against a long line of repeated context without stalling", async () => {
+    const { mine } = sharedNoteEditors([line("gone words"), line("ab".repeat(20_000))]);
+    const erased = { ...anchorOn(mine, "gone"), prefix: "ab".repeat(40), suffix: "zz", quote: "missing" };
+    mine.view.dispatch(mine.state.tr.delete(0, mine.state.doc.child(0).nodeSize));
+    await Promise.resolve();
+    const started = performance.now();
+    expect(resolveCommentAnchor(mine.state, erased)).toBeNull();
+    expect(performance.now() - started).toBeLessThan(250);
   });
 
   it("preserves cross-paragraph spans and partial-word boundaries when deleting the first character", async () => {
@@ -360,17 +382,25 @@ describe("drawn comment spans", () => {
     expect(resolvedCommentsIn(mine.state).get("a")?.from).toBe(after(mine, "Our ~"));
   });
 
-  it("drops a span once its text is deleted here, and re-links when replaced in place", async () => {
+  it("drops a span once its text is deleted here, and re-links only when its own words come back", async () => {
     const { mine } = sharedNoteEditors([line("stay"), line("gone soon")]);
     show(mine, [thread("a", anchorOn(mine, "gone soon"))]);
     const start = after(mine, "gone soon") - "gone soon".length;
     mine.commands.deleteRange({ from: start, to: start + "gone soon".length });
     await Promise.resolve();
     expect(resolvedCommentsIn(mine.state).has("a")).toBe(false);
-    mine.commands.insertContentAt(start, "back now");
+
+    // Other words typed where the span was, in a later step, are not the commented words.
+    mine.commands.insertContentAt(start, "unrelated");
+    await Promise.resolve();
+    expect(resolvedCommentsIn(mine.state).has("a")).toBe(false);
+    expect(highlights(mine)).toEqual([]);
+
+    mine.commands.deleteRange({ from: start, to: start + "unrelated".length });
+    mine.commands.insertContentAt(start, "gone soon");
     await Promise.resolve();
     expect(resolvedCommentsIn(mine.state).get("a")?.via).toBe("yjs");
-    expect(highlights(mine)[0]?.text).toBe("back now");
+    expect(highlights(mine)[0]?.text).toBe("gone soon");
   });
 
   it("draws overlapping spans, prefers the span starting at an adjacent boundary, and picks narrowest open", () => {

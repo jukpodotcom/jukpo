@@ -324,7 +324,11 @@ function recoverInBlock(
   const from =
     !sameBlock || (rawFrom < rawTo && !fromDeleted) ? rawFrom : posAtBlockTextOffset(block, blockStart, startOffset);
   const to = posAtBlockTextOffset(block, blockStart, endOffset);
-  return from < to ? { from, to } : undefined;
+  if (from >= to) return undefined;
+  // Once every character of the span was erased, Yjs cannot tell a later insertion at that spot from a replacement,
+  // so only the original words coming back (such as a synced Undo) revive the thread.
+  if (rawFrom >= rawTo && doc.textBetween(from, to, "\n") !== anchor.quote) return undefined;
+  return { from, to };
 }
 
 // Another Device's anchor is only as sound as its record, so bytes Yjs cannot read stay unknown rather than throw.
@@ -464,6 +468,13 @@ function strictQuotedSpan(body: BodyText, { prefix, quote, suffix }: CommentAnch
     return match;
   };
 
+  // A neighboring block holding the same words may be the one that survived a deletion, so matching only this line
+  // on that side is no evidence of which block this is.
+  const nextLine = suffix.includes("\n") ? lineAfter(suffix.slice(suffix.indexOf("\n") + 1)) : undefined;
+  const prevLine = prefix.includes("\n") ? lineBefore(prefix.slice(0, prefix.lastIndexOf("\n"))) : undefined;
+  const twinAfter = nextLine?.includes(quote.slice(quote.lastIndexOf("\n") + 1)) === true;
+  const twinBefore = prevLine?.includes(lineAfter(quote)) === true;
+
   const exact = uniqueQuote(
     (at, end) => matchesFullBefore(body.text, at, prefix) && matchesFullAfter(body.text, end, suffix),
   );
@@ -472,9 +483,11 @@ function strictQuotedSpan(body: BodyText, { prefix, quote, suffix }: CommentAnch
   const oneSideEdited = uniqueQuote(
     (at, end) =>
       (matchesFullBefore(body.text, at, prefix) &&
-        (matchesAfterBlockNeighbor(body.text, end, suffix) || matchesSameLineAfter(body.text, end, suffix))) ||
+        (matchesAfterBlockNeighbor(body.text, end, suffix) ||
+          (!twinAfter && matchesSameLineAfter(body.text, end, suffix)))) ||
       (matchesFullAfter(body.text, end, suffix) &&
-        (matchesBeforeBlockNeighbor(body.text, at, prefix) || matchesSameLineBefore(body.text, at, prefix))),
+        (matchesBeforeBlockNeighbor(body.text, at, prefix) ||
+          (!twinBefore && matchesSameLineBefore(body.text, at, prefix)))),
   );
   if (oneSideEdited !== undefined) return oneSideEdited;
 
@@ -491,12 +504,22 @@ function bracketedByContext(body: BodyText, prefix: string, suffix: string): Spa
       starts.push(at + prefix.length);
     }
   }
+  // Every end the suffix allows, found once, so a line of repeated context costs one scan rather than one per start.
+  const ends: number[] = [];
+  if (suffix.length < contextLength) {
+    for (const end of [body.text.length - suffix.length - 1, body.text.length - suffix.length]) {
+      if (end >= 0 && matchesFullAfter(body.text, end, suffix)) ends.push(end);
+    }
+  } else {
+    for (let end = body.text.indexOf(suffix); end >= 0; end = body.text.indexOf(suffix, end + 1)) ends.push(end);
+  }
   let match: Span | undefined;
   for (const start of starts) {
     const nextNl = body.text.indexOf("\n", start);
     const lineEnd = nextNl < 0 ? body.text.length : nextNl;
-    for (let end = start + 1; end <= lineEnd; end++) {
-      if (!matchesFullAfter(body.text, end, suffix)) continue;
+    for (let index = firstAbove(ends, start); index < ends.length; index++) {
+      const end = ends[index] ?? lineEnd + 1;
+      if (end > lineEnd) break;
       if (body.text.slice(start, end).trim() === "") continue;
       const span = spanOf(body, start, end);
       if (span === undefined) continue;
@@ -505,6 +528,18 @@ function bracketedByContext(body: BodyText, prefix: string, suffix: string): Spa
     }
   }
   return match;
+}
+
+/** The index of the first of the ascending `values` above `floor`. */
+function firstAbove(values: readonly number[], floor: number): number {
+  let low = 0;
+  let high = values.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if ((values[mid] ?? Infinity) > floor) high = mid;
+    else low = mid + 1;
+  }
+  return low;
 }
 
 function quotedSpan(body: BodyText, { prefix, quote, suffix }: CommentAnchor): Span | undefined {

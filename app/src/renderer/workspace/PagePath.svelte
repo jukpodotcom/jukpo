@@ -40,6 +40,19 @@
   } = $props();
 
   const modKey = modKeyLabel();
+
+  let commentsToggle = $state<HTMLButtonElement>();
+  let commentsWereOpen = false;
+
+  // Closing the panel from inside removes whatever had focus there, so keyboard focus returns to this toggle.
+  $effect(() => {
+    const open = comments?.open === true;
+    const closed = commentsWereOpen && !open;
+    commentsWereOpen = open;
+    if (closed && (document.activeElement === null || document.activeElement === document.body)) {
+      commentsToggle?.focus({ preventScroll: true });
+    }
+  });
 </script>
 
 <nav class="crumb-row" aria-label={label}>
@@ -82,6 +95,7 @@
       {/if}
       {#if comments !== undefined}
         <button
+          bind:this={commentsToggle}
           type="button"
           class="comments"
           aria-label={comments.openCount > 0 ? `Comments (${comments.openCount} open)` : "Comments"}

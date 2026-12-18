@@ -1,5 +1,5 @@
 // One Page's comment threads as its editor and Comments panel show them: what has focus, whether the panel is open
-// and on which tab, unsent drafts and in-flight sends, and per-thread errors. Loads land in call order, and focus
+// and on which tab, unsent drafts, sends in flight, and each thread's last failure. Loads land in call order, and focus
 // follows the threads as they reload and the Account's right to comment, so a vanished thread or a withdrawn right
 // never lingers on screen.
 import { createSubscriber, SvelteMap, SvelteSet } from "svelte/reactivity";
@@ -22,11 +22,11 @@ export type PageComments = {
   readonly panelOpen: boolean;
   readonly tab: CommentsTab;
   readonly canComment: boolean;
-  /** Unsent text for the active new-comment composer. */
+  /** Unsent text of the new comment being written; fixed while it is being sent. */
   readonly composeDraft: string;
   /** Whether a new comment is currently being sent. */
   readonly creating: boolean;
-  /** Why the last action on the currently focused draft or thread failed, until the next action or focus change. */
+  /** Why the focused new comment last failed, or the focused thread's last action did, until that is tried again. */
   readonly actionError: string | undefined;
   /** Loads the threads again; a load that ends after a newer one began is dropped. */
   reload(): Promise<void>;
@@ -47,11 +47,11 @@ export type PageComments = {
   isReplying(threadId: string): boolean;
   /** The unsent reply text kept for `threadId` across layout switches (drawer <-> margin). */
   draftOf(threadId: string): string;
+  /** Ignored while a reply to `threadId` is being sent, so the reply that lands is the draft it clears. */
   setDraft(threadId: string, body: string): void;
+  /** Resolves once the threads have loaded again, so the thread shows its new status. */
   setStatus(threadId: string, status: CommentStatus): Promise<void>;
 };
-
-type DraftEntry = { text: string; rev: number };
 
 const idle: CommentFocus = { kind: "idle" };
 
@@ -68,10 +68,10 @@ export function createPageComments(
   let panelOpen = false;
   let tab: CommentsTab = "open";
   let canComment = options.canComment;
-  let composeDraft: DraftEntry = { text: "", rev: 0 };
+  let composeDraft = "";
   let creating = false;
   let composeError: string | undefined;
-  const threadDrafts = new SvelteMap<string, DraftEntry>();
+  const threadDrafts = new SvelteMap<string, string>();
   const threadReplying = new SvelteSet<string>();
   const threadErrors = new SvelteMap<string, string>();
   // Only a thread's latest action may report its failure, so an older response never overwrites a newer outcome.
@@ -90,20 +90,15 @@ export function createPageComments(
   }
 
   const hasThread = (threadId: string): boolean => threads.some((thread) => thread.id === threadId);
-  const hasComposeDraft = (): boolean => focus.kind === "composing" && composeDraft.text.trim().length > 0;
+  const hasComposeDraft = (): boolean => focus.kind === "composing" && composeDraft.trim().length > 0;
 
-  function clearFocusError(): void {
-    if (focus.kind === "composing") composeError = undefined;
-    else if (focus.kind === "thread") threadErrors.delete(focus.threadId);
-  }
-
+  // Leaving a new comment discards it; a thread's failure stays with the thread until that action is tried again.
   function focusOn(next: CommentFocus): void {
-    clearFocusError();
-    if (focus.kind === "composing" && next.kind !== "composing") {
-      composeDraft = { text: "", rev: composeDraft.rev + 1 };
+    if (focus.kind === "composing") {
+      composeDraft = "";
+      composeError = undefined;
     }
     focus = next;
-    clearFocusError();
     changed();
   }
 
@@ -118,10 +113,7 @@ export function createPageComments(
     if (focus.kind === "thread") {
       const { threadId } = focus;
       const current = threads.find((each) => each.id === threadId);
-      if (current === undefined || (panelOpen && current.status !== tab)) {
-        threadErrors.delete(threadId);
-        focus = idle;
-      }
+      if (current === undefined || (panelOpen && current.status !== tab)) focus = idle;
     }
     changed();
   }
@@ -170,7 +162,7 @@ export function createPageComments(
     },
     get composeDraft() {
       subscribe();
-      return composeDraft.text;
+      return composeDraft;
     },
     get creating() {
       subscribe();
@@ -185,24 +177,17 @@ export function createPageComments(
     setCanComment(next) {
       if (next === canComment) return;
       canComment = next;
-      if (!canComment && focus.kind === "composing") {
-        composeDraft = { text: "", rev: composeDraft.rev + 1 };
-        composeError = undefined;
-        focus = idle;
-      }
-      changed();
+      if (!canComment && focus.kind === "composing") focusOn(idle);
+      else changed();
     },
     startComposing(from, to, anchor) {
       if (!canComment || hasComposeDraft() || creating) return false;
-      composeDraft = { text: "", rev: composeDraft.rev + 1 };
-      composeError = undefined;
-      focus = { kind: "composing", from, to, anchor };
-      changed();
+      focusOn({ kind: "composing", from, to, anchor });
       return true;
     },
     setComposeDraft(body) {
-      if (body === composeDraft.text) return;
-      composeDraft = { text: body, rev: composeDraft.rev + 1 };
+      if (creating || focus.kind !== "composing" || body === composeDraft) return;
+      composeDraft = body;
       changed();
     },
     openThread(threadId, via) {
@@ -219,10 +204,7 @@ export function createPageComments(
     },
     togglePanel() {
       panelOpen = !panelOpen;
-      if (!panelOpen && focus.kind === "thread") {
-        threadErrors.delete(focus.threadId);
-        focus = idle;
-      }
+      if (!panelOpen && focus.kind === "thread") focus = idle;
       changed();
     },
     setTab(next) {
@@ -230,24 +212,19 @@ export function createPageComments(
       if (focus.kind === "thread") {
         const { threadId } = focus;
         const current = threads.find((each) => each.id === threadId);
-        if (current === undefined || current.status !== next) {
-          threadErrors.delete(threadId);
-          focus = idle;
-        }
+        if (current === undefined || current.status !== next) focus = idle;
       }
       changed();
     },
     async create(body) {
       const draft = focus;
       if (draft.kind !== "composing" || !canComment || creating) return false;
-      const submittedRev = composeDraft.rev;
       creating = true;
       composeError = undefined;
       changed();
       try {
         const created = await comments.create(accountId, spaceId, noteId, draft.anchor, body);
         if (!hasThread(created.id)) setThreads([...threads, created]);
-        if (composeDraft.rev === submittedRev) composeDraft = { text: "", rev: submittedRev + 1 };
         if (focus === draft) {
           tab = "open";
           focusOn({ kind: "thread", threadId: created.id, via: "highlight" });
@@ -264,13 +241,11 @@ export function createPageComments(
     },
     async reply(threadId, body) {
       if (!canComment || threadReplying.has(threadId)) return false;
-      const submitted = threadDrafts.get(threadId);
       threadReplying.add(threadId);
       const fail = beginThreadAction(threadId);
       try {
         await comments.reply(accountId, spaceId, noteId, threadId, body);
-        // Words typed after sending stay as the next draft.
-        if (threadDrafts.get(threadId) === submitted) threadDrafts.delete(threadId);
+        threadDrafts.delete(threadId);
         return true;
       } catch (error) {
         fail(error);
@@ -287,13 +262,12 @@ export function createPageComments(
     },
     draftOf(threadId) {
       subscribe();
-      return threadDrafts.get(threadId)?.text ?? "";
+      return threadDrafts.get(threadId) ?? "";
     },
     setDraft(threadId, body) {
-      const prev = threadDrafts.get(threadId);
-      if ((prev?.text ?? "") === body) return;
-      threadDrafts.set(threadId, { text: body, rev: (prev?.rev ?? 0) + 1 });
-      changed();
+      if (threadReplying.has(threadId)) return;
+      if (body === "") threadDrafts.delete(threadId);
+      else threadDrafts.set(threadId, body);
     },
     async setStatus(threadId, status) {
       const fail = beginThreadAction(threadId);
@@ -303,7 +277,7 @@ export function createPageComments(
         fail(error);
       } finally {
         changed();
-        void reload();
+        await reload();
       }
     },
   };

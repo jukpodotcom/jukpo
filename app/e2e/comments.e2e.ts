@@ -176,8 +176,9 @@ test.describe("Desktop inline Page comments", () => {
       await card(editor, "the design").getByRole("button").click();
       await expect.poll(() => drawnOn(editor, "the design")).toEqual(active);
       await expect(thread(editor)).toBeHidden();
+      // Resolving or reopening moves the card to the other tab, and keyboard focus stays on the panel's current tab.
       await card(editor, "the design").getByRole("button", { name: "Resolve" }).click();
-      await expect(panel(editor).getByRole("tab", { name: "Open (1)" })).toBeVisible();
+      await expect(panel(editor).getByRole("tab", { name: "Open (1)" })).toBeFocused();
       await expect(editor.getByLabel("Page body").locator(".comment-highlight.resolved")).toHaveCount(0);
       await expect(owner.getByRole("button", { name: "Comments (1 open)" })).toBeVisible();
       await expect.poll(() => drawnOn(owner, "the design")).toBeUndefined();
@@ -185,6 +186,7 @@ test.describe("Desktop inline Page comments", () => {
       await card(editor, "the design").getByRole("button").click();
       await card(editor, "the design").getByRole("button", { name: "Reopen" }).click();
       await expect(panel(editor).getByRole("tab", { name: "Open (2)" })).toBeVisible();
+      await expect(panel(editor).getByRole("tab", { name: "Resolved (1)" })).toBeFocused();
       await expect.poll(() => drawnOn(owner, "the design")).toEqual(plain);
       // Closing the panel with an expanded thread dismisses comments without popping open a popover; collapsing a card
       // moves keyboard focus back to its summary button.
@@ -198,6 +200,7 @@ test.describe("Desktop inline Page comments", () => {
       await editor.getByRole("button", { name: "Close comments" }).click();
       await expect(panel(editor)).toBeHidden();
       await expect(thread(editor)).toBeHidden();
+      await expect(editor.getByRole("button", { name: "Comments (2 open)" })).toBeFocused();
 
       // Nobody's comments changed the Page.
       expect(await owner.getByLabel("Page body").innerText()).toBe(bodyBefore);
@@ -296,10 +299,12 @@ test.describe("Desktop inline Page comments", () => {
       await ownerApp.electron.evaluate(({ BrowserWindow }) => {
         for (const window of BrowserWindow.getAllWindows()) window.setSize(980, 760);
       });
+      // Switching layouts remounts the panel, and the reply being written keeps its words and the keyboard focus.
       await expect(panel(owner)).toHaveClass(/drawer/);
       await expect(card(owner, "Keep this visible.").getByRole("textbox", { name: "Reply" })).toHaveValue(
         "Keep across resize",
       );
+      await expect(card(owner, "Keep this visible.").getByRole("textbox", { name: "Reply" })).toBeFocused();
       await ownerApp.electron.evaluate(({ BrowserWindow }) => {
         for (const window of BrowserWindow.getAllWindows()) window.setSize(1240, 760);
       });
@@ -307,6 +312,7 @@ test.describe("Desktop inline Page comments", () => {
       await expect(card(owner, "Keep this visible.").getByRole("textbox", { name: "Reply" })).toHaveValue(
         "Keep across resize",
       );
+      await expect(card(owner, "Keep this visible.").getByRole("textbox", { name: "Reply" })).toBeFocused();
       await card(owner, "Keep this visible.").getByRole("button", { name: "Resolve" }).click();
       await expect(panel(owner).getByRole("tab", { name: "Open (2)" })).toBeVisible();
       await owner.getByRole("button", { name: "Close comments" }).click();

@@ -1,8 +1,9 @@
 <!--
   Collaborative Page editor that opens a shared NoteDoc and runs its Tiptap body, with the same Block schema, menus,
   and find-in-page in every layout so a Page syncs between Devices intact. Desktop and mobile differ only in chrome;
-  the read-only `embed` layout renders a live body-only preview, such as an overview README. On Desktop it also owns
-  the Page's comments, drawing their spans and the popover; its `comments` lets the workspace show their panel.
+  the read-only `embed` layout renders a live body-only preview, such as an overview README. Given a comments bridge
+  (Desktop), it also owns the Page's comments, drawing their spans and the popover; its `comments` lets the workspace
+  show their panel.
 -->
 <script lang="ts">
   import { onMount, tick, untrack, type Snippet } from "svelte";
@@ -73,7 +74,7 @@
   }: {
     notes: OpenNotes;
     bridge: Pick<Bridge, "attachments" | "index" | "web">;
-    /** Comment storage bridge, supplied only by layouts that render inline comments (Desktop). */
+    /** Turns on the Page's inline comments; only Desktop, which shows their panel beside the Page, supplies it. */
     commentsBridge?: CommentsBridge;
     accountId: string;
     spaceId: string;
@@ -110,9 +111,9 @@
   /** The Page's comment threads and their focus, on Desktop only, where the workspace shows their panel beside it. */
   // svelte-ignore state_referenced_locally
   export const comments: PageComments | undefined =
-    layout === "desktop" && commentsBridge !== undefined
-      ? createPageComments(commentsBridge, { accountId, spaceId, noteId: openedId }, { canComment, onerror })
-      : undefined;
+    commentsBridge === undefined
+      ? undefined
+      : createPageComments(commentsBridge, { accountId, spaceId, noteId: openedId }, { canComment, onerror });
 
   // The mobile toolbar opens one of these sheets in place of Desktop's menus.
   let sheet = $state<NoteSheet>();
@@ -274,9 +275,9 @@
               }),
               MarkdownPaste,
               FindInNote,
-              ...(embedded
+              ...(comments === undefined
                 ? []
-                : [CommentAnchors.configure({ onopen: (threadId) => comments?.openThread(threadId, "highlight") })]),
+                : [CommentAnchors.configure({ onopen: (threadId) => comments.openThread(threadId, "highlight") })]),
               SlashMenu.configure({ render: suggestionRender("Insert block") }),
               MentionMenu.configure({
                 sources: () => ({ notes: spaceNotes, self: openedId }),
@@ -313,6 +314,7 @@
                 if (closed) return;
                 const found = foundIn(created.state);
                 if (found !== bodyFound) bodyFound = found;
+                if (comments === undefined) return;
                 const spans = resolvedCommentsIn(created.state);
                 const spansChanged = spans !== commentSpans;
                 if (spansChanged) commentSpans = spans;

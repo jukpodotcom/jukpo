@@ -4,9 +4,10 @@
   they stack as a scrollable list. Picking a thread expands it in place and reveals its words in the Page.
 -->
 <script lang="ts">
-  import { tick, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { layoutMarginComments, type MarginItem } from "../comment-layout";
   import { formatEdited } from "../format";
+  import type { CommentStatus } from "../../bridge";
   import type { CommentFocus, PageComments } from "../page-comments.svelte";
   import CommentThread from "./CommentThread.svelte";
   import Icon from "./Icon.svelte";
@@ -101,6 +102,39 @@
         ?.focus({ preventScroll: true });
     });
   }
+
+  const nothingFocused = (): boolean => document.activeElement === null || document.activeElement === document.body;
+
+  // Resolving or reopening moves the card to the other tab, taking focus with it, so focus lands on the current tab.
+  async function changeStatus(status: CommentStatus, threadId: string): Promise<void> {
+    await comments.setStatus(threadId, status);
+    await tick();
+    if (nothingFocused()) panelHead?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+  }
+
+  // Switching between drawer and margin remounts the panel, so once the other layout's panel is gone and the margin has
+  // placed (and so shown) the expanded card, that card takes back the focus it lost.
+  let refocusCard = false;
+
+  function refocus(): void {
+    if (!refocusCard || activeId === undefined || (aligned && !placed.has(activeId))) return;
+    refocusCard = false;
+    const card = list?.querySelector(`[data-thread-id="${CSS.escape(activeId)}"]`);
+    const target = card?.querySelector("textarea") ?? card?.querySelector("button");
+    target?.focus({ preventScroll: true });
+  }
+
+  onMount(() => {
+    void tick().then(() => {
+      refocusCard = activeId !== undefined && nothingFocused();
+      refocus();
+    });
+  });
+
+  $effect(() => {
+    void placed;
+    untrack(refocus);
+  });
 
   function recompute(): void {
     if (!aligned || list === undefined || anchorOf === undefined) return;
@@ -255,7 +289,7 @@
             sending={comments.isReplying(thread.id)}
             ondraft={(body) => comments.setDraft(thread.id, body)}
             onreply={(body) => comments.reply(thread.id, body)}
-            onstatus={(status) => void comments.setStatus(thread.id, status)}
+            onstatus={(status) => void changeStatus(status, thread.id)}
             onclose={() => closeCard(thread.id)}
           />
         {:else}

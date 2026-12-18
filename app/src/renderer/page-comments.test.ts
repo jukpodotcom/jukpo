@@ -112,7 +112,7 @@ describe("createPageComments", () => {
     expect(comments.focus).toEqual({ kind: "idle" });
   });
 
-  it("keeps reply drafts across remounts, refuses a second send, and clears only the sent text", async () => {
+  it("keeps reply drafts across remounts, refuses a second send or an edit while sending, then clears", async () => {
     const pending = Promise.withResolvers<void>();
     const api = bridge([thread("t1")]);
     api.reply.mockReturnValueOnce(pending.promise);
@@ -131,15 +131,16 @@ describe("createPageComments", () => {
     expect(comments.isReplying("t1")).toBe(false);
     expect(comments.draftOf("t1")).toBe("");
 
-    // If a draft changes while a send is in flight, the newer revision is kept.
+    // The draft is fixed while its reply is in flight, so the reply that lands is the text it clears.
     const secondPending = Promise.withResolvers<void>();
     api.reply.mockReturnValueOnce(secondPending.promise);
     comments.setDraft("t1", "Part one");
     const second = comments.reply("t1", "Part one");
     comments.setDraft("t1", "Part one + more");
+    expect(comments.draftOf("t1")).toBe("Part one");
     secondPending.resolve();
     expect(await second).toBe(true);
-    expect(comments.draftOf("t1")).toBe("Part one + more");
+    expect(comments.draftOf("t1")).toBe("");
 
     api.list.mockResolvedValue([]);
     await comments.reload();
@@ -166,18 +167,39 @@ describe("createPageComments", () => {
     expect(comments.focus).toEqual({ kind: "thread", threadId: "t1", via: "highlight" });
   });
 
-  it("scopes reply and status errors to the initiating thread and drops superseded failures", async () => {
-    const failA = Promise.withResolvers<void>();
-    const api = bridge([thread("t1"), thread("t2")]);
-    api.reply.mockReturnValueOnce(failA.promise);
+  it("fixes a new comment's text while it is sent, then opens its thread", async () => {
+    const pending = Promise.withResolvers<CommentThreadSummary>();
+    const api = bridge([thread("new")]);
+    api.create.mockReturnValueOnce(pending.promise);
+    const { comments } = controller(api);
+    comments.startComposing(1, 4, anchor);
+    comments.setComposeDraft("Hello");
+    const sending = comments.create("Hello");
+    expect(comments.creating).toBe(true);
+    comments.setComposeDraft("Hello there");
+    expect(comments.composeDraft).toBe("Hello");
+    pending.resolve(thread("new"));
+    expect(await sending).toBe(true);
+    expect(comments.focus).toEqual({ kind: "thread", threadId: "new", via: "highlight" });
+    expect(comments.composeDraft).toBe("");
+  });
+
+  it("reports only the latest action's failure on a thread when actions settle out of order", async () => {
+    const reply = Promise.withResolvers<void>();
+    const status = Promise.withResolvers<void>();
+    const api = bridge([thread("t1")]);
+    api.reply.mockReturnValueOnce(reply.promise);
+    api.setStatus.mockReturnValueOnce(status.promise);
     const { comments } = controller(api);
     await comments.reload();
-
     comments.openThread("t1", "panel");
-    const inflight = comments.reply("t1", "Hi");
-    comments.openThread("t2", "panel");
-    failA.reject(new Error("Thread A failed"));
-    expect(await inflight).toBe(false);
+
+    const replying = comments.reply("t1", "Hi");
+    const resolving = comments.setStatus("t1", "resolved");
+    status.resolve();
+    await resolving;
+    reply.reject(new Error("Offline"));
+    expect(await replying).toBe(false);
     expect(comments.actionError).toBeUndefined();
   });
 
@@ -214,7 +236,7 @@ describe("createPageComments", () => {
     expect(comments.actionError).toBeUndefined();
   });
 
-  it("clears an action's error when focus moves", async () => {
+  it("shows a thread's failure whenever it has focus, until that thread's next action", async () => {
     const api = bridge([thread("t1")]);
     api.reply.mockRejectedValueOnce(new Error("Offline"));
     const { comments } = controller(api);
@@ -223,6 +245,10 @@ describe("createPageComments", () => {
     expect(await comments.reply("t1", "Hi")).toBe(false);
     expect(comments.actionError).toBe("Offline");
     comments.closeFocus();
+    expect(comments.actionError).toBeUndefined();
+    comments.openThread("t1", "panel");
+    expect(comments.actionError).toBe("Offline");
+    expect(await comments.reply("t1", "Hi")).toBe(true);
     expect(comments.actionError).toBeUndefined();
   });
 
@@ -238,6 +264,9 @@ describe("createPageComments", () => {
     rejectReply(new Error("Offline"));
     expect(await sending).toBe(false);
     expect(comments.actionError).toBeUndefined();
+    comments.openThread("t1", "panel");
+    expect(comments.actionError).toBe("Offline");
+    expect(comments.draftOf("t1")).toBe("");
   });
 
   it("refuses to write without the right to comment", async () => {
