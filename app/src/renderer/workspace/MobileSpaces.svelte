@@ -24,7 +24,7 @@
     onopenrecent,
     oncreatespace,
     onspaceoptions,
-    onaccounts,
+    onsettings,
     onerror,
   }: {
     catalog: readonly AccountCatalog[];
@@ -36,7 +36,7 @@
     onopenrecent: (accountId: string, spaceId: string, noteId: string) => void;
     oncreatespace: (entry: AccountCatalog) => void;
     onspaceoptions: (accountId: string, space: SpaceSummary) => void;
-    onaccounts: () => void;
+    onsettings: () => void;
     onerror: (error: unknown) => void;
   } = $props();
 
@@ -143,8 +143,8 @@
 </script>
 
 <MobileBar>
-  <button type="button" aria-label="Accounts" title="Accounts" onclick={onaccounts}>
-    <Icon name="person" />
+  <button type="button" aria-label="Settings" title="Settings" onclick={onsettings}>
+    <Icon name="settings" />
   </button>
 </MobileBar>
 

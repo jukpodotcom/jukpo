@@ -40,6 +40,7 @@
   function trapFocus(event: KeyboardEvent): void {
     if (event.key === "Escape") {
       event.preventDefault();
+      event.stopPropagation();
       cancel();
       return;
     }
@@ -50,6 +51,7 @@
       const items = [...sheetEl.querySelectorAll<HTMLElement>(".actions button:not([disabled])")];
       if (items.length > 0) {
         event.preventDefault();
+        event.stopPropagation();
         if (event.key === "Home") {
           items[0]?.focus();
         } else if (event.key === "End") {
@@ -64,6 +66,7 @@
       return;
     }
     if (event.key !== "Tab" || sheetEl === undefined) return;
+    event.stopPropagation();
     const focusables = [
       ...sheetEl.querySelectorAll<HTMLElement>(
         'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
@@ -92,7 +95,7 @@
   }
 </script>
 
-<svelte:window onkeydown={trapFocus} />
+<svelte:window onkeydowncapture={trapFocus} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="backdrop" onclick={cancel}>
@@ -135,7 +138,7 @@
   .backdrop {
     position: fixed;
     inset: 0;
-    z-index: 50;
+    z-index: 60;
     display: flex;
     align-items: flex-end;
     background: var(--modal-backdrop);

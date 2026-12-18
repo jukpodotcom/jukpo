@@ -15,12 +15,12 @@
   import { createConnectionAlerts } from "../connection-alerts.svelte";
   import { createNoteSortPreference } from "../note-sort-preference.svelte";
   import { createOpenNotes } from "../open-notes";
+  import type { SettingsTab } from "../server-admin";
   import { spaceBannerFor, spaceCapabilities } from "../space-access";
   import { createSpaceSearch } from "../space-search";
   import { ancestorsOf, findReadme, isDescendant, noteSortOptions } from "../tree";
   import { createUndoToast } from "../undo-toast.svelte";
   import { createWorkspaceController, type ActiveSpace } from "../workspace.svelte";
-  import AccountsDialog from "./AccountsDialog.svelte";
   import ActionSheet from "./ActionSheet.svelte";
   import type { MenuAction } from "./ContextMenu.svelte";
   import DeleteSpaceDialog from "./DeleteSpaceDialog.svelte";
@@ -30,6 +30,7 @@
   import LeaveSpaceDialog from "./LeaveSpaceDialog.svelte";
   import MobileBar from "./MobileBar.svelte";
   import MobileNote from "./MobileNote.svelte";
+  import MobileSettings from "./MobileSettings.svelte";
   import MobileSpaceContents from "./MobileSpaceContents.svelte";
   import MobileSpaces from "./MobileSpaces.svelte";
   import NameSheet from "./NameSheet.svelte";
@@ -43,12 +44,10 @@
 
   let {
     bridge,
-    accounts,
     onadd,
     onaccountschange,
   }: {
     bridge: Bridge;
-    accounts: readonly Account[];
     onadd: () => void;
     onaccountschange: (next: Account[]) => void;
   } = $props();
@@ -99,7 +98,7 @@
   // The Space dialog open, named by IDs so it follows the catalog and closes once its action no longer applies.
   let spaceDialog = $state.raw<{ accountId: string; spaceId: string; action: SpaceAction } | undefined>(undefined);
   let iconTarget = $state.raw<{ item: TreeItem; current: string | null } | undefined>(undefined);
-  let showAccounts = $state(false);
+  let settings = $state.raw<{ open: false } | { open: true; initial?: SettingsTab }>({ open: false });
   let showTrash = $state(false);
   const undoToast = createUndoToast();
   let searchTarget = $state.raw<
@@ -489,7 +488,7 @@
       onopenrecent={(accountId, spaceId, noteId) => void openRecentPage(accountId, spaceId, noteId)}
       oncreatespace={askNewSpace}
       onspaceoptions={showSpaceOptions}
-      onaccounts={() => (showAccounts = true)}
+      onsettings={() => (settings = { open: true })}
       onerror={(error) => workspace.reportError(error)}
     />
   {:else if view.kind === "locked"}
@@ -603,7 +602,14 @@
     <div class="banner connection-banner" class:offline={connectionAlert.severity === "offline"} role="status">
       <span>{connectionAlert.message}</span>
       {#if connectionAlert.showAccounts}
-        <button type="button" class="inline-action" onclick={() => (showAccounts = true)}>Accounts</button>
+        <button
+          type="button"
+          class="inline-action"
+          onclick={() =>
+            (settings = { open: true, initial: { kind: "account", accountId: connectionAlert.accountId } })}
+        >
+          Account settings
+        </button>
       {/if}
       <button type="button" class="inline-action" onclick={() => connectionAlerts.dismiss()}>Dismiss</button>
     </div>
@@ -715,17 +721,14 @@
     </div>
   {/if}
 
-  {#if showAccounts}
-    <AccountsDialog
-      layout="mobile"
+  {#if settings.open}
+    <MobileSettings
       {bridge}
-      {accounts}
-      onadd={() => {
-        showAccounts = false;
-        onadd();
-      }}
+      catalog={catalog.entries}
+      initial={settings.initial}
+      {onadd}
       {onaccountschange}
-      onclose={() => (showAccounts = false)}
+      onclose={() => (settings = { open: false })}
     />
   {/if}
 </div>

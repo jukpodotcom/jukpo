@@ -12,10 +12,16 @@ async function assertNoHorizontalOverflow(page: Page): Promise<void> {
 
 async function expectSignedInAs(page: Page, username: string, serverName: string): Promise<void> {
   await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
-  await page.getByRole("button", { name: "Accounts" }).click();
-  const dialog = page.getByRole("dialog", { name: "Accounts" });
+  await page.getByRole("button", { name: "Settings" }).click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await expect(dialog.getByRole("group", { name: serverName })).toBeVisible();
   await expect(dialog.getByText(`@${username}`)).toBeVisible();
-  await expect(dialog.getByText(serverName)).toBeVisible();
+}
+
+async function openAccountInSettings(page: Page, username: string): Promise<void> {
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await dialog.getByRole("button", { name: new RegExp(`@${username}\\b`) }).click();
+  await expect(dialog.getByRole("button", { name: "Log out" })).toBeVisible();
 }
 
 test.describe("Mobile onboarding and auth flows", () => {
@@ -84,11 +90,14 @@ test.describe("Mobile onboarding and auth flows", () => {
           await expectSignedInAs(page, "ada", "Pocket Notes");
           await assertNoHorizontalOverflow(page);
 
-          // Create a one-time invite link.
-          await page.getByRole("button", { name: "Invite" }).click();
-          const inviteCode = page.locator("code");
+          // Create a one-time invite link from Manage server.
+          const settings = page.getByRole("dialog", { name: "Settings" });
+          await settings.getByRole("button", { name: "Manage server" }).click();
+          await settings.getByRole("button", { name: "Create invite" }).click();
+          const inviteCode = settings.locator("code");
           await expect(inviteCode).toContainText(`${server.origin}/invite/`);
           inviteUrl = (await inviteCode.textContent()) ?? "";
+          await assertNoHorizontalOverflow(page);
           expect(errors1).toEqual([]);
         } finally {
           await context1.close();
@@ -141,6 +150,7 @@ test.describe("Mobile onboarding and auth flows", () => {
 
           // Log out Sam, log in as Ada, then reset Ada's password via recovery key.
           await expectSignedInAs(page, "sam", "Pocket Notes");
+          await openAccountInSettings(page, "sam");
           await page.getByRole("button", { name: "Log out" }).click();
           await page.getByLabel("Server address or invite link").fill(server.origin);
           await page.getByRole("button", { name: "Connect to Server" }).click();
@@ -151,6 +161,7 @@ test.describe("Mobile onboarding and auth flows", () => {
           await page.getByRole("button", { name: "Log in" }).click();
           await expectSignedInAs(page, "ada", "Pocket Notes");
 
+          await openAccountInSettings(page, "ada");
           await page.getByRole("button", { name: "Log out" }).click();
           await page.getByLabel("Server address or invite link").fill(server.origin);
           await page.getByRole("button", { name: "Connect to Server" }).click();
@@ -165,6 +176,7 @@ test.describe("Mobile onboarding and auth flows", () => {
           await expectSignedInAs(page, "ada", "Pocket Notes");
 
           // Confirm old password fails and recovered password succeeds.
+          await openAccountInSettings(page, "ada");
           await page.getByRole("button", { name: "Log out" }).click();
           await page.getByLabel("Server address or invite link").fill(server.origin);
           await page.getByRole("button", { name: "Connect to Server" }).click();

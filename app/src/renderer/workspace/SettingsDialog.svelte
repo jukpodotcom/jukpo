@@ -1,8 +1,7 @@
 <!-- Unified Desktop Settings: signed-in Accounts grouped by Server and ManageServer for Admins. -->
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
-  import { SvelteMap } from "svelte/reactivity";
-  import { initialOf, type Account, type AccountCatalog, type Bridge, type ServerDirectory } from "../../bridge";
+  import { onMount } from "svelte";
+  import { initialOf, type Account, type AccountCatalog, type Bridge } from "../../bridge";
   import { rememberOpener, scheduleFocusReturn } from "../focus-return";
   import { describeConnection } from "../format";
   import {
@@ -12,9 +11,9 @@
     managesServer,
     personDisplayName,
     resolveSettingsTab,
-    type DirectoryState,
     type SettingsTab,
   } from "../server-admin";
+  import { createSettingsDirectories } from "../settings-directories.svelte";
   import Icon from "./Icon.svelte";
   import ManageServer from "./ManageServer.svelte";
 
@@ -36,141 +35,36 @@
 
   let selectedTab = $state.raw<SettingsTab | undefined>(undefined);
   const requestedTab = $derived(selectedTab ?? initial);
-  const directoryStates = new SvelteMap<string, DirectoryState>();
-  const loadedKeys: Record<string, string> = {};
-  const loadVersions: Record<string, number> = {};
+  // svelte-ignore state_referenced_locally
+  const dirs = createSettingsDirectories(bridge, () => catalog);
   let busy = $state(false);
   let problem = $state<string>();
   let dialogEl = $state<HTMLDivElement>();
   const previous = document.activeElement;
 
-  const directories = $derived(
-    new SvelteMap(
-      [...directoryStates].flatMap(([accountId, state]) =>
-        state.kind === "ready" ? [[accountId, state.directory] as const] : [],
-      ),
-    ),
-  );
   const groups = $derived(groupCatalogByServer(catalog));
-  const shown = $derived(resolveSettingsTab(requestedTab, catalog, directories));
+  const shown = $derived(resolveSettingsTab(requestedTab, catalog, dirs.ready));
   const shownEntry = $derived(
     shown?.kind === "account" ? catalog.find((entry) => entry.accountId === shown.accountId) : undefined,
   );
   const shownGroup = $derived(
     shown?.kind === "server" ? groups.find((group) => group.serverAddress === shown.serverAddress) : undefined,
   );
-  const shownAdmin = $derived(shownGroup === undefined ? undefined : adminAccountFor(shownGroup, directories));
+  const shownAdmin = $derived(shownGroup === undefined ? undefined : adminAccountFor(shownGroup, dirs.ready));
   const lostServer = $derived.by(() => {
     if (requestedTab?.kind !== "server" || shown?.kind === "server") return undefined;
     return groups.find((group) => group.serverAddress === requestedTab.serverAddress)?.serverName;
-  });
-  const accountKey = (entry: AccountCatalog): string => `${entry.account.role}:${entry.connection}`;
-  const syncFingerprint = $derived(catalog.map((entry) => `${entry.accountId}:${accountKey(entry)}`).join(" "));
-
-  function nextVersion(accountId: string): number {
-    const version = (loadVersions[accountId] ?? 0) + 1;
-    loadVersions[accountId] = version;
-    return version;
-  }
-
-  const directoryRefreshMs = 5_000;
-
-  async function loadDirectory(entry: AccountCatalog): Promise<string | undefined> {
-    const version = nextVersion(entry.accountId);
-    if (!directoryStates.has(entry.accountId)) {
-      directoryStates.set(entry.accountId, { kind: "loading" });
-    }
-    const { serverAddress, username } = entry.account;
-    try {
-      const directory = await bridge.accounts.serverDirectory(serverAddress, username);
-      if (loadVersions[entry.accountId] !== version) return undefined;
-      directoryStates.set(entry.accountId, { kind: "ready", directory });
-      return undefined;
-    } catch (error: unknown) {
-      if (loadVersions[entry.accountId] !== version) return undefined;
-      const message = error instanceof Error ? error.message : String(error);
-      if (directoryStates.get(entry.accountId)?.kind !== "ready") {
-        directoryStates.set(entry.accountId, { kind: "error", message });
-      }
-      return message;
-    }
-  }
-
-  function applyServerDirectory(acting: AccountCatalog, next: ServerDirectory): void {
-    nextVersion(acting.accountId);
-    directoryStates.set(acting.accountId, { kind: "ready", directory: next });
-    if (next.kind !== "user") return;
-    for (const sibling of catalog) {
-      if (sibling.accountId === acting.accountId || sibling.account.serverAddress !== acting.account.serverAddress) {
-        continue;
-      }
-      nextVersion(sibling.accountId);
-      const deleted = next.deleted.find((user) => user.username === sibling.account.username);
-      if (deleted !== undefined) {
-        directoryStates.set(sibling.accountId, {
-          kind: "ready",
-          directory: { kind: "deleted", heldUntil: deleted.heldUntil },
-        });
-      } else {
-        const person = next.users.find((user) => user.username === sibling.account.username);
-        if (person === undefined) {
-          directoryStates.delete(sibling.accountId);
-        } else if (person.role === "admin" && !person.disabled) {
-          directoryStates.set(sibling.accountId, { kind: "ready", directory: next });
-        } else {
-          // A5, A15, I8: non-Admins do not receive disabled Users, deleted Users, or open Invites.
-          directoryStates.set(sibling.accountId, {
-            kind: "ready",
-            directory: {
-              kind: "user",
-              serverName: next.serverName,
-              users: next.users.filter((user) => !user.disabled),
-              deleted: [],
-              invites: [],
-            },
-          });
-        }
-      }
-    }
-  }
-
-  $effect(() => {
-    void syncFingerprint;
-    untrack(() => {
-      const activeIds = new Set(catalog.map((entry) => entry.accountId));
-      for (const id of Object.keys(loadedKeys)) {
-        if (!activeIds.has(id)) {
-          delete loadedKeys[id];
-          delete loadVersions[id];
-          directoryStates.delete(id);
-        }
-      }
-      for (const entry of catalog) {
-        const key = accountKey(entry);
-        const previousKey = loadedKeys[entry.accountId];
-        if (previousKey === key) continue;
-        loadedKeys[entry.accountId] = key;
-        const [previousRole, previousConnection] = previousKey?.split(":") ?? [];
-        const roleChanged = previousRole !== undefined && previousRole !== entry.account.role;
-        const deletedChanged =
-          previousConnection !== undefined && (previousConnection === "deleted") !== (entry.connection === "deleted");
-        if (roleChanged || deletedChanged) directoryStates.delete(entry.accountId);
-        if (previousKey === undefined || roleChanged || deletedChanged || entry.connection === "connected") {
-          void loadDirectory(entry);
-        }
-      }
-    });
   });
 
   onMount(() => {
     if (dialogEl !== undefined) rememberOpener(dialogEl, previous);
     dialogEl?.focus();
-    const timer = window.setInterval(() => {
+    const stopPolling = dirs.startPolling(() => {
       const target = shownEntry ?? shownAdmin;
-      if (target !== undefined && target.connection === "connected") void loadDirectory(target);
-    }, directoryRefreshMs);
+      return target === undefined ? [] : [target];
+    });
     return () => {
-      window.clearInterval(timer);
+      stopPolling();
       scheduleFocusReturn(previous);
     };
   });
@@ -180,11 +74,11 @@
     problem = undefined;
     if (next.kind === "account") {
       const target = catalog.find((entry) => entry.accountId === next.accountId);
-      if (target !== undefined) void loadDirectory(target);
+      if (target !== undefined) void dirs.load(target);
     } else {
       const group = groups.find((candidate) => candidate.serverAddress === next.serverAddress);
-      const admin = group === undefined ? undefined : adminAccountFor(group, directories);
-      if (admin !== undefined) void loadDirectory(admin);
+      const admin = group === undefined ? undefined : adminAccountFor(group, dirs.ready);
+      if (admin !== undefined) void dirs.load(admin);
     }
   }
 
@@ -264,7 +158,7 @@
               <span class="nav-handle">@{entry.account.username}</span>
             </button>
           {/each}
-          {#if adminAccountFor(group, directories) !== undefined}
+          {#if adminAccountFor(group, dirs.ready) !== undefined}
             {@const active = shown?.kind === "server" && shown.serverAddress === group.serverAddress}
             <button
               type="button"
@@ -319,9 +213,9 @@
         {#if shownEntry !== undefined}
           {@const entry = shownEntry}
           {@const account = entry.account}
-          {@const directory = directories.get(entry.accountId)}
+          {@const directory = dirs.ready.get(entry.accountId)}
           {@const connection = describeConnection(entry.connection, account.serverName)}
-          {@const admin = managesServer(entry, directories)}
+          {@const admin = managesServer(entry, dirs.ready)}
           <div class="account">
             <div class="identity">
               <span class="avatar" aria-hidden="true">{avatarOf(account)}</span>
@@ -359,14 +253,14 @@
           </div>
         {:else if shownAdmin !== undefined}
           {@const admin = shownAdmin}
-          {@const state = directoryStates.get(admin.accountId) ?? { kind: "loading" }}
+          {@const state = dirs.states.get(admin.accountId) ?? { kind: "loading" }}
           {#key admin.accountId}
             <ManageServer
               {bridge}
               account={admin.account}
               directoryState={state}
-              ondirectory={(next) => applyServerDirectory(admin, next)}
-              onrefresh={() => loadDirectory(admin)}
+              ondirectory={(next) => dirs.apply(admin, next)}
+              onrefresh={() => dirs.load(admin)}
             />
           {/key}
         {/if}

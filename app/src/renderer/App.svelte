@@ -79,12 +79,7 @@
     {#if platform === "desktop"}
       <DesktopWorkspace {bridge} onadd={() => (screen = { kind: "connect" })} onaccountschange={handleAccountsChange} />
     {:else}
-      <MobileWorkspace
-        {bridge}
-        {accounts}
-        onadd={() => (screen = { kind: "connect" })}
-        onaccountschange={handleAccountsChange}
-      />
+      <MobileWorkspace {bridge} onadd={() => (screen = { kind: "connect" })} onaccountschange={handleAccountsChange} />
     {/if}
   </div>
 {/if}

@@ -14,6 +14,7 @@
     type DirectoryState,
     type UserAction,
   } from "../server-admin";
+  import ActionSheet from "./ActionSheet.svelte";
   import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
 
@@ -21,12 +22,14 @@
     bridge,
     account,
     directoryState,
+    layout = "desktop",
     ondirectory,
     onrefresh,
   }: {
     bridge: Pick<Bridge, "accounts">;
     account: Account;
     directoryState: DirectoryState;
+    layout?: "desktop" | "mobile";
     ondirectory: (next: ServerDirectory) => void;
     onrefresh: () => Promise<string | undefined>;
   } = $props();
@@ -204,7 +207,7 @@
 
 <svelte:window onkeydowncapture={confirmKeydown} />
 
-<div class="manage">
+<div class="manage" class:mobile={layout === "mobile"}>
   {#if problem !== undefined}
     <p class="alert" role="alert">{problem}</p>
   {/if}
@@ -223,7 +226,19 @@
       {#if filterable}
         <span class="filter">
           <Icon name="search" />
-          <input type="search" aria-label="Filter people" placeholder="Filter people" bind:value={query} />
+          <input
+            type="search"
+            aria-label="Filter people"
+            placeholder="Filter people"
+            bind:value={query}
+            onkeydown={(event) => {
+              if (event.key === "Escape" && query !== "") {
+                event.preventDefault();
+                event.stopPropagation();
+                query = "";
+              }
+            }}
+          />
         </span>
       {/if}
     </div>
@@ -342,13 +357,21 @@
 
 {#if menu !== undefined}
   {@const open = menu}
-  <ContextMenu
-    label="Actions for {personDisplayName(open.user)}"
-    at={open.at}
-    trigger={open.trigger}
-    actions={menuActions(open.user)}
-    onclose={() => (menu = undefined)}
-  />
+  {#if layout === "mobile"}
+    <ActionSheet
+      label={personDisplayName(open.user)}
+      actions={menuActions(open.user)}
+      onclose={() => (menu = undefined)}
+    />
+  {:else}
+    <ContextMenu
+      label="Actions for {personDisplayName(open.user)}"
+      at={open.at}
+      trigger={open.trigger}
+      actions={menuActions(open.user)}
+      onclose={() => (menu = undefined)}
+    />
+  {/if}
 {/if}
 
 {#if deleting !== undefined}
@@ -357,6 +380,7 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div
     class="confirm-backdrop"
+    class:mobile={layout === "mobile"}
     onclick={(event) => {
       if (event.target === event.currentTarget && !busy) deleting = undefined;
     }}
@@ -661,5 +685,105 @@
     justify-content: flex-end;
     gap: 6px;
     margin-top: 4px;
+  }
+
+  .manage.mobile {
+    gap: 24px;
+  }
+
+  .manage.mobile .rename input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .manage.mobile .rename button,
+  .manage.mobile .section-head button,
+  .manage.mobile .load-error button,
+  .manage.mobile .row > button.secondary {
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 14px;
+  }
+
+  .manage.mobile .row > button.secondary {
+    background: var(--bg-2);
+  }
+
+  .manage.mobile .section-head {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .manage.mobile .filter {
+    width: 100%;
+  }
+
+  .manage.mobile .filter input {
+    height: 40px;
+    padding-left: 34px;
+    font-size: 16px;
+    border-radius: 10px;
+  }
+
+  .manage.mobile .people {
+    max-height: none;
+    overflow-y: visible;
+  }
+
+  .manage.mobile .row {
+    min-height: 54px;
+    padding: 8px 6px 8px 12px;
+    border-radius: 10px;
+  }
+
+  .manage.mobile .slot {
+    width: 44px;
+  }
+
+  .manage.mobile .more {
+    width: 44px;
+    height: 44px;
+  }
+
+  .manage.mobile .row.invite {
+    gap: 6px;
+    padding: 10px 12px;
+  }
+
+  .manage.mobile .invite-foot {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+
+  .manage.mobile .invite-actions {
+    margin-left: auto;
+    gap: 4px;
+  }
+
+  .manage.mobile .invite-actions button {
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 14px;
+  }
+
+  .confirm-backdrop.mobile .confirm {
+    gap: 12px;
+    padding: 18px;
+    font-size: 14px;
+    border-radius: 14px;
+  }
+
+  .confirm-backdrop.mobile .confirm-title {
+    font-size: 16px;
+  }
+
+  .confirm-backdrop.mobile .confirm-actions {
+    gap: 8px;
+  }
+
+  .confirm-backdrop.mobile .confirm-actions button {
+    flex: 1;
+    min-height: 44px;
+    font-size: 15px;
   }
 </style>
