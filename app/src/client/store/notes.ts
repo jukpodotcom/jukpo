@@ -4,6 +4,7 @@ import { emptyNoteState, NoteDoc } from "@jukpo/core/note-doc";
 import type { PropertyKeySuggestion, RecentPage, RecentPageEditor, RecentPageFilter } from "../../bridge";
 import { normalizeSpaceColor } from "../../space-look";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
+import { dropNoteCommentsTx } from "./comments";
 import {
   dropNotePropertiesTx,
   listSpaceProperties,
@@ -23,6 +24,7 @@ import {
   applyTreeEditTx,
   listTrashTx,
   previewEraseTx,
+  replayPendingTreeUpdateTx,
   reprojectTreeTx,
   type ErasePlan,
   type TrashErasure,
@@ -101,8 +103,15 @@ export type NotesStore = {
     now?: number,
     authorId?: string,
     erasedFallbacks?: ReadonlyMap<string, ErasedNoteFallback>,
-    unfiledBy?: string,
   ): Promise<{ newlyErased: string[]; unreferencedAttachments: string[] }>;
+  /** Replays another local Account's pending tree delta after a Space reset, marking new Pages unfiled by them. */
+  replayPendingTreeUpdate(
+    spaceId: string,
+    accountId: string,
+    update: Uint8Array,
+    now: number,
+    authorId?: string,
+  ): Promise<void>;
   listTrash(spaceId: string): Promise<TrashListingItem[]>;
   previewErase(spaceId: string, edit: TrashErasure): Promise<ErasePlan | undefined>;
   dropErasedOutbox(accountId: string, spaceId: string): Promise<number>;
@@ -475,11 +484,15 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
       });
     },
 
-    async applyRemoteTreeUpdate(spaceId, update, now = Date.now(), authorId, erasedFallbacks, unfiledBy) {
+    async applyRemoteTreeUpdate(spaceId, update, now = Date.now(), authorId, erasedFallbacks) {
       const { newlyErased, unreferencedAttachments } = await driver.transaction((tx) =>
-        applyRemoteTreeUpdateTx(tx, spaceId, update, now, authorId, erasedFallbacks, unfiledBy),
+        applyRemoteTreeUpdateTx(tx, spaceId, update, now, authorId, erasedFallbacks),
       );
       return { newlyErased, unreferencedAttachments };
+    },
+
+    async replayPendingTreeUpdate(spaceId, accountId, update, now, authorId) {
+      await driver.transaction((tx) => replayPendingTreeUpdateTx(tx, spaceId, accountId, update, now, authorId));
     },
 
     async listTrash(spaceId) {
@@ -556,7 +569,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
         await dropNoteTasksTx(tx, spaceId, noteId);
         await dropNotePropertiesTx(tx, spaceId, noteId);
         await dropNoteTagsTx(tx, spaceId, noteId);
-        await tx.execute(`delete from comment_events where space_id = ? and note_id = ?`, [spaceId, noteId]);
+        await dropNoteCommentsTx(tx, spaceId, noteId);
         await forgetPageTx(tx, spaceId, noteId);
       });
     },

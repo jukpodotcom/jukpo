@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { encodeBase64, parseRecordsAnswer } from "@jukpo/core";
+import { encodeBase64, newSpaceKey, parseRecordsAnswer } from "@jukpo/core";
 import { encodeCommentPayload, type CommentAnchor } from "@jukpo/core/comments";
 import { NoteDoc } from "@jukpo/core/note-doc";
 import { recordToWire, sealRecord } from "@jukpo/core/record";
@@ -9,6 +9,7 @@ import { createMemoryAttachmentStore } from "../app/src/client/memory-attachment
 import { openStore } from "../app/src/client/store";
 import { createSyncEngine } from "../app/src/client/sync";
 import { loadSpaceKeys } from "../app/src/client/sync/keys";
+import { MAX_COMMENT_BATCH_COUNT } from "../app/src/client/sync/pusher";
 import { createDesktopSqlDriver } from "../app/src/desktop/sql-driver";
 import { test, type TestServer } from "../server/src/test-app";
 import { joinUser, setupAdmin, type TestUser } from "../server/src/test-members";
@@ -444,6 +445,94 @@ describe("Page comments against a real Server", () => {
       expect(finalRemote?.replies.map((reply) => reply.body)).toEqual(["Alex opens", "Sam replies"]);
     } finally {
       await Promise.all([shared.stop(), observer.stop()]);
+    }
+  });
+
+  test("skips a Reader's corrupt comment ciphertext, drops unknown-Page comments, and chunks large queues", async ({
+    server,
+  }) => {
+    const alex = await setupAdmin(server, "alex");
+    const kim = await joinUser(server, alex, "kim");
+    const laptop = await deviceOf(server, [alex]);
+    const kimPhone = await deviceOf(server, [kim]);
+    try {
+      const alexId = laptop.accountOf("alex");
+      const kimId = kimPhone.accountOf("kim");
+      const spaceId = await shareSpace(laptop, "alex", [{ kind: "grant", username: "kim", role: "reader" }]);
+      const note = await laptop.bridge.notes.create(alexId, spaceId, null, "Plan");
+      await waitFor(async () => (await kimPhone.store.notes.get(spaceId, note.id))?.title === "Plan");
+
+      const keys = await loadSpaceKeys(
+        kimPhone.store,
+        {
+          accountId: kimId,
+          serverOrigin: origin,
+          userId: kim.id,
+          username: kim.username,
+          token: kim.token,
+          keys: kim.keys,
+        },
+        spaceId,
+      );
+      const space = await kimPhone.store.spaces.get(spaceId);
+      if (keys === undefined || space === undefined) throw new Error("Expected Space keys");
+
+      // 1) Reader posts a validly signed comment record encrypted under the wrong key (corrupt ciphertext).
+      const wrongKey = await newSpaceKey();
+      const corrupt = await sealRecord(
+        {
+          space: spaceId,
+          kind: "comment",
+          document: note.id,
+          id: randomUUID(),
+          key: keys.membership.key,
+          author: kim.id,
+          read: space.readTo,
+        },
+        encodeCommentPayload({ op: "create", threadId: randomUUID(), anchor, body: "Unreadable" }),
+        wrongKey,
+        kim.keys.signing,
+      );
+      // 2) Reader also posts a valid comment targeting a random nonexistent Page UUID.
+      const phantomNoteId = randomUUID();
+      const phantom = await sealRecord(
+        {
+          space: spaceId,
+          kind: "comment",
+          document: phantomNoteId,
+          id: randomUUID(),
+          key: keys.membership.key,
+          author: kim.id,
+          read: space.readTo,
+        },
+        encodeCommentPayload({ op: "create", threadId: randomUUID(), anchor, body: "Phantom" }),
+        keys.currentKey,
+        kim.keys.signing,
+      );
+      const rawRes = await server.request(`/spaces/${spaceId}/records`, {
+        method: "POST",
+        token: kim.token,
+        body: { records: [recordToWire(corrupt), recordToWire(phantom)] },
+      });
+      expect(rawRes.status).toBe(200);
+
+      // 3) Queue more than MAX_COMMENT_BATCH_COUNT offline comments and verify they chunk cleanly and all land.
+      kimPhone.setOffline(true);
+      const opened = await kimPhone.bridge.comments.create(kimId, spaceId, note.id, anchor, "First");
+      const total = MAX_COMMENT_BATCH_COUNT + 5;
+      for (let index = 1; index < total; index++) {
+        await kimPhone.bridge.comments.reply(kimId, spaceId, note.id, opened.id, `Reply ${index}`);
+      }
+      kimPhone.setOffline(false);
+      expect(await kimPhone.sync.flushSpace(kimId, spaceId)).toMatchObject({ ok: true, pushed: total });
+
+      // Owner skips the corrupt ciphertext, drops the unknown-Page comment once caught up, and sees all replies.
+      const synced = await waitForThread(laptop, "alex", spaceId, note.id, opened.id, filedReplies(total));
+      expect(synced.replies[0]?.body).toBe("First");
+      expect(synced.replies.at(-1)?.body).toBe(`Reply ${total - 1}`);
+      expect(await laptop.store.comments.listThreads(spaceId, phantomNoteId)).toEqual([]);
+    } finally {
+      await Promise.all([laptop.stop(), kimPhone.stop()]);
     }
   });
 });

@@ -13,6 +13,10 @@ export const PUSH_DEBOUNCE_MS = 250;
 
 /** Rotations a push follows before giving up for this run; each re-seals the outbox under the newest key (N12). */
 const maxKeyRetries = 3;
+/** Wire budget per comment-only POST batch so large offline comment queues stay well under the Server's 16 MB cap. */
+export const MAX_COMMENT_BATCH_BYTES = 4 * 1024 * 1024;
+export const MAX_COMMENT_BATCH_COUNT = 100;
+const commentHeaderWireBytes = 512;
 
 export type PushResult =
   | { ok: true; pushed: number; checkpointsSent: number }
@@ -269,8 +273,8 @@ async function drainOutbox(
 }
 
 /**
- * Sends the Account's pending comments in comment-only batches, which the Server takes from any Member. A refusal
- * never sets Page edits aside: only a lost Space is reported, and a `read-only` one from an older Server just waits.
+ * Sends the Account's pending comments in bounded comment-only batches, which the Server takes from any Member. A
+ * refusal never sets Page edits aside: only a lost Space (`not-a-member`) is reported via `onRefused`.
  */
 async function drainComments(
   store: Store,
@@ -289,20 +293,21 @@ async function drainComments(
   for (;;) {
     const hold = await store.spaces.getForAccount(accountId, spaceId);
     if (hold === undefined || hold.access !== "live") return { ok: true, pushed, checkpointsSent: 0 };
-    const pending = await store.comments.listSendable(accountId, spaceId);
-    if (pending.length === 0) {
+    const sendable = await store.comments.listSendable(accountId, spaceId);
+    if (sendable.length === 0) {
       if (await store.comments.hasWaitingOnOther(accountId, spaceId)) {
         return { ok: false, status: 0, waiting: true };
       }
       return { ok: true, pushed, checkpointsSent: 0 };
     }
 
+    const batch = takeCommentBatch(sendable);
+    const spaceBefore = await store.spaces.get(spaceId);
     const keyState = await loadSpaceKeys(store, account, spaceId);
     if (!keyState) return { ok: false, status: 409 };
-    const spaceBefore = await store.spaces.get(spaceId);
     const verifiedRole = roleInMembership(keyState.membership, account.userId);
     const wireRecords: WireRecord[] = [];
-    for (const item of pending) {
+    for (const item of batch) {
       const header = {
         space: spaceId,
         kind: "comment" as const,
@@ -331,7 +336,7 @@ async function drainComments(
           if (pulled.applied > 0) onSpaceUpdated?.(accountId, spaceId);
           // Pulling the erasure drops the erased Pages' comments, unsent ones included.
           const remaining = new Set((await store.comments.listSendable(accountId, spaceId)).map((item) => item.id));
-          if (pending.some((item) => !remaining.has(item.id))) continue;
+          if (batch.some((item) => !remaining.has(item.id))) continue;
         }
         return { ok: false, status: res.status, refusal: "erased" };
       }
@@ -341,7 +346,7 @@ async function drainComments(
 
     keyRetries = 0;
     retriedErased = false;
-    const filed = pending.flatMap((item, index) => {
+    const filed = batch.flatMap((item, index) => {
       const recordNumber = res.data.numbers[index];
       return recordNumber === undefined ? [] : [{ id: item.id, recordNumber }];
     });
@@ -349,7 +354,7 @@ async function drainComments(
       onCommentsUpdated?.(accountId, spaceId, noteId);
     }
     onPushed?.(accountId, spaceId);
-    pushed += pending.length;
+    pushed += batch.length;
 
     const firstNumber = res.data.numbers[0];
     if (firstNumber !== undefined && firstNumber > (spaceBefore?.readTo ?? 0) + 1) {
@@ -358,6 +363,23 @@ async function drainComments(
       if (pulled.ok && pulled.applied > 0) onSpaceUpdated?.(accountId, spaceId);
     }
   }
+}
+
+function takeCommentBatch<T extends { payload: Uint8Array }>(items: readonly T[]): T[] {
+  const batch: T[] = [];
+  let wireBytes = 0;
+  for (const item of items) {
+    const estimate = Math.ceil((item.payload.byteLength * 4) / 3) + commentHeaderWireBytes;
+    if (
+      batch.length > 0 &&
+      (batch.length >= MAX_COMMENT_BATCH_COUNT || wireBytes + estimate > MAX_COMMENT_BATCH_BYTES)
+    ) {
+      break;
+    }
+    batch.push(item);
+    wireBytes += estimate;
+  }
+  return batch;
 }
 
 function roleInMembership(membership: Membership, userId: string): LocalSpaceRole | undefined {

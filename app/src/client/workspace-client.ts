@@ -195,6 +195,15 @@ export function createWorkspaceClient({
     return hold;
   }
 
+  /** Single rule for whether `hold` may write or resolve comments on `note`; returns a refusal message or undefined. */
+  function commentRefusal(hold: AccountSpaceSummary, note: { erased: boolean; unfiledBy: string | null } | undefined) {
+    if (hold.access === "lost") return spaceRefusalMessages.noAccess;
+    if (hold.access === "held") return spaceRefusalMessages.held;
+    if (note === undefined || note.erased) return missingPageMessage;
+    if (hold.refusal !== null && note.unfiledBy !== null) return spaceRefusalMessages.refusedEdits;
+    return undefined;
+  }
+
   /**
    * Resolves the signed-in Account's User and its live hold on a Space whose Page `noteId` exists, for a comment any
    * Member may write, or throws. Refused Page edits (`read-only`) still allow commenting on filed Pages, but never on
@@ -209,14 +218,11 @@ export function createWorkspaceClient({
     if (hold.access === "lost") throw new Error(spaceRefusalMessages.noAccess);
     if (await lease.isLockedFor(accountId, spaceId)) throw new Error(spaceRefusalMessages.locked);
     requireSignedIn(accountId);
-    if (hold.access === "held") throw new Error(spaceRefusalMessages.held);
-    const account = await store.accounts.get(accountId);
+    const [account, note] = await Promise.all([store.accounts.get(accountId), store.notes.get(spaceId, noteId)]);
     requireSignedIn(accountId);
     if (account === undefined) throw new Error(spaceRefusalMessages.notSignedIn);
-    const note = await store.notes.get(spaceId, noteId);
-    requireSignedIn(accountId);
-    if (note === undefined || note.erased) throw new Error(missingPageMessage);
-    if (hold.refusal !== null && note.unfiledBy !== null) throw new Error(spaceRefusalMessages.refusedEdits);
+    const refusal = commentRefusal(hold, note);
+    if (refusal !== undefined) throw new Error(refusal);
     return { hold, userId: account.userId };
   }
 
@@ -749,8 +755,7 @@ export function createWorkspaceClient({
           store.comments.listThreads(spaceId, noteId),
         ]);
         requireSignedIn(accountId);
-        const commentable =
-          hold.access === "live" && (hold.refusal === null || (note !== undefined && note.unfiledBy === null));
+        const commentable = commentRefusal(hold, note) === undefined;
         const may = (creator: string): boolean =>
           commentable && account !== undefined && canResolveCommentThread(account.userId, hold.role, creator);
         return threads.map((thread) => ({ ...thread, canResolve: may(thread.creator.userId) }));

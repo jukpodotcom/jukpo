@@ -6,7 +6,7 @@ import { emptyTreeState } from "@jukpo/core/space-tree";
 import type { RefusedEdits, RefusedNoteEdit } from "../../bridge";
 import type { SqlConnection, SqlDriver } from "../ports";
 import { toAttachmentFile, type DroppedFiles } from "./attachments";
-import { dropPendingCommentsForUnfiledNotesTx } from "./comments";
+import { dropFiledCommentsTx, dropPendingCommentsForUnfiledNotesTx } from "./comments";
 import { bytesCol, keptRefusalCol, nullableBytesCol, refusalCol, stringCol } from "./schema";
 import { detachAccountTx } from "./spaces";
 
@@ -342,6 +342,5 @@ async function resetSpaceCopyTx(tx: SqlConnection, spaceId: string): Promise<voi
   await tx.execute(`delete from folders where space_id = ?`, [spaceId]);
   // Deleting a Page drops its links, Attachment references, tasks, properties, tags, and search entry with it.
   await tx.execute(`delete from notes where space_id = ?`, [spaceId]);
-  // Filed comments come back with the pull from the start; other Accounts' unsent ones stay to be sent.
-  await tx.execute(`delete from comment_events where space_id = ? and record_number is not null`, [spaceId]);
+  await dropFiledCommentsTx(tx, spaceId);
 }

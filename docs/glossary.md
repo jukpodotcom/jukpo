@@ -87,7 +87,7 @@ A file embedded in a **Page**, encrypted under its **Space**'s key and synced ap
 _Avoid_: blob, upload
 
 **Comment**:
-A **Member**'s note on a span of a **Page**'s text, written beside the **Page** rather than in it, so its body and Markdown never change. Any **Member**, a **Reader** included, may comment.
+A **Member**'s remark on a span of a **Page**'s text, written beside the **Page** rather than in it, so its body and Markdown never change. Any **Member**, a **Reader** included, may comment.
 _Avoid_: annotation, note (a **Page** is never a note)
 
 **Comment thread**:

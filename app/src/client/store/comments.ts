@@ -55,9 +55,21 @@ export type CommentsStore = {
     filed: readonly { id: string; recordNumber: number }[],
     authorRole?: LocalSpaceRole,
   ): Promise<string[]>;
+  /** Drops confirmed comment events for unknown Pages once a pull has caught up to the Space's latest. */
+  dropOrphanedConfirmed(spaceId: string): Promise<number>;
   /** The Page's threads, replayed from every event this Device holds for it. */
   listThreads(spaceId: string, noteId: string): Promise<StoredCommentThread[]>;
 };
+
+/** Drops every comment event (filed or pending) for an erased Page. */
+export async function dropNoteCommentsTx(tx: SqlConnection, spaceId: string, noteId: string): Promise<void> {
+  await tx.execute(`delete from comment_events where space_id = ? and note_id = ?`, [spaceId, noteId]);
+}
+
+/** Drops filed comment events when resetting a Space copy; other Accounts' pending comments stay to be sent. */
+export async function dropFiledCommentsTx(tx: SqlConnection, spaceId: string): Promise<void> {
+  await tx.execute(`delete from comment_events where space_id = ? and record_number is not null`, [spaceId]);
+}
 
 /**
  * Drops pending comment events targeting Pages whose creation by `accountId` was never filed on the Server, so
@@ -74,6 +86,12 @@ export async function dropPendingCommentsForUnfiledNotesTx(
        and note_id in (select id from notes where space_id = ? and unfiled_by = ?)`,
     [spaceId, spaceId, accountId],
   );
+}
+
+/** Drops one detached Account's pending comments and any pending comments on its unfiled local Pages. */
+export async function dropAccountCommentsTx(tx: SqlConnection, spaceId: string, accountId: string): Promise<void> {
+  await dropPendingCommentsForUnfiledNotesTx(tx, spaceId, accountId);
+  await tx.execute(`delete from comment_events where account_id = ? and space_id = ?`, [accountId, spaceId]);
 }
 
 const formerMember = "Former member";
@@ -243,6 +261,20 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
           notes.add(stringCol(row, "note_id"));
         }
         return [...notes];
+      });
+    },
+
+    async dropOrphanedConfirmed(spaceId) {
+      return driver.transaction(async (tx) => {
+        const where = `space_id = ? and record_number is not null
+          and not exists (
+            select 1 from notes n
+            where n.space_id = comment_events.space_id and n.id = comment_events.note_id and n.erased = 0
+          )`;
+        const [row] = await tx.query(`select count(*) as total from comment_events where ${where}`, [spaceId]);
+        const count = row === undefined ? 0 : numberCol(row, "total");
+        if (count > 0) await tx.execute(`delete from comment_events where ${where}`, [spaceId]);
+        return count;
       });
     },
 

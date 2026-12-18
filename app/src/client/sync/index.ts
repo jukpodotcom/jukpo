@@ -482,13 +482,12 @@ export function createSyncEngine({
       if (item.document === nameDocument) {
         await store.spaces.applyRemoteNameUpdate(spaceId, item.content, item.createdAt);
       } else if (item.document === treeDocument) {
-        await store.notes.applyRemoteTreeUpdate(
+        await store.notes.replayPendingTreeUpdate(
           spaceId,
+          item.accountId,
           item.content,
           item.createdAt,
           account?.userId,
-          undefined,
-          item.accountId,
         );
       } else {
         await store.notes.applyRemoteNoteUpdate(
@@ -528,13 +527,12 @@ export function createSyncEngine({
           await store.refusedEdits.keepRevertedSpaceChange(item.accountId, spaceId, item.id);
           continue;
         }
-        await store.notes.applyRemoteTreeUpdate(
+        await store.notes.replayPendingTreeUpdate(
           spaceId,
+          item.accountId,
           item.content,
           item.createdAt,
           account?.userId,
-          undefined,
-          item.accountId,
         );
       } else {
         const current = await store.spaces.readDocumentState(spaceId, item.document);

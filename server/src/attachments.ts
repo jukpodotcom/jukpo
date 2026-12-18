@@ -38,7 +38,7 @@ export function attachmentRoutes(sql: Sql, volume: AttachmentVolume, now: () => 
     if (declared > ATTACHMENT_MAX_BYTES) return refuse(c, "too-large");
 
     // Checked before staging so non-writers cannot fill the disk.
-    const refusal = await writeRefusal(sql, space, sender.id, ["attachment"]);
+    const refusal = await writeRefusal(sql, space, sender.id);
     if (refusal) return refuse(c, refusal);
 
     const staged = await volume.stageUpload(body, ATTACHMENT_MAX_BYTES, async (file) => {

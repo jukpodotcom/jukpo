@@ -35,10 +35,12 @@ export async function pullSpace(
   let applied = 0;
   const unreferencedCandidates = new Set<string>();
 
-  const sweepIfErased = async (): Promise<void> => {
-    if (unreferencedCandidates.size === 0) return;
-    const removed = await store.attachments.removeUnreferenced(spaceId, [...unreferencedCandidates]);
-    if (removed.length > 0) await onAttachmentsRemoved?.(removed);
+  const sweepCaughtUp = async (): Promise<void> => {
+    if (unreferencedCandidates.size > 0) {
+      const removed = await store.attachments.removeUnreferenced(spaceId, [...unreferencedCandidates]);
+      if (removed.length > 0) await onAttachmentsRemoved?.(removed);
+    }
+    await store.comments.dropOrphanedConfirmed(spaceId);
   };
 
   for (;;) {
@@ -88,6 +90,11 @@ export async function pullSpace(
       const opened = await openRecord(record, keyState.reader);
       if (shouldStop?.()) return { ok: false, status: 0 };
       if (!opened.ok) {
+        // A signed Member (including a Reader) may post corrupt comment ciphertext; skip it so sync never stalls.
+        if (record.kind === "comment" && opened.reason === "corrupt-ciphertext") {
+          applied++;
+          continue;
+        }
         return { ok: false, status: 502 };
       }
 
@@ -138,7 +145,7 @@ export async function pullSpace(
       await store.spaces.setReadTo(spaceId, highestItem, account.accountId);
       cursor = highestItem;
       if (cursor >= page.latest) {
-        await sweepIfErased();
+        await sweepCaughtUp();
         return { ok: true, latest: page.latest, applied };
       }
       continue;
@@ -151,7 +158,7 @@ export async function pullSpace(
     if (nextCursor > cursor) {
       await store.spaces.setReadTo(spaceId, nextCursor, account.accountId);
     }
-    await sweepIfErased();
+    await sweepCaughtUp();
     return { ok: true, latest: page.latest, applied };
   }
 }
