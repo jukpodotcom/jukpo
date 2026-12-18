@@ -286,7 +286,13 @@ export const CommentAnchors = Extension.create<{ onopen: (threadId: string) => v
         props: {
           decorations: (state) => key.getState(state)?.drawn,
           handleClick: (view, pos, event) => {
-            if (!(event.target instanceof Element) || event.target.closest(".comment-highlight") === null) return false;
+            if (
+              !(event.target instanceof Element) ||
+              event.target.closest(".comment-highlight") === null ||
+              event.target.closest("a[href], button, input") !== null
+            ) {
+              return false;
+            }
             const threadId = commentThreadAt(view.state, pos);
             if (threadId === undefined) return false;
             options.onopen(threadId);
