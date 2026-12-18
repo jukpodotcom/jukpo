@@ -89,6 +89,8 @@ export type DeletedServerUser = { username: string; displayName: string; heldUnt
 /** An Invite an Admin can still hand out (I8). */
 export type OpenServerInvite = { token: string; expiresAt: number; createdBy: Person };
 
+export type SessionRefusal = "logged-out" | "disabled" | "deleted";
+
 /**
  * The Server's Users as an Account sees them: a deleted Account learns only until when Undo is possible (A10),
  * an authoritative session refusal (`logged-out`, `disabled`, or `deleted`) evicts any prior snapshot, and only
@@ -96,7 +98,7 @@ export type OpenServerInvite = { token: string; expiresAt: number; createdBy: Pe
  */
 export type ServerDirectory =
   | { kind: "deleted"; heldUntil: number }
-  | { kind: "refused"; reason: "logged-out" | "disabled" | "deleted" }
+  | { kind: "refused"; reason: SessionRefusal }
   | {
       kind: "user";
       serverName: string;

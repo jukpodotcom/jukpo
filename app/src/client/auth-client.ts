@@ -59,6 +59,7 @@ import {
   type ServerDirectory,
   type ServerSetup,
   type ServersBridge,
+  type SessionRefusal,
   type SetupCheck,
   type SetupResult,
   type SignedIn,
@@ -564,9 +565,7 @@ export function createAuthClient({
         const answer = await call(origin, "GET", "/people", undefined, token);
         if (answer.status !== 200) {
           const code = parseRefusal(answer.json)?.error;
-          if (code === "logged-out" || code === "disabled" || code === "deleted") {
-            return { kind: "refused", reason: code };
-          }
+          if (isSessionRefusal(code)) return { kind: "refused", reason: code };
           return misunderstood(origin);
         }
         return parseAndSyncDirectory(origin, answer, ticket);
@@ -711,16 +710,14 @@ function parseExpectedRefusal<Code extends RefusalCode>(
   throwSignedInRefusal(origin, refused?.error);
 }
 
-function signedInRefusalMessage(origin: string, code: "logged-out" | "disabled" | "deleted"): string {
-  if (code === "logged-out") return `${hostOf(origin)} has logged this device out. Log in again.`;
-  if (code === "disabled") return `An admin disabled this account on ${hostOf(origin)}.`;
-  return `An admin removed this account from ${hostOf(origin)}.`;
+function isSessionRefusal(code: RefusalCode | undefined): code is SessionRefusal {
+  return code === "logged-out" || code === "disabled" || code === "deleted";
 }
 
 function throwSignedInRefusal(origin: string, code: RefusalCode | undefined): never {
-  if (code === "logged-out" || code === "disabled" || code === "deleted") {
-    throw new Error(signedInRefusalMessage(origin, code));
-  }
+  if (code === "logged-out") throw new Error(`${hostOf(origin)} has logged this device out. Log in again.`);
+  if (code === "disabled") throw new Error(`An admin disabled this account on ${hostOf(origin)}.`);
+  if (code === "deleted") throw new Error(`An admin removed this account from ${hostOf(origin)}.`);
   return misunderstood(origin);
 }
 
