@@ -28,6 +28,7 @@ describe("spaceCapabilities", () => {
   it("lets an Owner of a solo Space do everything but leave it (M18)", () => {
     expect(spaceCapabilities(space())).toEqual({
       canEdit: true,
+      canComment: true,
       canManageSpace: true,
       canViewMembers: true,
       canLeave: false,
@@ -41,6 +42,7 @@ describe("spaceCapabilities", () => {
   it("lets an Editor edit and leave but not manage or delete the Space", () => {
     expect(spaceCapabilities(space({ role: "editor", shared: true }))).toEqual({
       canEdit: true,
+      canComment: true,
       canManageSpace: false,
       canViewMembers: true,
       canLeave: true,
@@ -50,9 +52,10 @@ describe("spaceCapabilities", () => {
     });
   });
 
-  it("keeps a Reader to reading, the member list, and leaving", () => {
+  it("keeps a Reader to reading, commenting, the member list, and leaving", () => {
     expect(spaceCapabilities(space({ role: "reader", shared: true }))).toEqual({
       canEdit: false,
+      canComment: true,
       canManageSpace: false,
       canViewMembers: true,
       canLeave: true,
@@ -70,6 +73,7 @@ describe("spaceCapabilities", () => {
   it("makes a Held Space read-only for its Owner too, though its members stay listed (D4)", () => {
     expect(spaceCapabilities(space({ held: true, shared: true }))).toEqual({
       canEdit: false,
+      canComment: false,
       canManageSpace: false,
       canViewMembers: true,
       canLeave: false,
@@ -79,12 +83,13 @@ describe("spaceCapabilities", () => {
     });
   });
 
-  it("stops editing while refused edits wait, and hides a lost Space's members (N13)", () => {
+  it("stops editing but not commenting while refused edits wait, and hides a lost Space's members (N13)", () => {
     const readOnly = spaceCapabilities(
       space({ role: "editor", shared: true, refusal: "read-only", hasRefusedEdits: true }),
     );
     expect(readOnly).toMatchObject({
       canEdit: false,
+      canComment: true,
       canViewMembers: true,
       canLeave: true,
       canReviewRefusedEdits: true,
@@ -94,6 +99,7 @@ describe("spaceCapabilities", () => {
     );
     expect(lost).toMatchObject({
       canEdit: false,
+      canComment: false,
       canViewMembers: false,
       canLeave: false,
       canBrowse: true,

@@ -1,4 +1,4 @@
-// Captures light and dark Desktop and Mobile screenshots across onboarding, auth, and workspace screens.
+// Captures light and dark Desktop and Mobile screenshots across onboarding, auth, workspace, and comment screens.
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { chromium, expect, type Page } from "@playwright/test";
@@ -23,6 +23,7 @@ import {
   spaceOptionOnPhone,
 } from "./mobile-members";
 import { startMobileBundleServer } from "./mobile-server";
+import { comment, dragSelect } from "./page-comments";
 import { test, type RunningServer } from "./real-server";
 import { confirmRecoveryKey } from "./recovery";
 
@@ -446,6 +447,80 @@ test.describe("Auth screenshots", () => {
       for (const app of apps) await app.close();
       const memberData = apps[1]?.userData;
       if (memberData !== undefined) await rm(memberData, { recursive: true, force: true });
+    }
+  });
+
+  test("captures Desktop inline comments in light and dark mode", async ({ startServer }) => {
+    test.setTimeout(180_000);
+    const server = await startServer();
+    const dir = path.join(outDir, "desktop", "comments");
+    const admin = await setUpServerAdmin(server, "Field Notes");
+    const apps: LaunchedApp[] = [];
+    try {
+      const owner = await launchApp();
+      apps.push(owner);
+      const reader = await launchApp();
+      apps.push(reader);
+      await joinWithInvite(owner.page, await admin.invite(), {
+        username: "ada",
+        displayName: "Ada Lovelace",
+        password: "field-pass-123",
+      });
+      await joinWithInvite(reader.page, await admin.invite(), {
+        username: "rae",
+        displayName: "Rae Okafor",
+        password: "field-pass-789",
+      });
+
+      // Wide enough for the Comments panel to sit beside the Page rather than over it.
+      for (const app of apps) {
+        await app.electron.evaluate(({ BrowserWindow }) => {
+          for (const window of BrowserWindow.getAllWindows()) window.setSize(1180, 760);
+        });
+        await expect.poll(() => app.page.evaluate(() => window.innerWidth)).toBeGreaterThan(1000);
+      }
+      const { page } = owner;
+      await createSpace(page, "Fieldwork");
+      await page.getByRole("navigation", { name: "Space sidebar" }).getByRole("button", { name: "New" }).click();
+      await page.getByRole("menuitem", { name: "New page" }).click();
+      await writeSurveyNote(page);
+      await share(page, "rae", "reader");
+      await openPage(reader.page, "Fieldwork", "Ridge survey");
+
+      // A Reader's question near the top, a resolved note, and an open note lower down so margin alignment shows.
+      await comment(reader.page, "north ridge", "Should we start from the south trailhead instead?");
+      await reader.page.keyboard.press("Escape");
+      await comment(page, "above the tree line", "Mark the line on the map first.");
+      await page.getByRole("dialog", { name: "Comment thread" }).getByRole("button", { name: "Resolve" }).click();
+      await page.keyboard.press("Escape");
+      await comment(page, "every site", "Including the old cairns.");
+      await page.keyboard.press("Escape");
+      const highlight = page.getByLabel("Page body").locator("[data-comment-thread]", { hasText: "north ridge" });
+      await highlight.click();
+      const thread = page.getByRole("dialog", { name: "Comment thread" });
+      await thread.getByRole("textbox", { name: "Reply" }).fill("North first: the light is better there at dawn.");
+      await thread.getByRole("button", { name: "Reply", exact: true }).click();
+      await expect(thread).toContainText("the light is better");
+      await page.mouse.move(0, 0);
+      await captureThemes(page, dir, "01-popover");
+
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Comments (2 open)" }).click();
+      const panel = page.getByRole("complementary", { name: "Comments" });
+      await expect(panel.getByRole("tab", { name: "Resolved (1)" })).toBeVisible();
+      await panel.getByRole("article").filter({ hasText: "every site" }).getByRole("button").click();
+      await expect(panel.getByRole("textbox", { name: "Reply" })).toBeVisible();
+      await page.mouse.move(0, 0);
+      await captureThemes(page, dir, "02-panel");
+
+      await expect(reader.page.getByRole("navigation", { name: "Page path" })).toContainText("Read-only");
+      await dragSelect(reader.page, "lichen colony");
+      await expect(reader.page.getByRole("toolbar", { name: "Selection" })).toBeVisible();
+      await captureThemes(reader.page, dir, "03-reader-select");
+
+      for (const app of apps) expect(app.errors).toEqual([]);
+    } finally {
+      for (const app of apps) await app.close();
     }
   });
 

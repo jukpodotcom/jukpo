@@ -13,6 +13,7 @@
   import type { SettingsTab } from "../server-admin";
   import { createWorkspaceController } from "../workspace.svelte";
   import { modKeyLabel, tooltip } from "../tooltip.svelte";
+  import CommentsPanel from "./CommentsPanel.svelte";
   import DeleteSpaceDialog from "./DeleteSpaceDialog.svelte";
   import { desktopShortcut, type DesktopShortcut } from "./desktop-shortcuts";
   import DropPreview from "./DropPreview.svelte";
@@ -77,11 +78,33 @@
   const undoToast = createUndoToast();
   let tasksVersion = $state(0);
   let homeVersion = $state(0);
+  let commentsVersion = $state(0);
   let searchPanel = $state<SearchPanel>();
   let paneEditors = $state<Partial<Record<PaneId, NoteEditor>>>({});
+  let paneWidths = $state<Partial<Record<PaneId, number>>>({});
+  let paneSurfaces = $state<Partial<Record<PaneId, HTMLDivElement>>>({});
+  let paneSheets = $state<Partial<Record<PaneId, HTMLElement>>>({});
   const nav = createOverviewNav(workspace);
   const drop = createPaneDrop(workspace.tabs, () => nav.close());
   let splitPanes = $state<SplitPanes>();
+
+  // Stable per-pane attachment functions so ResizeObservers never re-attach or mutate tracked state synchronously.
+  const rowMeasurers: Partial<Record<PaneId, (node: HTMLElement) => () => void>> = {};
+  function measureRow(paneId: PaneId) {
+    let measurer = rowMeasurers[paneId];
+    if (measurer === undefined) {
+      measurer = (node: HTMLElement) => {
+        const observer = new ResizeObserver(() => {
+          const next = Math.round(node.clientWidth);
+          if (paneWidths[paneId] !== next) paneWidths[paneId] = next;
+        });
+        observer.observe(node);
+        return () => observer.disconnect();
+      };
+      rowMeasurers[paneId] = measurer;
+    }
+    return measurer;
+  }
 
   const modKey = modKeyLabel();
 
@@ -181,6 +204,9 @@
     const unsubscribe = bridge.onWorkspaceEvent((event) => {
       if (event.kind === "catalog-changed") {
         void workspace.spaces.refresh();
+        commentsVersion++;
+      } else if (event.kind === "comments-changed") {
+        commentsVersion++;
       } else if (event.kind === "space-changed") {
         homeVersion++;
         if (workspace.active?.space.id === event.spaceId) {
@@ -421,6 +447,7 @@
       {@const active = workspace.active}
       {@const can = spaceCapabilities(active.space)}
       {@const canEdit = can.canEdit}
+      {@const canComment = can.canComment}
       {@const banner = spaceBannerFor(active.space)}
       {@const hasNotes = workspace.items.notes.length > 0}
       {@const spaceRevision = workspace.spaces.revisionOf(active.space.id)}
@@ -439,6 +466,8 @@
       {#snippet paneContent(paneId: PaneId, pathLabel: string, bannerSlot?: Snippet)}
         {@const paneNote = workspace.tabs.openNoteFor(paneId)}
         {@const isActivePane = workspace.tabs.activePaneId === paneId}
+        {@const paneEditor = paneEditors[paneId]}
+        {@const pageComments = paneNote === undefined ? undefined : paneEditor?.comments}
         <PagePath
           label={pathLabel}
           history={{
@@ -456,41 +485,76 @@
           crumbs={paneNote === undefined ? [] : pathTo(active.space, paneNote.parentId)}
           current={paneNote === undefined ? undefined : noteDisplayTitle(paneNote.title)}
           readOnly={readOnlyTag}
+          comments={pageComments === undefined
+            ? undefined
+            : {
+                openCount: pageComments.threads.filter((thread) => thread.status === "open").length,
+                open: pageComments.panelOpen,
+                ontoggle: () => pageComments.togglePanel(),
+              }}
         />
         {@render bannerSlot?.()}
 
         {#if paneNote !== undefined}
-          <div class="note-surface">
-            <article class="note-sheet">
-              {#key `${active.entry.accountId}:${active.space.id}:${paneNote.id}:${spaceRevision}`}
-                <NoteEditor
-                  bind:this={paneEditors[paneId]}
-                  active={isActivePane && !nav.isOpen}
-                  {covered}
-                  notes={openNotes}
-                  {bridge}
-                  accountId={active.entry.accountId}
-                  spaceId={active.space.id}
-                  noteId={paneNote.id}
-                  spaceNotes={workspace.items.notes}
-                  spaceFolders={workspace.items.folders}
-                  {canEdit}
-                  ontitle={(noteId, title) => workspace.items.showLiveTitle(noteId, title, `pane-${paneId}`)}
-                  onerror={(error) => workspace.reportError(error)}
-                  onopen={(noteId, mode) => workspace.tabs.open(noteId, mode, paneId)}
-                  oncreatepage={async () => (await workspace.items.addNote(paneNote.parentId))?.id}
-                >
-                  {#snippet leading()}
-                    <PageIconButton
-                      icon={paneNote.icon}
-                      onpick={canEdit
-                        ? (at) => (iconTarget = { item: { kind: "note", id: paneNote.id }, current: paneNote.icon, at })
-                        : undefined}
-                    />
-                  {/snippet}
-                </NoteEditor>
-              {/key}
-            </article>
+          {@const useMargin = (paneWidths[paneId] ?? 900) >= 720}
+          {@const showMargin = pageComments?.panelOpen === true && useMargin}
+          <div class="page-row" {@attach measureRow(paneId)}>
+            <div class="note-surface" class:with-margin={showMargin} bind:this={paneSurfaces[paneId]}>
+              <div class="page-stage">
+                <article class="note-sheet" bind:this={paneSheets[paneId]}>
+                  {#key `${active.entry.accountId}:${active.space.id}:${paneNote.id}:${spaceRevision}`}
+                    <NoteEditor
+                      bind:this={paneEditors[paneId]}
+                      active={isActivePane && !nav.isOpen}
+                      {covered}
+                      notes={openNotes}
+                      {bridge}
+                      commentsBridge={bridge.comments}
+                      accountId={active.entry.accountId}
+                      spaceId={active.space.id}
+                      noteId={paneNote.id}
+                      spaceNotes={workspace.items.notes}
+                      spaceFolders={workspace.items.folders}
+                      {canEdit}
+                      {canComment}
+                      {commentsVersion}
+                      ontitle={(noteId, title) => workspace.items.showLiveTitle(noteId, title, `pane-${paneId}`)}
+                      onerror={(error) => workspace.reportError(error)}
+                      onopen={(noteId, mode) => workspace.tabs.open(noteId, mode, paneId)}
+                      oncreatepage={async () => (await workspace.items.addNote(paneNote.parentId))?.id}
+                    >
+                      {#snippet leading()}
+                        <PageIconButton
+                          icon={paneNote.icon}
+                          onpick={canEdit
+                            ? (at) =>
+                                (iconTarget = { item: { kind: "note", id: paneNote.id }, current: paneNote.icon, at })
+                            : undefined}
+                        />
+                      {/snippet}
+                    </NoteEditor>
+                  {/key}
+                </article>
+                {#if showMargin && pageComments !== undefined}
+                  <CommentsPanel
+                    mode="margin"
+                    comments={pageComments}
+                    detached={(threadId) => paneEditor?.isDetached(threadId) ?? false}
+                    anchorOf={(threadId) => paneEditor?.commentAnchor(threadId)}
+                    layoutVersion={paneEditor?.commentLayout() ?? 0}
+                    pageElement={paneSheets[paneId]}
+                    scrollContainer={paneSurfaces[paneId]}
+                  />
+                {/if}
+              </div>
+            </div>
+            {#if pageComments?.panelOpen === true && !useMargin}
+              <CommentsPanel
+                mode="drawer"
+                comments={pageComments}
+                detached={(threadId) => paneEditor?.isDetached(threadId) ?? false}
+              />
+            {/if}
           </div>
         {:else}
           <div class="nothing">
@@ -937,11 +1001,32 @@
     border-top-left-radius: 0;
   }
 
+  /* The Page beside its Comments panel, which a narrow pane lays over the Page's right edge instead. */
+  .page-row {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+
   .note-surface {
     flex: 1;
+    min-width: 0;
     min-height: 0;
     overflow-y: auto;
     padding: 16px 64px 40px;
+  }
+
+  .note-surface.with-margin {
+    padding-inline: 44px 24px;
+  }
+
+  .page-stage {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 28px;
+    min-height: 100%;
   }
 
   /* A narrow pane gives most of its margins to the Note, so the text and the find bar keep room; the left one still
@@ -961,6 +1046,12 @@
   .note-sheet {
     max-width: 680px;
     margin: 0 auto;
+  }
+
+  .page-stage > .note-sheet {
+    flex: 1 1 680px;
+    min-width: 0;
+    margin: 0;
   }
 
   .nothing {
