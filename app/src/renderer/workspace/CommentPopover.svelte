@@ -84,12 +84,16 @@
     comments.closeFocus();
   }
 
-  // Escape is the card's unless something above it, such as a dialog, already took it.
+  // Escape is the card's when pressed in the card, in its own Page, or with nothing focused, unless something above it,
+  // such as a dialog, already took it; written words are dismissed only from the card itself.
   function keydown(event: KeyboardEvent): void {
-    if (event.key !== "Escape" || event.defaultPrevented) return;
-    const target = event.target instanceof Element ? event.target : null;
-    const dialog = target?.closest("dialog, [role='dialog']");
-    if (dialog !== null && dialog !== undefined && dialog !== card) return;
+    if (event.key !== "Escape" || event.defaultPrevented || card === undefined) return;
+    const target = event.target instanceof Node ? event.target : document.body;
+    const inCard = card.contains(target);
+    if (!inCard && target !== document.body && !editor.view.dom.contains(target)) return;
+    if (!inCard && comments.focus.kind === "composing" && comments.composeDraft.trim().length > 0) return;
+    const dialog = target instanceof Element ? target.closest("dialog, [role='dialog']") : null;
+    if (dialog !== null && dialog !== card) return;
     event.preventDefault();
     close();
   }

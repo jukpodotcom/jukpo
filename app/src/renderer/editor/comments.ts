@@ -49,28 +49,33 @@ type SyncState = NonNullable<ReturnType<typeof ySyncPluginKey.getState>>;
 
 /**
  * The selection a comment could be written on: any text, in code or a read-only Page too, but not a Table's cell
- * selection or a selection of nothing but blank space.
+ * selection, a selection of nothing but blank space, or more words than an anchor can quote whole.
  */
 export function commentableSelection(editor: Editor): Span | undefined {
   const { selection, doc } = editor.state;
   if (selection.empty || selection instanceof CellSelection) return undefined;
   const { from, to } = selection;
-  return doc.textBetween(from, to, "\n").trim().length > 0 ? { from, to } : undefined;
+  return quotable(doc.textBetween(from, to, "\n")) ? { from, to } : undefined;
 }
+
+// A quote kept whole is what lets every Device check restored words against it, such as after Undo.
+const quotable = (text: string): boolean => text.trim().length > 0 && text.length <= maxAnchorQuoteLength;
 
 /** An anchor for `from`–`to` in `state`'s shared body; undefined when the span holds no text or nothing is shared. */
 export function captureCommentAnchor(state: EditorState, from: number, to: number): CommentAnchor | undefined {
   const sync = sharedBody(state);
   const { doc } = state;
   if (sync === undefined || from < 0 || to > doc.content.size || from >= to) return undefined;
+  const quote = doc.textBetween(from, to, "\n");
+  if (!quotable(quote)) return undefined;
   const anchor = {
     fromRel: positionAt(sync, from, 0),
     toRel: positionAt(sync, to, -1),
     prefix: lastChars(doc.textBetween(0, from, "\n"), contextLength),
-    quote: firstChars(doc.textBetween(from, to, "\n"), maxAnchorQuoteLength),
+    quote,
     suffix: firstChars(doc.textBetween(to, doc.content.size, "\n"), contextLength),
   };
-  return anchor.quote.trim().length > 0 && isCommentAnchor(anchor) ? anchor : undefined;
+  return isCommentAnchor(anchor) ? anchor : undefined;
 }
 
 /**
@@ -83,7 +88,8 @@ export function resolveCommentAnchor(state: EditorState, anchor: CommentAnchor):
   if (shared.kind === "deleted") return null;
   const body = bodyText(state.doc);
   const quoted = shared.kind === "deleted-block" ? strictQuotedSpan(body, anchor) : quotedSpan(body, anchor);
-  return quoted === undefined ? null : { ...quoted, via: "quote" };
+  if (quoted !== undefined) return { ...quoted, via: "quote" };
+  return shared.kind === "deleted-block" && shared.survivor !== undefined ? { ...shared.survivor, via: "yjs" } : null;
 }
 
 // A new Page's first empty line is the editor's own until the first edit stores it, so Yjs cannot point into it yet.
@@ -105,7 +111,9 @@ function positionAt(sync: SyncState, pos: number, assoc: 0 | -1): string {
 type SharedAnchor =
   | { readonly kind: "found"; readonly span: Span }
   | { readonly kind: "deleted" }
-  | { readonly kind: "deleted-block" }
+  // `survivor` is the part of a span across blocks still held by its live endpoint, once the other endpoint's block
+  // is gone.
+  | { readonly kind: "deleted-block"; readonly survivor?: Span }
   | { readonly kind: "unknown" };
 
 function sharedSpan(state: EditorState, anchor: CommentAnchor): SharedAnchor {
@@ -119,9 +127,15 @@ function sharedSpan(state: EditorState, anchor: CommentAnchor): SharedAnchor {
   if (!fromKnown && !toKnown) return { kind: "unknown" };
   const from = resolveRelative(sync, fromRel);
   const to = resolveRelative(sync, toRel);
-  if (from === undefined || to === undefined) return { kind: "deleted-block" };
   const fromDeleted = isItemDeleted(sync.doc, fromRel);
   const toDeleted = isItemDeleted(sync.doc, toRel);
+  if (from === undefined || to === undefined) {
+    const live = from !== undefined && !fromDeleted ? from : to !== undefined && !toDeleted ? to : undefined;
+    const $live = live === undefined ? undefined : state.doc.resolve(live);
+    if ($live === undefined || !$live.parent.isTextblock) return { kind: "deleted-block" };
+    const survivor = live === from ? { from: $live.pos, to: $live.end() } : { from: $live.start(), to: $live.pos };
+    return { kind: "deleted-block", survivor: holdsText(state.doc, survivor) ? survivor : undefined };
+  }
   if (from < to && !fromDeleted && !toDeleted) {
     return holdsText(state.doc, { from, to }) ? { kind: "found", span: { from, to } } : { kind: "deleted" };
   }
@@ -259,10 +273,10 @@ function recoverSplitInside(doc: Node, from: number, to: number, anchor: Comment
   if (next === undefined) return undefined;
   const nextText = next.node.textBetween(0, next.node.content.size, "\n");
   if (!nextText.startsWith(restQuote)) return undefined;
-  const expectedAfter = lineAfter(anchor.suffix);
-  const afterRest = nextText.slice(restQuote.length);
-  if (expectedAfter === "" ? afterRest !== "" : !afterRest.startsWith(expectedAfter)) return undefined;
-  return { from, to: posAtBlockTextOffset(next.node, next.start, restQuote.length) };
+  // A split leaves everything after the quote as it was, so a paragraph that only began with the same words fails.
+  const end = posAtBlockTextOffset(next.node, next.start, restQuote.length);
+  if (!matchesFullAfter(doc.textBetween(end, doc.content.size, "\n"), 0, anchor.suffix)) return undefined;
+  return { from, to: end };
 }
 
 function longestPrefixSuffixOverlap(beforeText: string, wantedPrefix: string): number {
@@ -399,147 +413,24 @@ function matchesFullAfter(text: string, end: number, suffix: string): boolean {
   return text.slice(end, end + suffix.length) === suffix;
 }
 
-function matchesBeforeBlockNeighbor(text: string, at: number, prefix: string): boolean {
-  const nl = prefix.lastIndexOf("\n");
-  const blockStart = text.lastIndexOf("\n", at - 1) + 1;
-  if (nl < 0) return prefix.length < contextLength ? blockStart === 0 : true;
-  const prevBlocks = prefix.slice(0, nl + 1);
-  return prefix.length < contextLength
-    ? text.slice(0, blockStart) === prevBlocks
-    : blockStart >= prevBlocks.length && text.slice(blockStart - prevBlocks.length, blockStart) === prevBlocks;
-}
-
-function matchesAfterBlockNeighbor(text: string, end: number, suffix: string): boolean {
-  const nl = suffix.indexOf("\n");
-  const nextNl = text.indexOf("\n", end);
-  const blockEnd = nextNl < 0 ? text.length : nextNl;
-  if (nl < 0) {
-    if (suffix.length < contextLength) {
-      const afterBlock = text.slice(blockEnd);
-      return afterBlock === "" || afterBlock === "\n";
-    }
-    return true;
-  }
-  const nextBlocks = suffix.slice(nl);
-  const afterBlock = text.slice(blockEnd);
-  if (suffix.length < contextLength) {
-    return afterBlock === nextBlocks || stripTrailingEmptyLine(afterBlock) === nextBlocks;
-  }
-  return afterBlock.startsWith(nextBlocks);
-}
-
-function matchesSameLineBefore(text: string, at: number, prefix: string): boolean {
-  const blockStart = text.lastIndexOf("\n", at - 1) + 1;
-  const beforeOnLine = text.slice(blockStart, at);
-  const expected = lineBefore(prefix);
-  const hasPrevBlock = blockStart > 0;
-  return beforeOnLine === expected && (!prefix.includes("\n") || hasPrevBlock);
-}
-
-function matchesSameLineAfter(text: string, end: number, suffix: string): boolean {
-  const nextNl = text.indexOf("\n", end);
-  const blockEnd = nextNl < 0 ? text.length : nextNl;
-  const afterOnLine = text.slice(end, blockEnd);
-  const expected = lineAfter(suffix);
-  const hasNextBlock = nextNl >= 0 && text.slice(nextNl + 1) !== "";
-  return afterOnLine === expected && (!suffix.includes("\n") || hasNextBlock);
-}
-
-// When a block's Yjs node was replaced (such as turning a paragraph into a heading) rather than erased, its cross-block
-// position and surrounding text stay intact: pass 1 matches quote + full context, pass 2 allows one edited side or
-// neighboring block, and pass 3 follows an edited quote bracketed by exact before and after context.
+// When a block's Yjs node was replaced (such as turning a paragraph into a heading) rather than erased, its words and
+// the context on both sides stay as they were; anything less could be a surviving duplicate, so the thread detaches.
 function strictQuotedSpan(body: BodyText, { prefix, quote, suffix }: CommentAnchor): Span | undefined {
   if (quote.trim() === "") return undefined;
-  // Without any cross-block or document-edge evidence, deleting one of two identical long blocks is indistinguishable
-  // from keeping the other; leave the thread detached rather than jumping to a duplicate block.
+  // Context wholly inside one long line is no evidence of which of two identical lines this is.
   const hasLocation =
     prefix.length < contextLength || suffix.length < contextLength || prefix.includes("\n") || suffix.includes("\n");
   if (!hasLocation) return undefined;
-  const uniqueQuote = (accept: (at: number, end: number) => boolean): Span | undefined => {
-    let match: Span | undefined;
-    for (let at = body.text.indexOf(quote); at >= 0; at = body.text.indexOf(quote, at + 1)) {
-      const end = at + quote.length;
-      if (!accept(at, end)) continue;
-      const span = spanOf(body, at, end);
-      if (span === undefined) continue;
-      if (match !== undefined) return undefined;
-      match = span;
-    }
-    return match;
-  };
-
-  // A neighboring block holding the same words may be the one that survived a deletion, so matching only this line
-  // on that side is no evidence of which block this is.
-  const nextLine = suffix.includes("\n") ? lineAfter(suffix.slice(suffix.indexOf("\n") + 1)) : undefined;
-  const prevLine = prefix.includes("\n") ? lineBefore(prefix.slice(0, prefix.lastIndexOf("\n"))) : undefined;
-  const twinAfter = nextLine?.includes(quote.slice(quote.lastIndexOf("\n") + 1)) === true;
-  const twinBefore = prevLine?.includes(lineAfter(quote)) === true;
-
-  const exact = uniqueQuote(
-    (at, end) => matchesFullBefore(body.text, at, prefix) && matchesFullAfter(body.text, end, suffix),
-  );
-  if (exact !== undefined) return exact;
-
-  const oneSideEdited = uniqueQuote(
-    (at, end) =>
-      (matchesFullBefore(body.text, at, prefix) &&
-        (matchesAfterBlockNeighbor(body.text, end, suffix) ||
-          (!twinAfter && matchesSameLineAfter(body.text, end, suffix)))) ||
-      (matchesFullAfter(body.text, end, suffix) &&
-        (matchesBeforeBlockNeighbor(body.text, at, prefix) ||
-          (!twinBefore && matchesSameLineBefore(body.text, at, prefix)))),
-  );
-  if (oneSideEdited !== undefined) return oneSideEdited;
-
-  return bracketedByContext(body, prefix, suffix);
-}
-
-function bracketedByContext(body: BodyText, prefix: string, suffix: string): Span | undefined {
-  if (prefix === "" && suffix === "") return undefined;
-  const starts: number[] = [];
-  if (prefix.length < contextLength) {
-    if (body.text.startsWith(prefix)) starts.push(prefix.length);
-  } else {
-    for (let at = body.text.indexOf(prefix); at >= 0; at = body.text.indexOf(prefix, at + 1)) {
-      starts.push(at + prefix.length);
-    }
-  }
-  // Every end the suffix allows, found once, so a line of repeated context costs one scan rather than one per start.
-  const ends: number[] = [];
-  if (suffix.length < contextLength) {
-    for (const end of [body.text.length - suffix.length - 1, body.text.length - suffix.length]) {
-      if (end >= 0 && matchesFullAfter(body.text, end, suffix)) ends.push(end);
-    }
-  } else {
-    for (let end = body.text.indexOf(suffix); end >= 0; end = body.text.indexOf(suffix, end + 1)) ends.push(end);
-  }
   let match: Span | undefined;
-  for (const start of starts) {
-    const nextNl = body.text.indexOf("\n", start);
-    const lineEnd = nextNl < 0 ? body.text.length : nextNl;
-    for (let index = firstAbove(ends, start); index < ends.length; index++) {
-      const end = ends[index] ?? lineEnd + 1;
-      if (end > lineEnd) break;
-      if (body.text.slice(start, end).trim() === "") continue;
-      const span = spanOf(body, start, end);
-      if (span === undefined) continue;
-      if (match !== undefined) return undefined;
-      match = span;
-    }
+  for (let at = body.text.indexOf(quote); at >= 0; at = body.text.indexOf(quote, at + 1)) {
+    const end = at + quote.length;
+    if (!matchesFullBefore(body.text, at, prefix) || !matchesFullAfter(body.text, end, suffix)) continue;
+    const span = spanOf(body, at, end);
+    if (span === undefined) continue;
+    if (match !== undefined) return undefined;
+    match = span;
   }
   return match;
-}
-
-/** The index of the first of the ascending `values` above `floor`. */
-function firstAbove(values: readonly number[], floor: number): number {
-  let low = 0;
-  let high = values.length;
-  while (low < high) {
-    const mid = (low + high) >> 1;
-    if ((values[mid] ?? Infinity) > floor) high = mid;
-    else low = mid + 1;
-  }
-  return low;
 }
 
 function quotedSpan(body: BodyText, { prefix, quote, suffix }: CommentAnchor): Span | undefined {

@@ -89,13 +89,28 @@ export function createPageComments(
     notify?.();
   }
 
+  // The draft has its own subscriber, so typing a comment wakes only the composer, not everything watching the
+  // threads and focus (such as the editor redrawing every span).
+  let notifyDraft: (() => void) | undefined;
+  const subscribeDraft = createSubscriber((update) => {
+    notifyDraft = update;
+    return () => {
+      notifyDraft = undefined;
+    };
+  });
+
+  function setDraftText(body: string): void {
+    composeDraft = body;
+    notifyDraft?.();
+  }
+
   const hasThread = (threadId: string): boolean => threads.some((thread) => thread.id === threadId);
   const hasComposeDraft = (): boolean => focus.kind === "composing" && composeDraft.trim().length > 0;
 
   // Leaving a new comment discards it; a thread's failure stays with the thread until that action is tried again.
   function focusOn(next: CommentFocus): void {
     if (focus.kind === "composing") {
-      composeDraft = "";
+      setDraftText("");
       composeError = undefined;
     }
     focus = next;
@@ -161,7 +176,7 @@ export function createPageComments(
       return canComment;
     },
     get composeDraft() {
-      subscribe();
+      subscribeDraft();
       return composeDraft;
     },
     get creating() {
@@ -186,9 +201,7 @@ export function createPageComments(
       return true;
     },
     setComposeDraft(body) {
-      if (creating || focus.kind !== "composing" || body === composeDraft) return;
-      composeDraft = body;
-      changed();
+      if (!creating && focus.kind === "composing") setDraftText(body);
     },
     openThread(threadId, via) {
       if (hasComposeDraft() || creating) return;

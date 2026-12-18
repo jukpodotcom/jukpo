@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { encodeBase64 } from "@jukpo/core";
-import type { CommentAnchor, CommentStatus } from "@jukpo/core/comments";
+import { maxAnchorQuoteLength, type CommentAnchor, type CommentStatus } from "@jukpo/core/comments";
 import type { Editor, JSONContent } from "@tiptap/core";
 import { ySyncPluginKey } from "@tiptap/y-tiptap";
 import { describe, expect, it, vi } from "vitest";
@@ -99,15 +99,21 @@ describe("a comment anchor", () => {
     expect(captureCommentAnchor(editor.state, 1, 4)).toBeUndefined();
   });
 
-  it("clips a long quote and its context without splitting a character", () => {
-    const long = `${"😀".repeat(1500)}`;
-    const { mine } = sharedNoteEditors([line(`${"😀".repeat(50)}start ${long} end${"😀".repeat(50)}`)]);
-    const anchor = anchorOn(mine, `start ${long} end`);
-    expect(anchor.quote.length).toBeLessThanOrEqual(2000);
-    expect(anchor.quote.startsWith("start ")).toBe(true);
-    for (const text of [anchor.quote, anchor.prefix, anchor.suffix]) expect(text.isWellFormed()).toBe(true);
+  it("quotes a selection whole, refusing one longer than a quote holds, and clips context on a character", () => {
+    const { mine } = sharedNoteEditors([line(`${"😀".repeat(50)}start mid end${"😀".repeat(50)}`)]);
+    const anchor = anchorOn(mine, "start mid end");
+    expect(anchor.quote).toBe("start mid end");
+    for (const text of [anchor.prefix, anchor.suffix]) expect(text.isWellFormed()).toBe(true);
     expect(anchor.prefix.length).toBeLessThanOrEqual(80);
     expect(anchor.suffix.length).toBeLessThanOrEqual(80);
+
+    const tooLong = sharedNoteEditors([line("x".repeat(maxAnchorQuoteLength + 1))]).mine;
+    const end = tooLong.state.doc.content.size - 1;
+    expect(captureCommentAnchor(tooLong.state, 1, end)).toBeUndefined();
+    tooLong.commands.setTextSelection({ from: 1, to: end });
+    expect(commentableSelection(tooLong)).toBeUndefined();
+    tooLong.commands.setTextSelection({ from: 1, to: end - 1 });
+    expect(commentableSelection(tooLong)).toEqual({ from: 1, to: end - 1 });
   });
 
   it("stays linked across edits inside, replacements, and first/last character fixes", async () => {
@@ -164,7 +170,7 @@ describe("a comment anchor", () => {
     expect(span?.from).toBe(after(mine, "sat. the cat") - "the cat".length);
   });
 
-  it("stays anchored across heading conversion (including only block), later edits, and duplicates", async () => {
+  it("stays anchored across heading conversion only while the context on both sides is unchanged", async () => {
     // Only paragraph (where LastLine appends a trailing empty paragraph that Yjs reuses).
     const only = sharedNoteEditors([line("say hello now")]);
     const onlyAnchor = anchorOn(only.mine, "hello");
@@ -186,29 +192,30 @@ describe("a comment anchor", () => {
     expect(spanText(theirs, anchor)).toBe("hello");
     expect(highlights(mine)[0]?.text).toBe("hello");
 
-    // Making another paragraph identical keeps the highlight on the original heading.
+    // Once its Yjs node is replaced, the heading holds the thread only while the context on both sides is unchanged:
+    // a converted heading and a surviving duplicate look alike otherwise, so any nearby edit detaches it until undone.
     const secondTo = after(theirs, "keep this paragraph");
+    const secondFrom = secondTo - "keep this paragraph".length;
+    theirs.view.dispatch(theirs.state.tr.insertText("say hello now", secondFrom, secondTo));
+    await Promise.resolve();
+    expect(spanText(mine, anchor)).toBeNull();
+    expect(spanText(theirs, anchor)).toBeNull();
+
     theirs.view.dispatch(
-      theirs.state.tr.insertText("say hello now", secondTo - "keep this paragraph".length, secondTo),
+      theirs.state.tr.insertText(
+        "keep this paragraph",
+        secondFrom,
+        after(theirs, "say hello now") + 2 + "say hello now".length,
+      ),
     );
     await Promise.resolve();
     expect(spanText(mine, anchor)).toBe("hello");
     expect(spanText(theirs, anchor)).toBe("hello");
 
-    // Restore distinct second line, then edit an adjacent word and replace the commented word.
-    const dupTo = after(theirs, "say hello now") + 2;
-    const dupEnd = theirs.state.doc.content.size - 1;
-    theirs.view.dispatch(theirs.state.tr.insertText("keep this paragraph", dupTo, dupEnd));
-    theirs.view.dispatch(theirs.state.tr.insertText("soon", after(theirs, "now") - 3, after(theirs, "now")));
-    await Promise.resolve();
-    expect(spanText(mine, anchor)).toBe("hello");
-    expect(spanText(theirs, anchor)).toBe("hello");
-
-    theirs.view.dispatch(theirs.state.tr.insertText("now", after(theirs, "soon") - 4, after(theirs, "soon")));
     theirs.view.dispatch(theirs.state.tr.insertText("goodbye", to - 5, to));
     await Promise.resolve();
-    expect(spanText(mine, anchor)).toBe("goodbye");
-    expect(spanText(theirs, anchor)).toBe("goodbye");
+    expect(spanText(mine, anchor)).toBeNull();
+    expect(spanText(theirs, anchor)).toBeNull();
   });
 
   it("stays linked across Enter before or inside the highlight, and never swallows text typed after it", async () => {
@@ -225,6 +232,19 @@ describe("a comment anchor", () => {
     insideSplit.mine.chain().setTextSelection(after(insideSplit.mine, "hello ")).splitBlock().run();
     expect(spanText(insideSplit.mine, insideAnchor)).toBe("hello \nworld");
     expect(spanText(insideSplit.theirs, insideAnchor)).toBe("hello \nworld");
+
+    // The same split holds with a paragraph below, while deleting the quote's tail never borrows a paragraph that
+    // merely starts with the deleted words.
+    const splitAbove = sharedNoteEditors([line("say hello world now"), line("next")]);
+    const splitAnchor = anchorOn(splitAbove.mine, "hello world");
+    splitAbove.mine.chain().setTextSelection(after(splitAbove.mine, "hello ")).splitBlock().run();
+    expect(spanText(splitAbove.theirs, splitAnchor)).toBe("hello \nworld");
+    const tailGone = sharedNoteEditors([line("say hello world"), line("world")]);
+    const tailAnchor = anchorOn(tailGone.mine, "hello world");
+    const tailEnd = after(tailGone.mine, "hello world");
+    tailGone.mine.view.dispatch(tailGone.mine.state.tr.delete(tailEnd - "world".length, tailEnd));
+    expect(spanText(tailGone.mine, tailAnchor)).toBe("hello ");
+    expect(spanText(tailGone.theirs, tailAnchor)).toBe("hello ");
 
     // Typing after a commented span at end-of-paragraph or punctuation mid-paragraph stays outside the span.
     const endOfLine = sharedNoteEditors([line("hello world")]);
@@ -304,6 +324,15 @@ describe("a comment anchor", () => {
     expect(spanText(longDup.mine, longAnchor)).toBeNull();
     expect(spanText(longDup.theirs, longAnchor)).toBeNull();
 
+    // Deleting a block together with its neighbor never moves the thread to an identical block further on.
+    const pair = sharedNoteEditors([line("say hello now"), line("spacer"), line("say hello now"), line("tail")]);
+    const pairAnchor = anchorOn(pair.mine, "hello");
+    const pairEnd = pair.mine.state.doc.child(0).nodeSize + pair.mine.state.doc.child(1).nodeSize;
+    pair.mine.view.dispatch(pair.mine.state.tr.delete(0, pairEnd));
+    await Promise.resolve();
+    expect(spanText(pair.mine, pairAnchor)).toBeNull();
+    expect(spanText(pair.theirs, pairAnchor)).toBeNull();
+
     // Deleting the first or last of two adjacent identical blocks never moves the thread to the one left behind.
     const firstTwin = sharedNoteEditors([line("target"), line("target"), line("other")]);
     const firstAnchor = anchorOn(firstTwin.mine, "target");
@@ -321,6 +350,22 @@ describe("a comment anchor", () => {
     await Promise.resolve();
     expect(spanText(lastTwin.mine, lastAnchor)).toBeNull();
     expect(spanText(lastTwin.theirs, lastAnchor)).toBeNull();
+  });
+
+  it("keeps the surviving half of a span across blocks when the block holding its other end is deleted", async () => {
+    for (const [deleted, kept] of [
+      [1, "beta"],
+      [0, "gamma"],
+    ] as const) {
+      const { mine, theirs } = sharedNoteEditors([line("alpha beta"), line("gamma delta"), line("end")]);
+      const across = captureCommentAnchor(mine.state, after(mine, "alpha "), after(mine, "gamma"));
+      if (across === undefined) throw new Error("No anchor across blocks.");
+      const start = deleted === 1 ? mine.state.doc.child(0).nodeSize : 0;
+      mine.view.dispatch(mine.state.tr.delete(start, start + mine.state.doc.child(deleted).nodeSize));
+      await Promise.resolve();
+      expect(spanText(mine, across)).toBe(kept);
+      expect(spanText(theirs, across)).toBe(kept);
+    }
   });
 
   it("resolves an erased block's anchor against a long line of repeated context without stalling", async () => {
@@ -425,7 +470,8 @@ describe("drawn comment spans", () => {
   });
 
   it("marks a new comment draft, follows remote block changes via its anchor, and clears if erased", () => {
-    const { mine, theirs } = sharedNoteEditors([line("draft on this"), line("second line")]);
+    // Leading words beyond the 80 characters of context, so editing them leaves the anchor's context intact.
+    const { mine, theirs } = sharedNoteEditors([line(`${"lead ".repeat(20)}draft on this`), line("second line")]);
     const to = after(mine, "this");
     const draftAnchor = anchorOn(mine, "this");
     showCommentAnchors(mine.view, {
@@ -445,6 +491,13 @@ describe("drawn comment spans", () => {
     if (afterHeading !== undefined) {
       expect(mine.state.doc.textBetween(afterHeading.from, afterHeading.to, "\n")).toBe("this");
     }
+
+    // A remote edit to its context after that replacement detaches the draft, as it would a thread.
+    const secondTo = after(theirs, "second line");
+    theirs.view.dispatch(theirs.state.tr.insertText("other", secondTo - "line".length, secondTo));
+    expect(commentDraftIn(mine.state)).toBeUndefined();
+    theirs.view.dispatch(theirs.state.tr.insertText("line", secondTo - "line".length, after(theirs, "second other")));
+    expect(commentDraftIn(mine.state)).toBeDefined();
 
     // Remote deletion of the drafted text detaches the draft span cleanly.
     const delTo = after(theirs, "this");

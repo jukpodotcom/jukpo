@@ -375,6 +375,17 @@ test.describe("Desktop inline Page comments", () => {
       await owner.keyboard.press("Escape");
       await expect.poll(() => drawnOn(left, "the whole team")).toEqual(plain);
 
+      // Escape pressed in the other pane never throws away a comment still being written in this one.
+      await dragSelect(left, "the design");
+      await left.getByRole("toolbar").getByRole("button", { name: "Comment", exact: true }).click();
+      const leftDraft = left.getByRole("dialog", { name: "New comment" });
+      await leftDraft.getByRole("textbox", { name: "Comment" }).fill("Half written");
+      await right.getByLabel("Page body").click();
+      await owner.keyboard.press("Escape");
+      await expect(leftDraft.getByRole("textbox", { name: "Comment" })).toHaveValue("Half written");
+      await leftDraft.getByRole("button", { name: "Cancel" }).click();
+      await expect(leftDraft).toBeHidden();
+
       await right.getByRole("button", { name: "Comments (2 open)" }).click();
       await card(right, "the week").getByRole("button").click();
       await card(right, "the week").getByRole("button", { name: "Resolve" }).click();
