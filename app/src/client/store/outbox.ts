@@ -1,5 +1,6 @@
 // Transactional outbox queue with 4 MB Yjs update coalescing per (account, space, document).
 import { mergeDocumentUpdates } from "@jukpo/core/note-doc";
+import { treeDocument } from "@jukpo/core/record";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 import { bytesCol, numberCol, stringCol } from "./schema";
 
@@ -156,8 +157,27 @@ export function createOutboxStore(driver: SqlDriver): OutboxStore {
     async acknowledge(ids) {
       if (ids.length === 0) return;
       await driver.transaction(async (tx) => {
+        const treeScopes = new Map<string, { accountId: string; spaceId: string }>();
         for (const id of ids) {
+          const [row] = await tx.query(`select account_id, space_id, document from outbox where id = ?`, [id]);
+          if (row !== undefined && stringCol(row, "document") === treeDocument) {
+            const accountId = stringCol(row, "account_id");
+            const spaceId = stringCol(row, "space_id");
+            treeScopes.set(`${accountId}\n${spaceId}`, { accountId, spaceId });
+          }
           await tx.execute(`delete from outbox where id = ?`, [id]);
+        }
+        for (const { accountId, spaceId } of treeScopes.values()) {
+          const remaining = await tx.query(
+            `select 1 as found from outbox where account_id = ? and space_id = ? and document = ? limit 1`,
+            [accountId, spaceId, treeDocument],
+          );
+          if (remaining.length === 0) {
+            await tx.execute(`update notes set unfiled_by = null where space_id = ? and unfiled_by = ?`, [
+              spaceId,
+              accountId,
+            ]);
+          }
         }
       });
     },

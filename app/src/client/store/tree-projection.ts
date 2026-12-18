@@ -68,6 +68,7 @@ export async function applyRemoteTreeUpdateTx(
   now: number,
   authorId?: string,
   erasedFallbacks?: ReadonlyMap<string, ErasedNoteFallback>,
+  unfiledBy?: string,
 ): Promise<{ view: TreeView; newlyErased: string[]; unreferencedAttachments: string[] }> {
   return withSpaceTreeTx(tx, spaceId, async ({ tree, noteStates }) => {
     tree.apply(update);
@@ -81,6 +82,7 @@ export async function applyRemoteTreeUpdateTx(
       now,
       authorId,
       erasedFallbacks,
+      unfiledBy === undefined ? { mode: "remote" } : { mode: "pending", accountId: unfiledBy },
     );
     return { view, newlyErased, unreferencedAttachments };
   });
@@ -198,6 +200,8 @@ export async function loadNoteStatesTx(tx: SqlConnection, spaceId: string): Prom
   return (id) => map.get(id);
 }
 
+type TreeProjectionOrigin = { mode: "local" } | { mode: "remote" } | { mode: "pending"; accountId: string };
+
 export async function projectTreeViewTx(
   tx: SqlConnection,
   spaceId: string,
@@ -205,6 +209,7 @@ export async function projectTreeViewTx(
   now: number,
   authorId?: string,
   erasedFallbacks?: ReadonlyMap<string, ErasedNoteFallback>,
+  origin: TreeProjectionOrigin = { mode: "local" },
 ): Promise<ProjectionResult> {
   await tx.execute(`delete from folders where space_id = ?`, [spaceId]);
   for (const folder of view.folders) {
@@ -232,19 +237,28 @@ export async function projectTreeViewTx(
     const existing = await tx.query(`select deleted_at from notes where space_id = ? and id = ?`, [spaceId, note.id]);
     const stored = existing[0];
     if (stored === undefined) {
+      const unfiledBy = origin.mode === "pending" ? origin.accountId : null;
       await tx.execute(
         `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at,
-                            erased, last_edited_by)
-         values (?, ?, null, '', ?, ?, ?, ?, ?, 0, ?)`,
-        [spaceId, note.id, note.parent, note.icon, note.createdAt, now, note.deletedAt, authorId ?? null],
+                            erased, last_edited_by, unfiled_by)
+         values (?, ?, null, '', ?, ?, ?, ?, ?, 0, ?, ?)`,
+        [spaceId, note.id, note.parent, note.icon, note.createdAt, now, note.deletedAt, authorId ?? null, unfiledBy],
       );
       await indexBlankPageTx(tx, spaceId, note.id);
     } else {
-      await tx.execute(
-        `update notes set parent_id = ?, icon = ?, created_at = ?, deleted_at = ?
-         where space_id = ? and id = ?`,
-        [note.parent, note.icon, note.createdAt, note.deletedAt, spaceId, note.id],
-      );
+      if (origin.mode === "remote") {
+        await tx.execute(
+          `update notes set parent_id = ?, icon = ?, created_at = ?, deleted_at = ?, unfiled_by = null
+           where space_id = ? and id = ?`,
+          [note.parent, note.icon, note.createdAt, note.deletedAt, spaceId, note.id],
+        );
+      } else {
+        await tx.execute(
+          `update notes set parent_id = ?, icon = ?, created_at = ?, deleted_at = ?
+           where space_id = ? and id = ?`,
+          [note.parent, note.icon, note.createdAt, note.deletedAt, spaceId, note.id],
+        );
+      }
       if ((nullableNumberCol(stored, "deleted_at") === null) !== (note.deletedAt === null)) trashChanged.push(note.id);
     }
   }
@@ -263,14 +277,15 @@ export async function projectTreeViewTx(
     await keepErasedEditsTx(tx, spaceId, erasedId, now, erasedFallbacks?.get(erasedId));
     await tx.execute(
       `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at,
-                          erased, last_edited_by)
-       values (?, ?, null, '', null, null, null, ?, ?, 1, null)
+                          erased, last_edited_by, unfiled_by)
+       values (?, ?, null, '', null, null, null, ?, ?, 1, null, null)
        on conflict (space_id, id) do update set
          state = null,
          title = '',
          deleted_at = coalesce(notes.deleted_at, excluded.deleted_at),
          erased = 1,
          last_edited_by = null,
+         unfiled_by = null,
          updated_at = excluded.updated_at`,
       [spaceId, erasedId, now, now],
     );

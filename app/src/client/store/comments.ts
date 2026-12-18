@@ -2,7 +2,7 @@
 // Server or waiting for one local Account to send them, and the threads they replay into with their authors' names.
 import { decodeCommentPayload, replayComments, type CommentEventRecord } from "@jukpo/core/comments";
 import type { CommentAuthor, CommentThreadSummary } from "../../bridge";
-import type { SqlDriver, SqlRow } from "../ports";
+import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 import { boolCol, bytesCol, nullableNumberCol, nullableStringCol, numberCol, roleCol, stringCol } from "./schema";
 import type { LocalSpaceRole } from "./spaces";
 
@@ -35,14 +35,46 @@ export type CommentsStore = {
   upsertConfirmed(event: ConfirmedCommentEvent): Promise<boolean>;
   /** The Account's unsent events in the Space, in the order they were written. */
   listPending(accountId: string, spaceId: string): Promise<PendingCommentEvent[]>;
+  /**
+   * Pending comment events `accountId` may send now: only for filed, non-erased Pages, never during a pending Space
+   * revert, and never ahead of an earlier pending comment from another local Account on the same Page.
+   */
+  listSendable(accountId: string, spaceId: string): Promise<PendingCommentEvent[]>;
+  /**
+   * Whether `accountId` has a pending comment waiting on another local Account (a Space revert, another Account's
+   * unfiled Page creation, or another Account's earlier pending comment on the same Page).
+   */
+  hasWaitingOnOther(accountId: string, spaceId: string): Promise<boolean>;
   countPending(accountId: string, spaceId: string): Promise<number>;
   /**
-   * Marks sent events filed at their numbers, unless a pull already filed them, and answers the Pages that changed.
+   * Marks sent events filed at their numbers (updating their role to the verified Space role when supplied), unless a
+   * pull already filed them, and answers the Pages that changed.
    */
-  acknowledgePending(spaceId: string, filed: readonly { id: string; recordNumber: number }[]): Promise<string[]>;
+  acknowledgePending(
+    spaceId: string,
+    filed: readonly { id: string; recordNumber: number }[],
+    authorRole?: LocalSpaceRole,
+  ): Promise<string[]>;
   /** The Page's threads, replayed from every event this Device holds for it. */
   listThreads(spaceId: string, noteId: string): Promise<StoredCommentThread[]>;
 };
+
+/**
+ * Drops pending comment events targeting Pages whose creation by `accountId` was never filed on the Server, so
+ * reverting or detaching those unfiled Pages never leaves orphaned pending comments behind.
+ */
+export async function dropPendingCommentsForUnfiledNotesTx(
+  tx: SqlConnection,
+  spaceId: string,
+  accountId: string,
+): Promise<void> {
+  await tx.execute(
+    `delete from comment_events
+     where space_id = ? and record_number is null
+       and note_id in (select id from notes where space_id = ? and unfiled_by = ?)`,
+    [spaceId, spaceId, accountId],
+  );
+}
 
 const formerMember = "Former member";
 
@@ -127,12 +159,54 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
          order by local_seq asc`,
         [accountId, spaceId],
       );
-      return rows.map((row) => ({
-        id: stringCol(row, "id"),
-        noteId: stringCol(row, "note_id"),
-        readTo: numberCol(row, "read_to"),
-        payload: bytesCol(row, "payload"),
-      }));
+      return rows.map(toPendingComment);
+    },
+
+    async listSendable(accountId, spaceId) {
+      const rows = await driver.query(
+        `select e.id, e.note_id, e.read_to, e.payload
+         from comment_events e
+         join notes n on n.space_id = e.space_id and n.id = e.note_id
+         where e.account_id = ? and e.space_id = ? and e.record_number is null
+           and n.erased = 0 and n.unfiled_by is null
+           and not exists (select 1 from pending_reverts pr where pr.space_id = e.space_id)
+           and not exists (
+             select 1 from comment_events earlier
+             where earlier.space_id = e.space_id
+               and earlier.note_id = e.note_id
+               and earlier.record_number is null
+               and earlier.account_id != e.account_id
+               and earlier.local_seq < e.local_seq
+           )
+         order by e.local_seq asc`,
+        [accountId, spaceId],
+      );
+      return rows.map(toPendingComment);
+    },
+
+    async hasWaitingOnOther(accountId, spaceId) {
+      const rows = await driver.query(
+        `select 1 as found
+         from comment_events e
+         join notes n on n.space_id = e.space_id and n.id = e.note_id
+         where e.account_id = ? and e.space_id = ? and e.record_number is null
+           and n.erased = 0
+           and (
+             exists (select 1 from pending_reverts pr where pr.space_id = e.space_id)
+             or (n.unfiled_by is not null and n.unfiled_by != e.account_id)
+             or exists (
+               select 1 from comment_events earlier
+               where earlier.space_id = e.space_id
+                 and earlier.note_id = e.note_id
+                 and earlier.record_number is null
+                 and earlier.account_id != e.account_id
+                 and earlier.local_seq < e.local_seq
+             )
+           )
+         limit 1`,
+        [accountId, spaceId],
+      );
+      return rows.length > 0;
     },
 
     async countPending(accountId, spaceId) {
@@ -144,7 +218,7 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
       return row === undefined ? 0 : numberCol(row, "total");
     },
 
-    async acknowledgePending(spaceId, filed) {
+    async acknowledgePending(spaceId, filed, authorRole) {
       return driver.transaction(async (tx) => {
         const notes = new Set<string>();
         for (const { id, recordNumber } of filed) {
@@ -154,10 +228,18 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
             [spaceId, id],
           );
           if (row === undefined) continue;
-          await tx.execute(
-            `update comment_events set record_number = ?, account_id = null where space_id = ? and id = ?`,
-            [recordNumber, spaceId, id],
-          );
+          if (authorRole !== undefined) {
+            await tx.execute(
+              `update comment_events set record_number = ?, account_id = null, author_role = ?
+               where space_id = ? and id = ?`,
+              [recordNumber, authorRole, spaceId, id],
+            );
+          } else {
+            await tx.execute(
+              `update comment_events set record_number = ?, account_id = null where space_id = ? and id = ?`,
+              [recordNumber, spaceId, id],
+            );
+          }
           notes.add(stringCol(row, "note_id"));
         }
         return [...notes];
@@ -205,6 +287,15 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
         replies: thread.replies.map((reply) => ({ ...reply, author: named(reply.author) })),
       }));
     },
+  };
+}
+
+function toPendingComment(row: SqlRow): PendingCommentEvent {
+  return {
+    id: stringCol(row, "id"),
+    noteId: stringCol(row, "note_id"),
+    readTo: numberCol(row, "read_to"),
+    payload: bytesCol(row, "payload"),
   };
 }
 

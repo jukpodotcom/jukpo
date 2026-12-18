@@ -6,6 +6,7 @@ import { emptyTreeState } from "@jukpo/core/space-tree";
 import type { RefusedEdits, RefusedNoteEdit } from "../../bridge";
 import type { SqlConnection, SqlDriver } from "../ports";
 import { toAttachmentFile, type DroppedFiles } from "./attachments";
+import { dropPendingCommentsForUnfiledNotesTx } from "./comments";
 import { bytesCol, keptRefusalCol, nullableBytesCol, refusalCol, stringCol } from "./schema";
 import { detachAccountTx } from "./spaces";
 
@@ -287,6 +288,7 @@ export function createRefusedEditsStore(driver: SqlDriver): RefusedEditsStore {
           `update account_spaces set refusal = null where account_id = ? and space_id = ? and access != 'lost'`,
           [accountId, spaceId],
         );
+        await dropPendingCommentsForUnfiledNotesTx(tx, spaceId, accountId);
         await resetSpaceCopyTx(tx, spaceId);
         return { spaceIds: [], attachments: pending.map(toAttachmentFile) };
       });
@@ -301,6 +303,7 @@ export function createRefusedEditsStore(driver: SqlDriver): RefusedEditsStore {
 export async function prepareSharedRevertTx(tx: SqlConnection, accountId: string, spaceId: string): Promise<void> {
   await snapshotPendingNotesTx(tx, spaceId, accountId);
   await markPendingRevertIfOtherOutboxTx(tx, spaceId, accountId);
+  await dropPendingCommentsForUnfiledNotesTx(tx, spaceId, accountId);
   await resetSpaceCopyTx(tx, spaceId);
 }
 

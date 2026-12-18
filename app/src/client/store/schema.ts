@@ -374,6 +374,12 @@ export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
     if (version < 8) await indexAllNotePropertiesTx(tx);
     if (version < 9) await indexAllNoteTagsTx(tx);
     if (version < 10) await rebuildAccountSpacesTx(tx);
+    if (version < 11) {
+      const columns = await tx.query(`pragma table_info(notes)`);
+      if (!columns.some((col) => stringCol(col, "name") === "unfiled_by")) {
+        await tx.execute(`alter table notes add column unfiled_by text references accounts (id) on delete set null`);
+      }
+    }
     await tx.execute(`pragma user_version = ${STORE_SCHEMA_VERSION}`);
   });
 }

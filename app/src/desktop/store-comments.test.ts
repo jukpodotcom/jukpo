@@ -40,7 +40,7 @@ async function addAccount(store: Store, username: string, displayName = username
   return { id: account.id, userId };
 }
 
-/** A Space Alex owns with one Page, and Sam's Account holding it as a Reader on the same Device. */
+/** A Space Alex owns with one filed Page, and Sam's Account holding it as a Reader on the same Device. */
 async function seed(store: Store) {
   const alex = await addAccount(store, "alex", "Alex A");
   const sam = await addAccount(store, "sam");
@@ -48,6 +48,8 @@ async function seed(store: Store) {
   await store.spaces.create({ id: spaceId, accountId: alex.id, serverOrigin: origin, name: "Team" });
   await store.spaces.attachAccount(sam.id, spaceId, "reader");
   const note = await store.notes.create(alex.id, spaceId, { title: "Plan" });
+  const initialOutbox = await store.outbox.listPending(alex.id, spaceId);
+  await store.outbox.acknowledge(initialOutbox.map((item) => item.id));
   return { alex, sam, spaceId, noteId: note.id };
 }
 
@@ -74,6 +76,7 @@ describe("comments store", () => {
 
     const downgrade = createDesktopSqlDriver(file);
     await downgrade.execute("drop table comment_events");
+    await downgrade.execute("alter table notes drop column unfiled_by");
     await downgrade.execute("pragma user_version = 10");
     await downgrade.close();
 
@@ -192,9 +195,10 @@ describe("comments store", () => {
     });
   });
 
-  it("clears filed comments when the Space copy resets, keeping every Account's unsent ones", async () => {
+  it("clears filed comments on Space reset, keeping filed Pages' unsent ones and dropping unfiled ones", async () => {
     await withStore(async (store) => {
       const { alex, sam, spaceId, noteId } = await seed(store);
+      const unfiled = await store.notes.create(alex.id, spaceId, { title: "Draft" });
       const filedThread = randomUUID();
       await store.comments.upsertConfirmed({
         spaceId,
@@ -207,7 +211,15 @@ describe("comments store", () => {
         payload: create(filedThread, "Filed"),
       });
       await store.comments.recordLocal(sam.id, spaceId, noteId, create(randomUUID(), "Unsent"));
+      await store.comments.recordLocal(alex.id, spaceId, unfiled.id, create(randomUUID(), "On draft"));
+      await store.comments.recordLocal(sam.id, spaceId, unfiled.id, create(randomUUID(), "Reply on draft"));
+      expect(await store.comments.listSendable(alex.id, spaceId)).toEqual([]);
+      expect(await store.comments.listSendable(sam.id, spaceId)).toHaveLength(1);
+      expect(await store.comments.hasWaitingOnOther(sam.id, spaceId)).toBe(true);
+      expect(await store.comments.hasWaitingOnOther(alex.id, spaceId)).toBe(false);
+
       await store.refusedEdits.revert(alex.id, spaceId);
+      expect(await store.comments.countPending(alex.id, spaceId)).toBe(0);
       expect(await store.comments.countPending(sam.id, spaceId)).toBe(1);
       const threads = await store.comments.listThreads(spaceId, noteId);
       expect(threads.map((thread) => thread.replies[0]?.body)).toEqual(["Unsent"]);

@@ -1,8 +1,9 @@
 // Debounced (250 ms) pusher: drains pending CRDT edits without stranding concurrent updates, then pending comments,
 // re-sealing both under a rotated key (N12). Sets aside edits the Server refuses (N13), and triggers checkpoints.
 import type { RefusalCode } from "@jukpo/core";
+import type { Membership } from "@jukpo/core/membership";
 import { recordToWire, sealRecord, type WireRecord } from "@jukpo/core/record";
-import type { AttachmentFile, Store } from "../store";
+import type { AttachmentFile, LocalSpaceRole, Store } from "../store";
 import { sendCheckpoints } from "./checkpoint";
 import type { SyncHttp } from "./http";
 import { loadSpaceKeys, type SyncAccountContext } from "./keys";
@@ -170,9 +171,10 @@ async function drainSpace(
     hold.refusal === null
       ? await drainOutbox(store, http, account, spaceId, callbacks, pullOptions)
       : { ok: true as const, pushed: 0, checkpointsSent: 0 };
-  if (!edits.ok && edits.refusal !== "read-only") return edits;
+  if (!edits.ok && edits.refusal !== "read-only" && !edits.waiting) return edits;
   const comments = await drainComments(store, http, account, spaceId, callbacks, pullOptions);
-  if (!edits.ok || !comments.ok) return edits.ok ? comments : edits;
+  if (!comments.ok) return comments;
+  if (!edits.ok) return edits;
   return { ok: true, pushed: edits.pushed + comments.pushed, checkpointsSent: edits.checkpointsSent };
 }
 
@@ -278,7 +280,7 @@ async function drainComments(
   callbacks: PusherCallbacks,
   pullOptions: PullOptions,
 ): Promise<PushResult> {
-  const { pullSpace: pull, onSpaceUpdated, onCommentsUpdated, onRefused } = callbacks;
+  const { pullSpace: pull, onSpaceUpdated, onPushed, onCommentsUpdated, onRefused } = callbacks;
   const { accountId } = account;
   let pushed = 0;
   let keyRetries = 0;
@@ -287,11 +289,18 @@ async function drainComments(
   for (;;) {
     const hold = await store.spaces.getForAccount(accountId, spaceId);
     if (hold === undefined || hold.access !== "live") return { ok: true, pushed, checkpointsSent: 0 };
-    const pending = await store.comments.listPending(accountId, spaceId);
-    if (pending.length === 0) return { ok: true, pushed, checkpointsSent: 0 };
+    const pending = await store.comments.listSendable(accountId, spaceId);
+    if (pending.length === 0) {
+      if (await store.comments.hasWaitingOnOther(accountId, spaceId)) {
+        return { ok: false, status: 0, waiting: true };
+      }
+      return { ok: true, pushed, checkpointsSent: 0 };
+    }
 
     const keyState = await loadSpaceKeys(store, account, spaceId);
     if (!keyState) return { ok: false, status: 409 };
+    const spaceBefore = await store.spaces.get(spaceId);
+    const verifiedRole = roleInMembership(keyState.membership, account.userId);
     const wireRecords: WireRecord[] = [];
     for (const item of pending) {
       const header = {
@@ -321,7 +330,7 @@ async function drainComments(
         if (pulled.ok) {
           if (pulled.applied > 0) onSpaceUpdated?.(accountId, spaceId);
           // Pulling the erasure drops the erased Pages' comments, unsent ones included.
-          const remaining = new Set((await store.comments.listPending(accountId, spaceId)).map((item) => item.id));
+          const remaining = new Set((await store.comments.listSendable(accountId, spaceId)).map((item) => item.id));
           if (pending.some((item) => !remaining.has(item.id))) continue;
         }
         return { ok: false, status: res.status, refusal: "erased" };
@@ -336,9 +345,22 @@ async function drainComments(
       const recordNumber = res.data.numbers[index];
       return recordNumber === undefined ? [] : [{ id: item.id, recordNumber }];
     });
-    for (const noteId of await store.comments.acknowledgePending(spaceId, filed)) {
+    for (const noteId of await store.comments.acknowledgePending(spaceId, filed, verifiedRole)) {
       onCommentsUpdated?.(accountId, spaceId, noteId);
     }
+    onPushed?.(accountId, spaceId);
     pushed += pending.length;
+
+    const firstNumber = res.data.numbers[0];
+    if (firstNumber !== undefined && firstNumber > (spaceBefore?.readTo ?? 0) + 1) {
+      // Intervening Server entries may include a role change that judges these comments at their filed numbers.
+      const pulled = await pull(account, spaceId, pullOptions);
+      if (pulled.ok && pulled.applied > 0) onSpaceUpdated?.(accountId, spaceId);
+    }
   }
+}
+
+function roleInMembership(membership: Membership, userId: string): LocalSpaceRole | undefined {
+  if (membership.owner.id === userId) return "owner";
+  return membership.members.find((member) => member.id === userId)?.role;
 }

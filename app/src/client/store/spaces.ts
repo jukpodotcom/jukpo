@@ -5,6 +5,7 @@ import { emptyTreeState } from "@jukpo/core/space-tree";
 import type { SpaceRefusal } from "../../bridge";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 import { toAttachmentFile, type DroppedFiles } from "./attachments";
+import { dropPendingCommentsForUnfiledNotesTx } from "./comments";
 import { enqueueChangeTx } from "./outbox";
 import { seedOwnerTx } from "./space-members";
 import {
@@ -381,6 +382,7 @@ export async function detachAccountTx(tx: SqlConnection, accountId: string, spac
   ]);
   await tx.execute(`delete from attachments where account_id = ? and space_id = ?`, [accountId, spaceId]);
   await tx.execute(`delete from outbox where account_id = ? and space_id = ?`, [accountId, spaceId]);
+  await dropPendingCommentsForUnfiledNotesTx(tx, spaceId, accountId);
   await tx.execute(`delete from comment_events where account_id = ? and space_id = ?`, [accountId, spaceId]);
   await tx.execute(`delete from refused_notes where account_id = ? and space_id = ?`, [accountId, spaceId]);
   await tx.execute(`delete from reverted_space_changes where account_id = ? and space_id = ?`, [accountId, spaceId]);

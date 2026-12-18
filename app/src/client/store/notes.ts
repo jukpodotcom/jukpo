@@ -43,6 +43,8 @@ export type StoredNoteSummary = {
 
 export type StoredNote = StoredNoteSummary & {
   state: Uint8Array;
+  /** Local Account whose `tree` creation of this Page has not yet been filed on the Server; null once filed. */
+  unfiledBy: string | null;
 };
 
 /** A Note after a local edit, with what the edit changed beyond its body, judged inside the same transaction. */
@@ -99,6 +101,7 @@ export type NotesStore = {
     now?: number,
     authorId?: string,
     erasedFallbacks?: ReadonlyMap<string, ErasedNoteFallback>,
+    unfiledBy?: string,
   ): Promise<{ newlyErased: string[]; unreferencedAttachments: string[] }>;
   listTrash(spaceId: string): Promise<TrashListingItem[]>;
   previewErase(spaceId: string, edit: TrashErasure): Promise<ErasePlan | undefined>;
@@ -136,9 +139,9 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
 
           await tx.execute(
             `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at,
-                                erased, last_edited_by)
-             values (?, ?, ?, ?, ?, null, ?, ?, null, 0, ?)`,
-            [spaceId, id, state, title, input.parentId ?? null, now, now, authorId],
+                                erased, last_edited_by, unfiled_by)
+             values (?, ?, ?, ?, ?, null, ?, ?, null, 0, ?, ?)`,
+            [spaceId, id, state, title, input.parentId ?? null, now, now, authorId, accountId],
           );
           await indexPageTx(tx, spaceId, id, doc);
           await applyTreeEditTx(
@@ -152,7 +155,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
             await enqueueChangeTx(tx, accountId, spaceId, id, initialDelta, readTo, now);
           }
           const rows = await tx.query(
-            `select space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased
+            `select space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, unfiled_by
              from notes where space_id = ? and id = ?`,
             [spaceId, id],
           );
@@ -167,7 +170,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
 
     async get(spaceId, noteId) {
       const rows = await driver.query(
-        `select space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased
+        `select space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, unfiled_by
          from notes where space_id = ? and id = ?`,
         [spaceId, noteId],
       );
@@ -379,7 +382,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
         await enqueueChangeTx(tx, accountId, spaceId, noteId, delta, readTo, now);
 
         const rows = await tx.query(
-          `select space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased
+          `select space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, unfiled_by
            from notes where space_id = ? and id = ?`,
           [spaceId, noteId],
         );
@@ -462,7 +465,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
         }
 
         const savedRows = await tx.query(
-          `select space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased
+          `select space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, unfiled_by
            from notes where space_id = ? and id = ?`,
           [spaceId, noteId],
         );
@@ -472,9 +475,9 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
       });
     },
 
-    async applyRemoteTreeUpdate(spaceId, update, now = Date.now(), authorId, erasedFallbacks) {
+    async applyRemoteTreeUpdate(spaceId, update, now = Date.now(), authorId, erasedFallbacks, unfiledBy) {
       const { newlyErased, unreferencedAttachments } = await driver.transaction((tx) =>
-        applyRemoteTreeUpdateTx(tx, spaceId, update, now, authorId, erasedFallbacks),
+        applyRemoteTreeUpdateTx(tx, spaceId, update, now, authorId, erasedFallbacks, unfiledBy),
       );
       return { newlyErased, unreferencedAttachments };
     },
@@ -537,14 +540,15 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
       await driver.transaction(async (tx) => {
         await tx.execute(
           `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at,
-                              erased, last_edited_by)
-           values (?, ?, null, '', null, null, null, ?, ?, 1, null)
+                              erased, last_edited_by, unfiled_by)
+           values (?, ?, null, '', null, null, null, ?, ?, 1, null, null)
            on conflict (space_id, id) do update set
              state = null,
              title = '',
              deleted_at = coalesce(notes.deleted_at, excluded.deleted_at),
              erased = 1,
              last_edited_by = null,
+             unfiled_by = null,
              updated_at = excluded.updated_at`,
           [spaceId, noteId, now, now],
         );
@@ -582,6 +586,7 @@ function toStoredNote(row: SqlRow): StoredNote {
   return {
     ...toStoredNoteSummary(row),
     state: nullableBytesCol(row, "state") ?? emptyNoteState,
+    unfiledBy: nullableStringCol(row, "unfiled_by"),
   };
 }
 
