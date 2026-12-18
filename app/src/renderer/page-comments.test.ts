@@ -83,17 +83,48 @@ describe("createPageComments", () => {
     expect(api.list).toHaveBeenCalledTimes(4);
   });
 
-  it("shows the thread it opens on the panel tab that lists it", async () => {
-    const { comments } = controller(bridge([thread("t1"), thread("done", "resolved")]));
+  it("shows an opened thread on its tab and clears focus on tab switch, resolve, or panel close", async () => {
+    const api = bridge([thread("t1"), thread("done", "resolved")]);
+    const { comments } = controller(api);
     await comments.reload();
     comments.togglePanel();
     comments.openThread("done", "panel");
     expect(comments).toMatchObject({ panelOpen: true, tab: "resolved" });
     expect(comments.focus).toEqual({ kind: "thread", threadId: "done", via: "panel" });
-    comments.setTab("open");
-    expect(comments.tab).toBe("open");
     comments.openThread("missing", "highlight");
     expect(comments.focus).toMatchObject({ threadId: "done" });
+
+    // Switching tabs clears focus on a thread not on the new tab.
+    comments.setTab("open");
+    expect(comments.tab).toBe("open");
+    expect(comments.focus).toEqual({ kind: "idle" });
+
+    // Resolving an active thread while the panel is open clears focus so no stale resolved highlight lingers.
+    comments.openThread("t1", "panel");
+    api.list.mockResolvedValue([thread("t1", "resolved"), thread("done", "resolved")]);
+    await comments.setStatus("t1", "resolved");
+    expect(comments.focus).toEqual({ kind: "idle" });
+
+    // Closing the panel clears thread focus so a floating popover never pops open behind it.
+    comments.openThread("done", "panel");
+    comments.togglePanel();
+    expect(comments.panelOpen).toBe(false);
+    expect(comments.focus).toEqual({ kind: "idle" });
+  });
+
+  it("keeps per-thread reply drafts across remounts and clears them once sent or gone", async () => {
+    const api = bridge([thread("t1")]);
+    const { comments } = controller(api);
+    await comments.reload();
+    comments.setDraft("t1", "Unsent reply");
+    expect(comments.draftOf("t1")).toBe("Unsent reply");
+    expect(await comments.reply("t1", "Unsent reply")).toBe(true);
+    expect(comments.draftOf("t1")).toBe("");
+
+    comments.setDraft("t1", "Stale draft");
+    api.list.mockResolvedValue([]);
+    await comments.reload();
+    expect(comments.draftOf("t1")).toBe("");
   });
 
   it("lets go of a thread that is gone once the threads load again", async () => {

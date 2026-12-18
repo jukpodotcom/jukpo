@@ -63,8 +63,8 @@ export function captureCommentAnchor(state: EditorState, from: number, to: numbe
   const { doc } = state;
   if (sync === undefined || from < 0 || to > doc.content.size || from >= to) return undefined;
   const anchor = {
-    fromRel: positionAt(sync, from),
-    toRel: positionAt(sync, to),
+    fromRel: positionAt(sync, from, 0),
+    toRel: positionAt(sync, to, -1),
     prefix: lastChars(doc.textBetween(0, from, "\n"), contextLength),
     quote: firstChars(doc.textBetween(from, to, "\n"), maxAnchorQuoteLength),
     suffix: firstChars(doc.textBetween(to, doc.content.size, "\n"), contextLength),
@@ -91,13 +91,13 @@ function sharedBody(state: EditorState): SyncState | undefined {
   return sync !== undefined && sync.binding.type.length > 0 ? sync : undefined;
 }
 
-// A span holds the characters it was taken on and edits that change or replace them: both endpoints use Yjs `assoc = 0`
-// so words typed before the span stay outside, while typing inside, fixing either end, or replacing the words stays
-// linked, and erasing the span leaves both endpoints collapsed at the same spot.
-function positionAt(sync: SyncState, pos: number): string {
+// `fromRel` uses `assoc = 0` (the span's first character) and `toRel` uses `assoc = -1` (its last character), so
+// typing before or after the span stays outside, typing inside stays inside, and deleted endpoints are handled by
+// `sharedSpan` for replacements, splits, and synced Undo.
+function positionAt(sync: SyncState, pos: number, assoc: 0 | -1): string {
   const before = absolutePositionToRelativePosition(pos, sync.type, sync.binding.mapping);
   const at = Y.createAbsolutePositionFromRelativePosition(before, sync.doc);
-  const relative = at === null ? before : Y.createRelativePositionFromTypeIndex(at.type, at.index, 0);
+  const relative = at === null ? before : Y.createRelativePositionFromTypeIndex(at.type, at.index, assoc);
   return encodeBase64(Y.encodeRelativePosition(relative));
 }
 
@@ -119,7 +119,12 @@ function sharedSpan(state: EditorState, anchor: CommentAnchor): SharedAnchor {
   const from = resolveRelative(sync, fromRel);
   const to = resolveRelative(sync, toRel);
   if (from === undefined || to === undefined) return { kind: "deleted-block" };
-  return holdsText(state.doc, { from, to }) ? { kind: "found", span: { from, to } } : { kind: "deleted" };
+  const fromDeleted = isItemDeleted(sync.doc, fromRel);
+  const toDeleted = isItemDeleted(sync.doc, toRel);
+  if (from < to && !fromDeleted && !toDeleted) {
+    return holdsText(state.doc, { from, to }) ? { kind: "found", span: { from, to } } : { kind: "deleted" };
+  }
+  return recoverEditedSpan(state.doc, from, to, fromDeleted, toDeleted, anchor);
 }
 
 // A Yjs item deleted and garbage-collected on another Device still leaves its (client, clock) in the store's state
@@ -128,6 +133,194 @@ function isKnownInDoc(doc: Y.Doc, relative: Y.RelativePosition): boolean {
   const id = relative.item ?? relative.type;
   if (id !== null) return id.clock < Y.getState(doc.store, id.client);
   return relative.tname !== null && doc.share.has(relative.tname);
+}
+
+function isItemDeleted(doc: Y.Doc, relative: Y.RelativePosition): boolean {
+  const id = relative.item;
+  if (id === null || id.clock >= Y.getState(doc.store, id.client)) return false;
+  try {
+    const item = Y.getItem(doc.store, id);
+    return item instanceof Y.GC || item.deleted;
+  } catch {
+    return true;
+  }
+}
+
+const lineBefore = (prefix: string): string => prefix.slice(prefix.lastIndexOf("\n") + 1);
+const lineAfter = (suffix: string): string => {
+  const nl = suffix.indexOf("\n");
+  return nl < 0 ? suffix : suffix.slice(0, nl);
+};
+
+// Recovers a span whose Yjs endpoint(s) were deleted in place: `LastLine` reusing the last paragraph on Turn into
+// Heading, Enter splitting before or inside the highlight, in-place word replacement, or synced Undo.
+function recoverEditedSpan(
+  doc: Node,
+  rawFrom: number,
+  rawTo: number,
+  fromDeleted: boolean,
+  toDeleted: boolean,
+  anchor: CommentAnchor,
+): SharedAnchor {
+  if (rawFrom >= rawTo && isEmptyTrailingParagraph(doc, rawFrom)) return { kind: "deleted-block" };
+  if (rawFrom >= rawTo) {
+    const split = recoverSplitAfter(doc, rawFrom, anchor);
+    if (split !== undefined) return { kind: "found", span: split };
+  }
+  if (rawFrom < rawTo && toDeleted) {
+    const across = recoverSplitInside(doc, rawFrom, rawTo, anchor);
+    if (across !== undefined) return { kind: "found", span: across };
+  }
+  const replaced = recoverInBlock(doc, rawFrom, rawTo, fromDeleted, toDeleted, anchor);
+  return replaced !== undefined && holdsText(doc, replaced) ? { kind: "found", span: replaced } : { kind: "deleted" };
+}
+
+function isEmptyTrailingParagraph(doc: Node, pos: number): boolean {
+  if (pos < 0 || pos > doc.content.size) return false;
+  const $pos = doc.resolve(pos);
+  return (
+    $pos.depth === 1 &&
+    $pos.parent.type.name === "paragraph" &&
+    $pos.parent.content.size === 0 &&
+    $pos.parent === doc.lastChild
+  );
+}
+
+function nextTextblockAfter(doc: Node, afterPos: number): { node: Node; start: number } | undefined {
+  let found: { node: Node; start: number } | undefined;
+  doc.nodesBetween(afterPos, doc.content.size, (node, pos) => {
+    if (found !== undefined) return false;
+    if (pos >= afterPos && node.isTextblock) {
+      found = { node, start: pos + 1 };
+      return false;
+    }
+    return true;
+  });
+  return found;
+}
+
+function posAtBlockTextOffset(block: Node, blockStart: number, textOffset: number): number {
+  let seen = 0;
+  let result = blockStart + block.content.size;
+  block.forEach((child, offset) => {
+    if (seen > textOffset) return;
+    const text = child.isText ? (child.text ?? "") : child.isLeaf ? (child.type.spec.leafText?.(child) ?? "") : "";
+    const next = seen + text.length;
+    if (textOffset <= next) {
+      result = child.isText ? blockStart + offset + (textOffset - seen) : blockStart + offset + child.nodeSize;
+      seen = textOffset + 1;
+    } else {
+      seen = next;
+    }
+  });
+  return result;
+}
+
+// Pressing Enter before commented words keeps the first half in the old Yjs paragraph and moves the tail into a new
+// paragraph; rejoining across that single split line break matches the original prefix, quote, and suffix verbatim.
+function recoverSplitAfter(doc: Node, pos: number, anchor: CommentAnchor): Span | undefined {
+  if (pos < 0 || pos > doc.content.size || anchor.quote.trim() === "") return undefined;
+  const $pos = doc.resolve(pos);
+  if (!$pos.parent.isTextblock || $pos.parentOffset !== $pos.parent.content.size) return undefined;
+  const next = nextTextblockAfter(doc, $pos.after());
+  if (next === undefined) return undefined;
+  const beforeSplit = doc.textBetween(0, pos, "\n");
+  const nextText = next.node.textBetween(0, next.node.content.size, "\n");
+  const afterNext = doc.textBetween(next.start + next.node.content.size, doc.content.size, "\n");
+  let match: Span | undefined;
+  for (let at = nextText.indexOf(anchor.quote); at >= 0; at = nextText.indexOf(anchor.quote, at + 1)) {
+    const end = at + anchor.quote.length;
+    const recombinedBefore = `${beforeSplit}${nextText.slice(0, at)}`;
+    const tailAfter = afterNext === "" ? nextText.slice(end) : `${nextText.slice(end)}\n${afterNext}`;
+    if (!matchesFullBefore(recombinedBefore, recombinedBefore.length, anchor.prefix)) continue;
+    if (!matchesFullAfter(tailAfter, 0, anchor.suffix)) continue;
+    const span: Span = {
+      from: posAtBlockTextOffset(next.node, next.start, at),
+      to: posAtBlockTextOffset(next.node, next.start, end),
+    };
+    if (match !== undefined) return undefined;
+    match = span;
+  }
+  return match;
+}
+
+// Pressing Enter inside commented words splits the tail of the quote into the next block.
+function recoverSplitInside(doc: Node, from: number, to: number, anchor: CommentAnchor): Span | undefined {
+  if (to < 0 || to > doc.content.size) return undefined;
+  const $to = doc.resolve(to);
+  if (!$to.parent.isTextblock || $to.parentOffset !== $to.parent.content.size) return undefined;
+  const headText = doc.textBetween(from, to, "\n");
+  if (headText.length === 0 || headText.length >= anchor.quote.length || !anchor.quote.startsWith(headText)) {
+    return undefined;
+  }
+  const restQuote = anchor.quote.slice(headText.length);
+  const next = nextTextblockAfter(doc, $to.after());
+  if (next === undefined) return undefined;
+  const nextText = next.node.textBetween(0, next.node.content.size, "\n");
+  if (!nextText.startsWith(restQuote)) return undefined;
+  const expectedAfter = lineAfter(anchor.suffix);
+  const afterRest = nextText.slice(restQuote.length);
+  if (expectedAfter === "" ? afterRest !== "" : !afterRest.startsWith(expectedAfter)) return undefined;
+  return { from, to: posAtBlockTextOffset(next.node, next.start, restQuote.length) };
+}
+
+function longestPrefixSuffixOverlap(beforeText: string, wantedPrefix: string): number {
+  const max = Math.min(beforeText.length, wantedPrefix.length);
+  for (let len = max; len > 0; len--) {
+    if (beforeText.endsWith(wantedPrefix.slice(0, len))) return len;
+  }
+  return 0;
+}
+
+function recoverInBlock(
+  doc: Node,
+  rawFrom: number,
+  rawTo: number,
+  fromDeleted: boolean,
+  toDeleted: boolean,
+  anchor: CommentAnchor,
+): Span | undefined {
+  const endPos = Math.max(rawFrom, rawTo);
+  if (endPos < 0 || endPos > doc.content.size) return undefined;
+  const $end = doc.resolve(endPos);
+  if (!$end.parent.isTextblock) return undefined;
+  const block = $end.parent;
+  const blockStart = $end.start();
+  const blockText = block.textBetween(0, block.content.size, "\n");
+  let startOffset = doc.textBetween(blockStart, Math.min(rawFrom, endPos), "\n").length;
+  let endOffset = doc.textBetween(blockStart, endPos, "\n").length;
+  if (fromDeleted && rawFrom >= rawTo) {
+    const beforeText = blockText.slice(0, startOffset);
+    const wantedPrefix = lineBefore(anchor.prefix);
+    if (wantedPrefix !== "" && !beforeText.endsWith(wantedPrefix)) {
+      const overlap = longestPrefixSuffixOverlap(beforeText, wantedPrefix);
+      const missing = wantedPrefix.slice(overlap);
+      if (missing !== "" && blockText.slice(startOffset).startsWith(missing)) {
+        startOffset += missing.length;
+        endOffset = startOffset;
+      }
+    }
+  }
+  if (toDeleted) {
+    const tail = blockText.slice(endOffset);
+    const wantedSuffix = lineAfter(anchor.suffix);
+    if (wantedSuffix === "") {
+      if (tail.trim().length > 0) endOffset = blockText.length;
+    } else {
+      const needle = wantedSuffix.slice(0, Math.min(wantedSuffix.length, strictContextLength));
+      const at = tail.indexOf(needle);
+      if (at > 0) endOffset += at;
+    }
+  } else if (fromDeleted && rawFrom < rawTo) {
+    // When typing a replacement shares the old span's last letter (such as replacing "the whole" with "everyone"),
+    // `fast-diff` keeps that trailing character alive and appends the rest of the new word right after it.
+    const wordTail = /^[\p{L}\p{N}]+/u.exec(blockText.slice(endOffset))?.[0] ?? "";
+    endOffset += wordTail.length;
+  }
+  if (startOffset >= endOffset) return undefined;
+  const from = rawFrom < rawTo && !fromDeleted ? rawFrom : posAtBlockTextOffset(block, blockStart, startOffset);
+  const to = posAtBlockTextOffset(block, blockStart, endOffset);
+  return from < to ? { from, to } : undefined;
 }
 
 // Another Device's anchor is only as sound as its record, so bytes Yjs cannot read stay unknown rather than throw.
@@ -182,25 +375,125 @@ function bodyText(doc: Node): BodyText {
 
 const strictContextLength = 16;
 
-// When a block's Yjs node was replaced (such as turning a paragraph into a heading) rather than erased, the surrounding
-// characters on that block still match verbatim; an unrelated copy of the same words elsewhere does not.
+// `LastLine` appends an empty trailing paragraph when the last block turns into a heading, adding one trailing "\n".
+const stripTrailingEmptyLine = (text: string): string => (text.endsWith("\n") ? text.slice(0, -1) : text);
+
+function matchesFullBefore(text: string, at: number, prefix: string): boolean {
+  if (prefix.length < contextLength) return text.slice(0, at) === prefix;
+  return at >= prefix.length && text.slice(at - prefix.length, at) === prefix;
+}
+
+function matchesFullAfter(text: string, end: number, suffix: string): boolean {
+  if (suffix.length < contextLength) {
+    const rest = text.slice(end);
+    return rest === suffix || (!suffix.endsWith("\n") && stripTrailingEmptyLine(rest) === suffix);
+  }
+  return text.slice(end, end + suffix.length) === suffix;
+}
+
+function matchesBeforeBlockNeighbor(text: string, at: number, prefix: string): boolean {
+  const nl = prefix.lastIndexOf("\n");
+  const blockStart = text.lastIndexOf("\n", at - 1) + 1;
+  if (nl < 0) return prefix.length < contextLength ? blockStart === 0 : true;
+  const prevBlocks = prefix.slice(0, nl + 1);
+  return prefix.length < contextLength
+    ? text.slice(0, blockStart) === prevBlocks
+    : blockStart >= prevBlocks.length && text.slice(blockStart - prevBlocks.length, blockStart) === prevBlocks;
+}
+
+function matchesAfterBlockNeighbor(text: string, end: number, suffix: string): boolean {
+  const nl = suffix.indexOf("\n");
+  const nextNl = text.indexOf("\n", end);
+  const blockEnd = nextNl < 0 ? text.length : nextNl;
+  if (nl < 0) {
+    if (suffix.length < contextLength) {
+      const afterBlock = text.slice(blockEnd);
+      return afterBlock === "" || afterBlock === "\n";
+    }
+    return true;
+  }
+  const nextBlocks = suffix.slice(nl);
+  const afterBlock = text.slice(blockEnd);
+  if (suffix.length < contextLength) {
+    return afterBlock === nextBlocks || stripTrailingEmptyLine(afterBlock) === nextBlocks;
+  }
+  return afterBlock.startsWith(nextBlocks);
+}
+
+function matchesSameLineBefore(text: string, at: number, prefix: string): boolean {
+  const blockStart = text.lastIndexOf("\n", at - 1) + 1;
+  const beforeOnLine = text.slice(blockStart, at);
+  const expected = lineBefore(prefix);
+  const hasPrevBlock = blockStart > 0;
+  return beforeOnLine === expected && (!prefix.includes("\n") || hasPrevBlock);
+}
+
+function matchesSameLineAfter(text: string, end: number, suffix: string): boolean {
+  const nextNl = text.indexOf("\n", end);
+  const blockEnd = nextNl < 0 ? text.length : nextNl;
+  const afterOnLine = text.slice(end, blockEnd);
+  const expected = lineAfter(suffix);
+  const hasNextBlock = nextNl >= 0 && text.slice(nextNl + 1) !== "";
+  return afterOnLine === expected && (!suffix.includes("\n") || hasNextBlock);
+}
+
+// When a block's Yjs node was replaced (such as turning a paragraph into a heading) rather than erased, its cross-block
+// position and surrounding text stay intact: pass 1 matches quote + full context, pass 2 allows one edited side or
+// neighboring block, and pass 3 follows an edited quote bracketed by exact before and after context.
 function strictQuotedSpan(body: BodyText, { prefix, quote, suffix }: CommentAnchor): Span | undefined {
   if (quote.trim() === "") return undefined;
-  const linePrefix = prefix.slice(prefix.lastIndexOf("\n") + 1);
-  const suffixBreak = suffix.indexOf("\n");
-  const lineSuffix = suffixBreak < 0 ? suffix : suffix.slice(0, suffixBreak);
-  const sameBlock = linePrefix !== "" || lineSuffix !== "";
-  const needBefore = (sameBlock ? linePrefix : prefix).slice(-strictContextLength);
-  const needAfter = (sameBlock ? lineSuffix : suffix).slice(0, strictContextLength);
+  const uniqueQuote = (accept: (at: number, end: number) => boolean): Span | undefined => {
+    let match: Span | undefined;
+    for (let at = body.text.indexOf(quote); at >= 0; at = body.text.indexOf(quote, at + 1)) {
+      const end = at + quote.length;
+      if (!accept(at, end)) continue;
+      const span = spanOf(body, at, end);
+      if (span === undefined) continue;
+      if (match !== undefined) return undefined;
+      match = span;
+    }
+    return match;
+  };
+
+  const exact = uniqueQuote(
+    (at, end) => matchesFullBefore(body.text, at, prefix) && matchesFullAfter(body.text, end, suffix),
+  );
+  if (exact !== undefined) return exact;
+
+  const oneSideEdited = uniqueQuote(
+    (at, end) =>
+      (matchesFullBefore(body.text, at, prefix) &&
+        (matchesAfterBlockNeighbor(body.text, end, suffix) || matchesSameLineAfter(body.text, end, suffix))) ||
+      (matchesFullAfter(body.text, end, suffix) &&
+        (matchesBeforeBlockNeighbor(body.text, at, prefix) || matchesSameLineBefore(body.text, at, prefix))),
+  );
+  if (oneSideEdited !== undefined) return oneSideEdited;
+
+  return bracketedByContext(body, prefix, suffix);
+}
+
+function bracketedByContext(body: BodyText, prefix: string, suffix: string): Span | undefined {
+  if (prefix === "" && suffix === "") return undefined;
+  const starts: number[] = [];
+  if (prefix.length < contextLength) {
+    if (body.text.startsWith(prefix)) starts.push(prefix.length);
+  } else {
+    for (let at = body.text.indexOf(prefix); at >= 0; at = body.text.indexOf(prefix, at + 1)) {
+      starts.push(at + prefix.length);
+    }
+  }
   let match: Span | undefined;
-  for (let at = body.text.indexOf(quote); at >= 0; at = body.text.indexOf(quote, at + 1)) {
-    const end = at + quote.length;
-    if (needBefore !== "" && body.text.slice(Math.max(0, at - needBefore.length), at) !== needBefore) continue;
-    if (needAfter !== "" && body.text.slice(end, end + needAfter.length) !== needAfter) continue;
-    const span = spanOf(body, at, end);
-    if (span === undefined) continue;
-    if (match !== undefined) return undefined;
-    match = span;
+  for (const start of starts) {
+    const nextNl = body.text.indexOf("\n", start);
+    const lineEnd = nextNl < 0 ? body.text.length : nextNl;
+    for (let end = start + 1; end <= lineEnd; end++) {
+      if (!matchesFullAfter(body.text, end, suffix)) continue;
+      if (body.text.slice(start, end).trim() === "") continue;
+      const span = spanOf(body, start, end);
+      if (span === undefined) continue;
+      if (match !== undefined) return undefined;
+      match = span;
+    }
   }
   return match;
 }
@@ -306,10 +599,10 @@ function follow(transaction: Transaction, anchoring: Anchoring, state: EditorSta
   });
 }
 
-// Matches `positionAt`: words typed before `from` stay outside, while edits at or inside the span stay with it.
+// Matches `positionAt`: words typed before `from` or after `to` stay outside, while edits inside stay with the span.
 const mapped = (transaction: Transaction, { from, to }: Span): Span => ({
   from: transaction.mapping.map(from, 1),
-  to: transaction.mapping.map(to, 1),
+  to: transaction.mapping.map(to, -1),
 });
 
 function sameResolved(a: ReadonlyMap<string, ResolvedSpan>, b: ReadonlyMap<string, ResolvedSpan>): boolean {
@@ -377,7 +670,7 @@ export const CommentAnchors = Extension.create<{ onopen: (threadId: string) => v
             ) {
               return false;
             }
-            const threadId = commentThreadAt(view.state, pos);
+            const threadId = commentThreadAt(view.state, pos, hitThreadsAt(event.target, view.dom));
             if (threadId === undefined) return false;
             options.onopen(threadId);
             return false;
@@ -403,14 +696,33 @@ export function commentDraftIn(state: EditorState): Span | undefined {
   return key.getState(state)?.draftRange;
 }
 
-/** The thread a click at `pos` means: the narrowest visible span holding it, open threads before a resolved one. */
-export function commentThreadAt(state: EditorState, pos: number): string | undefined {
+function hitThreadsAt(target: Element, root: Element): ReadonlySet<string> {
+  const hits = new Set<string>();
+  for (let node: Element | null = target; node !== null && node !== root; node = node.parentElement) {
+    const id = node.getAttribute("data-comment-thread");
+    if (id !== null) hits.add(id);
+  }
+  return hits;
+}
+
+/**
+ * The thread a click at `pos` means: the narrowest visible span holding it, open threads before a resolved one, and a
+ * span starting at or containing `pos` (`from <= pos < to`) before an adjacent span ending there (`to === pos`). When
+ * `only` is given from the clicked DOM elements, spans outside that set are ignored.
+ */
+export function commentThreadAt(state: EditorState, pos: number, only?: ReadonlySet<string>): string | undefined {
   const anchoring = key.getState(state);
   if (anchoring === undefined) return undefined;
   const visible = [...anchoring.resolved.values()].filter(
     (span) =>
-      span.from <= pos && pos <= span.to && (span.status === "open" || span.threadId === anchoring.activeThreadId),
+      span.from <= pos &&
+      pos <= span.to &&
+      (only === undefined || only.has(span.threadId)) &&
+      (span.status === "open" || span.threadId === anchoring.activeThreadId),
   );
   const rank = (span: ResolvedSpan) => (span.status === "open" ? 0 : 1);
-  return visible.toSorted((a, b) => rank(a) - rank(b) || a.to - a.from - (b.to - b.from))[0]?.threadId;
+  const boundary = (span: ResolvedSpan) => (span.from <= pos && pos < span.to ? 0 : 1);
+  return visible.toSorted(
+    (a, b) => rank(a) - rank(b) || boundary(a) - boundary(b) || a.to - a.from - (b.to - b.from),
+  )[0]?.threadId;
 }

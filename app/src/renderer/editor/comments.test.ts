@@ -170,19 +170,96 @@ describe("a comment anchor", () => {
     expect(span?.from).toBe(after(mine, "sat. the cat") - "the cat".length);
   });
 
-  it("stays anchored when its paragraph turns into a heading, without jumping to duplicates", async () => {
-    const { mine, theirs } = sharedNoteEditors([line("say hello now"), line("other hello later")]);
+  it("stays anchored across heading conversion (including only block), later edits, and duplicates", async () => {
+    // Only paragraph (where LastLine appends a trailing empty paragraph that Yjs reuses).
+    const only = sharedNoteEditors([line("say hello now")]);
+    const onlyAnchor = anchorOn(only.mine, "hello");
+    show(only.mine, [thread("only", onlyAnchor)]);
+    only.mine.chain().setTextSelection(after(only.mine, "hello")).setHeading({ level: 2 }).run();
+    await Promise.resolve();
+    expect(spanText(only.mine, onlyAnchor)).toBe("hello");
+    expect(spanText(only.theirs, onlyAnchor)).toBe("hello");
+
+    // Multi-paragraph: heading conversion survives replacing the commented word, editing a neighbor, or duplicating.
+    const { mine, theirs } = sharedNoteEditors([line("say hello now"), line("keep this paragraph")]);
     const anchor = anchorOn(mine, "hello");
     show(mine, [thread("a", anchor)]);
-    mine.chain().setTextSelection(after(mine, "hello")).setHeading({ level: 2 }).run();
+    const to = after(mine, "hello");
+    mine.chain().setTextSelection(to).setHeading({ level: 2 }).run();
     await Promise.resolve();
     expect(resolveCommentAnchor(mine.state, anchor)?.via).toBe("quote");
     expect(spanText(mine, anchor)).toBe("hello");
     expect(spanText(theirs, anchor)).toBe("hello");
     expect(highlights(mine)[0]?.text).toBe("hello");
+
+    // Making another paragraph identical keeps the highlight on the original heading.
+    const secondTo = after(theirs, "keep this paragraph");
+    theirs.view.dispatch(
+      theirs.state.tr.insertText("say hello now", secondTo - "keep this paragraph".length, secondTo),
+    );
+    await Promise.resolve();
+    expect(spanText(mine, anchor)).toBe("hello");
+    expect(spanText(theirs, anchor)).toBe("hello");
+
+    // Restore distinct second line, then edit an adjacent word and replace the commented word.
+    const dupTo = after(theirs, "say hello now") + 2;
+    const dupEnd = theirs.state.doc.content.size - 1;
+    theirs.view.dispatch(theirs.state.tr.insertText("keep this paragraph", dupTo, dupEnd));
+    theirs.view.dispatch(theirs.state.tr.insertText("soon", after(theirs, "now") - 3, after(theirs, "now")));
+    await Promise.resolve();
+    expect(spanText(mine, anchor)).toBe("hello");
+    expect(spanText(theirs, anchor)).toBe("hello");
+
+    theirs.view.dispatch(theirs.state.tr.insertText("now", after(theirs, "soon") - 4, after(theirs, "soon")));
+    theirs.view.dispatch(theirs.state.tr.insertText("goodbye", to - 5, to));
+    await Promise.resolve();
+    expect(spanText(mine, anchor)).toBe("goodbye");
+    expect(spanText(theirs, anchor)).toBe("goodbye");
   });
 
-  it("stays detached when erased, even if the same words appear elsewhere on the Page", async () => {
+  it("stays linked across Enter before or inside the highlight, and never swallows text typed after it", async () => {
+    // Enter before commented words keeps the thread on the moved words.
+    const beforeSplit = sharedNoteEditors([line("one two three four")]);
+    const beforeAnchor = anchorOn(beforeSplit.mine, "three");
+    beforeSplit.mine.chain().setTextSelection(after(beforeSplit.mine, "one")).splitBlock().run();
+    expect(spanText(beforeSplit.mine, beforeAnchor)).toBe("three");
+    expect(spanText(beforeSplit.theirs, beforeAnchor)).toBe("three");
+
+    // Enter inside commented words keeps both halves linked across the split.
+    const insideSplit = sharedNoteEditors([line("say hello world now")]);
+    const insideAnchor = anchorOn(insideSplit.mine, "hello world");
+    insideSplit.mine.chain().setTextSelection(after(insideSplit.mine, "hello ")).splitBlock().run();
+    expect(spanText(insideSplit.mine, insideAnchor)).toBe("hello \nworld");
+    expect(spanText(insideSplit.theirs, insideAnchor)).toBe("hello \nworld");
+
+    // Typing after a commented span at end-of-paragraph or punctuation mid-paragraph stays outside the span.
+    const endOfLine = sharedNoteEditors([line("hello world")]);
+    const endAnchor = anchorOn(endOfLine.mine, "world");
+    endOfLine.mine.commands.insertContentAt(after(endOfLine.mine, "world"), " and more sentences.");
+    expect(spanText(endOfLine.mine, endAnchor)).toBe("world");
+    expect(spanText(endOfLine.theirs, endAnchor)).toBe("world");
+
+    const midLine = sharedNoteEditors([line("hello world here")]);
+    const midAnchor = anchorOn(midLine.mine, "world");
+    midLine.mine.commands.insertContentAt(after(midLine.mine, "world"), ", everyone");
+    expect(spanText(midLine.mine, midAnchor)).toBe("world");
+    expect(spanText(midLine.theirs, midAnchor)).toBe("world");
+  });
+
+  it("re-links consistently across Devices after undoing a deletion", () => {
+    const { mine, theirs } = sharedNoteEditors([line("keep these words hereafter")]);
+    const anchor = anchorOn(mine, "these words");
+    const to = after(mine, "these words");
+    mine.view.dispatch(mine.state.tr.delete(to - "these words".length, to));
+    expect(spanText(mine, anchor)).toBeNull();
+    expect(spanText(theirs, anchor)).toBeNull();
+    // Simulate a synced Undo re-insertion (fresh Yjs items, no local redone pointer on `theirs`).
+    mine.view.dispatch(mine.state.tr.insertText("these words", to - "these words".length));
+    expect(spanText(mine, anchor)).toBe("these words");
+    expect(spanText(theirs, anchor)).toBe("these words");
+  });
+
+  it("stays detached when erased, even if identical or shared-context blocks exist elsewhere", async () => {
     const { mine, theirs } = sharedNoteEditors([line("first plan here"), line("second plan there")]);
     const to = after(mine, "second plan");
     const from = to - "plan".length;
@@ -198,15 +275,31 @@ describe("a comment anchor", () => {
     expect(highlights(mine)).toEqual([]);
     expect(resolvedCommentsIn(mine.state).has("a")).toBe(false);
 
-    // Erasing an entire paragraph also never jumps to a different paragraph holding the same word.
-    const first = anchorOn(mine, "plan");
-    show(mine, [thread("b", first)]);
-    theirs.commands.insertContentAt(after(theirs, "there"), "\nthird plan somewhere");
-    mine.view.dispatch(mine.state.tr.delete(0, after(mine, "here") + 1));
-    await Promise.resolve();
-    expect(spanText(mine, first)).toBeNull();
-    expect(spanText(theirs, first)).toBeNull();
-    expect(highlights(mine)).toEqual([]);
+    // Deleting a block with an identical copy elsewhere stays detached.
+    const identical = sharedNoteEditors([
+      line("say hello now"),
+      line("Unrelated intervening text"),
+      line("say hello now"),
+    ]);
+    const identicalAnchor = anchorOn(identical.mine, "hello");
+    identical.mine.view.dispatch(identical.mine.state.tr.delete(0, identical.mine.state.doc.child(0).nodeSize));
+    expect(spanText(identical.mine, identicalAnchor)).toBeNull();
+    expect(spanText(identical.theirs, identicalAnchor)).toBeNull();
+
+    // Deleting a block sharing only a line prefix or suffix with another block stays detached.
+    const sharedPrefix = sharedNoteEditors([line("foo bar"), line("foo bar baz")]);
+    const prefixAnchor = anchorOn(sharedPrefix.mine, "bar");
+    sharedPrefix.mine.view.dispatch(
+      sharedPrefix.mine.state.tr.delete(0, sharedPrefix.mine.state.doc.child(0).nodeSize),
+    );
+    expect(spanText(sharedPrefix.mine, prefixAnchor)).toBeNull();
+
+    const sharedSuffix = sharedNoteEditors([line("bar baz"), line("foo bar baz")]);
+    const suffixAnchor = anchorOn(sharedSuffix.mine, "bar");
+    sharedSuffix.mine.view.dispatch(
+      sharedSuffix.mine.state.tr.delete(0, sharedSuffix.mine.state.doc.child(0).nodeSize),
+    );
+    expect(spanText(sharedSuffix.mine, suffixAnchor)).toBeNull();
   });
 
   it("points nowhere, rather than throwing, when its positions are not Yjs positions", () => {
@@ -251,7 +344,7 @@ describe("drawn comment spans", () => {
     expect(highlights(mine)[0]?.text).toBe("back now");
   });
 
-  it("draws overlapping spans, and a click picks the narrowest open one", () => {
+  it("draws overlapping spans, prefers the span starting at an adjacent boundary, and picks narrowest open", () => {
     const { mine } = sharedNoteEditors([line("a long sentence with a key phrase inside")]);
     const sentence = anchorOn(mine, "long sentence with a key phrase");
     const phrase = anchorOn(mine, "key phrase");
@@ -262,6 +355,14 @@ describe("drawn comment spans", () => {
     expect(commentThreadAt(mine.state, after(mine, "inside"))).toBeUndefined();
     const marked = mine.view.dom.querySelectorAll("[data-comment-thread='narrow']");
     expect([...marked].map((element) => element.textContent).join("")).toBe("key phrase");
+
+    // Adjacent spans sharing a boundary position pick the span starting at that position (or the clicked DOM hit).
+    const adjacent = sharedNoteEditors([line("abcdeFGHIJ")]).mine;
+    show(adjacent, [thread("left", anchorOn(adjacent, "e")), thread("right", anchorOn(adjacent, "FGHIJ"))]);
+    const boundary = after(adjacent, "abcde");
+    expect(commentThreadAt(adjacent.state, boundary)).toBe("right");
+    expect(commentThreadAt(adjacent.state, boundary, new Set(["left"]))).toBe("left");
+    expect(commentThreadAt(adjacent.state, boundary, new Set(["right"]))).toBe("right");
   });
 
   it("marks the span a new comment is being written on, following edits made meanwhile", () => {

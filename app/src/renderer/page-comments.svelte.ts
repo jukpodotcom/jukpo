@@ -36,6 +36,9 @@ export type PageComments = {
   create(body: string): Promise<boolean>;
   /** False, with `actionError` set, when the reply failed. */
   reply(threadId: string, body: string): Promise<boolean>;
+  /** The unsent reply text kept for `threadId` across layout switches (drawer <-> margin). */
+  draftOf(threadId: string): string;
+  setDraft(threadId: string, body: string): void;
   setStatus(threadId: string, status: CommentStatus): Promise<void>;
 };
 
@@ -53,6 +56,7 @@ export function createPageComments(
   let tab: CommentsTab = "open";
   let canComment = options.canComment;
   let actionError: string | undefined;
+  const drafts: Record<string, string> = {};
   let loads = 0;
   let notify: (() => void) | undefined;
   const subscribe = createSubscriber((update) => {
@@ -74,7 +78,14 @@ export function createPageComments(
 
   function setThreads(next: readonly CommentThreadSummary[]): void {
     threads = next;
-    if (focus.kind === "thread" && !hasThread(focus.threadId)) focus = idle;
+    for (const threadId of Object.keys(drafts)) {
+      if (!hasThread(threadId)) delete drafts[threadId];
+    }
+    if (focus.kind === "thread") {
+      const { threadId } = focus;
+      const current = threads.find((each) => each.id === threadId);
+      if (current === undefined || (panelOpen && current.status !== tab)) focus = idle;
+    }
     changed();
   }
 
@@ -153,10 +164,22 @@ export function createPageComments(
     },
     togglePanel() {
       panelOpen = !panelOpen;
+      if (!panelOpen && focus.kind === "thread") {
+        focus = idle;
+        actionError = undefined;
+      }
       changed();
     },
     setTab(next) {
       tab = next;
+      if (focus.kind === "thread") {
+        const { threadId } = focus;
+        const current = threads.find((each) => each.id === threadId);
+        if (current === undefined || current.status !== next) {
+          focus = idle;
+          actionError = undefined;
+        }
+      }
       changed();
     },
     async create(body) {
@@ -171,9 +194,18 @@ export function createPageComments(
         }
       });
     },
-    reply(threadId, body) {
-      if (!canComment) return Promise.resolve(false);
-      return attempt(() => comments.reply(accountId, spaceId, noteId, threadId, body));
+    async reply(threadId, body) {
+      if (!canComment) return false;
+      const sent = await attempt(() => comments.reply(accountId, spaceId, noteId, threadId, body));
+      if (sent) delete drafts[threadId];
+      return sent;
+    },
+    draftOf(threadId) {
+      return Object.hasOwn(drafts, threadId) ? (drafts[threadId] ?? "") : "";
+    },
+    setDraft(threadId, body) {
+      if (body === "") delete drafts[threadId];
+      else drafts[threadId] = body;
     },
     async setStatus(threadId, status) {
       await attempt(() => comments.setStatus(accountId, spaceId, noteId, threadId, status));

@@ -225,6 +225,8 @@
             detached={gone}
             canComment={comments.canComment}
             error={comments.actionError}
+            draft={comments.draftOf(thread.id)}
+            ondraft={(body) => comments.setDraft(thread.id, body)}
             onreply={(body) => comments.reply(thread.id, body)}
             onstatus={(status) => void comments.setStatus(thread.id, status)}
             onclose={() => comments.closeFocus()}

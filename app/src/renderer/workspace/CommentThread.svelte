@@ -13,7 +13,9 @@
     detached,
     canComment,
     error,
+    draft = "",
     autofocus = false,
+    ondraft,
     onreply,
     onstatus,
     onclose,
@@ -24,7 +26,10 @@
     canComment: boolean;
     /** Why the last action on the thread failed. */
     error: string | undefined;
+    /** Unsent reply text restored when the thread remounts. */
+    draft?: string;
     autofocus?: boolean;
+    ondraft?: (body: string) => void;
     onreply: (body: string) => Promise<boolean>;
     onstatus: (status: CommentStatus) => void;
     /** Shows a close button. */
@@ -76,7 +81,17 @@
   {#if error !== undefined}<p class="problem" role="alert">{error}</p>{/if}
 
   {#if canComment}
-    <CommentComposer label="Reply" action="Reply" placeholder="Reply…" {autofocus} onsend={onreply} />
+    {#key thread.id}
+      <CommentComposer
+        label="Reply"
+        action="Reply"
+        placeholder="Reply…"
+        initialValue={draft}
+        {autofocus}
+        onchange={ondraft}
+        onsend={onreply}
+      />
+    {/key}
   {/if}
 </div>
 

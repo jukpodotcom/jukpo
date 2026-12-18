@@ -165,12 +165,20 @@ test.describe("Desktop inline Page comments", () => {
       await expect(thread(editor)).toBeHidden();
       await card(editor, "the design").getByRole("button", { name: "Resolve" }).click();
       await expect(panel(editor).getByRole("tab", { name: "Open (1)" })).toBeVisible();
+      await expect(editor.getByLabel("Page body").locator(".comment-highlight.resolved")).toHaveCount(0);
       await expect(owner.getByRole("button", { name: "Comments (1 open)" })).toBeVisible();
       await expect.poll(() => drawnOn(owner, "the design")).toBeUndefined();
       await panel(editor).getByRole("tab", { name: "Resolved (2)" }).click();
+      await card(editor, "the design").getByRole("button").click();
       await card(editor, "the design").getByRole("button", { name: "Reopen" }).click();
       await expect(panel(editor).getByRole("tab", { name: "Open (2)" })).toBeVisible();
       await expect.poll(() => drawnOn(owner, "the design")).toEqual(plain);
+      // Closing the panel with an expanded thread dismisses comments without popping open a popover.
+      await panel(editor).getByRole("tab", { name: "Open (2)" }).click();
+      await card(editor, "the design").getByRole("button").click();
+      await editor.getByRole("button", { name: "Close comments" }).click();
+      await expect(panel(editor)).toBeHidden();
+      await expect(thread(editor)).toBeHidden();
 
       // Nobody's comments changed the Page.
       expect(await owner.getByLabel("Page body").innerText()).toBe(bodyBefore);
@@ -265,6 +273,21 @@ test.describe("Desktop inline Page comments", () => {
       await expect
         .poll(() => owner.locator(".note-surface").evaluate((el) => el.scrollTop))
         .toBeGreaterThanOrEqual(scrollBefore);
+      await card(owner, "Keep this visible.").getByRole("textbox", { name: "Reply" }).fill("Keep across resize");
+      await ownerApp.electron.evaluate(({ BrowserWindow }) => {
+        for (const window of BrowserWindow.getAllWindows()) window.setSize(980, 760);
+      });
+      await expect(panel(owner)).toHaveClass(/drawer/);
+      await expect(card(owner, "Keep this visible.").getByRole("textbox", { name: "Reply" })).toHaveValue(
+        "Keep across resize",
+      );
+      await ownerApp.electron.evaluate(({ BrowserWindow }) => {
+        for (const window of BrowserWindow.getAllWindows()) window.setSize(1240, 760);
+      });
+      await expect(panel(owner)).toHaveClass(/margin/);
+      await expect(card(owner, "Keep this visible.").getByRole("textbox", { name: "Reply" })).toHaveValue(
+        "Keep across resize",
+      );
       await card(owner, "Keep this visible.").getByRole("button", { name: "Resolve" }).click();
       await expect(panel(owner).getByRole("tab", { name: "Open (2)" })).toBeVisible();
       await owner.getByRole("button", { name: "Close comments" }).click();
