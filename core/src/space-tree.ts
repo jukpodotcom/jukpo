@@ -4,14 +4,30 @@ import * as Y from "yjs";
 /** Encoded state of an empty Space with no Notes or Folders. */
 export const emptyTreeState: Uint8Array = Y.encodeStateAsUpdate(new Y.Doc());
 
-/** Note IDs whose creation is carried in `update` itself (not pre-existing local notes merged beside it). */
+/** Note IDs whose creation is carried in `update` itself (works on incremental deltas at any clock and checkpoints). */
 export function noteIdsInTreeUpdate(update: Uint8Array): Set<string> {
-  const deltaTree = new SpaceTree(update);
-  try {
-    return new Set(deltaTree.view(() => undefined).notes.map((note) => note.id));
-  } finally {
-    deltaTree.destroy();
+  const { structs } = Y.decodeUpdate(update);
+  const addedEntries = new Map<string, string>();
+  for (const struct of structs) {
+    if (struct instanceof Y.Item && Object.is(struct.parent, itemsKey) && typeof struct.parentSub === "string") {
+      addedEntries.set(`${struct.id.client}:${struct.id.clock}`, struct.parentSub);
+    }
   }
+  const notes = new Set<string>();
+  if (addedEntries.size === 0) return notes;
+  for (const struct of structs) {
+    if (
+      struct instanceof Y.Item &&
+      struct.parent instanceof Y.ID &&
+      struct.parentSub === "kind" &&
+      struct.content instanceof Y.ContentAny &&
+      struct.content.arr[0] === "note"
+    ) {
+      const noteId = addedEntries.get(`${struct.parent.client}:${struct.parent.clock}`);
+      if (noteId !== undefined) notes.add(noteId);
+    }
+  }
+  return notes;
 }
 
 /** A Note or Folder in the tree, identified by its kind and ID. */

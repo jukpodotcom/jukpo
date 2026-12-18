@@ -92,6 +92,20 @@ export async function dropAccountCommentsTx(tx: SqlConnection, spaceId: string, 
   await tx.execute(`delete from comment_events where account_id = ? and space_id = ?`, [accountId, spaceId]);
 }
 
+/** Whether any local Account other than `excludeAccountId` holds a pending comment in `spaceId`. */
+export async function hasOtherPendingCommentsTx(
+  tx: SqlConnection,
+  spaceId: string,
+  excludeAccountId: string,
+): Promise<boolean> {
+  const rows = await tx.query(
+    `select 1 as found from comment_events
+     where space_id = ? and record_number is null and account_id != ? limit 1`,
+    [spaceId, excludeAccountId],
+  );
+  return rows.length > 0;
+}
+
 /**
  * Drops pending comment events whose Page no longer exists in `notes`, or whose unfiled creator no longer has a
  * pending `tree` creation in `outbox` (for example after a shared-Device revert drops a dependent tree delta).
@@ -196,6 +210,7 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
     async nextSendable(accountId, spaceId) {
       const rows = await driver.query(
         `select e.id, e.note_id, e.read_to, e.payload,
+                n.id is not null as note_present,
                 n.unfiled_by,
                 exists (select 1 from pending_reverts pr where pr.space_id = e.space_id) as pending_revert,
                 (
@@ -217,8 +232,8 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
                     and asp.access = 'live'
                 ) as behind_live_other
          from comment_events e
-         join notes n on n.space_id = e.space_id and n.id = e.note_id
-         where e.account_id = ? and e.space_id = ? and e.record_number is null and n.erased = 0
+         left join notes n on n.space_id = e.space_id and n.id = e.note_id
+         where e.account_id = ? and e.space_id = ? and e.record_number is null and coalesce(n.erased, 0) = 0
          order by e.local_seq asc`,
         [accountId, spaceId],
       );
@@ -232,7 +247,7 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
           waitingOnOther = true;
           continue;
         }
-        if (nullableStringCol(row, "unfiled_by") === null) {
+        if (boolCol(row, "note_present") && nullableStringCol(row, "unfiled_by") === null) {
           sendable.push(toPendingComment(row));
         }
       }

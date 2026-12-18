@@ -6,7 +6,12 @@ import { emptyTreeState } from "@jukpo/core/space-tree";
 import type { RefusedEdits, RefusedNoteEdit } from "../../bridge";
 import type { SqlConnection, SqlDriver } from "../ports";
 import { toAttachmentFile, type DroppedFiles } from "./attachments";
-import { dropFiledCommentsTx, dropOrphanedPendingCommentsTx, dropPendingCommentsForUnfiledNotesTx } from "./comments";
+import {
+  dropFiledCommentsTx,
+  dropOrphanedPendingCommentsTx,
+  dropPendingCommentsForUnfiledNotesTx,
+  hasOtherPendingCommentsTx,
+} from "./comments";
 import { bytesCol, keptRefusalCol, nullableBytesCol, refusalCol, stringCol } from "./schema";
 import { detachAccountTx } from "./spaces";
 
@@ -259,7 +264,7 @@ export function createRefusedEditsStore(driver: SqlDriver): RefusedEditsStore {
     async detachAndResetIfShared(accountId, spaceId) {
       return driver.transaction(async (tx) => {
         await snapshotPendingNotesTx(tx, spaceId, accountId);
-        await markPendingRevertIfOtherOutboxTx(tx, spaceId, accountId);
+        await markPendingRevertIfOtherPendingTx(tx, spaceId, accountId);
         const dropped = await detachAccountTx(tx, accountId, spaceId);
         const sharedRemaining = dropped.spaceIds.length === 0;
         if (sharedRemaining) await resetSpaceCopyTx(tx, spaceId);
@@ -270,7 +275,7 @@ export function createRefusedEditsStore(driver: SqlDriver): RefusedEditsStore {
     async revert(accountId, spaceId) {
       return driver.transaction(async (tx): Promise<DroppedFiles> => {
         await snapshotPendingNotesTx(tx, spaceId, accountId);
-        await markPendingRevertIfOtherOutboxTx(tx, spaceId, accountId);
+        await markPendingRevertIfOtherPendingTx(tx, spaceId, accountId);
         await tx.execute(`delete from outbox where account_id = ? and space_id = ?`, [accountId, spaceId]);
         const pending = await tx.query(
           `select space_id, id from attachments where account_id = ? and space_id = ? and state = 'pending-upload'`,
@@ -303,7 +308,7 @@ export function createRefusedEditsStore(driver: SqlDriver): RefusedEditsStore {
  */
 export async function prepareSharedRevertTx(tx: SqlConnection, accountId: string, spaceId: string): Promise<void> {
   await snapshotPendingNotesTx(tx, spaceId, accountId);
-  await markPendingRevertIfOtherOutboxTx(tx, spaceId, accountId);
+  await markPendingRevertIfOtherPendingTx(tx, spaceId, accountId);
   await dropPendingCommentsForUnfiledNotesTx(tx, spaceId, accountId);
   await resetSpaceCopyTx(tx, spaceId);
 }
@@ -320,16 +325,18 @@ async function snapshotPendingNotesTx(tx: SqlConnection, spaceId: string, exclud
   );
 }
 
-async function markPendingRevertIfOtherOutboxTx(
+async function markPendingRevertIfOtherPendingTx(
   tx: SqlConnection,
   spaceId: string,
   excludeAccountId: string,
 ): Promise<void> {
-  await tx.execute(
-    `insert or ignore into pending_reverts (space_id)
-     select ? where exists (select 1 from outbox where space_id = ? and account_id != ?)`,
-    [spaceId, spaceId, excludeAccountId],
-  );
+  const otherOutbox = await tx.query(`select 1 as found from outbox where space_id = ? and account_id != ? limit 1`, [
+    spaceId,
+    excludeAccountId,
+  ]);
+  if (otherOutbox.length > 0 || (await hasOtherPendingCommentsTx(tx, spaceId, excludeAccountId))) {
+    await tx.execute(`insert or ignore into pending_reverts (space_id) values (?)`, [spaceId]);
+  }
 }
 
 async function resetSpaceCopyTx(tx: SqlConnection, spaceId: string): Promise<void> {

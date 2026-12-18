@@ -186,7 +186,11 @@ async function drainSpace(
       : { ok: true as const, pushed: 0, checkpointsSent: 0 };
   if (!edits.ok && edits.refusal !== "read-only" && edits.waiting === undefined) return edits;
   const comments = await drainComments(store, http, account, spaceId, callbacks, pullOptions);
-  if (!comments.ok) return comments;
+  if (!comments.ok && comments.waiting === undefined) return comments;
+  if (!edits.ok && edits.waiting === "edits") return edits;
+  if (!comments.ok) {
+    return !edits.ok && edits.refusal !== undefined ? { ...comments, refusal: edits.refusal } : comments;
+  }
   if (!edits.ok) return edits;
   return { ok: true, pushed: edits.pushed + comments.pushed, checkpointsSent: edits.checkpointsSent };
 }
@@ -354,6 +358,7 @@ async function drainComments(
 
     keyRetries = 0;
     retriedErased = false;
+    if (res.data.numbers.length !== batch.length) return { ok: false, status: 502 };
     const filed = batch.flatMap((item, index) => {
       const recordNumber = res.data.numbers[index];
       return recordNumber === undefined ? [] : [{ id: item.id, recordNumber }];

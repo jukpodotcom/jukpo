@@ -433,7 +433,10 @@ export function createSyncEngine({
   /** Sends pending edits and uploads before the Account gives up its seat, failing unless already refused. */
   async function flushBeforeLeaving(account: SyncAccountContext, spaceId: string): Promise<void> {
     const pushed = await pusher.flush(account, spaceId);
-    if (!pushed.ok && pushed.refusal !== "read-only" && pushed.refusal !== "not-a-member") {
+    if (
+      !pushed.ok &&
+      (pushed.waiting !== undefined || (pushed.refusal !== "read-only" && pushed.refusal !== "not-a-member"))
+    ) {
       const waitingMessage =
         pushed.waiting === "comments" ? waitingOtherAccountCommentsMessage : waitingOtherAccountMessage;
       throw new Error(pushed.waiting ? waitingMessage : refusalMessage(pushed));
@@ -681,15 +684,16 @@ export function createSyncEngine({
       try {
         const flushed = await pusher.flush(account, spaceId);
         // Permanent erasure only depends on edits being flushed; a comment waiting on another Account is independent.
-        if (!flushed.ok && flushed.waiting !== "comments") {
+        if (!flushed.ok && (flushed.waiting !== "comments" || flushed.refusal !== undefined)) {
           return {
             ok: false,
-            reason: flushed.waiting ? "refused" : flushed.status === 0 ? "offline" : "refused",
-            message: flushed.waiting
-              ? waitingOtherAccountMessage
-              : flushed.refusal === "read-only"
-                ? "You don't have permission to erase in this space."
-                : "Connect to the server to erase permanently.",
+            reason: flushed.waiting === "edits" ? "refused" : flushed.status === 0 ? "offline" : "refused",
+            message:
+              flushed.waiting === "edits"
+                ? waitingOtherAccountMessage
+                : flushed.refusal === "read-only"
+                  ? "You don't have permission to erase in this space."
+                  : "Connect to the server to erase permanently.",
           };
         }
         const uploaded = await fileLane.flushUploads(account, spaceId);

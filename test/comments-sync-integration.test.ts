@@ -444,11 +444,23 @@ describe("Page comments against a real Server", () => {
       expect(await shared.store.comments.countPending(alexId, spaceId)).toBe(0);
       await waitForThread(observer, "alex", spaceId, pageB.id, thread.id, filedReplies(1));
 
-      // Once Sam comes online, Sam's reply pushes after Alex's create and both comments survive on every Device.
+      // When an Account has BOTH a waiting edit AND a waiting comment, permanent erasure still refuses.
+      await shared.bridge.comments.reply(alexId, spaceId, pageB.id, thread.id, "Alex waits behind Sam");
+      const trashBlocked = await shared.bridge.notes.create(alexId, spaceId, null, "Blocked Trash");
+      await shared.bridge.trash.add(alexId, spaceId, { kind: "note", id: trashBlocked.id });
+      await expect(shared.bridge.trash.erase(alexId, spaceId, { kind: "note", id: trashBlocked.id })).rejects.toThrow(
+        "pending edits",
+      );
+
+      // Once Sam comes online, Sam's reply pushes after Alex's create and every comment survives on every Device.
       shared.setOffline(false);
-      await waitForThread(observer, "alex", spaceId, pageB.id, thread.id, filedReplies(2));
+      await waitForThread(observer, "alex", spaceId, pageB.id, thread.id, filedReplies(3));
       const finalRemote = (await threadsOn(observer, "alex", spaceId, pageB.id)).find((t) => t.id === thread.id);
-      expect(finalRemote?.replies.map((reply) => reply.body)).toEqual(["Alex opens", "Sam replies"]);
+      expect(finalRemote?.replies.map((reply) => reply.body)).toEqual([
+        "Alex opens",
+        "Sam replies",
+        "Alex waits behind Sam",
+      ]);
     } finally {
       await Promise.all([shared.stop(), observer.stop()]);
     }

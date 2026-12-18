@@ -223,6 +223,8 @@ describe("comments store", () => {
       expect(samBefore.waitingOnOther).toBe(true);
 
       await store.refusedEdits.revert(alex.id, spaceId);
+      expect(await store.refusedEdits.hasPendingRevert(spaceId)).toBe(true);
+      expect(await store.comments.nextSendable(sam.id, spaceId)).toEqual({ sendable: [], waitingOnOther: true });
       expect(await store.comments.countPending(alex.id, spaceId)).toBe(0);
       expect(await store.comments.countPending(sam.id, spaceId)).toBe(1);
       const threads = await store.comments.listThreads(spaceId, noteId);
