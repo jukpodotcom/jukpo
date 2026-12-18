@@ -70,7 +70,7 @@
   function handleAccountsChange(next: Account[]): void {
     accountsRequest++;
     accounts = next;
-    screen = next.length > 0 ? { kind: "signed-in" } : { kind: "connect" };
+    if (next.length === 0) screen = { kind: "connect" };
   }
 </script>
 
@@ -79,12 +79,7 @@
     {#if platform === "desktop"}
       <DesktopWorkspace {bridge} onadd={() => (screen = { kind: "connect" })} onaccountschange={handleAccountsChange} />
     {:else}
-      <MobileWorkspace
-        {bridge}
-        {accounts}
-        onadd={() => (screen = { kind: "connect" })}
-        onaccountschange={handleAccountsChange}
-      />
+      <MobileWorkspace {bridge} onadd={() => (screen = { kind: "connect" })} onaccountschange={handleAccountsChange} />
     {/if}
   </div>
 {/if}

@@ -3,6 +3,7 @@ import type { AccountCatalog, ConnectionState, Role, ServerDirectory, ServerUser
 import {
   adminAccountFor,
   countEnabledAdmins,
+  directoryForSibling,
   filterServerUsers,
   formatShortDate,
   groupCatalogByServer,
@@ -83,10 +84,20 @@ describe("adminAccountFor", () => {
     expect(adminAccountFor(groupOf(offline), new Map())).toBe(offline);
   });
 
-  it("leaves out an Account its directory shows deleted or disabled", () => {
+  it("honors a preferred eligible Admin accountId and falls back if it stops managing the Server", () => {
+    const ada = entry("a", home, "ada", "admin");
+    const bea = entry("b", home, "bea", "admin");
+    expect(adminAccountFor(groupOf(ada, bea), new Map(), "b")).toBe(bea);
+    const beaDemoted = new Map([["b", directory([user("ada", "admin"), user("bea")])]]);
+    expect(adminAccountFor(groupOf(ada, bea), beaDemoted, "b")).toBe(ada);
+  });
+
+  it("leaves out an Account its directory shows deleted, disabled, or refused", () => {
     const admin = entry("a", home, "ada", "admin");
     const deleted: ServerDirectory = { kind: "deleted", heldUntil: 1 };
+    const refused: ServerDirectory = { kind: "refused", reason: "disabled" };
     expect(adminAccountFor(groupOf(admin), new Map([["a", deleted]]))).toBeUndefined();
+    expect(adminAccountFor(groupOf(admin), new Map([["a", refused]]))).toBeUndefined();
     const disabled = directory([user("ada", "admin", true)]);
     expect(adminAccountFor(groupOf(admin), new Map([["a", disabled]]))).toBeUndefined();
   });
@@ -161,6 +172,36 @@ describe("userActionsFor", () => {
 
   it("counts only enabled Admins", () => {
     expect(countEnabledAdmins([user("ada", "admin"), user("bo", "admin", true), user("cy")])).toBe(1);
+  });
+});
+
+describe("directoryForSibling", () => {
+  const full: ServerDirectory = {
+    kind: "user",
+    serverName: "Workshop",
+    users: [user("ada", "admin"), user("bea", "admin"), user("cy", "user"), user("dan", "user", true)],
+    deleted: [{ username: "eve", displayName: "Eve", heldUntil: 999 }],
+    invites: [{ token: "tok1", expiresAt: 1000, createdBy: { username: "ada", displayName: "Ada" } }],
+  };
+
+  it("shares the full directory with an enabled Admin sibling", () => {
+    expect(directoryForSibling(full, "bea")).toBe(full);
+  });
+
+  it("strips disabled Users, deleted Users, and open Invites for a non-Admin sibling (A5, A15, I8)", () => {
+    expect(directoryForSibling(full, "cy")).toEqual({
+      kind: "user",
+      serverName: "Workshop",
+      users: [user("ada", "admin"), user("bea", "admin"), user("cy", "user")],
+      deleted: [],
+      invites: [],
+    });
+  });
+
+  it("marks a disabled sibling refused and a deleted sibling deleted", () => {
+    expect(directoryForSibling(full, "dan")).toEqual({ kind: "refused", reason: "disabled" });
+    expect(directoryForSibling(full, "eve")).toEqual({ kind: "deleted", heldUntil: 999 });
+    expect(directoryForSibling(full, "ghost")).toBeUndefined();
   });
 });
 

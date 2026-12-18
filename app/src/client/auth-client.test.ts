@@ -399,9 +399,20 @@ describe("Server admin calls", () => {
     await expect(change("restore")).rejects.toThrow("The 7 days to undo deleting @sam have passed.");
     refusal = "disabled";
     await expect(change("disable")).rejects.toThrow(/disabled this account/);
+    await expect(client.accounts.serverDirectory(origin, "ada")).resolves.toEqual({
+      kind: "refused",
+      reason: "disabled",
+    });
     refusal = "deleted";
-    await expect(client.accounts.serverDirectory(origin, "ada")).rejects.toThrow(/removed this account/);
+    await expect(client.accounts.serverDirectory(origin, "ada")).resolves.toEqual({
+      kind: "refused",
+      reason: "deleted",
+    });
     refusal = "logged-out";
+    await expect(client.accounts.serverDirectory(origin, "ada")).resolves.toEqual({
+      kind: "refused",
+      reason: "logged-out",
+    });
     await expect(change("disable")).rejects.toThrow(/logged this device out/);
 
     const sent = calls.length;
@@ -479,5 +490,48 @@ describe("Server admin calls", () => {
     releaseRead?.();
     await staleRead;
     expect((await vault.list())[0]?.serverName).toBe("Atelier");
+  });
+
+  it("does not let a delayed renameServer answer revert a newer demotion learned from serverDirectory", async () => {
+    const secrets = memorySecrets();
+    const vault = createSessionVault(secrets);
+    await vault.keep({
+      origin,
+      serverName: "Workshop",
+      username: "ada",
+      displayName: "Ada",
+      role: "admin",
+      token: "tok-ada",
+      userId: "11111111-1111-4111-8111-111111111111",
+      keys: "AAAA",
+      salt: "BBBB",
+      wrappedKeys: "CCCC",
+    });
+    let releaseRename: (() => void) | undefined;
+    let markRenameStarted: (() => void) | undefined;
+    const renameStarted = new Promise<void>((resolve) => {
+      markRenameStarted = resolve;
+    });
+    const fetch: HttpClient = async (url) => {
+      const { pathname } = new URL(url);
+      if (pathname === "/server/name") {
+        markRenameStarted?.();
+        await new Promise<void>((resolve) => {
+          releaseRename = resolve;
+        });
+        return jsonResponse(people("Atelier", "admin"));
+      }
+      if (pathname === "/people") return jsonResponse(people("Atelier", "user"));
+      return jsonResponse({ error: "bad-request", message: "no" }, 400);
+    };
+
+    const client = createAuthClient({ secrets, fetch, vault });
+    const delayedRename = client.accounts.renameServer(origin, "ada", "Atelier");
+    await renameStarted;
+    await client.accounts.serverDirectory(origin, "ada");
+    expect((await vault.list())[0]).toMatchObject({ serverName: "Atelier", role: "user" });
+    releaseRename?.();
+    await delayedRename;
+    expect((await vault.list())[0]).toMatchObject({ serverName: "Atelier", role: "user" });
   });
 });

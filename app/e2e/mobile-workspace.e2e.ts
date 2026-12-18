@@ -208,9 +208,9 @@ test.describe("Mobile workspace navigation shell", () => {
       const spaceNames = page.locator("section.group ul.list li.row .name");
       await expect(spaceNames).toHaveText(["Research", "Personal"]);
 
-      // Accounts → Add a server → back keeps the workspace as it was.
-      await page.getByRole("button", { name: "Accounts" }).click();
-      await page.getByRole("dialog", { name: "Accounts" }).getByRole("button", { name: "Add a server" }).click();
+      // Settings → Add a server → back keeps the workspace as it was.
+      await page.getByRole("button", { name: "Settings" }).click();
+      await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Add a server" }).click();
       await expect(page.getByRole("heading", { name: "Add a server" })).toBeVisible();
       await page.getByRole("button", { name: "Back to your accounts" }).click();
       await expect(research).toBeVisible();
@@ -288,6 +288,18 @@ test.describe("Mobile workspace navigation shell", () => {
       await personal.click();
       await expect(spaceTasks.getByText("1 open")).toBeVisible();
       await expect(spaceTasks.getByRole("button", { name: "Show 1 completed" })).toBeVisible();
+
+      // Two Folders with the same name must render cleanly in the Move ActionSheet without duplicate-key crashes.
+      await page.getByRole("button", { name: "New", exact: true }).click();
+      await page.getByRole("menuitem", { name: "New folder" }).click();
+      await page.getByLabel("Folder name").fill("Fieldwork");
+      await page.getByRole("button", { name: "Create" }).click();
+      await page.getByRole("button", { name: "Options for Untitled" }).click();
+      await page.getByRole("menuitem", { name: "Move to…" }).click();
+      const moveSheet = page.getByRole("dialog", { name: "Move Untitled to" });
+      await expect(moveSheet.getByRole("menuitem", { name: "Fieldwork", exact: true })).toHaveCount(2);
+      await moveSheet.getByRole("button", { name: "Cancel" }).click();
+
       await page.getByRole("button", { name: "Back to Spaces" }).click();
       await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
 

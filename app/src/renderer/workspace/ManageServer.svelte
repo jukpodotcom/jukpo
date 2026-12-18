@@ -14,27 +14,41 @@
     type DirectoryState,
     type UserAction,
   } from "../server-admin";
+  import type { ActingAccount, DirectoryActionTicket } from "../settings-directories.svelte";
+  import ActionSheet from "./ActionSheet.svelte";
   import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
 
   let {
     bridge,
+    accountId,
     account,
     directoryState,
+    layout = "desktop",
+    onbeginaction,
     ondirectory,
     onrefresh,
   }: {
     bridge: Pick<Bridge, "accounts">;
+    accountId: string;
     account: Account;
     directoryState: DirectoryState;
-    ondirectory: (next: ServerDirectory) => void;
-    onrefresh: () => Promise<string | undefined>;
+    layout?: "desktop" | "mobile";
+    onbeginaction: (acting: ActingAccount) => DirectoryActionTicket;
+    ondirectory: (ticket: DirectoryActionTicket, next: ServerDirectory) => void;
+    onrefresh: (acting: ActingAccount) => Promise<string | undefined>;
   } = $props();
 
   const directory = $derived(
     directoryState.kind === "ready" && directoryState.directory.kind === "user" ? directoryState.directory : undefined,
   );
-  const loadError = $derived(directoryState.kind === "error" ? directoryState.message : undefined);
+  const loadError = $derived(
+    directoryState.kind === "error"
+      ? directoryState.message
+      : directoryState.kind === "ready"
+        ? directoryState.refreshError
+        : undefined,
+  );
 
   const filterThreshold = 7;
   const actionLabels: Record<UserAction, string> = {
@@ -57,10 +71,11 @@
   let busy = $state(false);
   let problem = $state<string>();
   let query = $state("");
-  let menu = $state.raw<{ user: ServerUser; at: { x: number; y: number; edge: "right" }; trigger: HTMLElement }>();
+  let menu = $state.raw<{ userId: string; at: { x: number; y: number; edge: "right" }; trigger: HTMLElement }>();
   let deleting = $state.raw<ServerUser>();
   let copied = $state<string>();
   let copiedTimer: number | undefined;
+  let manageEl = $state<HTMLDivElement>();
   let confirmEl = $state<HTMLDivElement>();
 
   const users = $derived(orderServerUsers(directory?.users ?? [], account.username));
@@ -68,33 +83,81 @@
   const shownUsers = $derived(filterable ? filterServerUsers(users, query) : users);
   const enabledAdmins = $derived(countEnabledAdmins(users));
   const renamable = $derived(!busy && name.trim() !== "" && name.trim() !== serverName);
+  const openMenuUser = $derived(menu === undefined ? undefined : users.find((user) => user.id === menu?.userId));
+  const openMenuActions = $derived(openMenuUser === undefined ? [] : menuActions(openMenuUser));
 
   $effect(() => {
     if (!filterable && query !== "") query = "";
   });
 
+  $effect(() => {
+    if (menu !== undefined && openMenuActions.length === 0) {
+      const trigger = menu.trigger;
+      menu = undefined;
+      void tick().then(() => {
+        if (trigger.isConnected) trigger.focus();
+        else manageEl?.closest<HTMLElement>('[role="dialog"]')?.focus();
+      });
+    }
+  });
+
+  $effect(() => {
+    if (!busy && deleting !== undefined && !users.some((user) => user.id === deleting?.id)) {
+      deleting = undefined;
+      void tick().then(() => {
+        const dialog = manageEl?.closest<HTMLElement>('[role="dialog"]');
+        if (dialog !== null && dialog !== undefined && !dialog.contains(document.activeElement)) dialog.focus();
+      });
+    }
+  });
+
+  let mounted = true;
   $effect(() => () => {
+    mounted = false;
     if (copiedTimer !== undefined) window.clearTimeout(copiedTimer);
   });
 
-  async function attempt(change: () => Promise<ServerDirectory | undefined>): Promise<void> {
+  const currentActing = (): ActingAccount => ({ accountId, serverAddress: account.serverAddress });
+
+  async function attempt(change: () => Promise<ServerDirectory | undefined>, focusBack?: HTMLElement): Promise<void> {
     if (busy) return;
+    const acting = currentActing();
+    const ticket = onbeginaction(acting);
     busy = true;
     problem = undefined;
     try {
       const next = await change();
-      if (next !== undefined) ondirectory(next);
-      else problem = await onrefresh();
+      if (next !== undefined) {
+        ondirectory(ticket, next);
+      } else {
+        const refreshError = await onrefresh(acting);
+        if (mounted) problem = refreshError;
+      }
     } catch (error: unknown) {
-      problem = error instanceof Error ? error.message : String(error);
-      await onrefresh();
+      if (mounted) problem = error instanceof Error ? error.message : String(error);
+      await onrefresh(acting);
     } finally {
-      busy = false;
+      if (mounted) {
+        busy = false;
+        if (focusBack !== undefined) {
+          await tick();
+          const active = document.activeElement;
+          if (
+            (active === null || active === document.body || active === document.documentElement) &&
+            focusBack.isConnected
+          ) {
+            focusBack.focus();
+          }
+        }
+      }
     }
   }
 
-  const changeUser = (user: { username: string }, change: UserAction | "restore") =>
-    attempt(() => bridge.accounts.changeUser(account.serverAddress, account.username, user.username, change));
+  const changeUser = (user: { username: string }, change: UserAction | "restore", focusBack?: HTMLElement) =>
+    attempt(
+      () => bridge.accounts.changeUser(account.serverAddress, account.username, user.username, change),
+      focusBack,
+    );
 
   function rename(event: SubmitEvent): void {
     event.preventDefault();
@@ -104,23 +167,25 @@
   }
 
   function openMenu(user: ServerUser, event: MouseEvent & { currentTarget: HTMLButtonElement }): void {
-    if (menu?.user.id === user.id) {
+    if (menu?.userId === user.id) {
       menu = undefined;
       return;
     }
     const rect = event.currentTarget.getBoundingClientRect();
-    menu = { user, at: { x: rect.right, y: rect.bottom + 4, edge: "right" }, trigger: event.currentTarget };
+    menu = { userId: user.id, at: { x: rect.right, y: rect.bottom + 4, edge: "right" }, trigger: event.currentTarget };
   }
 
   function menuActions(user: ServerUser): MenuAction[] {
+    const trigger = menu?.trigger;
     return userActionsFor(user, account.username, enabledAdmins).map((action) => ({
+      id: action,
       label: actionLabels[action],
       icon: actionIcons[action],
       destructive: action === "delete",
       dividerBefore: action === "delete",
       run: () => {
         if (action === "delete") deleting = user;
-        else void changeUser(user, action);
+        else void changeUser(user, action, trigger);
       },
     }));
   }
@@ -128,6 +193,11 @@
   async function confirmDelete(user: ServerUser): Promise<void> {
     await changeUser(user, "delete");
     deleting = undefined;
+    await tick();
+    const dialog = manageEl?.closest<HTMLElement>('[role="dialog"]');
+    if (dialog !== null && dialog !== undefined && !dialog.contains(document.activeElement)) {
+      dialog.focus();
+    }
   }
 
   async function createInvite(): Promise<ServerDirectory | undefined> {
@@ -158,6 +228,7 @@
       problem = "Couldn't copy the link. Select it and copy it yourself.";
       return;
     }
+    problem = undefined;
     copied = token;
     if (copiedTimer !== undefined) window.clearTimeout(copiedTimer);
     copiedTimer = window.setTimeout(() => {
@@ -204,7 +275,7 @@
 
 <svelte:window onkeydowncapture={confirmKeydown} />
 
-<div class="manage">
+<div bind:this={manageEl} class="manage" class:mobile={layout === "mobile"}>
   {#if problem !== undefined}
     <p class="alert" role="alert">{problem}</p>
   {/if}
@@ -223,17 +294,34 @@
       {#if filterable}
         <span class="filter">
           <Icon name="search" />
-          <input type="search" aria-label="Filter people" placeholder="Filter people" bind:value={query} />
+          <input
+            type="search"
+            aria-label="Filter people"
+            placeholder="Filter people"
+            bind:value={query}
+            onkeydown={(event) => {
+              if (event.key === "Escape" && query !== "") {
+                event.preventDefault();
+                event.stopPropagation();
+                query = "";
+              }
+            }}
+          />
         </span>
       {/if}
     </div>
     {#if loadError !== undefined}
       <div class="load-error" role="alert">
         <span>{loadError}</span>
-        <button type="button" class="secondary" disabled={busy} onclick={() => void onrefresh()}>Try again</button>
+        <button type="button" class="secondary" disabled={busy} onclick={() => void onrefresh(currentActing())}>
+          Try again
+        </button>
       </div>
-    {:else if directory === undefined}
-      <p class="hint">Loading people…</p>
+    {/if}
+    {#if directory === undefined}
+      {#if loadError === undefined}
+        <p class="hint">Loading people…</p>
+      {/if}
     {:else if shownUsers.length === 0}
       <p class="hint">No one matches “{query.trim()}”.</p>
     {:else}
@@ -258,7 +346,7 @@
                   class="more"
                   aria-label="More for {label}"
                   aria-haspopup="menu"
-                  aria-expanded={menu?.user.id === user.id}
+                  aria-expanded={menu?.userId === user.id}
                   disabled={busy}
                   onclick={(event) => openMenu(user, event)}
                 >
@@ -340,15 +428,19 @@
   </section>
 </div>
 
-{#if menu !== undefined}
+{#if menu !== undefined && openMenuUser !== undefined && openMenuActions.length > 0}
   {@const open = menu}
-  <ContextMenu
-    label="Actions for {personDisplayName(open.user)}"
-    at={open.at}
-    trigger={open.trigger}
-    actions={menuActions(open.user)}
-    onclose={() => (menu = undefined)}
-  />
+  {#if layout === "mobile"}
+    <ActionSheet label={personDisplayName(openMenuUser)} actions={openMenuActions} onclose={() => (menu = undefined)} />
+  {:else}
+    <ContextMenu
+      label="Actions for {personDisplayName(openMenuUser)}"
+      at={open.at}
+      trigger={open.trigger}
+      actions={openMenuActions}
+      onclose={() => (menu = undefined)}
+    />
+  {/if}
 {/if}
 
 {#if deleting !== undefined}
@@ -357,6 +449,10 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div
     class="confirm-backdrop"
+    class:mobile={layout === "mobile"}
+    onmousedown={(event) => {
+      if (event.target === event.currentTarget) event.preventDefault();
+    }}
     onclick={(event) => {
       if (event.target === event.currentTarget && !busy) deleting = undefined;
     }}
@@ -395,6 +491,7 @@
 
   .alert {
     margin: 0;
+    overflow-wrap: anywhere;
   }
 
   section {
@@ -564,11 +661,17 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+    min-width: 0;
     padding: 8px 10px;
     font-size: 12px;
     color: var(--ember-on-tint);
     background: var(--ember-tint);
     border-radius: 6px;
+  }
+
+  .load-error span {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .load-error button {
@@ -624,8 +727,9 @@
   .confirm-backdrop {
     position: fixed;
     inset: 0;
-    z-index: 55;
+    z-index: 75;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     place-items: center;
     background: var(--modal-backdrop);
   }
@@ -635,10 +739,14 @@
     flex-direction: column;
     gap: 10px;
     width: min(400px, 100% - 32px);
+    min-width: 0;
+    max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
     padding: 16px;
+    overflow-y: auto;
     font-size: 13px;
     line-height: 1.45;
     color: var(--tx-2);
+    overflow-wrap: anywhere;
     background: var(--bg-2);
     border-radius: 10px;
     box-shadow: var(--dialog-shadow);
@@ -661,5 +769,116 @@
     justify-content: flex-end;
     gap: 6px;
     margin-top: 4px;
+  }
+
+  .manage.mobile {
+    gap: 24px;
+  }
+
+  .manage.mobile .alert {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    box-shadow: var(--dialog-shadow);
+  }
+
+  .manage.mobile .load-error {
+    flex-wrap: wrap;
+  }
+
+  .manage.mobile .rename input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .manage.mobile .rename button,
+  .manage.mobile .section-head button,
+  .manage.mobile .load-error button,
+  .manage.mobile .row > button.secondary {
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 14px;
+  }
+
+  .manage.mobile .row > button.secondary {
+    background: var(--bg-2);
+  }
+
+  .manage.mobile .section-head {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .manage.mobile .filter {
+    width: 100%;
+  }
+
+  .manage.mobile .filter input {
+    height: 40px;
+    padding-left: 34px;
+    font-size: 16px;
+    border-radius: 10px;
+  }
+
+  .manage.mobile .people {
+    max-height: none;
+    overflow-y: visible;
+  }
+
+  .manage.mobile .row {
+    min-height: 54px;
+    padding: 8px 6px 8px 12px;
+    border-radius: 10px;
+  }
+
+  .manage.mobile .slot {
+    width: 44px;
+  }
+
+  .manage.mobile .more {
+    width: 44px;
+    height: 44px;
+  }
+
+  .manage.mobile .row.invite {
+    gap: 6px;
+    padding: 10px 12px;
+  }
+
+  .manage.mobile .invite-foot {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+
+  .manage.mobile .invite-actions {
+    margin-left: auto;
+    gap: 4px;
+  }
+
+  .manage.mobile .invite-actions button {
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 14px;
+  }
+
+  .confirm-backdrop.mobile .confirm {
+    gap: 12px;
+    padding: 18px;
+    font-size: 14px;
+    border-radius: 14px;
+  }
+
+  .confirm-backdrop.mobile .confirm-title {
+    font-size: 16px;
+  }
+
+  .confirm-backdrop.mobile .confirm-actions {
+    gap: 8px;
+  }
+
+  .confirm-backdrop.mobile .confirm-actions button {
+    flex: 1;
+    min-height: 44px;
+    font-size: 15px;
   }
 </style>

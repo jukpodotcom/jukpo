@@ -3,6 +3,7 @@
   import type { UiIconName } from "./Icon.svelte";
 
   export type MenuAction = {
+    id?: string;
     label: string;
     icon?: UiIconName;
     checked?: boolean;
@@ -13,6 +14,7 @@
 </script>
 
 <script lang="ts">
+  import { tick } from "svelte";
   import { rememberOpener, returnFocus, scheduleFocusReturn } from "../focus-return";
   import Icon from "./Icon.svelte";
 
@@ -51,6 +53,16 @@
     };
     rememberOpener(menuEl, opener);
     menuEl.focus();
+  });
+
+  $effect(() => {
+    void actions;
+    if (menuEl === undefined) return;
+    void tick().then(() => {
+      if (!closed && menuEl !== undefined && !menuEl.contains(document.activeElement)) {
+        menuEl.focus();
+      }
+    });
   });
 
   function choose(action: MenuAction): void {
@@ -117,7 +129,7 @@
   style:top="{place.top}px"
   bind:this={menuEl}
 >
-  {#each actions as action (action.label)}
+  {#each actions as action, index (action.id ?? `${index}:${action.label}`)}
     {#if action.dividerBefore === true}
       <div class="divider" role="separator"></div>
     {/if}
@@ -144,7 +156,7 @@
 <style>
   .menu {
     position: fixed;
-    z-index: 60;
+    z-index: 80;
     min-width: 168px;
     padding: 4px;
     background: var(--bg-2);

@@ -144,15 +144,17 @@ async function captureAuthScreens(page: Page, server: RunningServer, platform: "
     await captureThemes(page, dir, "07-signed-in");
     await settings.getByRole("navigation").getByRole("button", { name: /@ada/ }).click();
   } else {
-    await page.getByRole("button", { name: "Accounts" }).click();
-    const accountsDialog = page.getByRole("dialog", { name: "Accounts" });
-    await expect(accountsDialog.getByText("@ada")).toBeVisible();
-    await expect(accountsDialog.getByText("Field Notes")).toBeVisible();
-    await page.getByRole("button", { name: "Invite" }).click();
-    const inviteCode = page.locator("code");
+    await page.getByRole("button", { name: "Settings" }).click();
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await expect(settings.getByRole("group", { name: "Field Notes" })).toBeVisible();
+    await settings.getByRole("button", { name: "Manage server" }).click();
+    await settings.getByRole("button", { name: "Create invite" }).click();
+    const inviteCode = settings.locator("code");
     await expect(inviteCode).toContainText(`${server.origin}/invite/`);
     inviteUrl = (await inviteCode.textContent()) ?? "";
     await captureThemes(page, dir, "07-signed-in");
+    await settings.getByRole("button", { name: "Back to Settings" }).click();
+    await settings.getByRole("button", { name: /@ada/ }).click();
   }
 
   // Log out -> Connect -> Log in
@@ -838,8 +840,8 @@ test.describe("Auth screenshots", () => {
           await expect(page.getByRole("button", { name: /^Personal/ })).toContainText("2 pages · 2 folders");
           await captureThemes(page, dir, "01-spaces");
 
-          await page.getByRole("button", { name: "Accounts" }).click();
-          await expect(page.getByRole("dialog", { name: "Accounts" })).toBeVisible();
+          await page.getByRole("button", { name: "Settings" }).click();
+          await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
           await captureThemes(page, dir, "08-accounts");
           await page.getByRole("button", { name: "Close" }).click();
 
@@ -946,6 +948,74 @@ test.describe("Auth screenshots", () => {
           expect(member.errors).toEqual([]);
         } finally {
           await Promise.all([owner.context.close(), member.context.close()]);
+        }
+      } finally {
+        await browser.close();
+      }
+    } finally {
+      await bundle.stop();
+    }
+  });
+
+  test("captures Mobile Settings and server admin screens in light and dark mode", async ({ startServer }) => {
+    test.setTimeout(120_000);
+    const server = await startServer();
+    const dir = path.join(outDir, "mobile", "admin");
+    const root = await setUpServerAdmin(server, "Field Notes");
+    for (const [username, displayName] of Object.entries({
+      sam: "Sam Rivera",
+      lin: "Lin Okafor",
+      kim: "Kim Park",
+    })) {
+      await root.join(username, displayName);
+    }
+    await root.act("kim", "disable");
+    await root.join("max", "Max Ortiz");
+    await root.act("max", "delete");
+    const bundle = await startMobileBundleServer();
+    try {
+      const browser = await chromium.launch();
+      try {
+        const phone = await openPhone(browser, bundle.origin);
+        try {
+          const { page } = phone;
+          await joinOnPhone(page, await root.invite(), {
+            username: "ada",
+            displayName: "Ada Lovelace",
+            password: "field-pass-123",
+          });
+          await root.act("ada", "make-admin");
+
+          await page.getByRole("button", { name: "Settings" }).click();
+          const settings = page.getByRole("dialog", { name: "Settings" });
+          await expect(settings.getByRole("button", { name: "Manage server" })).toBeVisible();
+          await captureThemes(page, dir, "01-settings-root");
+
+          await settings.getByRole("button", { name: /@ada/ }).click();
+          await expect(settings.getByText("Connected to Field Notes")).toBeVisible();
+          await expect(settings.getByText("Admin", { exact: true })).toBeVisible();
+          await captureThemes(page, dir, "02-settings-account");
+
+          await settings.getByRole("button", { name: "Manage server" }).click();
+          await settings.getByRole("button", { name: "Create invite" }).click();
+          await expect(settings.getByRole("list", { name: "Open invites" }).getByRole("listitem")).toHaveCount(1);
+          await expect(settings.getByRole("list", { name: "Recently deleted" })).toContainText("@max");
+          await settings.getByRole("heading", { name: "Server", exact: true }).scrollIntoViewIfNeeded();
+          await captureThemes(page, dir, "03-manage-server");
+
+          await settings.getByRole("button", { name: "More for Sam Rivera" }).click();
+          await expect(page.getByRole("dialog", { name: "Sam Rivera" })).toBeVisible();
+          await captureThemes(page, dir, "04-user-actions-sheet");
+
+          await page.getByRole("menuitem", { name: "Delete" }).click();
+          await expect(page.getByRole("dialog", { name: "Delete Sam Rivera?" })).toBeVisible();
+          await captureThemes(page, dir, "05-delete-user-confirm");
+          await page.getByRole("button", { name: "Cancel" }).click();
+          await settings.getByRole("list", { name: "Open invites" }).scrollIntoViewIfNeeded();
+          await captureThemes(page, dir, "06-deleted-and-invites");
+          expect(phone.errors).toEqual([]);
+        } finally {
+          await phone.context.close();
         }
       } finally {
         await browser.close();

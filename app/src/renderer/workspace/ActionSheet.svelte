@@ -1,7 +1,7 @@
 <!-- Touch bottom sheet of actions or choices (Space, Folder, Page, Sort, or New), kept clear of the home indicator. -->
 <script lang="ts">
   import { tick } from "svelte";
-  import { returnFocus, scheduleFocusReturn } from "../focus-return";
+  import { rememberOpener, returnFocus, scheduleFocusReturn } from "../focus-return";
   import type { MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
 
@@ -17,17 +17,31 @@
 
   const previous = document.activeElement;
   let sheetEl = $state<HTMLElement | undefined>(undefined);
+  let cancelEl = $state<HTMLButtonElement | undefined>(undefined);
 
   $effect(() => {
     if (sheetEl === undefined) return;
+    rememberOpener(sheetEl, previous);
     const preferred =
       sheetEl.querySelector<HTMLElement>('.actions button[aria-checked="true"]') ??
       sheetEl.querySelector<HTMLElement>(".actions button");
     (preferred ?? sheetEl).focus();
   });
 
+  $effect(() => {
+    void actions;
+    if (sheetEl === undefined) return;
+    // If a live update removes the focused action button, move focus to Cancel rather than reusing its slot.
+    void tick().then(() => {
+      if (sheetEl !== undefined && !sheetEl.contains(document.activeElement)) {
+        (cancelEl ?? sheetEl).focus();
+      }
+    });
+  });
+
   function cancel(): void {
     onclose();
+    returnFocus(previous);
     void tick().then(() => scheduleFocusReturn(previous));
   }
 
@@ -40,6 +54,7 @@
   function trapFocus(event: KeyboardEvent): void {
     if (event.key === "Escape") {
       event.preventDefault();
+      event.stopPropagation();
       cancel();
       return;
     }
@@ -50,6 +65,7 @@
       const items = [...sheetEl.querySelectorAll<HTMLElement>(".actions button:not([disabled])")];
       if (items.length > 0) {
         event.preventDefault();
+        event.stopPropagation();
         if (event.key === "Home") {
           items[0]?.focus();
         } else if (event.key === "End") {
@@ -64,6 +80,7 @@
       return;
     }
     if (event.key !== "Tab" || sheetEl === undefined) return;
+    event.stopPropagation();
     const focusables = [
       ...sheetEl.querySelectorAll<HTMLElement>(
         'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
@@ -92,10 +109,16 @@
   }
 </script>
 
-<svelte:window onkeydown={trapFocus} />
+<svelte:window onkeydowncapture={trapFocus} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="backdrop" onclick={cancel}>
+<div
+  class="backdrop"
+  onmousedown={(event) => {
+    if (event.target === event.currentTarget) event.preventDefault();
+  }}
+  onclick={cancel}
+>
   <div
     bind:this={sheetEl}
     class="sheet"
@@ -107,7 +130,7 @@
   >
     <p class="title">{label}</p>
     <div class="actions" role="menu" aria-label={label}>
-      {#each actions as action, index (index)}
+      {#each actions as action, index (action.id ?? `${index}:${action.label}`)}
         <button
           type="button"
           role={action.checked !== undefined ? "menuitemradio" : "menuitem"}
@@ -127,7 +150,7 @@
         </button>
       {/each}
     </div>
-    <button type="button" class="cancel" onclick={cancel}>Cancel</button>
+    <button bind:this={cancelEl} type="button" class="cancel" onclick={cancel}>Cancel</button>
   </div>
 </div>
 
@@ -135,7 +158,7 @@
   .backdrop {
     position: fixed;
     inset: 0;
-    z-index: 50;
+    z-index: 80;
     display: flex;
     align-items: flex-end;
     background: var(--modal-backdrop);

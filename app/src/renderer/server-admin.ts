@@ -3,10 +3,13 @@ import type { AccountCatalog, Person, ServerDirectory, ServerUser, UserChange } 
 
 export type ServerGroup = { serverAddress: string; serverName: string; entries: AccountCatalog[] };
 
-export type SettingsTab = { kind: "account"; accountId: string } | { kind: "server"; serverAddress: string };
+export type SettingsTab =
+  { kind: "account"; accountId: string } | { kind: "server"; serverAddress: string; accountId?: string };
 
 export type DirectoryState =
-  { kind: "loading" } | { kind: "ready"; directory: ServerDirectory } | { kind: "error"; message: string };
+  | { kind: "loading" }
+  | { kind: "ready"; directory: ServerDirectory; refreshError?: string }
+  | { kind: "error"; message: string };
 
 export type DirectoriesByAccountId = ReadonlyMap<string, ServerDirectory>;
 
@@ -29,14 +32,27 @@ export function managesServer(entry: AccountCatalog, directories: DirectoriesByA
   }
   const directory = directories.get(entry.accountId);
   if (directory === undefined) return entry.account.role === "admin";
-  if (directory.kind === "deleted") return false;
+  if (directory.kind !== "user") return false;
   const me = directory.users.find((user) => user.username === entry.account.username);
   return me !== undefined && me.role === "admin" && !me.disabled;
 }
 
-export const adminAccountFor = (group: ServerGroup, directories: DirectoriesByAccountId): AccountCatalog | undefined =>
-  group.entries.find((entry) => entry.connection === "connected" && managesServer(entry, directories)) ??
-  group.entries.find((entry) => managesServer(entry, directories));
+export function adminAccountFor(
+  group: ServerGroup,
+  directories: DirectoriesByAccountId,
+  preferredAccountId?: string,
+): AccountCatalog | undefined {
+  if (preferredAccountId !== undefined) {
+    const preferred = group.entries.find(
+      (entry) => entry.accountId === preferredAccountId && managesServer(entry, directories),
+    );
+    if (preferred !== undefined) return preferred;
+  }
+  return (
+    group.entries.find((entry) => entry.connection === "connected" && managesServer(entry, directories)) ??
+    group.entries.find((entry) => managesServer(entry, directories))
+  );
+}
 
 export function resolveSettingsTab(
   tab: SettingsTab | undefined,
@@ -85,6 +101,24 @@ export function userActionsFor(user: ServerUser, actingUsername: string, enabled
 
 export const countEnabledAdmins = (users: readonly ServerUser[]): number =>
   users.filter((user) => user.role === "admin" && !user.disabled).length;
+
+/** Projects an Admin's directory answer to what a sibling Account on the same Server may see (A5, A15, I8). */
+export function directoryForSibling(directory: ServerDirectory, siblingUsername: string): ServerDirectory | undefined {
+  if (directory.kind !== "user") return undefined;
+  const deleted = directory.deleted.find((user) => user.username === siblingUsername);
+  if (deleted !== undefined) return { kind: "deleted", heldUntil: deleted.heldUntil };
+  const person = directory.users.find((user) => user.username === siblingUsername);
+  if (person === undefined) return undefined;
+  if (person.disabled) return { kind: "refused", reason: "disabled" };
+  if (person.role === "admin") return directory;
+  return {
+    kind: "user",
+    serverName: directory.serverName,
+    users: directory.users.filter((user) => !user.disabled),
+    deleted: [],
+    invites: [],
+  };
+}
 
 export const personDisplayName = (person: Person): string => person.displayName.trim() || person.username;
 
