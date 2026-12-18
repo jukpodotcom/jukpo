@@ -1,5 +1,6 @@
-// A Desktop Note editor in a test DOM, with every Block, menu, paste, and find a Note has, and a clipboard to paste
-// through as a writer would. Test files that use it mock `svelte` and `Icon.svelte`, which a test DOM cannot mount.
+// A Desktop Note editor in a test DOM, with every Block, menu, paste, find, and comment span a Note has, and a
+// clipboard to paste through as a writer would. Test files that use it mock `svelte` and `Icon.svelte`, which a test
+// DOM cannot mount.
 import { Editor, type JSONContent } from "@tiptap/core";
 import { Collaboration } from "@tiptap/extension-collaboration";
 import type { SuggestionOptions, SuggestionProps } from "@tiptap/suggestion";
@@ -7,6 +8,7 @@ import { afterEach, vi } from "vitest";
 import * as Y from "yjs";
 import type { NoteSummary } from "../../bridge";
 import { textBlocks } from "./blocks";
+import { CommentAnchors } from "./comments";
 import { FindInNote } from "./find-in-note";
 import { MarkdownPaste } from "./markdown-paste";
 import { Media, type MediaOptions } from "./media";
@@ -106,6 +108,7 @@ function buildEditor(
       Media.configure({ note: { accountId: "account", spaceId, noteId: "self" }, ...media }),
       MarkdownPaste,
       FindInNote,
+      CommentAnchors,
       SlashMenu.configure({ render: menuRender("slash", shown) }),
       MentionMenu.configure({ sources: () => ({ notes, self: "self" }), render: menuRender("mention", shown) }),
       ...(body instanceof Y.XmlFragment ? [Collaboration.configure({ fragment: body })] : []),
