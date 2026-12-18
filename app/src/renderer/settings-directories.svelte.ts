@@ -1,8 +1,8 @@
-// Shared Svelte 5 reactive directory loader and cache for Desktop SettingsDialog and MobileSettings.
+// Reactive per-Account directory cache hiding request ordering, refusal eviction, sibling projection, and polling.
 import { untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import type { AccountCatalog, Bridge, ServerDirectory } from "../bridge";
-import { managesServer, type DirectoryState } from "./server-admin";
+import { adminAccountFor, directoryForSibling, managesServer, type DirectoryState } from "./server-admin";
 
 const directoryRefreshMs = 5_000;
 
@@ -78,13 +78,10 @@ export function createSettingsDirectories(
   }
 
   function replacementAdminFor(serverAddress: string, excludeAccountId: string): AccountCatalog | undefined {
-    const siblings = getCatalog().filter(
+    const entries = getCatalog().filter(
       (entry) => entry.account.serverAddress === serverAddress && entry.accountId !== excludeAccountId,
     );
-    return (
-      siblings.find((entry) => entry.connection === "connected" && managesServer(entry, ready)) ??
-      siblings.find((entry) => managesServer(entry, ready))
-    );
+    return adminAccountFor({ serverAddress, serverName: "", entries }, ready);
   }
 
   function apply(target: ActingAccount, next: ServerDirectory): void {
@@ -102,32 +99,9 @@ export function createSettingsDirectories(
         continue;
       }
       nextVersion(sibling.accountId);
-      const deleted = next.deleted.find((user) => user.username === sibling.account.username);
-      if (deleted !== undefined) {
-        states.set(sibling.accountId, {
-          kind: "ready",
-          directory: { kind: "deleted", heldUntil: deleted.heldUntil },
-        });
-      } else {
-        const person = next.users.find((user) => user.username === sibling.account.username);
-        if (person === undefined) {
-          states.delete(sibling.accountId);
-        } else if (person.role === "admin" && !person.disabled) {
-          states.set(sibling.accountId, { kind: "ready", directory: next });
-        } else {
-          // A5, A15, I8: non-Admins do not receive disabled Users, deleted Users, or open Invites.
-          states.set(sibling.accountId, {
-            kind: "ready",
-            directory: {
-              kind: "user",
-              serverName: next.serverName,
-              users: next.users.filter((user) => !user.disabled),
-              deleted: [],
-              invites: [],
-            },
-          });
-        }
-      }
+      const projected = directoryForSibling(next, sibling.account.username);
+      if (projected === undefined) states.delete(sibling.accountId);
+      else states.set(sibling.accountId, { kind: "ready", directory: projected });
     }
   }
 

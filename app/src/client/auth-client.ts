@@ -161,18 +161,36 @@ export function createAuthClient({
     return call(origin, method, route, body, token);
   }
 
+  type WriteScope = { kind: "server-name" } | { kind: "user"; username: string };
+
   async function parseAndSyncDirectory(
     origin: string,
     answer: Answer,
-    ticket?: MetadataReadTicket,
+    ticket: MetadataReadTicket,
+    mutated?: WriteScope,
   ): Promise<ServerDirectory> {
     const parsed = parsePeopleAnswer(answer.json);
     if (parsed === undefined) return misunderstood(origin);
     const directory = toDirectory(origin, parsed);
     if (directory.kind !== "user") return directory;
-    const snapshot = { serverName: directory.serverName, users: directory.users };
-    if (ticket !== undefined) await metadata.applyRead(ticket, snapshot);
-    else await metadata.applyWrite(origin, snapshot);
+    if (mutated === undefined) {
+      await metadata.applyRead(ticket, { serverName: directory.serverName, users: directory.users });
+    } else if (mutated.kind === "server-name") {
+      // Only serverName was mutated; piggybacked Users stay ordered by dispatch time so a delayed response
+      // cannot revert a newer role or Display name learned while the rename was in flight.
+      await metadata.applyWrite(
+        origin,
+        { serverName: directory.serverName },
+        { ticket, snapshot: { users: directory.users } },
+      );
+    } else {
+      const target = directory.users.filter((user) => user.username === mutated.username);
+      const others = directory.users.filter((user) => user.username !== mutated.username);
+      await metadata.applyWrite(origin, target.length > 0 ? { users: target } : {}, {
+        ticket,
+        snapshot: { serverName: directory.serverName, users: others },
+      });
+    }
     return directory;
   }
 
@@ -542,18 +560,12 @@ export function createAuthClient({
         assertOrigin(origin);
         const ticket = metadata.beginRead(origin);
         const token = await vault.tokenOf(origin, username);
-        if (token === undefined) {
-          return {
-            kind: "refused",
-            reason: "logged-out",
-            message: signedInRefusalMessage(origin, "logged-out"),
-          };
-        }
+        if (token === undefined) return { kind: "refused", reason: "logged-out" };
         const answer = await call(origin, "GET", "/people", undefined, token);
         if (answer.status !== 200) {
           const code = parseRefusal(answer.json)?.error;
           if (code === "logged-out" || code === "disabled" || code === "deleted") {
-            return { kind: "refused", reason: code, message: signedInRefusalMessage(origin, code) };
+            return { kind: "refused", reason: code };
           }
           return misunderstood(origin);
         }
@@ -565,9 +577,10 @@ export function createAuthClient({
         if (name.trim() === "") return Promise.reject(new RangeError(blank));
         assertOrigin(origin);
         return serializeOriginWrite(origin, async () => {
+          const ticket = metadata.beginRead(origin);
           const body: ServerNameBody = { name };
           const answer = await asUser(origin, username, "POST", "/server/name", body);
-          if (answer.status === 200) return parseAndSyncDirectory(origin, answer);
+          if (answer.status === 200) return parseAndSyncDirectory(origin, answer, ticket, { kind: "server-name" });
           const refused = parseRefusal(answer.json)?.error;
           if (refused === "bad-request") throw new RangeError(blank);
           throwAdminRefusal(origin, refused);
@@ -587,9 +600,12 @@ export function createAuthClient({
             : `${hostOf(origin)} no longer has @${targetUsername}.`;
         if (!isUsername(targetUsername)) return Promise.reject(new Error(gone));
         return serializeOriginWrite(origin, async () => {
+          const ticket = metadata.beginRead(origin);
           const route = `/users/${encodeURIComponent(targetUsername)}/${change}`;
           const answer = await asUser(origin, username, "POST", route);
-          if (answer.status === 200) return parseAndSyncDirectory(origin, answer);
+          if (answer.status === 200) {
+            return parseAndSyncDirectory(origin, answer, ticket, { kind: "user", username: targetUsername });
+          }
           const refused = parseRefusal(answer.json)?.error;
           if (refused === "unknown-user") throw new Error(gone);
           throwAdminRefusal(origin, refused);

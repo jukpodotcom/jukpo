@@ -14,7 +14,11 @@ export type ServerMetadataSnapshot = {
 export type ServerMetadata = {
   beginRead(origin: string): MetadataReadTicket;
   applyRead(ticket: MetadataReadTicket, snapshot: ServerMetadataSnapshot): Promise<void>;
-  applyWrite(origin: string, snapshot: ServerMetadataSnapshot): Promise<void>;
+  applyWrite(
+    origin: string,
+    snapshot: ServerMetadataSnapshot,
+    piggybacked?: { readonly ticket: MetadataReadTicket; readonly snapshot: ServerMetadataSnapshot },
+  ): Promise<void>;
 };
 
 export type ServerMetadataDeps = {
@@ -117,12 +121,31 @@ export function createServerMetadata({ vault, store, onChanged }: ServerMetadata
       });
     },
 
-    applyWrite(origin, snapshot) {
+    applyWrite(origin, snapshot, piggybacked) {
       const order = orderOf(origin);
       const seq = ++order.seq;
       return serialized(async () => {
-        const changed = await persist(origin, snapshot.serverName, snapshot.users);
-        advance(order, seq, snapshot.serverName, snapshot.users);
+        const writtenServerName = snapshot.serverName;
+        const writtenUsers = snapshot.users;
+        const writtenUserIds = new Set(writtenUsers?.map((user) => user.id));
+        const extraServerName =
+          writtenServerName === undefined &&
+          piggybacked?.snapshot.serverName !== undefined &&
+          piggybacked.ticket.seq >= order.serverNameApplied
+            ? piggybacked.snapshot.serverName
+            : undefined;
+        const extraUsers = piggybacked?.snapshot.users?.filter(
+          (user) => !writtenUserIds.has(user.id) && piggybacked.ticket.seq >= (order.userApplied.get(user.id) ?? 0),
+        );
+        const serverName = writtenServerName ?? extraServerName;
+        const combinedUsers = [...(writtenUsers ?? []), ...(extraUsers ?? [])];
+        const users = combinedUsers.length > 0 ? combinedUsers : undefined;
+        if (serverName === undefined && users === undefined) return;
+        const changed = await persist(origin, serverName, users);
+        advance(order, seq, writtenServerName, writtenUsers);
+        if (piggybacked !== undefined) {
+          advance(order, piggybacked.ticket.seq, extraServerName, extraUsers);
+        }
         if (changed) onChanged?.();
       });
     },

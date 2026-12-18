@@ -102,6 +102,24 @@ export function userActionsFor(user: ServerUser, actingUsername: string, enabled
 export const countEnabledAdmins = (users: readonly ServerUser[]): number =>
   users.filter((user) => user.role === "admin" && !user.disabled).length;
 
+/** Projects an Admin's directory answer to what a sibling Account on the same Server may see (A5, A15, I8). */
+export function directoryForSibling(directory: ServerDirectory, siblingUsername: string): ServerDirectory | undefined {
+  if (directory.kind !== "user") return undefined;
+  const deleted = directory.deleted.find((user) => user.username === siblingUsername);
+  if (deleted !== undefined) return { kind: "deleted", heldUntil: deleted.heldUntil };
+  const person = directory.users.find((user) => user.username === siblingUsername);
+  if (person === undefined) return undefined;
+  if (person.disabled) return { kind: "refused", reason: "disabled" };
+  if (person.role === "admin") return directory;
+  return {
+    kind: "user",
+    serverName: directory.serverName,
+    users: directory.users.filter((user) => !user.disabled),
+    deleted: [],
+    invites: [],
+  };
+}
+
 export const personDisplayName = (person: Person): string => person.displayName.trim() || person.username;
 
 const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });

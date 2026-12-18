@@ -169,13 +169,13 @@ describe("SyncEngine connection state", () => {
       expect(errors).toHaveLength(1);
       const spacesBeforeRestore = spacesCalls;
 
-      // Stay deleted across one retry; error and transition must not repeat.
-      await vi.advanceTimersByTimeAsync(1_000);
+      // Stay deleted across retries; error and transition must not repeat, and retry stays bounded at 5 s.
+      await vi.advanceTimersByTimeAsync(5_000);
       expect(sync.connectionState(context.accountId)).toBe("deleted");
       expect(errors).toHaveLength(1);
 
       deleted = false;
-      await vi.advanceTimersByTimeAsync(2_000);
+      await vi.advanceTimersByTimeAsync(5_000);
       expect(sync.connectionState(context.accountId)).toBe("connected");
       expect(transitions).toEqual(["deleted", "connected"]);
       expect(spacesCalls).toBeGreaterThan(spacesBeforeRestore);

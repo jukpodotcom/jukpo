@@ -90,12 +90,13 @@ export type DeletedServerUser = { username: string; displayName: string; heldUnt
 export type OpenServerInvite = { token: string; expiresAt: number; createdBy: Person };
 
 /**
- * The Server's Users as an Account sees them: a deleted Account learns only until when Undo is possible (A10), and
- * only an Admin's directory lists deleted Users and open Invites.
+ * The Server's Users as an Account sees them: a deleted Account learns only until when Undo is possible (A10),
+ * an authoritative session refusal (`logged-out`, `disabled`, or `deleted`) evicts any prior snapshot, and only
+ * an Admin's directory lists deleted Users and open Invites.
  */
 export type ServerDirectory =
   | { kind: "deleted"; heldUntil: number }
-  | { kind: "refused"; reason: "logged-out" | "disabled" | "deleted"; message: string }
+  | { kind: "refused"; reason: "logged-out" | "disabled" | "deleted" }
   | {
       kind: "user";
       serverName: string;

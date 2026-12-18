@@ -212,7 +212,8 @@ test.describe("Mobile server admin", () => {
 
         await settings.getByRole("button", { name: "More for Sam Rivera" }).click();
         await expect(samSheet).toBeVisible();
-        await admin.page.mouse.click(195, 40);
+        const adminViewport = admin.page.viewportSize() ?? { width: 390, height: 844 };
+        await admin.page.mouse.click(adminViewport.width / 2, 40);
         await expect(samSheet).toBeHidden();
         await expect(settings.getByRole("button", { name: "More for Sam Rivera" })).toBeFocused();
 
@@ -412,8 +413,11 @@ test.describe("Mobile server admin", () => {
         const alert = settings.getByRole("alert");
         await expect(alert).toContainText("Couldn't copy the link.");
         const alertBox = await alert.boundingBox();
+        const viewport = page.viewportSize() ?? { width: 390, height: 844 };
         expect(alertBox).not.toBeNull();
-        expect((alertBox?.y ?? -1) >= 0 && (alertBox?.y ?? 999) + (alertBox?.height ?? 999) <= 844).toBe(true);
+        expect((alertBox?.y ?? -1) >= 0 && (alertBox?.y ?? 999) + (alertBox?.height ?? 999) <= viewport.height).toBe(
+          true,
+        );
         await copyButton.click();
         await expect(settings.getByRole("button", { name: "Copied" })).toBeVisible();
         await expect(alert).toHaveCount(0);
@@ -462,10 +466,15 @@ test.describe("Mobile server admin", () => {
         await expectNoOverflow(page);
         const confirmBox = await confirm.boundingBox();
         const deleteBox = await confirm.getByRole("button", { name: "Delete" }).boundingBox();
+        const viewport = page.viewportSize() ?? { width: 390, height: 844 };
         expect(confirmBox).not.toBeNull();
         expect(deleteBox).not.toBeNull();
-        expect((confirmBox?.x ?? -1) >= 0 && (confirmBox?.x ?? 999) + (confirmBox?.width ?? 999) <= 390).toBe(true);
-        expect((deleteBox?.x ?? -1) >= 0 && (deleteBox?.x ?? 999) + (deleteBox?.width ?? 999) <= 390).toBe(true);
+        expect(
+          (confirmBox?.x ?? -1) >= 0 && (confirmBox?.x ?? 999) + (confirmBox?.width ?? 999) <= viewport.width,
+        ).toBe(true);
+        expect((deleteBox?.x ?? -1) >= 0 && (deleteBox?.x ?? 999) + (deleteBox?.width ?? 999) <= viewport.width).toBe(
+          true,
+        );
         await expect(page.locator(".workspace-shell")).toHaveAttribute("inert", "");
         const deleteTargetInside = await page.evaluate(
           ({ x, y }) => {
@@ -537,27 +546,65 @@ test.describe("Mobile server admin", () => {
         await renameHeld;
         await root.act("bea", "remove-admin");
         await expect(settings.getByText(/as @ada\b/)).toBeVisible({ timeout: 15_000 });
+        // Hold GET /people so no poll can mask a buggy cache write from Bea's delayed pre-demotion response.
+        let holdPeople = true;
+        let replacementRefreshHits = 0;
+        const releaseHeldPeople: (() => void)[] = [];
+        await page.route(`${server.origin}/people`, async (route) => {
+          replacementRefreshHits++;
+          if (holdPeople) {
+            await new Promise<void>((resolve) => {
+              releaseHeldPeople.push(resolve);
+            });
+          }
+          await route.continue();
+        });
         releaseRename?.();
         await renameDone;
-        await page.unroute(`${server.origin}/server/name`);
+        await expect.poll(() => replacementRefreshHits, { timeout: 5_000 }).toBeGreaterThan(0);
+        await expect(settings.getByText(/as @ada\b/)).toBeVisible();
 
-        // An authoritative refusal from /people evicts cached privileged data and drops ManageServer immediately.
-        await page.route(`${server.origin}/people`, async (route) => {
-          await route.fulfill({
-            status: 403,
-            contentType: "application/json",
-            headers: { "jukpo-protocol": "1" },
-            body: JSON.stringify({ error: "disabled", message: "disabled" }),
-          });
-        });
-        await expect(settings.getByRole("heading", { name: "Open invites" })).toHaveCount(0, { timeout: 15_000 });
-        await expect(settings.getByRole("button", { name: "Manage server" })).toHaveCount(0);
-        await page.unroute(`${server.origin}/people`);
-
+        // Confirm Bea stayed demoted while /people is still held (delayed response did not repopulate Bea's cache).
         await settings.getByRole("button", { name: "Back to Settings" }).click();
         await settings.getByRole("button", { name: /@bea\b/ }).click();
         await expect(settings.getByRole("button", { name: "Manage server" })).toHaveCount(0);
         await expect(settings.getByText("Admin", { exact: true })).toHaveCount(0);
+
+        holdPeople = false;
+        for (const release of releaseHeldPeople) release();
+        await page.unroute(`${server.origin}/server/name`);
+        await page.unroute(`${server.origin}/people`);
+
+        // An authoritative refusal from /people evicts cached privileged data and drops ManageServer immediately.
+        await settings.getByRole("button", { name: "Back to Settings" }).click();
+        await settings.getByRole("button", { name: "Manage server" }).click();
+        await expect(settings.getByRole("heading", { name: "Invites" })).toBeVisible();
+        await createInvite(settings);
+        await expect(settings.getByRole("list", { name: "Open invites" })).toBeVisible();
+        let refusalHits = 0;
+        await page.route(`${server.origin}/people`, async (route) => {
+          if (route.request().method() !== "GET") {
+            await route.continue();
+            return;
+          }
+          refusalHits++;
+          await route.fulfill({
+            status: 403,
+            contentType: "application/json",
+            headers: {
+              "access-control-allow-origin": "*",
+              "access-control-expose-headers": "Jukpo-Protocol",
+              "Jukpo-Protocol": "1",
+            },
+            body: JSON.stringify({ error: "disabled", message: "disabled" }),
+          });
+        });
+        await expect.poll(() => refusalHits, { timeout: 15_000 }).toBeGreaterThan(0);
+        await expect(settings.getByText(/You're no longer an admin on/)).toBeVisible({ timeout: 15_000 });
+        await expect(settings.getByRole("heading", { name: "Invites" })).toHaveCount(0);
+        await expect(settings.getByRole("list", { name: "Open invites" })).toHaveCount(0);
+        await expect(settings.getByRole("button", { name: "Manage server" })).toHaveCount(0);
+        await page.unroute(`${server.origin}/people`);
 
         expect(phone.errors.filter((error) => !/(ERR_FAILED|status of 403\b)/.test(error))).toEqual([]);
       } finally {

@@ -190,6 +190,11 @@
   async function confirmDelete(user: ServerUser): Promise<void> {
     await changeUser(user, "delete");
     deleting = undefined;
+    await tick();
+    const dialog = manageEl?.closest<HTMLElement>('[role="dialog"]');
+    if (dialog !== null && dialog !== undefined && !dialog.contains(document.activeElement)) {
+      dialog.focus();
+    }
   }
 
   async function createInvite(): Promise<ServerDirectory | undefined> {

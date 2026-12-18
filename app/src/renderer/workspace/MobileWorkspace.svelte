@@ -456,6 +456,15 @@
     },
   };
 
+  function openSettings(initial?: SettingsTab): void {
+    searchTarget = undefined;
+    showTrash = false;
+    spaceDialog = undefined;
+    sheet = undefined;
+    iconTarget = undefined;
+    settings = { open: true, initial };
+  }
+
   function dismissBanner(): void {
     workspace.clearError();
     catalog.clearError();
@@ -489,7 +498,7 @@
         onopenrecent={(accountId, spaceId, noteId) => void openRecentPage(accountId, spaceId, noteId)}
         oncreatespace={askNewSpace}
         onspaceoptions={showSpaceOptions}
-        onsettings={() => (settings = { open: true })}
+        onsettings={() => openSettings()}
         onerror={(error) => workspace.reportError(error)}
       />
     {:else if view.kind === "locked"}
@@ -606,8 +615,7 @@
           <button
             type="button"
             class="inline-action"
-            onclick={() =>
-              (settings = { open: true, initial: { kind: "account", accountId: connectionAlert.accountId } })}
+            onclick={() => openSettings({ kind: "account", accountId: connectionAlert.accountId })}
           >
             Account settings
           </button>

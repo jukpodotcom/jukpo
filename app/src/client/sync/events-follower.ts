@@ -5,6 +5,7 @@ import type { SyncAccountContext } from "./keys";
 
 const initialBackoffMs = 1_000;
 const maxBackoffMs = 30_000;
+const deletedRetryMs = 5_000;
 
 export type EventsFollowerOptions = {
   http: SyncHttp;
@@ -38,10 +39,10 @@ export function createEventsFollower({
   let connectedOnce = false;
   let hadFailure = false;
 
-  const scheduleReconnect = () => {
+  const scheduleReconnect = (fixedDelayMs?: number) => {
     if (stopped) return;
-    const delay = backoffMs;
-    backoffMs = Math.min(backoffMs * 2, maxBackoffMs);
+    const delay = fixedDelayMs ?? backoffMs;
+    if (fixedDelayMs === undefined) backoffMs = Math.min(backoffMs * 2, maxBackoffMs);
     retryTimer = setTimeout(() => {
       retryTimer = undefined;
       void connect();
@@ -70,7 +71,7 @@ export function createEventsFollower({
         if (code === "deleted") {
           // A10, A11: a deleted User stays logged in during the Lease and recovers when an Admin clicks Undo.
           hadFailure = true;
-          scheduleReconnect();
+          scheduleReconnect(deletedRetryMs);
         }
         return;
       }
