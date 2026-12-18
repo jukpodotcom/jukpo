@@ -300,6 +300,35 @@ describe("a comment anchor", () => {
       sharedSuffix.mine.state.tr.delete(0, sharedSuffix.mine.state.doc.child(0).nodeSize),
     );
     expect(spanText(sharedSuffix.mine, suffixAnchor)).toBeNull();
+
+    // Deleting a block whose 80-char context windows fit wholly inside an identical surviving block stays detached.
+    const pad = "word ".repeat(20);
+    const longLine = `${pad}target${pad}`;
+    const longDup = sharedNoteEditors([line(longLine), line("Unrelated intervening text"), line(longLine)]);
+    const longAnchor = anchorOn(longDup.mine, "target");
+    longDup.mine.view.dispatch(longDup.mine.state.tr.delete(0, longDup.mine.state.doc.child(0).nodeSize));
+    expect(spanText(longDup.mine, longAnchor)).toBeNull();
+    expect(spanText(longDup.theirs, longAnchor)).toBeNull();
+  });
+
+  it("preserves cross-paragraph spans and partial-word boundaries when deleting the first character", async () => {
+    const cross = sharedNoteEditors([line("alpha beta"), line("gamma delta")]);
+    const crossFrom = after(cross.mine, "alpha") - "alpha".length;
+    const crossTo = after(cross.mine, "gamma");
+    const crossAnchor = captureCommentAnchor(cross.mine.state, crossFrom, crossTo);
+    if (crossAnchor === undefined) throw new Error("Missing cross-paragraph anchor.");
+    cross.mine.view.dispatch(cross.mine.state.tr.delete(crossFrom, crossFrom + 1));
+    await Promise.resolve();
+    expect(spanText(cross.mine, crossAnchor)).toBe("lpha beta\ngamma");
+    expect(spanText(cross.theirs, crossAnchor)).toBe("lpha beta\ngamma");
+
+    const partial = sharedNoteEditors([line("say hello now")]);
+    const partAnchor = anchorOn(partial.mine, "hel");
+    const partFrom = after(partial.mine, "hel") - 3;
+    partial.mine.view.dispatch(partial.mine.state.tr.delete(partFrom, partFrom + 1));
+    await Promise.resolve();
+    expect(spanText(partial.mine, partAnchor)).toBe("el");
+    expect(spanText(partial.theirs, partAnchor)).toBe("el");
   });
 
   it("points nowhere, rather than throwing, when its positions are not Yjs positions", () => {
@@ -365,13 +394,32 @@ describe("drawn comment spans", () => {
     expect(commentThreadAt(adjacent.state, boundary, new Set(["right"]))).toBe("right");
   });
 
-  it("marks the span a new comment is being written on, following edits made meanwhile", () => {
-    const { mine } = sharedNoteEditors([line("draft on this")]);
+  it("marks a new comment draft, follows remote block changes via its anchor, and clears if erased", () => {
+    const { mine, theirs } = sharedNoteEditors([line("draft on this"), line("second line")]);
     const to = after(mine, "this");
-    showCommentAnchors(mine.view, { threads: [], activeThreadId: undefined, draftRange: { from: to - 4, to } });
+    const draftAnchor = anchorOn(mine, "this");
+    showCommentAnchors(mine.view, {
+      threads: [],
+      activeThreadId: undefined,
+      draftRange: { from: to - 4, to },
+      draftAnchor,
+    });
     mine.commands.insertContentAt(1, "A ");
     expect(commentDraftIn(mine.state)).toEqual({ from: to - 2, to: to + 2 });
     expect(mine.view.dom.querySelector(".comment-draft")?.textContent).toBe("this");
+
+    // Remote block replacement (paragraph -> heading) keeps the draft span anchored instead of inverting it.
+    theirs.chain().setTextSelection(after(theirs, "this")).setHeading({ level: 2 }).run();
+    const afterHeading = commentDraftIn(mine.state);
+    expect(afterHeading).toBeDefined();
+    if (afterHeading !== undefined) {
+      expect(mine.state.doc.textBetween(afterHeading.from, afterHeading.to, "\n")).toBe("this");
+    }
+
+    // Remote deletion of the drafted text detaches the draft span cleanly.
+    const delTo = after(theirs, "this");
+    theirs.view.dispatch(theirs.state.tr.delete(delTo - 4, delTo));
+    expect(commentDraftIn(mine.state)).toBeUndefined();
   });
 
   it("never changes the Page or its Yjs document", () => {

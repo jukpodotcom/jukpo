@@ -10,7 +10,8 @@
     label,
     action,
     placeholder,
-    initialValue = "",
+    value,
+    sending = false,
     autofocus = false,
     onchange,
     onsend,
@@ -21,22 +22,21 @@
     /** The send button's text. */
     action: string;
     placeholder: string;
-    /** Starting text, for restoring an unsent draft across layout switches. */
-    initialValue?: string;
+    /** Controlled draft text owned by the controller so remounts and concurrent sends stay in sync. */
+    value: string;
+    /** Whether a send is currently in flight for this composer's target. */
+    sending?: boolean;
     autofocus?: boolean;
-    /** Called whenever the user edits or clears the text. */
-    onchange?: (body: string) => void;
+    /** Called whenever the user edits the text. */
+    onchange: (body: string) => void;
     /** Sends the trimmed words; resolves true once they are saved. */
     onsend: (body: string) => Promise<boolean>;
     /** Shows a Cancel button, also run by Escape. */
     oncancel?: () => void;
   } = $props();
 
-  // svelte-ignore state_referenced_locally
-  let body = $state(initialValue);
-  let sending = $state(false);
   let field = $state<HTMLTextAreaElement>();
-  const ready = $derived(body.trim().length > 0 && !sending);
+  const ready = $derived(value.trim().length > 0 && !sending);
   const sendKeys = `${modKeyLabel()}Enter`;
 
   $effect(() => {
@@ -48,27 +48,16 @@
     field?.focus({ preventScroll: true });
   }
 
-  /** Whether the field holds words that would be lost by closing it. */
-  export function hasDraft(): boolean {
-    return body.trim().length > 0;
-  }
-
   async function send(): Promise<void> {
     if (!ready) return;
-    sending = true;
-    const sent = await onsend(body.trim());
-    sending = false;
-    if (sent) {
-      body = "";
-      onchange?.("");
-    }
+    await onsend(value.trim());
   }
 
   function keydown(event: KeyboardEvent): void {
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
       void send();
-    } else if (event.key === "Escape" && oncancel !== undefined) {
+    } else if (event.key === "Escape" && oncancel !== undefined && !sending) {
       event.preventDefault();
       event.stopPropagation();
       oncancel();
@@ -85,17 +74,18 @@
 >
   <textarea
     bind:this={field}
-    bind:value={body}
+    {value}
+    disabled={sending}
     aria-label={label}
     {placeholder}
     rows="2"
     maxlength={maxCommentBodyLength}
-    oninput={() => onchange?.(body)}
+    oninput={(event) => onchange(event.currentTarget.value)}
     onkeydown={keydown}></textarea>
   <div class="row">
     <span class="hint">{sendKeys} to send</span>
     {#if oncancel !== undefined}
-      <button type="button" class="quiet" onclick={oncancel}>Cancel</button>
+      <button type="button" class="quiet" disabled={sending} onclick={oncancel}>Cancel</button>
     {/if}
     <button type="submit" class="primary" disabled={!ready}>{action}</button>
   </div>

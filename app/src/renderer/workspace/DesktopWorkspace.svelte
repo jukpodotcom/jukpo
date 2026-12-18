@@ -82,6 +82,8 @@
   let searchPanel = $state<SearchPanel>();
   let paneEditors = $state<Partial<Record<PaneId, NoteEditor>>>({});
   let paneWidths = $state<Partial<Record<PaneId, number>>>({});
+  let paneSurfaces = $state<Partial<Record<PaneId, HTMLDivElement>>>({});
+  let paneSheets = $state<Partial<Record<PaneId, HTMLElement>>>({});
   const nav = createOverviewNav(workspace);
   const drop = createPaneDrop(workspace.tabs, () => nav.close());
   let splitPanes = $state<SplitPanes>();
@@ -497,9 +499,9 @@
           {@const useMargin = (paneWidths[paneId] ?? 900) >= 720}
           {@const showMargin = pageComments?.panelOpen === true && useMargin}
           <div class="page-row" {@attach measureRow(paneId)}>
-            <div class="note-surface" class:with-margin={showMargin}>
+            <div class="note-surface" class:with-margin={showMargin} bind:this={paneSurfaces[paneId]}>
               <div class="page-stage">
-                <article class="note-sheet">
+                <article class="note-sheet" bind:this={paneSheets[paneId]}>
                   {#key `${active.entry.accountId}:${active.space.id}:${paneNote.id}:${spaceRevision}`}
                     <NoteEditor
                       bind:this={paneEditors[paneId]}
@@ -507,6 +509,7 @@
                       {covered}
                       notes={openNotes}
                       {bridge}
+                      commentsBridge={bridge.comments}
                       accountId={active.entry.accountId}
                       spaceId={active.space.id}
                       noteId={paneNote.id}
@@ -539,6 +542,8 @@
                     detached={(threadId) => paneEditor?.isDetached(threadId) ?? false}
                     anchorOf={(threadId) => paneEditor?.commentAnchor(threadId)}
                     layoutVersion={paneEditor?.commentLayout() ?? 0}
+                    pageElement={paneSheets[paneId]}
+                    scrollContainer={paneSurfaces[paneId]}
                   />
                 {/if}
               </div>

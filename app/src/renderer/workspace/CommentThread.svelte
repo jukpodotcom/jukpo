@@ -13,7 +13,8 @@
     detached,
     canComment,
     error,
-    draft = "",
+    draft,
+    sending = false,
     autofocus = false,
     ondraft,
     onreply,
@@ -26,10 +27,12 @@
     canComment: boolean;
     /** Why the last action on the thread failed. */
     error: string | undefined;
-    /** Unsent reply text restored when the thread remounts. */
-    draft?: string;
+    /** Unsent reply text owned by the controller. */
+    draft: string;
+    /** Whether a reply is currently in flight for this thread. */
+    sending?: boolean;
     autofocus?: boolean;
-    ondraft?: (body: string) => void;
+    ondraft: (body: string) => void;
     onreply: (body: string) => Promise<boolean>;
     onstatus: (status: CommentStatus) => void;
     /** Shows a close button. */
@@ -86,7 +89,8 @@
         label="Reply"
         action="Reply"
         placeholder="Reply…"
-        initialValue={draft}
+        value={draft}
+        {sending}
         {autofocus}
         onchange={ondraft}
         onsend={onreply}

@@ -17,6 +17,8 @@
     mode = "drawer",
     anchorOf,
     layoutVersion = 0,
+    pageElement,
+    scrollContainer,
   }: {
     comments: PageComments;
     /** Whether a thread's words are gone from the Page. */
@@ -27,6 +29,10 @@
     anchorOf?: (threadId: string) => { top: number; pos: number } | undefined;
     /** Bumped whenever edits or span updates may move highlighted text vertically. */
     layoutVersion?: number;
+    /** The Page element beside the margin, observed for layout shifts (title wrap, properties, images). */
+    pageElement?: HTMLElement;
+    /** The scrollable surface shared with the Page in margin mode. */
+    scrollContainer?: HTMLElement;
   } = $props();
 
   const tabs = [
@@ -59,8 +65,8 @@
   }
 
   function revealMarginCard(cardTop: number, cardHeight: number): void {
-    const surface = list?.closest<HTMLElement>(".note-surface");
-    if (list === undefined || surface === null || surface === undefined) return;
+    const surface = scrollContainer;
+    if (list === undefined || surface === undefined) return;
     const surfaceRect = surface.getBoundingClientRect();
     const headBottom = panelHead?.getBoundingClientRect().bottom ?? surfaceRect.top;
     const visibleTop = Math.max(surfaceRect.top, headBottom) + 8;
@@ -74,6 +80,26 @@
       const room = Math.max(0, top - visibleTop);
       surface.scrollTop += Math.min(needed, room);
     }
+  }
+
+  function openCard(threadId: string): void {
+    comments.openThread(threadId, "panel");
+    void tick().then(() => {
+      if (comments.focus.kind !== "thread" || comments.focus.threadId !== threadId) return;
+      const cardSelector = `[data-thread-id="${CSS.escape(threadId)}"]`;
+      list?.querySelector<HTMLElement>(`${cardSelector} button, ${cardSelector} textarea`)?.focus({
+        preventScroll: true,
+      });
+    });
+  }
+
+  function closeCard(threadId: string): void {
+    comments.closeFocus();
+    void tick().then(() => {
+      list
+        ?.querySelector<HTMLElement>(`[data-thread-id="${CSS.escape(threadId)}"] .summary`)
+        ?.focus({ preventScroll: true });
+    });
   }
 
   function recompute(): void {
@@ -122,13 +148,14 @@
     });
   }
 
-  // Re-measure on the next animation frame whenever threads, active focus, card heights, or editor layout change.
+  // Re-measure on the next animation frame whenever threads, active focus, card heights, or Page layout change.
   $effect(() => {
     void aligned;
     void shown;
     void activeId;
     void layoutVersion;
     const container = list;
+    const observedPage = pageElement;
     if (!aligned || container === undefined) {
       untrack(() => {
         if (frame !== 0) {
@@ -144,8 +171,7 @@
     return untrack(() => {
       scheduleRecompute();
       const observer = new ResizeObserver(scheduleRecompute);
-      const stage = container.closest(".page-stage");
-      if (stage !== null) observer.observe(stage);
+      if (observedPage !== undefined) observer.observe(observedPage);
       for (const node of container.querySelectorAll<HTMLElement>("[data-thread-id]")) observer.observe(node);
       return () => {
         observer.disconnect();
@@ -226,13 +252,14 @@
             canComment={comments.canComment}
             error={comments.actionError}
             draft={comments.draftOf(thread.id)}
+            sending={comments.isReplying(thread.id)}
             ondraft={(body) => comments.setDraft(thread.id, body)}
             onreply={(body) => comments.reply(thread.id, body)}
             onstatus={(status) => void comments.setStatus(thread.id, status)}
-            onclose={() => comments.closeFocus()}
+            onclose={() => closeCard(thread.id)}
           />
         {:else}
-          <button type="button" class="summary" onclick={() => comments.openThread(thread.id, "panel")}>
+          <button type="button" class="summary" onclick={() => openCard(thread.id)}>
             {#if gone}
               <span class="quote gone">Referenced text removed</span>
             {/if}

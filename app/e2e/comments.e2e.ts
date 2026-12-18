@@ -110,12 +110,25 @@ test.describe("Desktop inline Page comments", () => {
       if (owner === undefined || editor === undefined || reader === undefined) throw new Error("Missing Device.");
       await openPage(owner, "Studio", "Plan");
 
-      // A Reader comments on the read-only Page without any way to change it.
+      // A Reader's selection toolbar shows only Comment (no formatting actions) and commenting never changes the body.
       const readerBody = reader.getByLabel("Page body");
       await expect(readerBody).toHaveAttribute("contenteditable", "false");
       await expect(reader.getByRole("navigation", { name: "Page path" })).toContainText("Read-only");
       const bodyBefore = await readerBody.innerText();
-      await comment(reader, "comments feature", "Can we include Mobile?");
+      await dragSelect(reader, "comments feature");
+      const readerBubble = reader.getByRole("toolbar", { name: "Selection" });
+      await expect(readerBubble).toBeVisible();
+      await expect(readerBubble.getByRole("button", { name: "Comment", exact: true })).toBeVisible();
+      await expect(readerBubble.getByRole("button", { name: "Bold" })).toHaveCount(0);
+      await expect(readerBubble.getByRole("button", { name: "Turn into" })).toHaveCount(0);
+      await expect(readerBubble.getByRole("button", { name: "Link" })).toHaveCount(0);
+      await readerBubble.getByRole("button", { name: "Comment", exact: true }).click();
+      const readerDraft = reader.getByRole("dialog", { name: "New comment" });
+      await expect(readerDraft.getByRole("textbox", { name: "Comment" })).toBeFocused();
+      await readerDraft.getByRole("textbox", { name: "Comment" }).fill("Can we include Mobile?");
+      await readerDraft.getByRole("textbox", { name: "Comment" }).press("ControlOrMeta+Enter");
+      await expect(readerDraft).toBeHidden();
+      await expect(thread(reader)).toContainText("Can we include Mobile?");
       await expect(reader.getByRole("toolbar", { name: "Formatting" })).toBeHidden();
       await expect(readerBody).toHaveAttribute("contenteditable", "false");
       expect(await readerBody.innerText()).toBe(bodyBefore);
@@ -173,9 +186,15 @@ test.describe("Desktop inline Page comments", () => {
       await card(editor, "the design").getByRole("button", { name: "Reopen" }).click();
       await expect(panel(editor).getByRole("tab", { name: "Open (2)" })).toBeVisible();
       await expect.poll(() => drawnOn(owner, "the design")).toEqual(plain);
-      // Closing the panel with an expanded thread dismisses comments without popping open a popover.
+      // Closing the panel with an expanded thread dismisses comments without popping open a popover; collapsing a card
+      // moves keyboard focus back to its summary button.
       await panel(editor).getByRole("tab", { name: "Open (2)" }).click();
-      await card(editor, "the design").getByRole("button").click();
+      const designCard = card(editor, "the design");
+      await designCard.getByRole("button").click();
+      await expect(designCard.getByRole("button", { name: "Resolve" })).toBeFocused();
+      await designCard.getByRole("button", { name: "Close comment", exact: true }).click();
+      await expect(designCard.getByRole("button")).toBeFocused();
+      await designCard.getByRole("button").click();
       await editor.getByRole("button", { name: "Close comments" }).click();
       await expect(panel(editor)).toBeHidden();
       await expect(thread(editor)).toBeHidden();

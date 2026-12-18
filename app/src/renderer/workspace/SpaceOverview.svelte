@@ -37,7 +37,7 @@
     folders: readonly FolderSummary[];
     notes: readonly NoteSummary[];
     openNotes: OpenNotes;
-    bridge: Pick<Bridge, "attachments" | "comments" | "index" | "web">;
+    bridge: Pick<Bridge, "attachments" | "index" | "web">;
     tasksVersion: number;
     onopen: (noteId: string, mode: OpenMode) => void;
     onopenfolder: (folderId: string) => void;

@@ -34,11 +34,12 @@ export type Located = Span & Pick<ResolvedSpan, "via">;
 /** What the editor needs of a thread to draw its span. */
 export type AnchoredThread = { readonly id: string; readonly anchor: CommentAnchor; readonly status: CommentStatus };
 
-/** The threads to draw, the one being looked at, and the span a new comment is being written on, if any. */
+/** The threads to draw, the one being looked at, and the span/anchor a new comment is being written on, if any. */
 export type ShownComments = {
   readonly threads: readonly AnchoredThread[];
   readonly activeThreadId: string | undefined;
   readonly draftRange: Span | undefined;
+  readonly draftAnchor?: CommentAnchor;
 };
 
 /** Characters of context kept either side of a quote, well inside what the anchor codec allows. */
@@ -281,15 +282,17 @@ function recoverInBlock(
   anchor: CommentAnchor,
 ): Span | undefined {
   const endPos = Math.max(rawFrom, rawTo);
-  if (endPos < 0 || endPos > doc.content.size) return undefined;
+  if (rawFrom < 0 || endPos < 0 || rawFrom > doc.content.size || endPos > doc.content.size) return undefined;
   const $end = doc.resolve(endPos);
   if (!$end.parent.isTextblock) return undefined;
+  const sameBlock = rawFrom >= rawTo || doc.resolve(rawFrom).sameParent($end);
+  if (!sameBlock && !toDeleted) return { from: rawFrom, to: rawTo };
   const block = $end.parent;
   const blockStart = $end.start();
   const blockText = block.textBetween(0, block.content.size, "\n");
-  let startOffset = doc.textBetween(blockStart, Math.min(rawFrom, endPos), "\n").length;
+  let startOffset = sameBlock ? doc.textBetween(blockStart, Math.min(rawFrom, endPos), "\n").length : 0;
   let endOffset = doc.textBetween(blockStart, endPos, "\n").length;
-  if (fromDeleted && rawFrom >= rawTo) {
+  if (sameBlock && fromDeleted && rawFrom >= rawTo) {
     const beforeText = blockText.slice(0, startOffset);
     const wantedPrefix = lineBefore(anchor.prefix);
     if (wantedPrefix !== "" && !beforeText.endsWith(wantedPrefix)) {
@@ -311,14 +314,15 @@ function recoverInBlock(
       const at = tail.indexOf(needle);
       if (at > 0) endOffset += at;
     }
-  } else if (fromDeleted && rawFrom < rawTo) {
-    // When typing a replacement shares the old span's last letter (such as replacing "the whole" with "everyone"),
-    // `fast-diff` keeps that trailing character alive and appends the rest of the new word right after it.
+  } else if (sameBlock && fromDeleted && rawTo - rawFrom === 1 && !/^[\p{L}\p{N}]/u.test(lineAfter(anchor.suffix))) {
+    // When typing a replacement over a whole word shares its last letter (such as replacing "the whole" with
+    // "everyone"), `fast-diff` keeps that single trailing character alive and appends the rest of the new word.
     const wordTail = /^[\p{L}\p{N}]+/u.exec(blockText.slice(endOffset))?.[0] ?? "";
     endOffset += wordTail.length;
   }
-  if (startOffset >= endOffset) return undefined;
-  const from = rawFrom < rawTo && !fromDeleted ? rawFrom : posAtBlockTextOffset(block, blockStart, startOffset);
+  if (sameBlock && startOffset >= endOffset) return undefined;
+  const from =
+    !sameBlock || (rawFrom < rawTo && !fromDeleted) ? rawFrom : posAtBlockTextOffset(block, blockStart, startOffset);
   const to = posAtBlockTextOffset(block, blockStart, endOffset);
   return from < to ? { from, to } : undefined;
 }
@@ -442,6 +446,11 @@ function matchesSameLineAfter(text: string, end: number, suffix: string): boolea
 // neighboring block, and pass 3 follows an edited quote bracketed by exact before and after context.
 function strictQuotedSpan(body: BodyText, { prefix, quote, suffix }: CommentAnchor): Span | undefined {
   if (quote.trim() === "") return undefined;
+  // Without any cross-block or document-edge evidence, deleting one of two identical long blocks is indistinguishable
+  // from keeping the other; leave the thread detached rather than jumping to a duplicate block.
+  const hasLocation =
+    prefix.length < contextLength || suffix.length < contextLength || prefix.includes("\n") || suffix.includes("\n");
+  if (!hasLocation) return undefined;
   const uniqueQuote = (accept: (at: number, end: number) => boolean): Span | undefined => {
     let match: Span | undefined;
     for (let at = body.text.indexOf(quote); at >= 0; at = body.text.indexOf(quote, at + 1)) {
@@ -577,21 +586,46 @@ function anchor(
   if (draft !== undefined && draft.from < draft.to && draft.to <= state.doc.content.size) {
     decorations.push(Decoration.inline(draft.from, draft.to, { nodeName: "span", class: "comment-draft" }));
   }
-  const { threads, activeThreadId, draftRange } = shown;
-  return { threads, activeThreadId, draftRange, resolved, drawn: DecorationSet.create(state.doc, decorations) };
+  const { threads, activeThreadId, draftRange, draftAnchor } = shown;
+  return {
+    threads,
+    activeThreadId,
+    draftRange,
+    draftAnchor,
+    resolved,
+    drawn: DecorationSet.create(state.doc, decorations),
+  };
 }
+
+function resolveDraft(
+  state: EditorState,
+  draftAnchor: CommentAnchor | undefined,
+  fallback: Span | undefined,
+): Span | undefined {
+  if (draftAnchor !== undefined) {
+    const located = resolveCommentAnchor(state, draftAnchor);
+    return located === null ? undefined : { from: located.from, to: located.to };
+  }
+  return fallback !== undefined && holdsText(state.doc, fallback) ? fallback : undefined;
+}
+
+const sameSpan = (a: Span | undefined, b: Span | undefined): boolean =>
+  a === b || (a !== undefined && b !== undefined && a.from === b.from && a.to === b.to);
 
 // Another Device's change, or a Yjs undo, reaches the editor already in the shared document, so Yjs places every span
 // afresh; an edit made here reaches Yjs just after this transaction, so ProseMirror's mapping holds the spans until
 // the plugin view reconciles them against Yjs in the same frame.
 function follow(transaction: Transaction, anchoring: Anchoring, state: EditorState): Anchoring {
-  const draft = anchoring.draftRange;
-  const shown = { ...anchoring, draftRange: draft && mapped(transaction, draft) };
   const sync: unknown = transaction.getMeta(ySyncPluginKey);
   if (typeof sync === "object" && sync !== null && Reflect.get(sync, "isChangeOrigin") === true) {
-    return anchor(state, shown, (thread) => resolveCommentAnchor(state, thread.anchor));
+    const nextDraft = resolveDraft(state, anchoring.draftAnchor, anchoring.draftRange);
+    return anchor(state, { ...anchoring, draftRange: nextDraft }, (thread) =>
+      resolveCommentAnchor(state, thread.anchor),
+    );
   }
-  return anchor(state, shown, (thread) => {
+  const mappedDraft = anchoring.draftRange === undefined ? undefined : mapped(transaction, anchoring.draftRange);
+  const nextDraft = mappedDraft !== undefined && holdsText(state.doc, mappedDraft) ? mappedDraft : undefined;
+  return anchor(state, { ...anchoring, draftRange: nextDraft }, (thread) => {
     const was = anchoring.resolved.get(thread.id);
     if (was === undefined) return null;
     const span = { ...mapped(transaction, was), via: was.via };
@@ -631,7 +665,10 @@ export const CommentAnchors = Extension.create<{ onopen: (threadId: string) => v
           apply: (transaction, anchoring, _, state) => {
             const asked: ShownComments | "reconcile" | undefined = transaction.getMeta(key);
             if (asked === "reconcile") {
-              return anchor(state, anchoring, (thread) => resolveCommentAnchor(state, thread.anchor));
+              const draftRange = resolveDraft(state, anchoring.draftAnchor, anchoring.draftRange);
+              return anchor(state, { ...anchoring, draftRange }, (thread) =>
+                resolveCommentAnchor(state, thread.anchor),
+              );
             }
             if (asked !== undefined) {
               return anchor(state, asked, (thread) => resolveCommentAnchor(state, thread.anchor));
@@ -645,15 +682,24 @@ export const CommentAnchors = Extension.create<{ onopen: (threadId: string) => v
             update(view, prevState) {
               if (view.state.doc.eq(prevState.doc)) return;
               const current = key.getState(view.state);
-              if (current === undefined || current.threads.length === 0 || scheduled) return;
+              if (
+                current === undefined ||
+                (current.threads.length === 0 && current.draftAnchor === undefined) ||
+                scheduled
+              ) {
+                return;
+              }
               scheduled = true;
               queueMicrotask(() => {
                 scheduled = false;
                 if (view.isDestroyed) return;
                 const latest = key.getState(view.state);
-                if (latest === undefined || latest.threads.length === 0) return;
-                const fresh = anchor(view.state, latest, (thread) => resolveCommentAnchor(view.state, thread.anchor));
-                if (!sameResolved(latest.resolved, fresh.resolved)) {
+                if (latest === undefined || (latest.threads.length === 0 && latest.draftAnchor === undefined)) return;
+                const freshDraft = resolveDraft(view.state, latest.draftAnchor, latest.draftRange);
+                const fresh = anchor(view.state, { ...latest, draftRange: freshDraft }, (thread) =>
+                  resolveCommentAnchor(view.state, thread.anchor),
+                );
+                if (!sameResolved(latest.resolved, fresh.resolved) || !sameSpan(latest.draftRange, freshDraft)) {
                   view.dispatch(view.state.tr.setMeta(key, "reconcile"));
                 }
               });

@@ -112,19 +112,73 @@ describe("createPageComments", () => {
     expect(comments.focus).toEqual({ kind: "idle" });
   });
 
-  it("keeps per-thread reply drafts across remounts and clears them once sent or gone", async () => {
+  it("keeps reply drafts across remounts, refuses a second send, and clears only the sent text", async () => {
+    const pending = Promise.withResolvers<void>();
     const api = bridge([thread("t1")]);
+    api.reply.mockReturnValueOnce(pending.promise);
     const { comments } = controller(api);
     await comments.reload();
+
     comments.setDraft("t1", "Unsent reply");
     expect(comments.draftOf("t1")).toBe("Unsent reply");
-    expect(await comments.reply("t1", "Unsent reply")).toBe(true);
+    const first = comments.reply("t1", "Unsent reply");
+    expect(comments.isReplying("t1")).toBe(true);
+    // A second send while in flight (e.g. after drawer <-> margin remount) is refused.
+    expect(await comments.reply("t1", "Unsent reply")).toBe(false);
+    expect(api.reply).toHaveBeenCalledTimes(1);
+    pending.resolve();
+    expect(await first).toBe(true);
+    expect(comments.isReplying("t1")).toBe(false);
     expect(comments.draftOf("t1")).toBe("");
 
-    comments.setDraft("t1", "Stale draft");
+    // If a draft changes while a send is in flight, the newer revision is kept.
+    const secondPending = Promise.withResolvers<void>();
+    api.reply.mockReturnValueOnce(secondPending.promise);
+    comments.setDraft("t1", "Part one");
+    const second = comments.reply("t1", "Part one");
+    comments.setDraft("t1", "Part one + more");
+    secondPending.resolve();
+    expect(await second).toBe(true);
+    expect(comments.draftOf("t1")).toBe("Part one + more");
+
     api.list.mockResolvedValue([]);
     await comments.reload();
     expect(comments.draftOf("t1")).toBe("");
+  });
+
+  it("protects a non-empty compose draft from highlight clicks and new selections until discarded", async () => {
+    const api = bridge([thread("t1")]);
+    const { comments } = controller(api);
+    await comments.reload();
+
+    expect(comments.startComposing(1, 5, anchor)).toBe(true);
+    comments.setComposeDraft("Important draft");
+    const otherAnchor = { ...anchor, quote: "other" };
+    expect(comments.startComposing(10, 15, otherAnchor)).toBe(false);
+    comments.openThread("t1", "highlight");
+    expect(comments.focus).toEqual({ kind: "composing", from: 1, to: 5, anchor });
+    expect(comments.composeDraft).toBe("Important draft");
+
+    comments.closeFocus();
+    expect(comments.focus).toEqual({ kind: "idle" });
+    expect(comments.composeDraft).toBe("");
+    comments.openThread("t1", "highlight");
+    expect(comments.focus).toEqual({ kind: "thread", threadId: "t1", via: "highlight" });
+  });
+
+  it("scopes reply and status errors to the initiating thread and drops superseded failures", async () => {
+    const failA = Promise.withResolvers<void>();
+    const api = bridge([thread("t1"), thread("t2")]);
+    api.reply.mockReturnValueOnce(failA.promise);
+    const { comments } = controller(api);
+    await comments.reload();
+
+    comments.openThread("t1", "panel");
+    const inflight = comments.reply("t1", "Hi");
+    comments.openThread("t2", "panel");
+    failA.reject(new Error("Thread A failed"));
+    expect(await inflight).toBe(false);
+    expect(comments.actionError).toBeUndefined();
   });
 
   it("lets go of a thread that is gone once the threads load again", async () => {
@@ -165,9 +219,24 @@ describe("createPageComments", () => {
     api.reply.mockRejectedValueOnce(new Error("Offline"));
     const { comments } = controller(api);
     await comments.reload();
+    comments.openThread("t1", "panel");
     expect(await comments.reply("t1", "Hi")).toBe(false);
     expect(comments.actionError).toBe("Offline");
     comments.closeFocus();
+    expect(comments.actionError).toBeUndefined();
+  });
+
+  it("keeps a failed reply's error with its own thread when focus has moved", async () => {
+    const api = bridge([thread("t1"), thread("t2")]);
+    let rejectReply: (error: Error) => void = () => undefined;
+    api.reply.mockReturnValueOnce(new Promise((_, reject) => (rejectReply = reject)));
+    const { comments } = controller(api);
+    await comments.reload();
+    comments.openThread("t1", "panel");
+    const sending = comments.reply("t1", "Hi");
+    comments.openThread("t2", "panel");
+    rejectReply(new Error("Offline"));
+    expect(await sending).toBe(false);
     expect(comments.actionError).toBeUndefined();
   });
 

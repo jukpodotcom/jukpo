@@ -11,7 +11,7 @@
   import { Placeholder } from "@tiptap/extension-placeholder";
   import type { SuggestionOptions, SuggestionProps } from "@tiptap/suggestion";
   import type { NoteProperty, PropertyValue } from "@jukpo/core/note-doc";
-  import type { Bridge, FolderSummary, NoteSummary } from "../../bridge";
+  import type { Bridge, CommentsBridge, FolderSummary, NoteSummary } from "../../bridge";
   import { textBlocks } from "../editor/blocks";
   import {
     captureCommentAnchor,
@@ -52,6 +52,7 @@
   let {
     notes,
     bridge,
+    commentsBridge,
     accountId,
     spaceId,
     noteId,
@@ -71,7 +72,9 @@
     leading,
   }: {
     notes: OpenNotes;
-    bridge: Pick<Bridge, "attachments" | "comments" | "index" | "web">;
+    bridge: Pick<Bridge, "attachments" | "index" | "web">;
+    /** Comment storage bridge, supplied only by layouts that render inline comments (Desktop). */
+    commentsBridge?: CommentsBridge;
     accountId: string;
     spaceId: string;
     noteId: string;
@@ -107,8 +110,8 @@
   /** The Page's comment threads and their focus, on Desktop only, where the workspace shows their panel beside it. */
   // svelte-ignore state_referenced_locally
   export const comments: PageComments | undefined =
-    layout === "desktop"
-      ? createPageComments(bridge.comments, { accountId, spaceId, noteId: openedId }, { canComment, onerror })
+    layout === "desktop" && commentsBridge !== undefined
+      ? createPageComments(commentsBridge, { accountId, spaceId, noteId: openedId }, { canComment, onerror })
       : undefined;
 
   // The mobile toolbar opens one of these sheets in place of Desktop's menus.
@@ -458,15 +461,14 @@
     }
   }
 
-  /** Starts a comment on the selected words; false when there are none or the Account may not comment. */
+  /** Starts a comment on the selected words; false when there are none, a draft is open, or the Account may not. */
   function commentSelection(): boolean {
     const current = editor;
     if (current === undefined || comments === undefined || !comments.canComment || covered) return false;
     const span = commentableSelection(current);
     const anchor = span === undefined ? undefined : captureCommentAnchor(current.state, span.from, span.to);
     if (span === undefined || anchor === undefined) return false;
-    comments.startComposing(span.from, span.to, anchor);
-    return true;
+    return comments.startComposing(span.from, span.to, anchor);
   }
 
   $effect(() => {
@@ -490,9 +492,10 @@
     untrack(() => {
       const draftRange =
         focus.kind !== "composing" ? undefined : focus === drafting ? commentDraftIn(view.state) : focus;
+      const draftAnchor = focus.kind === "composing" ? focus.anchor : undefined;
       drafting = focus.kind === "composing" ? focus : undefined;
       const activeThreadId = focus.kind === "thread" ? focus.threadId : undefined;
-      showCommentAnchors(view, { threads, activeThreadId, draftRange });
+      showCommentAnchors(view, { threads, activeThreadId, draftRange, draftAnchor });
       if (focus.kind !== "thread" || focus.via !== "panel" || focus === revealed) return;
       revealed = focus;
       const span = view.dom.querySelector(`[data-comment-thread="${CSS.escape(focus.threadId)}"]`);

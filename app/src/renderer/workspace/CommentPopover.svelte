@@ -1,7 +1,8 @@
 <!--
   Floating card beside a Page's commented words: the new comment being written on a selection, or the thread a click
   on a highlight opened. It follows the words as the Page scrolls or changes, stays inside the window, hides while
-  they are out of view or gone, and closes on Escape or a click elsewhere, unless that would lose a written comment.
+  a thread's words are out of view or gone, keeps a draft visible if a remote edit deletes its words, and closes on
+  Escape or a click elsewhere unless that would lose a written comment.
 -->
 <script lang="ts">
   import { autoUpdate, computePosition, flip, hide, offset, shift } from "@floating-ui/dom";
@@ -10,12 +11,14 @@
   import type { PageComments } from "../page-comments.svelte";
   import CommentComposer from "./CommentComposer.svelte";
   import CommentThread from "./CommentThread.svelte";
+  import Icon from "./Icon.svelte";
 
   let { editor, comments }: { editor: Editor; comments: PageComments } = $props();
 
   let card = $state<HTMLDivElement>();
-  let composer = $state<CommentComposer>();
   let outOfView = $state(false);
+  let draftDetached = $state(false);
+  let lastAnchorRect: DOMRect | undefined;
 
   const focus = $derived(comments.focus);
   const thread = $derived(
@@ -37,13 +40,19 @@
     const words = {
       getBoundingClientRect: () => {
         const at = span();
-        return at === undefined ? new DOMRect() : posToDOMRect(view, at.from, at.to);
+        if (at !== undefined) {
+          lastAnchorRect = posToDOMRect(view, at.from, at.to);
+          return lastAnchorRect;
+        }
+        return lastAnchorRect ?? view.dom.getBoundingClientRect();
       },
       contextElement: view.dom,
     };
     const place = (): void => {
       if (editor.isDestroyed) return;
+      const composing = comments.focus.kind === "composing";
       const shown = span() !== undefined;
+      draftDetached = composing && !shown;
       void computePosition(words, floating, {
         placement: "bottom-start",
         strategy: "fixed",
@@ -51,7 +60,7 @@
       }).then(({ x, y, middlewareData }) => {
         floating.style.left = `${x}px`;
         floating.style.top = `${y}px`;
-        outOfView = !shown || (middlewareData.hide?.referenceHidden ?? false);
+        outOfView = !composing && (!shown || (middlewareData.hide?.referenceHidden ?? false));
       });
     };
     const stop = autoUpdate(words, floating, place);
@@ -63,6 +72,7 @@
   });
 
   function close(): void {
+    if (comments.creating && comments.focus.kind === "composing") return;
     comments.closeFocus();
     if (editor.isEditable && !editor.isDestroyed) editor.view.focus();
   }
@@ -70,7 +80,7 @@
   // A click elsewhere closes the card, unless it would throw away a comment being written.
   function pointerdown(event: PointerEvent): void {
     if (!(event.target instanceof Node) || card === undefined || card.contains(event.target)) return;
-    if (comments.focus.kind === "composing" && composer?.hasDraft() === true) return;
+    if (comments.focus.kind === "composing" && (comments.composeDraft.trim().length > 0 || comments.creating)) return;
     comments.closeFocus();
   }
 
@@ -96,17 +106,24 @@
   aria-label={focus.kind === "composing" ? "New comment" : "Comment thread"}
 >
   {#if focus.kind === "composing"}
-    <p class="quote">{focus.anchor.quote}</p>
+    {#if draftDetached}
+      <p class="quote gone"><Icon name="info" /> Referenced text removed</p>
+    {/if}
+    <p class="quote" class:was={draftDetached}>{focus.anchor.quote}</p>
     {#if comments.actionError !== undefined}<p class="problem" role="alert">{comments.actionError}</p>{/if}
-    <CommentComposer
-      bind:this={composer}
-      label="Comment"
-      action="Comment"
-      placeholder="Add a comment…"
-      autofocus
-      onsend={(body) => comments.create(body)}
-      oncancel={close}
-    />
+    {#key focus.anchor}
+      <CommentComposer
+        label="Comment"
+        action="Comment"
+        placeholder="Add a comment…"
+        value={comments.composeDraft}
+        sending={comments.creating}
+        autofocus
+        onchange={(body) => comments.setComposeDraft(body)}
+        onsend={(body) => comments.create(body)}
+        oncancel={close}
+      />
+    {/key}
   {:else if thread !== undefined}
     <CommentThread
       {thread}
@@ -114,6 +131,7 @@
       canComment={comments.canComment}
       error={comments.actionError}
       draft={comments.draftOf(thread.id)}
+      sending={comments.isReplying(thread.id)}
       ondraft={(body) => comments.setDraft(thread.id, body)}
       onreply={(body) => comments.reply(thread.id, body)}
       onstatus={(status) => void comments.setStatus(thread.id, status)}
@@ -159,6 +177,26 @@
     overflow: hidden;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
+  }
+
+  .quote.gone {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-style: italic;
+    color: var(--tx-4);
+    border-left-color: var(--bg-5);
+  }
+
+  .quote.gone :global(svg) {
+    width: 12px;
+    height: 12px;
+  }
+
+  .quote.was {
+    text-decoration: line-through;
+    text-decoration-color: var(--tx-5);
+    border-left-color: var(--bg-4);
   }
 
   .problem {
