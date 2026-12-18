@@ -196,8 +196,13 @@ export function createWorkspaceClient({
   }
 
   /** Single rule for whether `hold` may write or resolve comments on `note`; returns a refusal message or undefined. */
-  function commentRefusal(hold: AccountSpaceSummary, note: { erased: boolean; unfiledBy: string | null } | undefined) {
+  function commentRefusal(
+    hold: AccountSpaceSummary,
+    note: { erased: boolean; unfiledBy: string | null } | undefined,
+    locked: boolean,
+  ) {
     if (hold.access === "lost") return spaceRefusalMessages.noAccess;
+    if (locked) return spaceRefusalMessages.locked;
     if (hold.access === "held") return spaceRefusalMessages.held;
     if (note === undefined || note.erased) return missingPageMessage;
     if (hold.refusal !== null && note.unfiledBy !== null) return spaceRefusalMessages.refusedEdits;
@@ -215,13 +220,12 @@ export function createWorkspaceClient({
     noteId: string,
   ): Promise<{ hold: AccountSpaceSummary; userId: string }> {
     const hold = await requireHold(accountId, spaceId);
-    if (hold.access === "lost") throw new Error(spaceRefusalMessages.noAccess);
-    if (await lease.isLockedFor(accountId, spaceId)) throw new Error(spaceRefusalMessages.locked);
+    const locked = hold.access === "lost" ? false : await lease.isLockedFor(accountId, spaceId);
     requireSignedIn(accountId);
     const [account, note] = await Promise.all([store.accounts.get(accountId), store.notes.get(spaceId, noteId)]);
     requireSignedIn(accountId);
     if (account === undefined) throw new Error(spaceRefusalMessages.notSignedIn);
-    const refusal = commentRefusal(hold, note);
+    const refusal = commentRefusal(hold, note, locked);
     if (refusal !== undefined) throw new Error(refusal);
     return { hold, userId: account.userId };
   }
@@ -755,7 +759,7 @@ export function createWorkspaceClient({
           store.comments.listThreads(spaceId, noteId),
         ]);
         requireSignedIn(accountId);
-        const commentable = commentRefusal(hold, note) === undefined;
+        const commentable = commentRefusal(hold, note, false) === undefined;
         const may = (creator: string): boolean =>
           commentable && account !== undefined && canResolveCommentThread(account.userId, hold.role, creator);
         return threads.map((thread) => ({ ...thread, canResolve: may(thread.creator.userId) }));

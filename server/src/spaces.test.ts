@@ -17,6 +17,7 @@ import {
   type UserKeys,
 } from "@jukpo/core";
 import { ATTACHMENT_HEADERS, sealAttachment } from "@jukpo/core/attachment";
+import { maxCommentRecordBytes } from "@jukpo/core/comments";
 import {
   applyEntry,
   entryToWire,
@@ -1094,6 +1095,15 @@ describe("comment records (N5, N8, N10, N17)", () => {
     expect(await postRecords(server, kim, space, [await comment(3), change])).toMatchObject(readOnly);
     expect(await postRecords(server, kim, space, [])).toMatchObject(readOnly);
     expect(await kindsOf(server, kim, space, noteId)).toEqual(["comment", "comment"]);
+
+    // Oversized comment records (>128 KiB sealed) are refused with bad-request (N5).
+    const oversized = await makeRecord(kim, space, key, {
+      kind: "comment",
+      document: noteId,
+      read: 3,
+      payload: new Uint8Array(maxCommentRecordBytes),
+    });
+    expect(await postRecords(server, kim, space, [oversized])).toMatchObject({ status: 400, error: "bad-request" });
 
     // Editors and the Owner file comments alongside their edits.
     const mixed = [

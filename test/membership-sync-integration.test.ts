@@ -836,7 +836,7 @@ describe("membership sync against a real Server", () => {
       shared.setOffline(false);
 
       // Even if Kim flushes before Sam's refusal lands, Kim's dependent edits stay held back and leaving rejects.
-      expect(await shared.sync.flushSpace(kimId, teamId)).toEqual({ ok: false, status: 0, waiting: true });
+      expect(await shared.sync.flushSpace(kimId, teamId)).toEqual({ ok: false, status: 0, waiting: "edits" });
       await expect(shared.bridge.spaces.leave(kimId, teamId)).rejects.toThrow("another account's pending edits");
       await shared.sync.flushSpace(samId, teamId);
       await waitFor(async () => (await spaceOn(shared, "sam", teamId))?.refusal === "read-only");

@@ -4,6 +4,16 @@ import * as Y from "yjs";
 /** Encoded state of an empty Space with no Notes or Folders. */
 export const emptyTreeState: Uint8Array = Y.encodeStateAsUpdate(new Y.Doc());
 
+/** Note IDs whose creation is carried in `update` itself (not pre-existing local notes merged beside it). */
+export function noteIdsInTreeUpdate(update: Uint8Array): Set<string> {
+  const deltaTree = new SpaceTree(update);
+  try {
+    return new Set(deltaTree.view(() => undefined).notes.map((note) => note.id));
+  } finally {
+    deltaTree.destroy();
+  }
+}
+
 /** A Note or Folder in the tree, identified by its kind and ID. */
 export type TreeItem = { kind: "note" | "folder"; id: string };
 

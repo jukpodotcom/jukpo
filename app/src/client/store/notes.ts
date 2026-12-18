@@ -97,6 +97,16 @@ export type NotesStore = {
     authorId?: string,
     kind?: "change" | "checkpoint",
   ): Promise<StoredNote>;
+  /** Replays another local Account's pending Note delta after a Space reset, marking any inserted row unfiled. */
+  replayPendingNoteUpdate(
+    spaceId: string,
+    accountId: string,
+    noteId: string,
+    update: Uint8Array,
+    now: number,
+    authorId?: string,
+    kind?: "change" | "checkpoint",
+  ): Promise<StoredNote>;
   applyRemoteTreeUpdate(
     spaceId: string,
     update: Uint8Array,
@@ -408,80 +418,11 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
     },
 
     async applyRemoteNoteUpdate(spaceId, noteId, update, now = Date.now(), authorId, kind = "change") {
-      return driver.transaction(async (tx) => {
-        const rows = await tx.query(
-          `select state, title, erased, last_edited_by from notes where space_id = ? and id = ?`,
-          [spaceId, noteId],
-        );
-        const existing = rows[0];
-        if (!existing || !boolCol(existing, "erased")) {
-          const prevState = existing ? nullableBytesCol(existing, "state") : null;
-          const doc = new NoteDoc(prevState ?? emptyNoteState);
-          let changed = true;
-          try {
-            doc.apply(update);
-            const nextState = doc.state;
-            const title = doc.title;
-            const editor = authorId ?? null;
-            if (!existing) {
-              await tx.execute(
-                `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at,
-                                    erased, last_edited_by)
-                 values (?, ?, ?, ?, null, null, ?, ?, null, 0, ?)`,
-                [spaceId, noteId, nextState, title, now, now, editor],
-              );
-            } else if (prevState !== null && bytesEqual(prevState, nextState)) {
-              changed = false;
-              if (kind === "change") {
-                // An echoed change record already merged locally still carries the authoritative server
-                // timestamp/author (N6).
-                await tx.execute(`update notes set updated_at = ?, last_edited_by = ? where space_id = ? and id = ?`, [
-                  now,
-                  editor,
-                  spaceId,
-                  noteId,
-                ]);
-              } else if (nullableStringCol(existing, "last_edited_by") === null && editor !== null) {
-                // Redundant checkpoints preserve updated_at and existing attribution,
-                // filling only when previously unknown.
-                await tx.execute(`update notes set last_edited_by = ? where space_id = ? and id = ?`, [
-                  editor,
-                  spaceId,
-                  noteId,
-                ]);
-              }
-            } else {
-              await tx.execute(
-                `update notes set state = ?, title = ?, updated_at = ?, last_edited_by = ?
-                 where space_id = ? and id = ?`,
-                [nextState, title, now, editor, spaceId, noteId],
-              );
-            }
-            if (changed) {
-              await storeNoteReferencesTx(tx, spaceId, noteId, doc);
-              await storeNoteTasksTx(tx, spaceId, noteId, doc);
-              await storeNotePropertiesTx(tx, spaceId, noteId, doc);
-              await storeNoteTagsTx(tx, spaceId, noteId, doc);
-              if (!existing || title !== stringCol(existing, "title")) {
-                await reindexTaskLinksTx(tx, spaceId, [noteId]);
-              }
-              await indexPageTx(tx, spaceId, noteId, doc);
-            }
-          } finally {
-            doc.destroy();
-          }
-          if (changed) await reprojectTreeTx(tx, spaceId, now);
-        }
+      return applyNoteUpdate(driver, spaceId, noteId, update, now, authorId, kind, null);
+    },
 
-        const savedRows = await tx.query(
-          `select space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, unfiled_by
-           from notes where space_id = ? and id = ?`,
-          [spaceId, noteId],
-        );
-        const saved = savedRows[0];
-        if (!saved) throw new Error(`Page missing after remote update: ${noteId}`);
-        return toStoredNote(saved);
-      });
+    async replayPendingNoteUpdate(spaceId, accountId, noteId, update, now, authorId, kind = "change") {
+      return applyNoteUpdate(driver, spaceId, noteId, update, now, authorId, kind, accountId);
     },
 
     async applyRemoteTreeUpdate(spaceId, update, now = Date.now(), authorId, erasedFallbacks) {
@@ -574,6 +515,91 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
       });
     },
   };
+}
+
+async function applyNoteUpdate(
+  driver: SqlDriver,
+  spaceId: string,
+  noteId: string,
+  update: Uint8Array,
+  now: number,
+  authorId: string | undefined,
+  kind: "change" | "checkpoint",
+  insertUnfiledBy: string | null,
+): Promise<StoredNote> {
+  return driver.transaction(async (tx) => {
+    const rows = await tx.query(
+      `select state, title, erased, last_edited_by from notes where space_id = ? and id = ?`,
+      [spaceId, noteId],
+    );
+    const existing = rows[0];
+    if (!existing || !boolCol(existing, "erased")) {
+      const prevState = existing ? nullableBytesCol(existing, "state") : null;
+      const doc = new NoteDoc(prevState ?? emptyNoteState);
+      let changed = true;
+      try {
+        doc.apply(update);
+        const nextState = doc.state;
+        const title = doc.title;
+        const editor = authorId ?? null;
+        if (!existing) {
+          await tx.execute(
+            `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at,
+                                erased, last_edited_by, unfiled_by)
+             values (?, ?, ?, ?, null, null, ?, ?, null, 0, ?, ?)`,
+            [spaceId, noteId, nextState, title, now, now, editor, insertUnfiledBy],
+          );
+        } else if (prevState !== null && bytesEqual(prevState, nextState)) {
+          changed = false;
+          if (kind === "change") {
+            // An echoed change record already merged locally still carries the authoritative server timestamp and
+            // author (N6).
+            await tx.execute(`update notes set updated_at = ?, last_edited_by = ? where space_id = ? and id = ?`, [
+              now,
+              editor,
+              spaceId,
+              noteId,
+            ]);
+          } else if (nullableStringCol(existing, "last_edited_by") === null && editor !== null) {
+            // Redundant checkpoints preserve updated_at and existing attribution, filling only when previously unknown.
+            await tx.execute(`update notes set last_edited_by = ? where space_id = ? and id = ?`, [
+              editor,
+              spaceId,
+              noteId,
+            ]);
+          }
+        } else {
+          await tx.execute(
+            `update notes set state = ?, title = ?, updated_at = ?, last_edited_by = ?
+             where space_id = ? and id = ?`,
+            [nextState, title, now, editor, spaceId, noteId],
+          );
+        }
+        if (changed) {
+          await storeNoteReferencesTx(tx, spaceId, noteId, doc);
+          await storeNoteTasksTx(tx, spaceId, noteId, doc);
+          await storeNotePropertiesTx(tx, spaceId, noteId, doc);
+          await storeNoteTagsTx(tx, spaceId, noteId, doc);
+          if (!existing || title !== stringCol(existing, "title")) {
+            await reindexTaskLinksTx(tx, spaceId, [noteId]);
+          }
+          await indexPageTx(tx, spaceId, noteId, doc);
+        }
+      } finally {
+        doc.destroy();
+      }
+      if (changed) await reprojectTreeTx(tx, spaceId, now);
+    }
+
+    const savedRows = await tx.query(
+      `select space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, unfiled_by
+       from notes where space_id = ? and id = ?`,
+      [spaceId, noteId],
+    );
+    const saved = savedRows[0];
+    if (!saved) throw new Error(`Page missing after remote update: ${noteId}`);
+    return toStoredNote(saved);
+  });
 }
 
 async function accountUserIdTx(tx: SqlConnection, accountId: string): Promise<string | null> {

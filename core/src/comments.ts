@@ -8,6 +8,8 @@ export const maxCommentBodyLength = 10_000;
 export const maxAnchorRelBase64Length = 16_384;
 export const maxAnchorQuoteLength = 2_000;
 export const maxAnchorContextLength = 200;
+/** Maximum sealed byte length of one signed `comment` record (N5), well above the largest valid v1 payload. */
+export const maxCommentRecordBytes = 128 * 1024;
 
 export type CommentStatus = "open" | "resolved";
 

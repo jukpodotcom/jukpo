@@ -9,7 +9,6 @@ import { createMemoryAttachmentStore } from "../app/src/client/memory-attachment
 import { openStore } from "../app/src/client/store";
 import { createSyncEngine } from "../app/src/client/sync";
 import { loadSpaceKeys } from "../app/src/client/sync/keys";
-import { MAX_COMMENT_BATCH_COUNT } from "../app/src/client/sync/pusher";
 import { createDesktopSqlDriver } from "../app/src/desktop/sql-driver";
 import { test, type TestServer } from "../server/src/test-app";
 import { joinUser, setupAdmin, type TestUser } from "../server/src/test-members";
@@ -427,16 +426,21 @@ describe("Page comments against a real Server", () => {
       const thread = await shared.bridge.comments.create(alexId, spaceId, pageB.id, anchor, "Alex opens");
       await shared.bridge.comments.reply(samId, spaceId, pageB.id, thread.id, "Sam replies");
 
-      // While only Sam is online, Sam's reply waits behind Alex's earlier pending create (no out-of-order loss).
+      // While only Sam is online, Sam's reply waits behind Alex's earlier pending create (no out-of-order loss),
+      // yet erasing an unrelated trashed Page still succeeds.
+      const trashMe = await shared.bridge.notes.create(samId, spaceId, null, "Trash Me");
+      await shared.bridge.trash.add(samId, spaceId, { kind: "note", id: trashMe.id });
       shared.setOffline(["alex"]);
-      expect(await shared.sync.flushSpace(samId, spaceId)).toMatchObject({ ok: false, waiting: true });
+      expect(await shared.sync.flushSpace(samId, spaceId)).toMatchObject({ ok: false, waiting: "comments" });
       expect(await shared.store.comments.countPending(samId, spaceId)).toBe(1);
+      await shared.bridge.trash.erase(samId, spaceId, { kind: "note", id: trashMe.id });
+      expect((await shared.store.notes.get(spaceId, trashMe.id))?.erased).toBe(true);
 
       // While only Alex is online (with Page A still waiting behind Sam), Alex's comment on Page B still pushes.
       shared.setOffline(["sam"]);
       await shared.bridge.notes.saveUpdate(samId, spaceId, pageA.id, editDelta(snap2.state, "Sam edit 2"));
       await shared.bridge.notes.saveUpdate(alexId, spaceId, pageA.id, editDelta(snap2.state, "Alex edit 2"));
-      expect(await shared.sync.flushSpace(alexId, spaceId)).toMatchObject({ ok: false, waiting: true });
+      expect(await shared.sync.flushSpace(alexId, spaceId)).toMatchObject({ ok: false, waiting: "edits" });
       expect(await shared.store.comments.countPending(alexId, spaceId)).toBe(0);
       await waitForThread(observer, "alex", spaceId, pageB.id, thread.id, filedReplies(1));
 
@@ -518,10 +522,10 @@ describe("Page comments against a real Server", () => {
       });
       expect(rawRes.status).toBe(200);
 
-      // 3) Queue more than MAX_COMMENT_BATCH_COUNT offline comments and verify they chunk cleanly and all land.
+      // 3) Queue a large batch of offline comments and verify every comment lands cleanly across chunks.
       kimPhone.setOffline(true);
       const opened = await kimPhone.bridge.comments.create(kimId, spaceId, note.id, anchor, "First");
-      const total = MAX_COMMENT_BATCH_COUNT + 5;
+      const total = 120;
       for (let index = 1; index < total; index++) {
         await kimPhone.bridge.comments.reply(kimId, spaceId, note.id, opened.id, `Reply ${index}`);
       }

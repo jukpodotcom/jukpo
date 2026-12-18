@@ -434,7 +434,9 @@ export function createSyncEngine({
   async function flushBeforeLeaving(account: SyncAccountContext, spaceId: string): Promise<void> {
     const pushed = await pusher.flush(account, spaceId);
     if (!pushed.ok && pushed.refusal !== "read-only" && pushed.refusal !== "not-a-member") {
-      throw new Error(pushed.waiting ? waitingOtherAccountMessage : refusalMessage(pushed));
+      const waitingMessage =
+        pushed.waiting === "comments" ? waitingOtherAccountCommentsMessage : waitingOtherAccountMessage;
+      throw new Error(pushed.waiting ? waitingMessage : refusalMessage(pushed));
     }
     const uploaded = await fileLane.flushUploads(account, spaceId);
     if (!uploaded.ok && uploaded.refusal !== "read-only" && uploaded.refusal !== "not-a-member") {
@@ -490,8 +492,9 @@ export function createSyncEngine({
           account?.userId,
         );
       } else {
-        await store.notes.applyRemoteNoteUpdate(
+        await store.notes.replayPendingNoteUpdate(
           spaceId,
+          item.accountId,
           item.document,
           item.content,
           item.createdAt,
@@ -549,8 +552,9 @@ export function createSyncEngine({
           await store.refusedEdits.keepRevertedEdit(item.accountId, spaceId, item.document, item.id, snapshot, now());
           continue;
         }
-        await store.notes.applyRemoteNoteUpdate(
+        await store.notes.replayPendingNoteUpdate(
           spaceId,
+          item.accountId,
           item.document,
           item.content,
           item.createdAt,
@@ -676,7 +680,8 @@ export function createSyncEngine({
       const pullOptions = pullOptionsFor(entry, spaceId);
       try {
         const flushed = await pusher.flush(account, spaceId);
-        if (!flushed.ok) {
+        // Permanent erasure only depends on edits being flushed; a comment waiting on another Account is independent.
+        if (!flushed.ok && flushed.waiting !== "comments") {
           return {
             ok: false,
             reason: flushed.waiting ? "refused" : flushed.status === 0 ? "offline" : "refused",
@@ -946,6 +951,7 @@ const noAccessMessage = "This account does not have access to that space.";
 const notOwnerMessage = "Only the space's owner can do that.";
 const ownerLeaveMessage = "Hand this space to another member before leaving it.";
 const waitingOtherAccountMessage = "Finish or drop another account's pending edits on this device first.";
+const waitingOtherAccountCommentsMessage = "Wait for another account on this device to finish sending its comments.";
 
 function refusalMessage({ refusal }: { refusal?: RefusalCode }): string {
   switch (refusal) {

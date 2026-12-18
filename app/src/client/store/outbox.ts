@@ -3,6 +3,7 @@ import { mergeDocumentUpdates } from "@jukpo/core/note-doc";
 import { treeDocument } from "@jukpo/core/record";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 import { bytesCol, numberCol, stringCol } from "./schema";
+import { markAccountNotesFiledTx } from "./tree-projection";
 
 export const MAX_OUTBOX_COALESCE_BYTES = 4 * 1024 * 1024;
 
@@ -173,10 +174,7 @@ export function createOutboxStore(driver: SqlDriver): OutboxStore {
             [accountId, spaceId, treeDocument],
           );
           if (remaining.length === 0) {
-            await tx.execute(`update notes set unfiled_by = null where space_id = ? and unfiled_by = ?`, [
-              spaceId,
-              accountId,
-            ]);
+            await markAccountNotesFiledTx(tx, spaceId, accountId);
           }
         }
       });

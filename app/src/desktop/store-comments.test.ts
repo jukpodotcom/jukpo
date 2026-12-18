@@ -101,7 +101,8 @@ describe("comments store", () => {
       const threadId = randomUUID();
       const first = await store.comments.recordLocal(sam.id, spaceId, noteId, create(threadId, "Why?"), 100);
       const second = await store.comments.recordLocal(sam.id, spaceId, noteId, reply(threadId, "Well?"), 200);
-      expect((await store.comments.listSendable(sam.id, spaceId)).map((item) => [item.id, item.readTo])).toEqual([
+      const { sendable } = await store.comments.nextSendable(sam.id, spaceId);
+      expect(sendable.map((item) => [item.id, item.readTo])).toEqual([
         [first, 7],
         [second, 7],
       ]);
@@ -216,10 +217,10 @@ describe("comments store", () => {
       await store.comments.recordLocal(sam.id, spaceId, noteId, create(randomUUID(), "Unsent"));
       await store.comments.recordLocal(alex.id, spaceId, unfiled.id, create(randomUUID(), "On draft"));
       await store.comments.recordLocal(sam.id, spaceId, unfiled.id, create(randomUUID(), "Reply on draft"));
-      expect(await store.comments.listSendable(alex.id, spaceId)).toEqual([]);
-      expect(await store.comments.listSendable(sam.id, spaceId)).toHaveLength(1);
-      expect(await store.comments.hasWaitingOnOther(sam.id, spaceId)).toBe(true);
-      expect(await store.comments.hasWaitingOnOther(alex.id, spaceId)).toBe(false);
+      expect(await store.comments.nextSendable(alex.id, spaceId)).toEqual({ sendable: [], waitingOnOther: false });
+      const samBefore = await store.comments.nextSendable(sam.id, spaceId);
+      expect(samBefore.sendable).toHaveLength(1);
+      expect(samBefore.waitingOnOther).toBe(true);
 
       await store.refusedEdits.revert(alex.id, spaceId);
       expect(await store.comments.countPending(alex.id, spaceId)).toBe(0);
@@ -271,16 +272,16 @@ describe("comments store", () => {
       if (unrelatedDelta === undefined) throw new Error("Expected unrelated delta");
       await store.notes.applyRemoteTreeUpdate(spaceId, unrelatedDelta, 50, sam.userId);
       expect((await store.notes.get(spaceId, localDraft.id))?.unfiledBy).toBe(alex.id);
-      expect(await store.comments.listSendable(alex.id, spaceId)).toEqual([]);
+      expect(await store.comments.nextSendable(alex.id, spaceId)).toEqual({ sendable: [], waitingOnOther: false });
 
       // A lost Account's earlier pending comment on a filed Page must NOT block a live Account on the same Page.
       await store.comments.recordLocal(alex.id, spaceId, noteId, create(randomUUID(), "Lost Account comment"));
       await store.comments.recordLocal(sam.id, spaceId, noteId, create(randomUUID(), "Live Account comment"));
-      expect(await store.comments.listSendable(sam.id, spaceId)).toEqual([]);
-      expect(await store.comments.hasWaitingOnOther(sam.id, spaceId)).toBe(true);
+      expect(await store.comments.nextSendable(sam.id, spaceId)).toEqual({ sendable: [], waitingOnOther: true });
       await store.spaces.setAccess(alex.id, spaceId, "lost");
-      expect(await store.comments.listSendable(sam.id, spaceId)).toHaveLength(1);
-      expect(await store.comments.hasWaitingOnOther(sam.id, spaceId)).toBe(false);
+      const samAfterLost = await store.comments.nextSendable(sam.id, spaceId);
+      expect(samAfterLost.sendable).toHaveLength(1);
+      expect(samAfterLost.waitingOnOther).toBe(false);
     });
   });
 });

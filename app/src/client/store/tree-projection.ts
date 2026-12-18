@@ -1,6 +1,13 @@
 // Projects SpaceTree CRDT state into `folders`, `notes`, and `trash_items`, lists Trash, and previews erasures.
 import { treeDocument } from "@jukpo/core/record";
-import { SpaceTree, type NoteStates, type TreeEdit, type TreeItem, type TreeView } from "@jukpo/core/space-tree";
+import {
+  noteIdsInTreeUpdate,
+  SpaceTree,
+  type NoteStates,
+  type TreeEdit,
+  type TreeItem,
+  type TreeView,
+} from "@jukpo/core/space-tree";
 import type { SqlConnection } from "../ports";
 import { dropNoteCommentsTx } from "./comments";
 import { dropNotePropertiesTx } from "./note-properties";
@@ -62,14 +69,9 @@ export async function applyTreeEditTx(
   });
 }
 
-/** Note IDs whose creation is carried in `update` itself (not pre-existing local notes merged beside it). */
-function notesInTreeUpdate(update: Uint8Array): Set<string> {
-  const deltaTree = new SpaceTree(update);
-  try {
-    return new Set(deltaTree.view(() => undefined).notes.map((note) => note.id));
-  } finally {
-    deltaTree.destroy();
-  }
+/** Clears `unfiled_by` for `accountId` in `spaceId` once its last pending `tree` outbox entry is acknowledged. */
+export async function markAccountNotesFiledTx(tx: SqlConnection, spaceId: string, accountId: string): Promise<void> {
+  await tx.execute(`update notes set unfiled_by = null where space_id = ? and unfiled_by = ?`, [spaceId, accountId]);
 }
 
 export async function applyRemoteTreeUpdateTx(
@@ -82,7 +84,7 @@ export async function applyRemoteTreeUpdateTx(
 ): Promise<{ view: TreeView; newlyErased: string[]; unreferencedAttachments: string[] }> {
   return applyTreeDeltaTx(tx, spaceId, update, now, authorId, erasedFallbacks, {
     mode: "remote",
-    filedNotes: notesInTreeUpdate(update),
+    filedNotes: noteIdsInTreeUpdate(update),
   });
 }
 

@@ -1,5 +1,6 @@
 // Paginated Space record puller: verifies membership & records before persisting or advancing readTo.
 import type { RefusalCode } from "@jukpo/core";
+import { maxCommentRecordBytes } from "@jukpo/core/comments";
 import { nameDocument, openRecord, treeDocument } from "@jukpo/core/record";
 import type { AttachmentFile, ErasedNoteFallback, Store } from "../store";
 import type { SyncHttp } from "./http";
@@ -99,18 +100,21 @@ export async function pullSpace(
       }
 
       if (record.kind === "comment") {
-        // Kept even when this App cannot read its payload, so a later version can replay it without pulling again.
-        const kept = await store.comments.upsertConfirmed({
-          spaceId,
-          noteId: record.document,
-          id: record.id,
-          recordNumber: record.number,
-          author: record.author,
-          authorRole: opened.role,
-          at: record.at,
-          payload: opened.content,
-        });
-        if (kept) onCommentsUpdated?.(record.document);
+        // Ignore oversized comment records (N5) so a misbehaving Member or Server cannot bloat every Device.
+        if (record.sealed.byteLength <= maxCommentRecordBytes) {
+          // Kept even when this App cannot read its payload, so a later version can replay it without pulling again.
+          const kept = await store.comments.upsertConfirmed({
+            spaceId,
+            noteId: record.document,
+            id: record.id,
+            recordNumber: record.number,
+            author: record.author,
+            authorRole: opened.role,
+            at: record.at,
+            payload: opened.content,
+          });
+          if (kept) onCommentsUpdated?.(record.document);
+        }
       } else if (record.document === nameDocument) {
         await store.spaces.applyRemoteNameUpdate(spaceId, opened.content, record.at);
       } else if (record.document === treeDocument) {

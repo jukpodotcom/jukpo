@@ -2,7 +2,7 @@
 import { applyEntry, readEntry, type Membership } from "@jukpo/core/membership";
 import { NoteDoc } from "@jukpo/core/note-doc";
 import { treeDocument } from "@jukpo/core/record";
-import { SpaceTree, type NoteStates } from "@jukpo/core/space-tree";
+import { noteIdsInTreeUpdate, SpaceTree, type NoteStates } from "@jukpo/core/space-tree";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 import { indexNoteReferencesTx } from "./note-references";
 import { indexAllNotePropertiesTx } from "./note-properties";
@@ -523,14 +523,7 @@ async function backfillUnfiledNotesTx(tx: SqlConnection): Promise<void> {
   for (const row of rows) {
     const accountId = stringCol(row, "account_id");
     const spaceId = stringCol(row, "space_id");
-    const tree = new SpaceTree(bytesCol(row, "content"));
-    let createdNoteIds: string[];
-    try {
-      createdNoteIds = tree.view(() => undefined).notes.map((note) => note.id);
-    } finally {
-      tree.destroy();
-    }
-    for (const noteId of createdNoteIds) {
+    for (const noteId of noteIdsInTreeUpdate(bytesCol(row, "content"))) {
       await tx.execute(
         `update notes set unfiled_by = ? where space_id = ? and id = ? and erased = 0 and unfiled_by is null`,
         [accountId, spaceId, noteId],

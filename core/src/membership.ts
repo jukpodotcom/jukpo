@@ -234,6 +234,12 @@ export async function openKeys(
 /** A verified entry at the position the Server numbered it in the Space log, which it shares with records. */
 export type NumberedAppliedEntry = AppliedEntry & { number: number };
 
+/** `userId`'s Space role in `membership`, or undefined when they are not in the Space. */
+export function roleIn(membership: Membership, userId: string): SpaceRole | undefined {
+  if (membership.owner.id === userId) return "owner";
+  return membership.members.find((candidate) => candidate.id === userId)?.role;
+}
+
 /**
  * Looks up, in a verified log ordered by number, `author`'s signing key and role for their record numbered `number`
  * under Space key `key`, so nobody removed, demoted, or handed over keeps their old rights past that entry, even
@@ -245,9 +251,13 @@ export function membersOf(
   return (author, key, number) => {
     const membership = log.findLast((entry) => entry.number < number)?.membership;
     if (membership?.key !== key) return undefined;
-    if (membership.owner.id === author) return { signing: membership.owner.signing, role: "owner" };
-    const member = membership.members.find((candidate) => candidate.id === author);
-    return member && { signing: member.signing, role: member.role };
+    const role = roleIn(membership, author);
+    if (role === undefined) return undefined;
+    const signing =
+      role === "owner"
+        ? membership.owner.signing
+        : membership.members.find((candidate) => candidate.id === author)?.signing;
+    return signing === undefined ? undefined : { signing, role };
   };
 }
 

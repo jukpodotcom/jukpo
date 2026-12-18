@@ -1,6 +1,7 @@
 // The only reader and writer of `comment_events`: each Page's comment events as this Device holds them, filed by the
 // Server or waiting for one local Account to send them, and the threads they replay into with their authors' names.
 import { decodeCommentPayload, replayComments, type CommentEventRecord } from "@jukpo/core/comments";
+import { treeDocument } from "@jukpo/core/record";
 import type { CommentAuthor, CommentThreadSummary } from "../../bridge";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 import { boolCol, bytesCol, nullableNumberCol, nullableStringCol, numberCol, roleCol, stringCol } from "./schema";
@@ -34,15 +35,14 @@ export type CommentsStore = {
    */
   upsertConfirmed(event: ConfirmedCommentEvent): Promise<boolean>;
   /**
-   * Pending comment events `accountId` may send now: only for filed, non-erased Pages, never during a pending Space
-   * revert, and never ahead of an earlier pending comment from another live local Account on the same Page.
+   * Pending comment events `accountId` may send now, plus whether any pending comment is waiting on another live local
+   * Account (a Space revert, another Account's unfiled Page creation, or another Account's earlier pending comment on
+   * the same Page).
    */
-  listSendable(accountId: string, spaceId: string): Promise<PendingCommentEvent[]>;
-  /**
-   * Whether `accountId` has a pending comment waiting on another live local Account (a Space revert, another Account's
-   * unfiled Page creation, or another Account's earlier pending comment on the same Page).
-   */
-  hasWaitingOnOther(accountId: string, spaceId: string): Promise<boolean>;
+  nextSendable(
+    accountId: string,
+    spaceId: string,
+  ): Promise<{ sendable: PendingCommentEvent[]; waitingOnOther: boolean }>;
   countPending(accountId: string, spaceId: string): Promise<number>;
   /**
    * Marks sent events filed at their numbers (updating their role to the verified Space role when supplied), unless a
@@ -54,7 +54,7 @@ export type CommentsStore = {
     authorRole?: LocalSpaceRole,
   ): Promise<string[]>;
   /** Drops confirmed comment events for unknown Pages once a pull has caught up to the Space's latest. */
-  dropOrphanedConfirmed(spaceId: string): Promise<number>;
+  dropOrphanedConfirmed(spaceId: string): Promise<void>;
   /** The Page's threads, replayed from every event this Device holds for it. */
   listThreads(spaceId: string, noteId: string): Promise<StoredCommentThread[]>;
 };
@@ -93,8 +93,8 @@ export async function dropAccountCommentsTx(tx: SqlConnection, spaceId: string, 
 }
 
 /**
- * Drops pending comment events whose Page no longer exists in `notes` (for example after a shared-Device revert drops
- * another Account's dependent tree creation).
+ * Drops pending comment events whose Page no longer exists in `notes`, or whose unfiled creator no longer has a
+ * pending `tree` creation in `outbox` (for example after a shared-Device revert drops a dependent tree delta).
  */
 export async function dropOrphanedPendingCommentsTx(tx: SqlConnection, spaceId: string): Promise<void> {
   await tx.execute(
@@ -102,9 +102,18 @@ export async function dropOrphanedPendingCommentsTx(tx: SqlConnection, spaceId: 
      where space_id = ? and record_number is null
        and not exists (
          select 1 from notes n
-         where n.space_id = comment_events.space_id and n.id = comment_events.note_id and n.erased = 0
+         where n.space_id = comment_events.space_id
+           and n.id = comment_events.note_id
+           and n.erased = 0
+           and (
+             n.unfiled_by is null
+             or exists (
+               select 1 from outbox o
+               where o.space_id = n.space_id and o.account_id = n.unfiled_by and o.document = ?
+             )
+           )
        )`,
-    [spaceId],
+    [spaceId, treeDocument],
   );
 }
 
@@ -184,62 +193,50 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
       });
     },
 
-    async listSendable(accountId, spaceId) {
+    async nextSendable(accountId, spaceId) {
       const rows = await driver.query(
-        `select e.id, e.note_id, e.read_to, e.payload
+        `select e.id, e.note_id, e.read_to, e.payload,
+                n.unfiled_by,
+                exists (select 1 from pending_reverts pr where pr.space_id = e.space_id) as pending_revert,
+                (
+                  n.unfiled_by is not null
+                  and n.unfiled_by != e.account_id
+                  and exists (
+                    select 1 from account_spaces asp
+                    where asp.account_id = n.unfiled_by and asp.space_id = e.space_id and asp.access = 'live'
+                  )
+                ) as unfiled_by_live_other,
+                exists (
+                  select 1 from comment_events earlier
+                  join account_spaces asp on asp.account_id = earlier.account_id and asp.space_id = earlier.space_id
+                  where earlier.space_id = e.space_id
+                    and earlier.note_id = e.note_id
+                    and earlier.record_number is null
+                    and earlier.account_id != e.account_id
+                    and earlier.local_seq < e.local_seq
+                    and asp.access = 'live'
+                ) as behind_live_other
          from comment_events e
          join notes n on n.space_id = e.space_id and n.id = e.note_id
-         where e.account_id = ? and e.space_id = ? and e.record_number is null
-           and n.erased = 0 and n.unfiled_by is null
-           and not exists (select 1 from pending_reverts pr where pr.space_id = e.space_id)
-           and not exists (
-             select 1 from comment_events earlier
-             join account_spaces asp on asp.account_id = earlier.account_id and asp.space_id = earlier.space_id
-             where earlier.space_id = e.space_id
-               and earlier.note_id = e.note_id
-               and earlier.record_number is null
-               and earlier.account_id != e.account_id
-               and earlier.local_seq < e.local_seq
-               and asp.access = 'live'
-           )
+         where e.account_id = ? and e.space_id = ? and e.record_number is null and n.erased = 0
          order by e.local_seq asc`,
         [accountId, spaceId],
       );
-      return rows.map(toPendingComment);
-    },
-
-    async hasWaitingOnOther(accountId, spaceId) {
-      const rows = await driver.query(
-        `select 1 as found
-         from comment_events e
-         join notes n on n.space_id = e.space_id and n.id = e.note_id
-         where e.account_id = ? and e.space_id = ? and e.record_number is null
-           and n.erased = 0
-           and (
-             exists (select 1 from pending_reverts pr where pr.space_id = e.space_id)
-             or (
-               n.unfiled_by is not null
-               and n.unfiled_by != e.account_id
-               and exists (
-                 select 1 from account_spaces asp
-                 where asp.account_id = n.unfiled_by and asp.space_id = e.space_id and asp.access = 'live'
-               )
-             )
-             or exists (
-               select 1 from comment_events earlier
-               join account_spaces asp on asp.account_id = earlier.account_id and asp.space_id = earlier.space_id
-               where earlier.space_id = e.space_id
-                 and earlier.note_id = e.note_id
-                 and earlier.record_number is null
-                 and earlier.account_id != e.account_id
-                 and earlier.local_seq < e.local_seq
-                 and asp.access = 'live'
-             )
-           )
-         limit 1`,
-        [accountId, spaceId],
-      );
-      return rows.length > 0;
+      const sendable: PendingCommentEvent[] = [];
+      let waitingOnOther = false;
+      for (const row of rows) {
+        const pendingRevert = boolCol(row, "pending_revert");
+        const behindOther = boolCol(row, "behind_live_other");
+        const unfiledByOther = boolCol(row, "unfiled_by_live_other");
+        if (pendingRevert || behindOther || unfiledByOther) {
+          waitingOnOther = true;
+          continue;
+        }
+        if (nullableStringCol(row, "unfiled_by") === null) {
+          sendable.push(toPendingComment(row));
+        }
+      }
+      return { sendable, waitingOnOther };
     },
 
     async countPending(accountId, spaceId) {
@@ -261,18 +258,12 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
             [spaceId, id],
           );
           if (row === undefined) continue;
-          if (authorRole !== undefined) {
-            await tx.execute(
-              `update comment_events set record_number = ?, account_id = null, author_role = ?
-               where space_id = ? and id = ?`,
-              [recordNumber, authorRole, spaceId, id],
-            );
-          } else {
-            await tx.execute(
-              `update comment_events set record_number = ?, account_id = null where space_id = ? and id = ?`,
-              [recordNumber, spaceId, id],
-            );
-          }
+          await tx.execute(
+            `update comment_events
+             set record_number = ?, account_id = null, author_role = coalesce(?, author_role)
+             where space_id = ? and id = ?`,
+            [recordNumber, authorRole ?? null, spaceId, id],
+          );
           notes.add(stringCol(row, "note_id"));
         }
         return [...notes];
@@ -280,17 +271,15 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
     },
 
     async dropOrphanedConfirmed(spaceId) {
-      return driver.transaction(async (tx) => {
-        const where = `space_id = ? and record_number is not null
-          and not exists (
-            select 1 from notes n
-            where n.space_id = comment_events.space_id and n.id = comment_events.note_id and n.erased = 0
-          )`;
-        const [row] = await tx.query(`select count(*) as total from comment_events where ${where}`, [spaceId]);
-        const count = row === undefined ? 0 : numberCol(row, "total");
-        if (count > 0) await tx.execute(`delete from comment_events where ${where}`, [spaceId]);
-        return count;
-      });
+      await driver.execute(
+        `delete from comment_events
+         where space_id = ? and record_number is not null
+           and not exists (
+             select 1 from notes n
+             where n.space_id = comment_events.space_id and n.id = comment_events.note_id and n.erased = 0
+           )`,
+        [spaceId],
+      );
     },
 
     async listThreads(spaceId, noteId) {

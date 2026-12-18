@@ -1,4 +1,5 @@
 // Local Space copies shared across Accounts on the same Device, with SpaceNameAndLook CRDT and SQL catalog counts.
+import type { SpaceRole } from "@jukpo/core/membership";
 import { nameDocument, treeDocument } from "@jukpo/core/record";
 import { emptyNameAndLook, SpaceNameAndLook, type NameAndLook } from "@jukpo/core/space-name";
 import { emptyTreeState } from "@jukpo/core/space-tree";
@@ -20,7 +21,7 @@ import {
   stringCol,
 } from "./schema";
 
-export type LocalSpaceRole = "owner" | "editor" | "reader";
+export type LocalSpaceRole = SpaceRole;
 
 /**
  * How an Account holds a Space: `live` while the Server lets it in, `held` while the Server holds the Space for its

@@ -14,6 +14,7 @@ import {
   type SpacesAnswer,
 } from "@jukpo/core";
 import type { AttachmentHeader } from "@jukpo/core/attachment";
+import { maxCommentRecordBytes } from "@jukpo/core/comments";
 import { numberedEntryToWire, parseEntry, readEntry, type NumberedWireMembershipEntry } from "@jukpo/core/membership";
 import {
   isSignedBy,
@@ -288,6 +289,7 @@ async function parseSignedRecords(raw: unknown, space: string, sender: SignedIn)
     if (
       !record ||
       (record.kind !== "change" && record.kind !== "checkpoint" && record.kind !== "comment") ||
+      (record.kind === "comment" && record.sealed.byteLength > maxCommentRecordBytes) ||
       record.space !== space ||
       record.author !== sender.id
     ) {

@@ -1,9 +1,9 @@
 // Debounced (250 ms) pusher: drains pending CRDT edits without stranding concurrent updates, then pending comments,
 // re-sealing both under a rotated key (N12). Sets aside edits the Server refuses (N13), and triggers checkpoints.
 import type { RefusalCode } from "@jukpo/core";
-import type { Membership } from "@jukpo/core/membership";
+import { roleIn } from "@jukpo/core/membership";
 import { recordToWire, sealRecord, type WireRecord } from "@jukpo/core/record";
-import type { AttachmentFile, LocalSpaceRole, Store } from "../store";
+import type { AttachmentFile, Store } from "../store";
 import { sendCheckpoints } from "./checkpoint";
 import type { SyncHttp } from "./http";
 import { loadSpaceKeys, type SyncAccountContext } from "./keys";
@@ -15,12 +15,12 @@ export const PUSH_DEBOUNCE_MS = 250;
 const maxKeyRetries = 3;
 /** Wire budget per comment-only POST batch so large offline comment queues stay well under the Server's 16 MB cap. */
 const maxCommentBatchBytes = 4 * 1024 * 1024;
-export const MAX_COMMENT_BATCH_COUNT = 100;
+const maxCommentBatchCount = 100;
 const commentHeaderWireBytes = 512;
 
 export type PushResult =
   | { ok: true; pushed: number; checkpointsSent: number }
-  | { ok: false; refusal?: RefusalCode; status: number; waiting?: true };
+  | { ok: false; refusal?: RefusalCode; status: number; waiting?: "edits" | "comments" };
 
 export type OutboxPusher = {
   schedule(account: SyncAccountContext, spaceId: string): void;
@@ -81,7 +81,7 @@ export function createOutboxPusher(store: Store, http: SyncHttp, callbacks: Push
             return { ok: false, status: 0 };
           }
           if (!result.ok) {
-            resyncAfter = dirty.has(key) && (result.refusal === "read-only" || result.waiting === true);
+            resyncAfter = dirty.has(key) && (result.refusal === "read-only" || result.waiting !== undefined);
             return result;
           }
           totalPushed += result.pushed;
@@ -184,7 +184,7 @@ async function drainSpace(
     hold.refusal === null
       ? await drainOutbox(store, http, account, spaceId, callbacks, pullOptions)
       : { ok: true as const, pushed: 0, checkpointsSent: 0 };
-  if (!edits.ok && edits.refusal !== "read-only" && !edits.waiting) return edits;
+  if (!edits.ok && edits.refusal !== "read-only" && edits.waiting === undefined) return edits;
   const comments = await drainComments(store, http, account, spaceId, callbacks, pullOptions);
   if (!comments.ok) return comments;
   if (!edits.ok) return edits;
@@ -209,7 +209,7 @@ async function drainOutbox(
     const pending = await store.outbox.listSendable(account.accountId, spaceId);
     if (pending.length === 0) {
       if ((await store.outbox.countPending(account.accountId, spaceId)) > 0) {
-        return { ok: false, status: 0, waiting: true };
+        return { ok: false, status: 0, waiting: "edits" };
       }
       return { ok: true, pushed: totalPushed, checkpointsSent: totalCheckpoints };
     }
@@ -302,11 +302,9 @@ async function drainComments(
   for (;;) {
     const hold = await store.spaces.getForAccount(accountId, spaceId);
     if (hold === undefined || hold.access !== "live") return { ok: true, pushed, checkpointsSent: 0 };
-    const sendable = await store.comments.listSendable(accountId, spaceId);
+    const { sendable, waitingOnOther } = await store.comments.nextSendable(accountId, spaceId);
     if (sendable.length === 0) {
-      if (await store.comments.hasWaitingOnOther(accountId, spaceId)) {
-        return { ok: false, status: 0, waiting: true };
-      }
+      if (waitingOnOther) return { ok: false, status: 0, waiting: "comments" };
       return { ok: true, pushed, checkpointsSent: 0 };
     }
 
@@ -314,7 +312,7 @@ async function drainComments(
     const spaceBefore = await store.spaces.get(spaceId);
     const keyState = await loadSpaceKeys(store, account, spaceId);
     if (!keyState) return { ok: false, status: 409 };
-    const verifiedRole = roleInMembership(keyState.membership, account.userId);
+    const verifiedRole = roleIn(keyState.membership, account.userId);
     const wireRecords: WireRecord[] = [];
     for (const item of batch) {
       const header = {
@@ -344,7 +342,8 @@ async function drainComments(
         if (pulled.ok) {
           if (pulled.applied > 0) onSpaceUpdated?.(accountId, spaceId);
           // Pulling the erasure drops the erased Pages' comments, unsent ones included.
-          const remaining = new Set((await store.comments.listSendable(accountId, spaceId)).map((item) => item.id));
+          const { sendable: next } = await store.comments.nextSendable(accountId, spaceId);
+          const remaining = new Set(next.map((item) => item.id));
           if (batch.some((item) => !remaining.has(item.id))) continue;
         }
         return { ok: false, status: res.status, refusal: "erased" };
@@ -379,16 +378,11 @@ function takeCommentBatch<T extends { payload: Uint8Array }>(items: readonly T[]
   let wireBytes = 0;
   for (const item of items) {
     const estimate = Math.ceil((item.payload.byteLength * 4) / 3) + commentHeaderWireBytes;
-    if (batch.length > 0 && (batch.length >= MAX_COMMENT_BATCH_COUNT || wireBytes + estimate > maxCommentBatchBytes)) {
+    if (batch.length > 0 && (batch.length >= maxCommentBatchCount || wireBytes + estimate > maxCommentBatchBytes)) {
       break;
     }
     batch.push(item);
     wireBytes += estimate;
   }
   return batch;
-}
-
-function roleInMembership(membership: Membership, userId: string): LocalSpaceRole | undefined {
-  if (membership.owner.id === userId) return "owner";
-  return membership.members.find((member) => member.id === userId)?.role;
 }
