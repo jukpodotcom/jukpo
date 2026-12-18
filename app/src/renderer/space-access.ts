@@ -5,6 +5,8 @@ import type { SpaceSummary } from "../bridge";
 export type SpaceCapabilities = {
   /** Change Pages, Folders, and the Trash. */
   canEdit: boolean;
+  /** Comment on Pages and reply to or resolve threads: any Member, a Reader or one whose edits were refused too. */
+  canComment: boolean;
   /** Change the Space's Look and Members. */
   canManageSpace: boolean;
   /** See the member list (M11). */
@@ -35,6 +37,7 @@ export function spaceCapabilities(space: SpaceSummary): SpaceCapabilities {
   const writable = !locked && !held && refusal === null;
   return {
     canEdit: writable && (role === "owner" || role === "editor"),
+    canComment: !locked && !held && refusal !== "not-a-member",
     canManageSpace: writable && role === "owner",
     canViewMembers: !locked && refusal !== "not-a-member",
     canLeave: !locked && !held && refusal !== "not-a-member" && (role !== "owner" || space.shared),
