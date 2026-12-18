@@ -1,7 +1,15 @@
 // Projects SpaceTree CRDT state into `folders`, `notes`, and `trash_items`, lists Trash, and previews erasures.
 import { treeDocument } from "@jukpo/core/record";
-import { SpaceTree, type NoteStates, type TreeEdit, type TreeItem, type TreeView } from "@jukpo/core/space-tree";
+import {
+  noteIdsInTreeUpdate,
+  SpaceTree,
+  type NoteStates,
+  type TreeEdit,
+  type TreeItem,
+  type TreeView,
+} from "@jukpo/core/space-tree";
 import type { SqlConnection } from "../ports";
+import { dropNoteCommentsTx } from "./comments";
 import { dropNotePropertiesTx } from "./note-properties";
 import { dropNoteTagsTx } from "./note-tags";
 import { dropNoteReferencesTx } from "./note-references";
@@ -61,6 +69,11 @@ export async function applyTreeEditTx(
   });
 }
 
+/** Clears `unfiled_by` for `accountId` in `spaceId` once its last pending `tree` outbox entry is acknowledged. */
+export async function markAccountNotesFiledTx(tx: SqlConnection, spaceId: string, accountId: string): Promise<void> {
+  await tx.execute(`update notes set unfiled_by = null where space_id = ? and unfiled_by = ?`, [spaceId, accountId]);
+}
+
 export async function applyRemoteTreeUpdateTx(
   tx: SqlConnection,
   spaceId: string,
@@ -68,6 +81,32 @@ export async function applyRemoteTreeUpdateTx(
   now: number,
   authorId?: string,
   erasedFallbacks?: ReadonlyMap<string, ErasedNoteFallback>,
+): Promise<{ view: TreeView; newlyErased: string[]; unreferencedAttachments: string[] }> {
+  return applyTreeDeltaTx(tx, spaceId, update, now, authorId, erasedFallbacks, {
+    mode: "remote",
+    filedNotes: noteIdsInTreeUpdate(update),
+  });
+}
+
+export async function replayPendingTreeUpdateTx(
+  tx: SqlConnection,
+  spaceId: string,
+  accountId: string,
+  update: Uint8Array,
+  now: number,
+  authorId?: string,
+): Promise<void> {
+  await applyTreeDeltaTx(tx, spaceId, update, now, authorId, undefined, { mode: "pending", accountId });
+}
+
+async function applyTreeDeltaTx(
+  tx: SqlConnection,
+  spaceId: string,
+  update: Uint8Array,
+  now: number,
+  authorId: string | undefined,
+  erasedFallbacks: ReadonlyMap<string, ErasedNoteFallback> | undefined,
+  origin: TreeProjectionOrigin,
 ): Promise<{ view: TreeView; newlyErased: string[]; unreferencedAttachments: string[] }> {
   return withSpaceTreeTx(tx, spaceId, async ({ tree, noteStates }) => {
     tree.apply(update);
@@ -81,6 +120,7 @@ export async function applyRemoteTreeUpdateTx(
       now,
       authorId,
       erasedFallbacks,
+      origin,
     );
     return { view, newlyErased, unreferencedAttachments };
   });
@@ -198,6 +238,9 @@ export async function loadNoteStatesTx(tx: SqlConnection, spaceId: string): Prom
   return (id) => map.get(id);
 }
 
+type TreeProjectionOrigin =
+  { mode: "local" } | { mode: "remote"; filedNotes: ReadonlySet<string> } | { mode: "pending"; accountId: string };
+
 export async function projectTreeViewTx(
   tx: SqlConnection,
   spaceId: string,
@@ -205,6 +248,7 @@ export async function projectTreeViewTx(
   now: number,
   authorId?: string,
   erasedFallbacks?: ReadonlyMap<string, ErasedNoteFallback>,
+  origin: TreeProjectionOrigin = { mode: "local" },
 ): Promise<ProjectionResult> {
   await tx.execute(`delete from folders where space_id = ?`, [spaceId]);
   for (const folder of view.folders) {
@@ -232,18 +276,22 @@ export async function projectTreeViewTx(
     const existing = await tx.query(`select deleted_at from notes where space_id = ? and id = ?`, [spaceId, note.id]);
     const stored = existing[0];
     if (stored === undefined) {
+      const unfiledBy = origin.mode === "pending" ? origin.accountId : null;
       await tx.execute(
         `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at,
-                            erased, last_edited_by)
-         values (?, ?, null, '', ?, ?, ?, ?, ?, 0, ?)`,
-        [spaceId, note.id, note.parent, note.icon, note.createdAt, now, note.deletedAt, authorId ?? null],
+                            erased, last_edited_by, unfiled_by)
+         values (?, ?, null, '', ?, ?, ?, ?, ?, 0, ?, ?)`,
+        [spaceId, note.id, note.parent, note.icon, note.createdAt, now, note.deletedAt, authorId ?? null, unfiledBy],
       );
       await indexBlankPageTx(tx, spaceId, note.id);
     } else {
+      const clearUnfiled = origin.mode === "remote" && origin.filedNotes.has(note.id) ? 1 : 0;
       await tx.execute(
-        `update notes set parent_id = ?, icon = ?, created_at = ?, deleted_at = ?
+        `update notes
+         set parent_id = ?, icon = ?, created_at = ?, deleted_at = ?,
+             unfiled_by = case when ? then null else unfiled_by end
          where space_id = ? and id = ?`,
-        [note.parent, note.icon, note.createdAt, note.deletedAt, spaceId, note.id],
+        [note.parent, note.icon, note.createdAt, note.deletedAt, clearUnfiled, spaceId, note.id],
       );
       if ((nullableNumberCol(stored, "deleted_at") === null) !== (note.deletedAt === null)) trashChanged.push(note.id);
     }
@@ -263,14 +311,15 @@ export async function projectTreeViewTx(
     await keepErasedEditsTx(tx, spaceId, erasedId, now, erasedFallbacks?.get(erasedId));
     await tx.execute(
       `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at,
-                          erased, last_edited_by)
-       values (?, ?, null, '', null, null, null, ?, ?, 1, null)
+                          erased, last_edited_by, unfiled_by)
+       values (?, ?, null, '', null, null, null, ?, ?, 1, null, null)
        on conflict (space_id, id) do update set
          state = null,
          title = '',
          deleted_at = coalesce(notes.deleted_at, excluded.deleted_at),
          erased = 1,
          last_edited_by = null,
+         unfiled_by = null,
          updated_at = excluded.updated_at`,
       [spaceId, erasedId, now, now],
     );
@@ -278,6 +327,7 @@ export async function projectTreeViewTx(
     await dropNotePropertiesTx(tx, spaceId, erasedId);
     await dropNoteTagsTx(tx, spaceId, erasedId);
     await tx.execute(`delete from note_tasks where space_id = ? and note_id = ?`, [spaceId, erasedId]);
+    await dropNoteCommentsTx(tx, spaceId, erasedId);
     await forgetPageTx(tx, spaceId, erasedId);
   }
   await reindexTaskLinksTx(tx, spaceId, newlyErased);

@@ -17,6 +17,7 @@ import {
   type UserKeys,
 } from "@jukpo/core";
 import { ATTACHMENT_HEADERS, sealAttachment } from "@jukpo/core/attachment";
+import { maxCommentRecordBytes } from "@jukpo/core/comments";
 import {
   applyEntry,
   entryToWire,
@@ -105,7 +106,7 @@ async function makeRecord(
   space: string,
   key: SpaceKey,
   options: {
-    kind?: "change" | "checkpoint";
+    kind?: "change" | "checkpoint" | "comment";
     document?: string;
     id?: string;
     key?: number;
@@ -508,9 +509,9 @@ describe("gapless record log, verification, roles, and pagination (N1 to N16)", 
     const opened = await openRecord(firstItem.record, {
       space,
       key: (n) => keys.get(n),
-      writer: (author) => (author === alex.id ? alex.keys.signing.publicKey : undefined),
+      member: (author) => (author === alex.id ? { signing: alex.keys.signing.publicKey, role: "owner" } : undefined),
     });
-    expect(opened).toEqual({ ok: true, content: new Uint8Array([10, 20, 30]) });
+    expect(opened).toEqual({ ok: true, content: new Uint8Array([10, 20, 30]), role: "owner" });
 
     // Invalid `after` query parameters are refused.
     expect((await server.request(`/spaces/${space}/records`, { token: alex.token })).status).toBe(400);
@@ -1041,6 +1042,120 @@ describe("permanent erasure and tombstones (N8, N10)", () => {
     const treeRows = await sql<{ number: string }[]>`
       select number from records where space_id = ${space} and document = ${treeDocument} order by number`;
     expect(treeRows.map((row) => Number(row.number))).toEqual([8]);
+  });
+});
+
+describe("comment records (N5, N8, N10, N17)", () => {
+  /** Posts `records` as `user`, answering the status and the refusal or numbers. */
+  async function postRecords(server: TestServer, user: TestUser, space: string, records: WireRecord[]) {
+    const res = await server.request(`/spaces/${space}/records`, {
+      method: "POST",
+      token: user.token,
+      body: { records },
+    });
+    const json: unknown = await res.json();
+    return { status: res.status, error: parseRefusal(json)?.error, numbers: parseRecordsAnswer(json)?.numbers };
+  }
+
+  async function kindsOf(server: TestServer, user: TestUser, space: string, document: string): Promise<string[]> {
+    const page: PageAnswer = await (
+      await server.request(`/spaces/${space}/records?after=0`, { token: user.token })
+    ).json();
+    return page.items.flatMap((item) => {
+      const parsed = parsePageItem(item);
+      return parsed?.type === "record" && parsed.record.document === document ? [parsed.record.kind] : [];
+    });
+  }
+
+  test("lets a Reader file comment-only batches, and refuses any other batch from them", async ({ server, sql }) => {
+    const alex = await setupUser(server, "alex");
+    const kim = await joinUser(server, alex, "kim");
+    const { space, key } = await createSpace(server, alex);
+    const noteId = randomUUID();
+    const comment = (read: number) => makeRecord(kim, space, key, { kind: "comment", document: noteId, read });
+
+    expect(await postRecords(server, kim, space, [await comment(1)])).toMatchObject({
+      status: 403,
+      error: "not-a-member",
+    });
+    await sql`insert into members (space_id, user_id, role) values (${space}, ${kim.id}, 'reader')`;
+
+    expect(await postRecords(server, kim, space, [await comment(1), await comment(1)])).toEqual({
+      status: 200,
+      error: undefined,
+      numbers: [2, 3],
+    });
+    expect(await kindsOf(server, kim, space, noteId)).toEqual(["comment", "comment"]);
+    const [log] = await sql<{ latest: string }[]>`select latest from spaces where id = ${space}`;
+    expect(Number(log?.latest)).toBe(3);
+
+    const change = await makeRecord(kim, space, key, { document: noteId, read: 3 });
+    const readOnly = { status: 403, error: "read-only" };
+    expect(await postRecords(server, kim, space, [change])).toMatchObject(readOnly);
+    expect(await postRecords(server, kim, space, [await comment(3), change])).toMatchObject(readOnly);
+    expect(await postRecords(server, kim, space, [])).toMatchObject(readOnly);
+    expect(await kindsOf(server, kim, space, noteId)).toEqual(["comment", "comment"]);
+
+    // Oversized comment records (>128 KiB sealed) are refused with bad-request (N5).
+    const oversized = await makeRecord(kim, space, key, {
+      kind: "comment",
+      document: noteId,
+      read: 3,
+      payload: new Uint8Array(maxCommentRecordBytes),
+    });
+    expect(await postRecords(server, kim, space, [oversized])).toMatchObject({ status: 400, error: "bad-request" });
+
+    // Editors and the Owner file comments alongside their edits.
+    const mixed = [
+      await makeRecord(alex, space, key, { document: noteId, read: 3 }),
+      await makeRecord(alex, space, key, { kind: "comment", document: noteId, read: 3 }),
+    ];
+    expect(await postRecords(server, alex, space, mixed)).toMatchObject({ status: 200, numbers: [4, 5] });
+  });
+
+  test("keeps comments through a checkpoint, erases them with their Page, and refuses them afterwards", async ({
+    server,
+  }) => {
+    const alex = await setupUser(server, "alex");
+    const { space, key } = await createSpace(server, alex);
+    const noteId = randomUUID();
+    const records = [
+      await makeRecord(alex, space, key, { document: noteId, read: 1 }),
+      await makeRecord(alex, space, key, { kind: "comment", document: noteId, read: 1 }),
+      await makeRecord(alex, space, key, { document: noteId, read: 1 }),
+    ];
+    expect(await postRecords(server, alex, space, records)).toMatchObject({ status: 200, numbers: [2, 3, 4] });
+
+    const checkpoint = await makeRecord(alex, space, key, { kind: "checkpoint", document: noteId, read: 4 });
+    expect(await postRecords(server, alex, space, [checkpoint])).toMatchObject({ status: 200, numbers: [5] });
+    expect(await kindsOf(server, alex, space, noteId)).toEqual(["comment", "checkpoint"]);
+
+    const tree = await makeRecord(alex, space, key, { document: treeDocument, read: 5 });
+    const erased = await server.request(`/spaces/${space}/erase`, {
+      method: "POST",
+      token: alex.token,
+      body: { read: 5, tree, notes: [noteId], attachments: [] },
+    });
+    expect(erased.status).toBe(200);
+    expect(await kindsOf(server, alex, space, noteId)).toEqual([]);
+
+    const late = await makeRecord(alex, space, key, { kind: "comment", document: noteId, read: 6 });
+    expect(await postRecords(server, alex, space, [late])).toMatchObject({ status: 410, error: "erased" });
+  });
+
+  test("refuses comments in a Personal Space's first records", async ({ server }) => {
+    const alex = await setupUser(server, "alex");
+    const personalId = randomUUID();
+    const { entry, key } = await writeOpenEntry(personalId, alex);
+    const name = await makeRecord(alex, personalId, key, { document: nameDocument, read: 0 });
+    const comment = await makeRecord(alex, personalId, key, { kind: "comment", document: randomUUID(), read: 0 });
+    const res = await server.request("/personal", {
+      method: "POST",
+      token: alex.token,
+      body: { space: personalId, entry: entryToWire(entry), records: [name, comment] },
+    });
+    expect(res.status).toBe(400);
+    expect(parseRefusal(await res.json())?.error).toBe("bad-request");
   });
 });
 

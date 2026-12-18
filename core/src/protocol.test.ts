@@ -36,8 +36,8 @@ import {
 } from "./protocol";
 
 describe("protocol constants", () => {
-  it("starts cleanly at protocol version 1", () => {
-    expect(PROTOCOL_VERSION).toBe(1);
+  it("uses protocol version 2 after adding signed comment records", () => {
+    expect(PROTOCOL_VERSION).toBe(2);
     expect(PROTOCOL_HEADER).toBe("Jukpo-Protocol");
   });
 });

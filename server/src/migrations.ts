@@ -192,4 +192,12 @@ export const migrations: readonly Migration[] = [
       create index lost_spaces_space_id_idx on lost_spaces (space_id);
     `,
   },
+  {
+    name: "0007_comments",
+    sql: `
+      alter table records drop constraint records_kind_check;
+      alter table records add constraint records_kind_check
+        check (kind in ('change', 'checkpoint', 'attachment', 'comment'));
+    `,
+  },
 ];

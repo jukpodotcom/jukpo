@@ -20,6 +20,8 @@ import {
 } from "electron";
 import {
   CLOSE_FLUSH_BUDGET_MS,
+  isCommentAnchor,
+  isCommentStatus,
   isMemberChanges,
   isNewAttachment,
   isNewcomer,
@@ -254,6 +256,34 @@ function registerBridge(bridge: IpcBridge, window: BrowserWindow): void {
       propertyKeys: (spaceId) => bridge.index.propertyKeys(parse(spaceId, isNonEmptyString)),
       tags: (spaceId, excludeNoteId) =>
         bridge.index.tags(parse(spaceId, isNonEmptyString), parse(excludeNoteId, isOptionalNonEmptyString)),
+    },
+    comments: {
+      list: (accountId, spaceId, noteId) =>
+        bridge.comments.list(parse(accountId, isNonEmptyString), parse(spaceId, isUuid), parse(noteId, isUuid)),
+      create: (accountId, spaceId, noteId, anchor, body) =>
+        bridge.comments.create(
+          parse(accountId, isNonEmptyString),
+          parse(spaceId, isUuid),
+          parse(noteId, isUuid),
+          parse(anchor, isCommentAnchor),
+          parse(body, isString),
+        ),
+      reply: (accountId, spaceId, noteId, threadId, body) =>
+        bridge.comments.reply(
+          parse(accountId, isNonEmptyString),
+          parse(spaceId, isUuid),
+          parse(noteId, isUuid),
+          parse(threadId, isUuid),
+          parse(body, isString),
+        ),
+      setStatus: (accountId, spaceId, noteId, threadId, status) =>
+        bridge.comments.setStatus(
+          parse(accountId, isNonEmptyString),
+          parse(spaceId, isUuid),
+          parse(noteId, isUuid),
+          parse(threadId, isUuid),
+          parse(status, isCommentStatus),
+        ),
     },
     attachments: {
       add: (accountId, spaceId, noteId, file) =>

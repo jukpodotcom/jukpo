@@ -44,6 +44,8 @@ export type SyncEngineOptions = {
   now?: () => number;
   onSpaceUpdated?: (accountId: string, spaceId: string) => void;
   onNoteUpdated?: (accountId: string, spaceId: string, noteId: string, update: Uint8Array) => void;
+  /** Called when a Page's comment threads may have changed, from a pull or a sent comment the Server filed. */
+  onCommentsUpdated?: (accountId: string, spaceId: string, noteId: string) => void;
   onConnectionChange?: (accountId: string, state: ConnectionState) => void;
   /** Shared coordinator for Server name, Display name, and role across sync and admin calls. */
   metadata?: ServerMetadata;
@@ -101,6 +103,7 @@ export function createSyncEngine({
   now = () => Date.now(),
   onSpaceUpdated,
   onNoteUpdated,
+  onCommentsUpdated,
   onConnectionChange,
   metadata = createServerMetadata({ store }),
   onError,
@@ -156,6 +159,10 @@ export function createSyncEngine({
     onNoteUpdated: (accountId: string, spaceId: string, noteId: string, update: Uint8Array) => {
       const current = accounts.get(accountId);
       if (current && !current.stopped) onNoteUpdated?.(accountId, spaceId, noteId, update);
+    },
+    onCommentsUpdated: (accountId: string, spaceId: string, noteId: string) => {
+      const current = accounts.get(accountId);
+      if (current && !current.stopped) onCommentsUpdated?.(accountId, spaceId, noteId);
     },
     onAttachmentsRemoved: removeAttachmentFiles,
     onError: (accountId: string, _spaceId: string, error: unknown) => {
@@ -241,6 +248,9 @@ export function createSyncEngine({
     shouldStop: () => entry.stopped,
     onNoteUpdated: (noteId: string, update: Uint8Array) => {
       if (!entry.stopped) onNoteUpdated?.(entry.context.accountId, spaceId, noteId, update);
+    },
+    onCommentsUpdated: (noteId: string) => {
+      if (!entry.stopped) onCommentsUpdated?.(entry.context.accountId, spaceId, noteId);
     },
     onAttachmentsRemoved: removeAttachmentFiles,
   });
@@ -329,12 +339,17 @@ export function createSyncEngine({
     for (const spaceId of serverSpaceIds) {
       if (entry.stopped) return;
       const hold = await store.spaces.getForAccount(account.accountId, spaceId);
-      if (hold === undefined || hold.access !== "live" || hold.refusal !== null) continue;
-      if ((await store.outbox.countPending(account.accountId, spaceId)) > 0) {
+      if (hold === undefined || hold.access !== "live") continue;
+      // Refused edits wait for the User, while comments still go out (N13).
+      const editable = hold.refusal === null;
+      if (
+        (editable && (await store.outbox.countPending(account.accountId, spaceId)) > 0) ||
+        (await store.comments.countPending(account.accountId, spaceId)) > 0
+      ) {
         await pusher.flush(account, spaceId);
       }
       if (entry.stopped) return;
-      fileLane.scheduleUpload(account, spaceId);
+      if (editable) fileLane.scheduleUpload(account, spaceId);
     }
   }
 
@@ -415,11 +430,21 @@ export function createSyncEngine({
     if (!uploaded.ok) throw new Error(refusalMessage(uploaded));
   }
 
-  /** Sends pending edits and uploads before the Account gives up its seat, failing unless already refused. */
+  /** Sends pending edits, comments, and uploads before leaving, failing unless already refused. */
   async function flushBeforeLeaving(account: SyncAccountContext, spaceId: string): Promise<void> {
+    if (await store.refusedEdits.hasPendingRevert(spaceId)) {
+      const entry = accounts.get(account.accountId);
+      const pulled = await pullSpaceLocked(account, spaceId, entry ? pullOptionsFor(entry, spaceId) : {});
+      if (!pulled.ok && pulled.refusal !== "not-a-member") throw new Error(refusalMessage(pulled));
+    }
     const pushed = await pusher.flush(account, spaceId);
-    if (!pushed.ok && pushed.refusal !== "read-only" && pushed.refusal !== "not-a-member") {
-      throw new Error(pushed.waiting ? waitingOtherAccountMessage : refusalMessage(pushed));
+    if (
+      !pushed.ok &&
+      (pushed.waiting !== undefined || (pushed.refusal !== "read-only" && pushed.refusal !== "not-a-member"))
+    ) {
+      const waitingMessage =
+        pushed.waiting === "comments" ? waitingOtherAccountCommentsMessage : waitingOtherAccountMessage;
+      throw new Error(pushed.waiting ? waitingMessage : refusalMessage(pushed));
     }
     const uploaded = await fileLane.flushUploads(account, spaceId);
     if (!uploaded.ok && uploaded.refusal !== "read-only" && uploaded.refusal !== "not-a-member") {
@@ -467,10 +492,17 @@ export function createSyncEngine({
       if (item.document === nameDocument) {
         await store.spaces.applyRemoteNameUpdate(spaceId, item.content, item.createdAt);
       } else if (item.document === treeDocument) {
-        await store.notes.applyRemoteTreeUpdate(spaceId, item.content, item.createdAt, account?.userId);
-      } else {
-        await store.notes.applyRemoteNoteUpdate(
+        await store.notes.replayPendingTreeUpdate(
           spaceId,
+          item.accountId,
+          item.content,
+          item.createdAt,
+          account?.userId,
+        );
+      } else {
+        await store.notes.replayPendingNoteUpdate(
+          spaceId,
+          item.accountId,
           item.document,
           item.content,
           item.createdAt,
@@ -506,7 +538,13 @@ export function createSyncEngine({
           await store.refusedEdits.keepRevertedSpaceChange(item.accountId, spaceId, item.id);
           continue;
         }
-        await store.notes.applyRemoteTreeUpdate(spaceId, item.content, item.createdAt, account?.userId);
+        await store.notes.replayPendingTreeUpdate(
+          spaceId,
+          item.accountId,
+          item.content,
+          item.createdAt,
+          account?.userId,
+        );
       } else {
         const current = await store.spaces.readDocumentState(spaceId, item.document);
         if (hasUnappliedDependencies(current?.state ?? emptyNoteState, item.content)) {
@@ -522,8 +560,9 @@ export function createSyncEngine({
           await store.refusedEdits.keepRevertedEdit(item.accountId, spaceId, item.document, item.id, snapshot, now());
           continue;
         }
-        await store.notes.applyRemoteNoteUpdate(
+        await store.notes.replayPendingNoteUpdate(
           spaceId,
+          item.accountId,
           item.document,
           item.content,
           item.createdAt,
@@ -534,16 +573,17 @@ export function createSyncEngine({
     }
   }
 
-  /** Wakes other followed live Accounts holding `spaceId` once their outbox items are unblocked. */
+  /** Wakes other followed live Accounts holding `spaceId` once their pending edits or comments are unblocked. */
   async function schedulePendingPushers(spaceId: string, excludeAccountId?: string): Promise<void> {
     const { holders } = await store.spaces.listHolders(spaceId);
     for (const holder of holders) {
       if (holder.accountId === excludeAccountId || holder.access !== "live") continue;
       const candidate = accounts.get(holder.accountId);
       if (candidate === undefined || candidate.stopped) continue;
-      if ((await store.outbox.countPending(holder.accountId, spaceId)) > 0) {
-        pusher.schedule(candidate.context, spaceId);
-      }
+      const pending =
+        (await store.outbox.countPending(holder.accountId, spaceId)) > 0 ||
+        (await store.comments.countPending(holder.accountId, spaceId)) > 0;
+      if (pending) pusher.schedule(candidate.context, spaceId);
     }
   }
 
@@ -648,15 +688,22 @@ export function createSyncEngine({
       const pullOptions = pullOptionsFor(entry, spaceId);
       try {
         const flushed = await pusher.flush(account, spaceId);
-        if (!flushed.ok) {
+        // Permanent erasure only depends on edits being flushed; a comment waiting on another Account is independent.
+        if (!flushed.ok && (flushed.waiting !== "comments" || flushed.refusal !== undefined)) {
           return {
             ok: false,
-            reason: flushed.waiting ? "refused" : flushed.status === 0 ? "offline" : "refused",
-            message: flushed.waiting
-              ? waitingOtherAccountMessage
-              : flushed.refusal === "read-only"
-                ? "You don't have permission to erase in this space."
-                : "Connect to the server to erase permanently.",
+            reason:
+              flushed.waiting === "edits" || flushed.refusal !== undefined
+                ? "refused"
+                : flushed.status === 0
+                  ? "offline"
+                  : "refused",
+            message:
+              flushed.waiting === "edits"
+                ? waitingOtherAccountMessage
+                : flushed.refusal === "read-only"
+                  ? "You don't have permission to erase in this space."
+                  : "Connect to the server to erase permanently.",
           };
         }
         const uploaded = await fileLane.flushUploads(account, spaceId);
@@ -918,6 +965,7 @@ const noAccessMessage = "This account does not have access to that space.";
 const notOwnerMessage = "Only the space's owner can do that.";
 const ownerLeaveMessage = "Hand this space to another member before leaving it.";
 const waitingOtherAccountMessage = "Finish or drop another account's pending edits on this device first.";
+const waitingOtherAccountCommentsMessage = "Wait for another account on this device to finish sending its comments.";
 
 function refusalMessage({ refusal }: { refusal?: RefusalCode }): string {
   switch (refusal) {

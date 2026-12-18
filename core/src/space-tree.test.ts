@@ -2,7 +2,15 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { emptyNoteState, NoteDoc } from "./note-doc";
-import { emptyTreeState, SpaceTree, type NoteStates, type TreeEdit, type TreeItem, type TreeView } from "./space-tree";
+import {
+  emptyTreeState,
+  noteIdsInTreeUpdate,
+  SpaceTree,
+  type NoteStates,
+  type TreeEdit,
+  type TreeItem,
+  type TreeView,
+} from "./space-tree";
 
 type Copy = { tree: Uint8Array; notes: Map<string, Uint8Array> };
 
@@ -543,5 +551,23 @@ describe("SpaceTree", () => {
     expect(tree.state).toEqual(before);
     expect(tree.view((id) => start.notes.get(id)).trash).toEqual([]);
     tree.destroy();
+  });
+
+  it("extracts created note IDs from incremental deltas with a reused client ID and from checkpoints", () => {
+    const tree = new SpaceTree(emptyTreeState, 42);
+    try {
+      const noNotes: NoteStates = () => undefined;
+      const first = tree.edit({ type: "addNote", id: "n1", parent: null, at: 10 }, noNotes);
+      const folderDelta = tree.edit({ type: "addFolder", id: "f1", parent: null, name: "Docs", at: 20 }, noNotes);
+      const second = tree.edit({ type: "addNote", id: "n2", parent: "f1", at: 30 }, noNotes);
+      const move = tree.edit({ type: "move", item: note("n1"), parent: "f1" }, noNotes);
+      expect(noteIdsInTreeUpdate(first ?? emptyTreeState)).toEqual(new Set(["n1"]));
+      expect(noteIdsInTreeUpdate(folderDelta ?? emptyTreeState)).toEqual(new Set());
+      expect(noteIdsInTreeUpdate(second ?? emptyTreeState)).toEqual(new Set(["n2"]));
+      expect(noteIdsInTreeUpdate(move ?? emptyTreeState)).toEqual(new Set());
+      expect(noteIdsInTreeUpdate(tree.state)).toEqual(new Set(["n1", "n2"]));
+    } finally {
+      tree.destroy();
+    }
   });
 });

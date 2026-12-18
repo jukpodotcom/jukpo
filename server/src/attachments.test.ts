@@ -232,7 +232,7 @@ describe("attachment upload and download (F1 to F5)", () => {
     const opened = await openAttachment(record, {
       space,
       key: (n) => (n === 1 ? key : undefined),
-      writer: (id) => (id === alex.id ? alex.keys.signing.publicKey : undefined),
+      member: (id) => (id === alex.id ? { signing: alex.keys.signing.publicKey, role: "owner" } : undefined),
     });
     expect(opened).toEqual({ ok: true, attachment: payload });
 

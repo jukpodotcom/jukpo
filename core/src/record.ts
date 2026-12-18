@@ -3,11 +3,12 @@ import sodium from "libsodium-wrappers-sumo";
 import { concat, decodeBase64, encodeBase64, encodeUtf8, uint16BE, uint32BE, uint64BE } from "./bytes";
 import { decrypt, encrypt } from "./cipher";
 import { hasExactKeys, isUuid } from "./protocol";
+import type { SpaceRole, VerifiedAuthor } from "./membership";
 import { isKeyNumber, type SpaceKey } from "./space-keys";
 import type { SigningPublicKey, UserKeys } from "./user-keys";
 
-/** Record kinds in a Space's log. */
-export type RecordKind = "change" | "checkpoint" | "attachment" | "version" | "erase";
+/** Record kinds in a Space's log; any Member may author a `comment`, and only the Owner and Editors the rest (N5). */
+export type RecordKind = "change" | "checkpoint" | "attachment" | "version" | "erase" | "comment";
 
 /** Reserved document IDs for a Space's tree and name/Look; Notes and Attachments use UUID v4 IDs. */
 export const treeDocument = "tree";
@@ -53,16 +54,24 @@ export type RecordReader = {
   space: string;
   key: (number: number) => SpaceKey | undefined;
   /**
-   * `author`'s signing key if they could write under Space key `key` as of the entries numbered below `number`; the
-   * reader must hold all of those entries, or it judges the record against a stale membership.
+   * `author`'s signing key and role if they were a Member under Space key `key` as of the entries numbered below
+   * `number`; the reader must hold all of those entries, or it judges the record against a stale membership.
    */
-  writer: (author: string, key: number, number: number) => SigningPublicKey | undefined;
+  member: (author: string, key: number, number: number) => VerifiedAuthor | undefined;
 };
 
 export type OpenRecordFailure =
-  "another-space" | "renumbered" | "not-a-writer" | "unknown-key" | "bad-signature" | "corrupt-ciphertext";
+  | "another-space"
+  | "renumbered"
+  | "not-a-member"
+  | "not-a-writer"
+  | "unknown-key"
+  | "bad-signature"
+  | "corrupt-ciphertext";
 
-export type OpenedRecord = { ok: true; content: Uint8Array } | { ok: false; reason: OpenRecordFailure };
+/** An opened record's content, with the role its author held where the record sits in the log. */
+export type OpenedRecord =
+  { ok: true; content: Uint8Array; role: SpaceRole } | { ok: false; reason: OpenRecordFailure };
 
 export type WireRecord = RecordHeader & { sealed: string; signature: string };
 export type NumberedWireRecord = WireRecord & { number: number; at: number };
@@ -104,24 +113,25 @@ export async function isSignedBy(record: SealedRecord, signer: SigningPublicKey)
 }
 
 /**
- * Verifies Space, numbering, writer permission, signature, key, and AEAD ciphertext, distinguishing key vs ciphertext
- * errors.
+ * Verifies Space, numbering, the author's right to write the record's kind, signature, key, and AEAD ciphertext,
+ * distinguishing key vs ciphertext errors. A Reader's records other than comments are refused as `not-a-writer`.
  */
 export async function openRecord(record: NumberedRecord, reader: RecordReader): Promise<OpenedRecord> {
   if (record.space !== reader.space) return { ok: false, reason: "another-space" };
   if (!isCount(record.read) || !isPositiveCount(record.number) || record.number <= record.read) {
     return { ok: false, reason: "renumbered" };
   }
-  const writer = reader.writer(record.author, record.key, record.number);
-  if (writer === undefined) return { ok: false, reason: "not-a-writer" };
+  const author = reader.member(record.author, record.key, record.number);
+  if (author === undefined) return { ok: false, reason: record.kind === "comment" ? "not-a-member" : "not-a-writer" };
+  if (record.kind !== "comment" && author.role === "reader") return { ok: false, reason: "not-a-writer" };
   const encoded = encodeHeader(record);
-  if (encoded === undefined || !(await verifySignature(encoded, record.sealed, record.signature, writer))) {
+  if (encoded === undefined || !(await verifySignature(encoded, record.sealed, record.signature, author.signing))) {
     return { ok: false, reason: "bad-signature" };
   }
   const key = reader.key(record.key);
   if (key === undefined) return { ok: false, reason: "unknown-key" };
   const content = await decrypt(record.sealed, encoded, key);
-  return content === undefined ? { ok: false, reason: "corrupt-ciphertext" } : { ok: true, content };
+  return content === undefined ? { ok: false, reason: "corrupt-ciphertext" } : { ok: true, content, role: author.role };
 }
 
 /** Serializes a sealed record to its JSON wire representation synchronously. */
@@ -250,7 +260,13 @@ function parseSealedFields(json: object): SealedRecord | undefined {
     const saved: unknown = Reflect.get(json, "saved");
     if (typeof saved !== "number") return undefined;
     header = { space, kind, document, id, key, author, read, saved };
-  } else if (kind === "change" || kind === "checkpoint" || kind === "attachment" || kind === "erase") {
+  } else if (
+    kind === "change" ||
+    kind === "checkpoint" ||
+    kind === "attachment" ||
+    kind === "erase" ||
+    kind === "comment"
+  ) {
     if (Object.hasOwn(json, "saved")) return undefined;
     header = { space, kind, document, id, key, author, read };
   } else {
@@ -269,6 +285,7 @@ function isValidHeader(header: RecordHeader): boolean {
       return header.document === treeDocument || header.document === nameDocument || isUuid(header.document);
     case "attachment":
     case "erase":
+    case "comment":
       return isUuid(header.document);
     case "version":
       return isUuid(header.document) && isCount(header.saved);

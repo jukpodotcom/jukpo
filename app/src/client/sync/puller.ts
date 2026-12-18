@@ -1,5 +1,6 @@
 // Paginated Space record puller: verifies membership & records before persisting or advancing readTo.
 import type { RefusalCode } from "@jukpo/core";
+import { maxCommentRecordBytes } from "@jukpo/core/comments";
 import { nameDocument, openRecord, treeDocument } from "@jukpo/core/record";
 import type { AttachmentFile, ErasedNoteFallback, Store } from "../store";
 import type { SyncHttp } from "./http";
@@ -14,6 +15,8 @@ export type PullOptions = {
   shouldStop?: () => boolean;
   /** Receives each Note update right after it is merged into the store, so open editors can apply it live. */
   onNoteUpdated?: (noteId: string, update: Uint8Array) => void;
+  /** Called with each Page whose comment threads a pulled comment event may have changed. */
+  onCommentsUpdated?: (noteId: string) => void;
   /** Called with Attachment files whose metadata rows were removed after remote Page erasures. */
   onAttachmentsRemoved?: (files: readonly AttachmentFile[]) => Promise<void> | void;
   /** Pre-revert Page states for other local Accounts' pending edits, preserved if a tree erasure lands during pull. */
@@ -25,7 +28,7 @@ export async function pullSpace(
   http: Pick<SyncHttp, "getRecords">,
   account: SyncAccountContext,
   spaceId: string,
-  { shouldStop, onNoteUpdated, onAttachmentsRemoved, erasedFallbacks }: PullOptions = {},
+  { shouldStop, onNoteUpdated, onCommentsUpdated, onAttachmentsRemoved, erasedFallbacks }: PullOptions = {},
 ): Promise<PullResult> {
   if (shouldStop?.()) return { ok: false, status: 0 };
   const existingSpace = await store.spaces.get(spaceId);
@@ -33,10 +36,12 @@ export async function pullSpace(
   let applied = 0;
   const unreferencedCandidates = new Set<string>();
 
-  const sweepIfErased = async (): Promise<void> => {
-    if (unreferencedCandidates.size === 0) return;
-    const removed = await store.attachments.removeUnreferenced(spaceId, [...unreferencedCandidates]);
-    if (removed.length > 0) await onAttachmentsRemoved?.(removed);
+  const sweepCaughtUp = async (): Promise<void> => {
+    if (unreferencedCandidates.size > 0) {
+      const removed = await store.attachments.removeUnreferenced(spaceId, [...unreferencedCandidates]);
+      if (removed.length > 0) await onAttachmentsRemoved?.(removed);
+    }
+    await store.comments.dropOrphanedConfirmed(spaceId);
   };
 
   for (;;) {
@@ -86,10 +91,31 @@ export async function pullSpace(
       const opened = await openRecord(record, keyState.reader);
       if (shouldStop?.()) return { ok: false, status: 0 };
       if (!opened.ok) {
+        // A signed Member (including a Reader) may post corrupt comment ciphertext; skip it so sync never stalls.
+        if (record.kind === "comment" && opened.reason === "corrupt-ciphertext") {
+          applied++;
+          continue;
+        }
         return { ok: false, status: 502 };
       }
 
-      if (record.document === nameDocument) {
+      if (record.kind === "comment") {
+        // Ignore oversized comment records (N5) so a misbehaving Member or Server cannot bloat every Device.
+        if (record.sealed.byteLength <= maxCommentRecordBytes) {
+          // Kept even when this App cannot read its payload, so a later version can replay it without pulling again.
+          const kept = await store.comments.upsertConfirmed({
+            spaceId,
+            noteId: record.document,
+            id: record.id,
+            recordNumber: record.number,
+            author: record.author,
+            authorRole: opened.role,
+            at: record.at,
+            payload: opened.content,
+          });
+          if (kept) onCommentsUpdated?.(record.document);
+        }
+      } else if (record.document === nameDocument) {
         await store.spaces.applyRemoteNameUpdate(spaceId, opened.content, record.at);
       } else if (record.document === treeDocument) {
         const { unreferencedAttachments } = await store.notes.applyRemoteTreeUpdate(
@@ -123,7 +149,7 @@ export async function pullSpace(
       await store.spaces.setReadTo(spaceId, highestItem, account.accountId);
       cursor = highestItem;
       if (cursor >= page.latest) {
-        await sweepIfErased();
+        await sweepCaughtUp();
         return { ok: true, latest: page.latest, applied };
       }
       continue;
@@ -136,7 +162,7 @@ export async function pullSpace(
     if (nextCursor > cursor) {
       await store.spaces.setReadTo(spaceId, nextCursor, account.accountId);
     }
-    await sweepIfErased();
+    await sweepCaughtUp();
     return { ok: true, latest: page.latest, applied };
   }
 }

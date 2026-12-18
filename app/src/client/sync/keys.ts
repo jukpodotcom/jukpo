@@ -5,7 +5,7 @@ import {
   applyEntry,
   openKeys,
   readEntry,
-  writersOf,
+  membersOf,
   type AppliedMembership,
   type KnownUserKeys,
   type MemberUser,
@@ -152,7 +152,7 @@ export async function loadSpaceKeys(
   const reader: RecordReader = {
     space: spaceId,
     key: (number) => keys.get(number),
-    writer: writersOf(stored),
+    member: membersOf(stored),
   };
 
   return { membership, keys, currentKey, reader };

@@ -1,0 +1,556 @@
+import { randomUUID } from "node:crypto";
+import { encodeBase64, newSpaceKey, parseRecordsAnswer } from "@jukpo/core";
+import { encodeCommentPayload, type CommentAnchor } from "@jukpo/core/comments";
+import { NoteDoc } from "@jukpo/core/note-doc";
+import { recordToWire, sealRecord } from "@jukpo/core/record";
+import { describe, expect } from "vitest";
+import type { CommentThreadSummary } from "../app/src/bridge";
+import { createMemoryAttachmentStore } from "../app/src/client/memory-attachment-store";
+import { openStore } from "../app/src/client/store";
+import { createSyncEngine } from "../app/src/client/sync";
+import { loadSpaceKeys } from "../app/src/client/sync/keys";
+import { createDesktopSqlDriver } from "../app/src/desktop/sql-driver";
+import { test, type TestServer } from "../server/src/test-app";
+import { joinUser, setupAdmin, type TestUser } from "../server/src/test-members";
+import { deviceOf, origin, shareSpace, waitFor, type Device } from "./devices";
+
+function editDelta(state: Uint8Array, text: string): Uint8Array {
+  const doc = new NoteDoc(state);
+  const deltas: Uint8Array[] = [];
+  doc.onEdit((delta) => deltas.push(delta));
+  doc.blocks = [{ type: "paragraph", content: [{ type: "text", text }] }];
+  doc.destroy();
+  const delta = deltas[0];
+  if (!delta) throw new Error("Expected a Note delta");
+  return delta;
+}
+
+const anchor: CommentAnchor = {
+  fromRel: encodeBase64(Uint8Array.of(1, 2, 3)),
+  toRel: encodeBase64(Uint8Array.of(4, 5, 6)),
+  prefix: "The ",
+  quote: "plan",
+  suffix: " for spring",
+};
+
+async function threadsOn(device: Device, username: string, spaceId: string, noteId: string) {
+  return device.bridge.comments.list(device.accountOf(username), spaceId, noteId);
+}
+
+/** Waits until `username`'s Device shows the thread as `check` expects, and answers it. */
+async function waitForThread(
+  device: Device,
+  username: string,
+  spaceId: string,
+  noteId: string,
+  threadId: string,
+  check: (thread: CommentThreadSummary) => boolean,
+): Promise<CommentThreadSummary> {
+  let found: CommentThreadSummary | undefined;
+  await waitFor(async () => {
+    found = (await threadsOn(device, username, spaceId, noteId)).find((thread) => thread.id === threadId);
+    return found !== undefined && check(found);
+  });
+  if (found === undefined) throw new Error("Expected the thread");
+  return found;
+}
+
+const filedReplies = (count: number) => (thread: CommentThreadSummary) =>
+  thread.replies.length === count && thread.replies.every((reply) => !reply.pending);
+
+/** Posts a signed resolve straight to the Server as `user`, past every check their App would make. */
+async function postRawResolve(
+  server: TestServer,
+  device: Device,
+  user: TestUser,
+  spaceId: string,
+  noteId: string,
+  threadId: string,
+): Promise<number> {
+  const { id, username, token, keys: userKeys } = user;
+  const account = {
+    accountId: device.accountOf(username),
+    serverOrigin: origin,
+    userId: id,
+    username,
+    token,
+    keys: userKeys,
+  };
+  const keys = await loadSpaceKeys(device.store, account, spaceId);
+  const space = await device.store.spaces.get(spaceId);
+  if (keys === undefined || space === undefined) throw new Error("Expected the Space's keys");
+  const header = {
+    space: spaceId,
+    kind: "comment" as const,
+    document: noteId,
+    id: randomUUID(),
+    key: keys.membership.key,
+    author: id,
+    read: space.readTo,
+  };
+  const payload = encodeCommentPayload({ op: "resolve", threadId });
+  const sealed = await sealRecord(header, payload, keys.currentKey, userKeys.signing);
+  const res = await server.request(`/spaces/${spaceId}/records`, {
+    method: "POST",
+    token,
+    body: { records: [recordToWire(sealed)] },
+  });
+  expect(res.status).toBe(200);
+  const number = parseRecordsAnswer(await res.json())?.numbers[0];
+  if (number === undefined) throw new Error("Expected a log number");
+  return number;
+}
+
+describe("Page comments against a real Server", () => {
+  test("lets every Member comment and reply, and only allowed Members resolve, leaving the Page untouched", async ({
+    server,
+  }) => {
+    const alex = await setupAdmin(server, "alex");
+    const sam = await joinUser(server, alex, "sam");
+    const kim = await joinUser(server, alex, "kim");
+    const laptop = await deviceOf(server, [alex]);
+    const samPhone = await deviceOf(server, [sam]);
+    const kimPhone = await deviceOf(server, [kim]);
+    try {
+      const teamId = await shareSpace(laptop, "alex", [
+        { kind: "grant", username: "sam", role: "editor" },
+        { kind: "grant", username: "kim", role: "reader" },
+      ]);
+      const note = await laptop.bridge.notes.create(laptop.accountOf("alex"), teamId, null, "Plan");
+      await waitFor(async () => (await kimPhone.store.notes.get(teamId, note.id))?.title === "Plan");
+      await waitFor(async () => (await samPhone.store.notes.get(teamId, note.id))?.title === "Plan");
+      const before = await Promise.all([laptop, samPhone, kimPhone].map((d) => d.store.notes.get(teamId, note.id)));
+
+      // A Reader opens a thread, an Editor replies, and the Owner sees both from the events stream alone.
+      const kimId = kimPhone.accountOf("kim");
+      const opened = await kimPhone.bridge.comments.create(kimId, teamId, note.id, anchor, "  Is spring right?  ");
+      expect(opened).toMatchObject({
+        creator: { userId: kim.id, username: "kim", displayName: "KIM" },
+        anchor,
+        status: "open",
+        canResolve: true,
+        replies: [{ body: "Is spring right?", pending: true }],
+      });
+      await waitForThread(samPhone, "sam", teamId, note.id, opened.id, filedReplies(1));
+      await samPhone.bridge.comments.reply(samPhone.accountOf("sam"), teamId, note.id, opened.id, "Summer, I think");
+      const seen = await waitForThread(laptop, "alex", teamId, note.id, opened.id, filedReplies(2));
+      expect(seen.replies.map((reply) => [reply.author.username, reply.body])).toEqual([
+        ["kim", "Is spring right?"],
+        ["sam", "Summer, I think"],
+      ]);
+      await waitForThread(kimPhone, "kim", teamId, note.id, opened.id, filedReplies(2));
+
+      // The Reader resolves and reopens their own thread on every Device.
+      await kimPhone.bridge.comments.setStatus(kimId, teamId, note.id, opened.id, "resolved");
+      await waitForThread(laptop, "alex", teamId, note.id, opened.id, (thread) => thread.status === "resolved");
+      await kimPhone.bridge.comments.setStatus(kimId, teamId, note.id, opened.id, "open");
+      await waitForThread(samPhone, "sam", teamId, note.id, opened.id, (thread) => thread.status === "open");
+
+      // The Reader may not resolve an Editor's thread: their App refuses, and every Device ignores a forged resolve.
+      const samsThread = await samPhone.bridge.comments.create(
+        samPhone.accountOf("sam"),
+        teamId,
+        note.id,
+        anchor,
+        "Mine",
+      );
+      const onKim = await waitForThread(kimPhone, "kim", teamId, note.id, samsThread.id, filedReplies(1));
+      expect(onKim.canResolve).toBe(false);
+      await expect(
+        kimPhone.bridge.comments.setStatus(kimId, teamId, note.id, samsThread.id, "resolved"),
+      ).rejects.toThrow("permission");
+      const forged = await postRawResolve(server, kimPhone, kim, teamId, note.id, samsThread.id);
+      for (const device of [laptop, samPhone, kimPhone]) {
+        await waitFor(async () => ((await device.store.spaces.get(teamId))?.readTo ?? 0) >= forged);
+      }
+      expect((await threadsOn(laptop, "alex", teamId, note.id)).find((t) => t.id === samsThread.id)?.status).toBe(
+        "open",
+      );
+      for (const [device, username] of [
+        [samPhone, "sam"],
+        [kimPhone, "kim"],
+      ] as const) {
+        const thread = (await threadsOn(device, username, teamId, note.id)).find((t) => t.id === samsThread.id);
+        expect(thread?.status).toBe("open");
+      }
+
+      // An Editor resolves the Reader's thread for everyone.
+      await samPhone.bridge.comments.setStatus(samPhone.accountOf("sam"), teamId, note.id, opened.id, "resolved");
+      await waitForThread(kimPhone, "kim", teamId, note.id, opened.id, (thread) => thread.status === "resolved");
+      await waitForThread(laptop, "alex", teamId, note.id, opened.id, (thread) => thread.status === "resolved");
+
+      // Comments never touch the Page itself, so its state and anything exported from it stay byte for byte the same.
+      const after = await Promise.all([laptop, samPhone, kimPhone].map((d) => d.store.notes.get(teamId, note.id)));
+      expect(after).toEqual(before);
+    } finally {
+      await Promise.all([laptop.stop(), samPhone.stop(), kimPhone.stop()]);
+    }
+  });
+
+  test("re-seals a Reader's offline comment under a rotated key and drops comments with an erased Page", async ({
+    server,
+    sql,
+  }) => {
+    const alex = await setupAdmin(server, "alex");
+    const kim = await joinUser(server, alex, "kim");
+    await joinUser(server, alex, "bob");
+    const laptop = await deviceOf(server, [alex]);
+    const kimPhone = await deviceOf(server, [kim]);
+    try {
+      const alexId = laptop.accountOf("alex");
+      const kimId = kimPhone.accountOf("kim");
+      const teamId = await shareSpace(laptop, "alex", [
+        { kind: "grant", username: "kim", role: "reader" },
+        { kind: "grant", username: "bob", role: "editor" },
+      ]);
+      const kept = await laptop.bridge.notes.create(alexId, teamId, null, "Kept");
+      const doomed = await laptop.bridge.notes.create(alexId, teamId, null, "Doomed");
+      await waitFor(async () => (await kimPhone.store.notes.get(teamId, doomed.id))?.title === "Doomed");
+      const filed = await laptop.bridge.comments.create(alexId, teamId, doomed.id, anchor, "Before the erase");
+      await waitForThread(kimPhone, "kim", teamId, doomed.id, filed.id, filedReplies(1));
+
+      // Offline, the Reader comments on both Pages while the Owner removes a Member and rotates the key (N12).
+      kimPhone.setOffline(true);
+      const offline = await kimPhone.bridge.comments.create(kimId, teamId, kept.id, anchor, "Written offline");
+      await kimPhone.bridge.comments.reply(kimId, teamId, doomed.id, filed.id, "Never sent");
+      await laptop.bridge.spaces.updateMembers(alexId, teamId, [{ kind: "remove", username: "bob" }]);
+      expect(await kimPhone.store.comments.countPending(kimId, teamId)).toBe(2);
+
+      // The Owner erases one of the Pages (N8).
+      await laptop.bridge.trash.add(alexId, teamId, { kind: "note", id: doomed.id });
+      await laptop.bridge.trash.erase(alexId, teamId, { kind: "note", id: doomed.id });
+      expect(await threadsOn(laptop, "alex", teamId, doomed.id)).toEqual([]);
+
+      // Sent under key 1, the comments are refused once; the pull brings key 2 and the erasure, which drops the reply.
+      kimPhone.setOffline(false);
+      expect(await kimPhone.sync.flushSpace(kimId, teamId)).toMatchObject({ ok: true, pushed: 1 });
+      expect(kimPhone.refusals).toContain(`POST /spaces/${teamId}/records old-key`);
+      expect(await kimPhone.store.comments.countPending(kimId, teamId)).toBe(0);
+      const [filedOffline] = await sql<
+        { key: number }[]
+      >`select key from records where id = ${offline.replies[0]?.id ?? ""}`;
+      expect(filedOffline?.key).toBe(2);
+      await waitForThread(laptop, "alex", teamId, kept.id, offline.id, filedReplies(1));
+      expect((await kimPhone.store.notes.get(teamId, doomed.id))?.erased).toBe(true);
+      expect(await threadsOn(kimPhone, "kim", teamId, doomed.id)).toEqual([]);
+      expect(await threadsOn(laptop, "alex", teamId, doomed.id)).toEqual([]);
+      expect(await kimPhone.store.spaces.getForAccount(kimId, teamId)).toMatchObject({ refusal: null, role: "reader" });
+    } finally {
+      await Promise.all([laptop.stop(), kimPhone.stop()]);
+    }
+  });
+
+  test("keeps commenting on filed Pages after demotion, blocks orphan comments, and converges without SSE", async ({
+    server,
+    sql,
+  }) => {
+    const alex = await setupAdmin(server, "alex");
+    const sam = await joinUser(server, alex, "sam");
+    const alexDev = await deviceOf(server, [alex]);
+    const samDev = await deviceOf(server, [sam]);
+    try {
+      const alexId = alexDev.accountOf("alex");
+      const samId = samDev.accountOf("sam");
+      const spaceId = await shareSpace(alexDev, "alex", [{ kind: "grant", username: "sam", role: "editor" }]);
+      const filed = await alexDev.bridge.notes.create(alexId, spaceId, null, "Filed");
+      const alexThread = await alexDev.bridge.comments.create(alexId, spaceId, filed.id, anchor, "Owner thread");
+      await alexDev.sync.flushSpace(alexId, spaceId);
+      await waitForThread(samDev, "sam", spaceId, filed.id, alexThread.id, filedReplies(1));
+
+      // Offline: Sam opens a thread on the filed Page, edits it, creates an unfiled Page with a comment, and resolves
+      // Alex's thread.
+      samDev.setOffline(true);
+      const samThread = await samDev.bridge.comments.create(samId, spaceId, filed.id, anchor, "Sam thread");
+      const snap = await samDev.bridge.notes.load(spaceId, filed.id);
+      if (!snap) throw new Error("Expected filed Page");
+      await samDev.bridge.notes.saveUpdate(samId, spaceId, filed.id, editDelta(snap.state, "Offline edit"));
+      const localOnly = await samDev.bridge.notes.create(samId, spaceId, null, "Never Filed");
+      await samDev.bridge.comments.create(samId, spaceId, localOnly.id, anchor, "Must not orphan-file");
+      await samDev.bridge.comments.setStatus(samId, spaceId, filed.id, alexThread.id, "resolved");
+
+      // Alex also makes an unrelated tree edit and demotes Sam to Reader before Sam reconnects.
+      await alexDev.bridge.notes.create(alexId, spaceId, null, "Unrelated Remote Page");
+      await alexDev.sync.flushSpace(alexId, spaceId);
+      await alexDev.bridge.spaces.updateMembers(alexId, spaceId, [{ kind: "role", username: "sam", role: "reader" }]);
+
+      samDev.setOffline(false);
+      expect(await samDev.sync.flushSpace(samId, spaceId)).toMatchObject({ ok: false, refusal: "read-only" });
+      expect(await samDev.store.spaces.getForAccount(samId, spaceId)).toMatchObject({
+        role: "reader",
+        refusal: "read-only",
+      });
+
+      // The comment on the refused local-only Page never reached the Server.
+      const orphanRows = await sql<{ id: string }[]>`
+        select id from records where space_id = ${spaceId} and kind = 'comment' and document = ${localOnly.id}`;
+      expect(orphanRows).toEqual([]);
+
+      // While read-only edits wait, Sam can still comment and resolve their own thread on filed Pages,
+      // not unfiled ones.
+      const listed = await threadsOn(samDev, "sam", spaceId, filed.id);
+      expect(listed.find((thread) => thread.id === samThread.id)?.canResolve).toBe(true);
+      expect(listed.find((thread) => thread.id === alexThread.id)?.status).toBe("open");
+      await samDev.bridge.comments.reply(samId, spaceId, filed.id, alexThread.id, "Still allowed as Reader");
+      await samDev.bridge.comments.setStatus(samId, spaceId, filed.id, samThread.id, "resolved");
+      await expect(samDev.bridge.comments.create(samId, spaceId, localOnly.id, anchor, "Blocked")).rejects.toThrow(
+        "unsaved changes",
+      );
+      await waitForThread(alexDev, "alex", spaceId, filed.id, alexThread.id, filedReplies(2));
+      await waitForThread(alexDev, "alex", spaceId, filed.id, samThread.id, (thread) => thread.status === "resolved");
+
+      // Dropping refused edits removes the unfiled Page and its unsent orphan comment.
+      await samDev.bridge.spaces.dropRefusedEdits(samId, spaceId);
+      expect(await samDev.store.comments.countPending(samId, spaceId)).toBe(0);
+      expect(await samDev.store.notes.get(spaceId, localOnly.id)).toBeUndefined();
+    } finally {
+      await Promise.all([alexDev.stop(), samDev.stop()]);
+    }
+  });
+
+  test("converges an offline resolve without SSE and aborts leaveSpace on comment push 503", async ({
+    server,
+    sql,
+  }) => {
+    const alex = await setupAdmin(server, "alex");
+    const sam = await joinUser(server, alex, "sam");
+    const alexDev = await deviceOf(server, [alex]);
+    const samStore = await openStore(createDesktopSqlDriver(":memory:"));
+    const samAccount = await samStore.accounts.upsert({
+      id: randomUUID(),
+      serverOrigin: origin,
+      serverName: "The House",
+      userId: sam.id,
+      username: sam.username,
+      displayName: "SAM",
+      role: "user",
+    });
+    const samCtx = {
+      accountId: samAccount.id,
+      serverOrigin: origin,
+      userId: sam.id,
+      username: sam.username,
+      token: sam.token,
+      keys: sam.keys,
+    };
+    let failCommentPost = false;
+    let seenEditPost = false;
+    const samSync = createSyncEngine({
+      store: samStore,
+      attachments: createMemoryAttachmentStore(),
+      fetch: async (url, init) => {
+        const parsed = new URL(url);
+        if (parsed.pathname === "/events") return Promise.reject(new TypeError("SSE unavailable"));
+        const method = init.method ?? "GET";
+        if (failCommentPost && method === "POST" && parsed.pathname.endsWith("/records")) {
+          if (seenEditPost) return new Response(null, { status: 503 });
+          seenEditPost = true;
+        }
+        const headers: Record<string, string> = {};
+        new Headers(init.headers).forEach((value, key) => {
+          headers[key] = value;
+        });
+        const body: unknown = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+        return server.request(`${parsed.pathname}${parsed.search}`, { method, headers, body, protocol: null });
+      },
+    });
+    try {
+      const alexId = alexDev.accountOf("alex");
+      const spaceId = await shareSpace(alexDev, "alex", [{ kind: "grant", username: "sam", role: "editor" }]);
+      const note = await alexDev.bridge.notes.create(alexId, spaceId, null, "Spec");
+      const thread = await alexDev.bridge.comments.create(alexId, spaceId, note.id, anchor, "Owner thread");
+      await alexDev.sync.flushSpace(alexId, spaceId);
+
+      await samSync.follow(samCtx);
+      await alexDev.bridge.spaces.updateMembers(alexId, spaceId, [{ kind: "role", username: "sam", role: "reader" }]);
+      await samStore.comments.recordLocal(
+        samAccount.id,
+        spaceId,
+        note.id,
+        encodeCommentPayload({ op: "resolve", threadId: thread.id }),
+      );
+
+      // Without SSE, syncNow pulls the demotion, pushes the resolve, and converges immediately to open.
+      await samSync.syncNow(samAccount.id);
+      const samThreads = await samStore.comments.listThreads(spaceId, note.id);
+      expect(samThreads.find((candidate) => candidate.id === thread.id)?.status).toBe("open");
+
+      // Now queue a refused edit plus a new comment and fail the comment POST with 503: leaveSpace must abort.
+      const snap = await samStore.notes.get(spaceId, note.id);
+      if (!snap) throw new Error("Expected synced Page");
+      await samStore.notes.saveLocalUpdate(samAccount.id, spaceId, note.id, editDelta(snap.state, "Refused edit"));
+      await samStore.comments.recordLocal(
+        samAccount.id,
+        spaceId,
+        note.id,
+        encodeCommentPayload({ op: "create", threadId: randomUUID(), anchor, body: "Must not drop" }),
+      );
+      failCommentPost = true;
+      await expect(samSync.leaveSpace(samAccount.id, spaceId)).rejects.toThrow();
+      expect((await samStore.spaces.getForAccount(samAccount.id, spaceId))?.access).toBe("live");
+      expect(await samStore.comments.countPending(samAccount.id, spaceId)).toBe(1);
+      const serverCreates = await sql<{ id: string }[]>`
+        select id from records where space_id = ${spaceId} and kind = 'comment' and author = ${sam.id}`;
+      expect(serverCreates).toHaveLength(1);
+    } finally {
+      samSync.stopAll();
+      await Promise.all([alexDev.stop(), samStore.close()]);
+    }
+  });
+
+  test("pushes independent comments past a waiting Page edit and orders cross-Account replies behind creates", async ({
+    server,
+  }) => {
+    const alex = await setupAdmin(server, "alex");
+    const sam = await joinUser(server, alex, "sam");
+    const shared = await deviceOf(server, [alex, sam]);
+    const observer = await deviceOf(server, [alex]);
+    try {
+      const alexId = shared.accountOf("alex");
+      const samId = shared.accountOf("sam");
+      const spaceId = await shareSpace(shared, "alex", [{ kind: "grant", username: "sam", role: "editor" }]);
+      await shared.sync.syncNow(samId);
+      const pageA = await shared.bridge.notes.create(alexId, spaceId, null, "Page A");
+      const pageB = await shared.bridge.notes.create(alexId, spaceId, null, "Page B");
+      await shared.sync.flushSpace(alexId, spaceId);
+      await shared.sync.syncNow(samId);
+      await waitFor(async () => (await observer.store.notes.get(spaceId, pageB.id))?.title === "Page B");
+
+      // Offline: Sam then Alex edit Page A; Alex opens a thread on Page B; Sam replies to Alex's pending thread.
+      shared.setOffline(true);
+      const snap1 = await shared.bridge.notes.load(spaceId, pageA.id);
+      if (!snap1) throw new Error("Expected Page A");
+      await shared.bridge.notes.saveUpdate(samId, spaceId, pageA.id, editDelta(snap1.state, "Sam edit"));
+      const snap2 = await shared.bridge.notes.load(spaceId, pageA.id);
+      if (!snap2) throw new Error("Expected Page A");
+      await shared.bridge.notes.saveUpdate(alexId, spaceId, pageA.id, editDelta(snap2.state, "Alex edit"));
+      const thread = await shared.bridge.comments.create(alexId, spaceId, pageB.id, anchor, "Alex opens");
+      await shared.bridge.comments.reply(samId, spaceId, pageB.id, thread.id, "Sam replies");
+
+      // While only Sam is online, Sam's reply waits behind Alex's earlier pending create (no out-of-order loss),
+      // yet erasing an unrelated trashed Page still succeeds.
+      const trashMe = await shared.bridge.notes.create(samId, spaceId, null, "Trash Me");
+      await shared.bridge.trash.add(samId, spaceId, { kind: "note", id: trashMe.id });
+      shared.setOffline(["alex"]);
+      expect(await shared.sync.flushSpace(samId, spaceId)).toMatchObject({ ok: false, waiting: "comments" });
+      expect(await shared.store.comments.countPending(samId, spaceId)).toBe(1);
+      await shared.bridge.trash.erase(samId, spaceId, { kind: "note", id: trashMe.id });
+      expect((await shared.store.notes.get(spaceId, trashMe.id))?.erased).toBe(true);
+
+      // While only Alex is online (with Page A still waiting behind Sam), Alex's comment on Page B still pushes.
+      shared.setOffline(["sam"]);
+      await shared.bridge.notes.saveUpdate(samId, spaceId, pageA.id, editDelta(snap2.state, "Sam edit 2"));
+      await shared.bridge.notes.saveUpdate(alexId, spaceId, pageA.id, editDelta(snap2.state, "Alex edit 2"));
+      expect(await shared.sync.flushSpace(alexId, spaceId)).toMatchObject({ ok: false, waiting: "edits" });
+      expect(await shared.store.comments.countPending(alexId, spaceId)).toBe(0);
+      await waitForThread(observer, "alex", spaceId, pageB.id, thread.id, filedReplies(1));
+
+      // When an Account has BOTH a waiting edit AND a waiting comment, permanent erasure still refuses.
+      await shared.bridge.comments.reply(alexId, spaceId, pageB.id, thread.id, "Alex waits behind Sam");
+      const trashBlocked = await shared.bridge.notes.create(alexId, spaceId, null, "Blocked Trash");
+      await shared.bridge.trash.add(alexId, spaceId, { kind: "note", id: trashBlocked.id });
+      await expect(shared.bridge.trash.erase(alexId, spaceId, { kind: "note", id: trashBlocked.id })).rejects.toThrow(
+        "pending edits",
+      );
+
+      // Once Sam comes online, Sam's reply pushes after Alex's create and every comment survives on every Device.
+      shared.setOffline(false);
+      await waitForThread(observer, "alex", spaceId, pageB.id, thread.id, filedReplies(3));
+      const finalRemote = (await threadsOn(observer, "alex", spaceId, pageB.id)).find((t) => t.id === thread.id);
+      expect(finalRemote?.replies.map((reply) => reply.body)).toEqual([
+        "Alex opens",
+        "Sam replies",
+        "Alex waits behind Sam",
+      ]);
+    } finally {
+      await Promise.all([shared.stop(), observer.stop()]);
+    }
+  });
+
+  test("skips a Reader's corrupt comment ciphertext, drops unknown-Page comments, and chunks large queues", async ({
+    server,
+  }) => {
+    const alex = await setupAdmin(server, "alex");
+    const kim = await joinUser(server, alex, "kim");
+    const laptop = await deviceOf(server, [alex]);
+    const kimPhone = await deviceOf(server, [kim]);
+    try {
+      const alexId = laptop.accountOf("alex");
+      const kimId = kimPhone.accountOf("kim");
+      const spaceId = await shareSpace(laptop, "alex", [{ kind: "grant", username: "kim", role: "reader" }]);
+      const note = await laptop.bridge.notes.create(alexId, spaceId, null, "Plan");
+      await waitFor(async () => (await kimPhone.store.notes.get(spaceId, note.id))?.title === "Plan");
+
+      const keys = await loadSpaceKeys(
+        kimPhone.store,
+        {
+          accountId: kimId,
+          serverOrigin: origin,
+          userId: kim.id,
+          username: kim.username,
+          token: kim.token,
+          keys: kim.keys,
+        },
+        spaceId,
+      );
+      const space = await kimPhone.store.spaces.get(spaceId);
+      if (keys === undefined || space === undefined) throw new Error("Expected Space keys");
+
+      // 1) Reader posts a validly signed comment record encrypted under the wrong key (corrupt ciphertext).
+      const wrongKey = await newSpaceKey();
+      const corrupt = await sealRecord(
+        {
+          space: spaceId,
+          kind: "comment",
+          document: note.id,
+          id: randomUUID(),
+          key: keys.membership.key,
+          author: kim.id,
+          read: space.readTo,
+        },
+        encodeCommentPayload({ op: "create", threadId: randomUUID(), anchor, body: "Unreadable" }),
+        wrongKey,
+        kim.keys.signing,
+      );
+      // 2) Reader also posts a valid comment targeting a random nonexistent Page UUID.
+      const phantomNoteId = randomUUID();
+      const phantom = await sealRecord(
+        {
+          space: spaceId,
+          kind: "comment",
+          document: phantomNoteId,
+          id: randomUUID(),
+          key: keys.membership.key,
+          author: kim.id,
+          read: space.readTo,
+        },
+        encodeCommentPayload({ op: "create", threadId: randomUUID(), anchor, body: "Phantom" }),
+        keys.currentKey,
+        kim.keys.signing,
+      );
+      const rawRes = await server.request(`/spaces/${spaceId}/records`, {
+        method: "POST",
+        token: kim.token,
+        body: { records: [recordToWire(corrupt), recordToWire(phantom)] },
+      });
+      expect(rawRes.status).toBe(200);
+
+      // 3) Queue a large batch of offline comments and verify every comment lands cleanly across chunks.
+      kimPhone.setOffline(true);
+      const opened = await kimPhone.bridge.comments.create(kimId, spaceId, note.id, anchor, "First");
+      const total = 120;
+      for (let index = 1; index < total; index++) {
+        await kimPhone.bridge.comments.reply(kimId, spaceId, note.id, opened.id, `Reply ${index}`);
+      }
+      kimPhone.setOffline(false);
+      expect(await kimPhone.sync.flushSpace(kimId, spaceId)).toMatchObject({ ok: true, pushed: total });
+
+      // Owner skips the corrupt ciphertext, drops the unknown-Page comment once caught up, and sees all replies.
+      const synced = await waitForThread(laptop, "alex", spaceId, note.id, opened.id, filedReplies(total));
+      expect(synced.replies[0]?.body).toBe("First");
+      expect(synced.replies.at(-1)?.body).toBe(`Reply ${total - 1}`);
+      expect(await laptop.store.comments.listThreads(spaceId, phantomNoteId)).toEqual([]);
+    } finally {
+      await Promise.all([laptop.stop(), kimPhone.stop()]);
+    }
+  });
+});

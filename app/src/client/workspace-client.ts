@@ -1,10 +1,21 @@
 // Platform-free workspace service coordinating SQLite store, SessionVault, SyncEngine, and local Attachment files.
+import { isUuid } from "@jukpo/core";
 import { attachmentFits } from "@jukpo/core/attachment";
 import {
+  canResolveCommentThread,
+  encodeCommentPayload,
+  maxCommentBodyLength,
+  normalizeCommentBody,
+  type CommentEventPayload,
+} from "@jukpo/core/comments";
+import {
+  isCommentAnchor,
+  isCommentStatus,
   spaceRefusalMessages,
   type Account,
   type AccountCatalog,
   type AttachmentSummary,
+  type CommentThreadSummary,
   type FolderSummary,
   type MemberChange,
   type MemberUpdateResult,
@@ -37,6 +48,7 @@ import type {
   AccountSpaceSummary,
   DroppedFiles,
   StoredAttachment,
+  StoredCommentThread,
   StoredFolder,
   StoredNoteSummary,
   Store,
@@ -176,10 +188,60 @@ export function createWorkspaceClient({
 
   /** Resolves the signed-in Account `accountId` and its hold on the Space, or throws. */
   async function requireHold(accountId: string, spaceId: string): Promise<AccountSpaceSummary> {
-    if (!isActiveAccountId(accountId)) throw new Error(spaceRefusalMessages.notSignedIn);
+    requireSignedIn(accountId);
     const hold = await store.spaces.getForAccount(accountId, spaceId);
+    requireSignedIn(accountId);
     if (hold === undefined) throw new Error(spaceRefusalMessages.noAccess);
     return hold;
+  }
+
+  /** Single rule for whether `hold` may write or resolve comments on `note`; returns a refusal message or undefined. */
+  function commentRefusal(hold: AccountSpaceSummary, note: { erased: boolean; unfiledBy: string | null } | undefined) {
+    if (hold.access === "lost") return spaceRefusalMessages.noAccess;
+    if (hold.access === "held") return spaceRefusalMessages.held;
+    if (note === undefined || note.erased) return missingPageMessage;
+    if (hold.refusal !== null && note.unfiledBy !== null) return spaceRefusalMessages.refusedEdits;
+    return undefined;
+  }
+
+  /**
+   * Resolves the signed-in Account's User and its live hold on a Space whose Page `noteId` exists, for a comment any
+   * Member may write, or throws. Refused Page edits (`read-only`) still allow commenting on filed Pages, but never on
+   * a Page whose local creation was refused.
+   */
+  async function requireCommentable(
+    accountId: string,
+    spaceId: string,
+    noteId: string,
+  ): Promise<{ hold: AccountSpaceSummary; userId: string }> {
+    const hold = await requireHold(accountId, spaceId);
+    if (hold.access === "lost") throw new Error(spaceRefusalMessages.noAccess);
+    if (await lease.isLockedFor(accountId, spaceId)) throw new Error(spaceRefusalMessages.locked);
+    requireSignedIn(accountId);
+    const [account, note] = await Promise.all([store.accounts.get(accountId), store.notes.get(spaceId, noteId)]);
+    requireSignedIn(accountId);
+    if (account === undefined) throw new Error(spaceRefusalMessages.notSignedIn);
+    const refusal = commentRefusal(hold, note);
+    if (refusal !== undefined) throw new Error(refusal);
+    return { hold, userId: account.userId };
+  }
+
+  /** The Page's thread `threadId`, or throws when this Device holds none. */
+  async function requireThread(spaceId: string, noteId: string, threadId: string): Promise<StoredCommentThread> {
+    const thread = isUuid(threadId)
+      ? (await store.comments.listThreads(spaceId, noteId)).find((candidate) => candidate.id === threadId)
+      : undefined;
+    if (thread === undefined) throw new Error("That comment thread no longer exists.");
+    return thread;
+  }
+
+  /** Queues the Account's comment event on the Page and sends it soon. */
+  async function writeComment(accountId: string, spaceId: string, noteId: string, payload: CommentEventPayload) {
+    requireSignedIn(accountId);
+    await store.comments.recordLocal(accountId, spaceId, noteId, encodeCommentPayload(payload));
+    requireSignedIn(accountId);
+    emitEvent({ kind: "comments-changed", spaceId, noteId });
+    sync.notifyLocalEdit(accountId, spaceId);
   }
 
   async function toSpaceSummary(row: AccountSpaceSummary): Promise<SpaceSummary> {
@@ -219,7 +281,7 @@ export function createWorkspaceClient({
       await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
       if (!attachmentFits(file)) throw new RangeError("An attachment can be at most 50 MB.");
       const note = await store.notes.get(spaceId, noteId);
-      if (note === undefined || note.erased) throw new Error("That page no longer exists.");
+      if (note === undefined || note.erased) throw new Error(missingPageMessage);
       const id = crypto.randomUUID();
       await files.write(spaceId, id, file.data);
       try {
@@ -681,6 +743,52 @@ export function createWorkspaceClient({
         return tags;
       },
     },
+
+    comments: {
+      async list(accountId: string, spaceId: string, noteId: string): Promise<CommentThreadSummary[]> {
+        const hold = await requireHold(accountId, spaceId);
+        if (await lease.isLockedFor(accountId, spaceId)) throw new Error(spaceRefusalMessages.locked);
+        requireSignedIn(accountId);
+        const [account, note, threads] = await Promise.all([
+          store.accounts.get(accountId),
+          store.notes.get(spaceId, noteId),
+          store.comments.listThreads(spaceId, noteId),
+        ]);
+        requireSignedIn(accountId);
+        const commentable = commentRefusal(hold, note) === undefined;
+        const may = (creator: string): boolean =>
+          commentable && account !== undefined && canResolveCommentThread(account.userId, hold.role, creator);
+        return threads.map((thread) => ({ ...thread, canResolve: may(thread.creator.userId) }));
+      },
+
+      async create(accountId, spaceId, noteId, anchor, body): Promise<CommentThreadSummary> {
+        const { hold, userId } = await requireCommentable(accountId, spaceId, noteId);
+        if (!isCommentAnchor(anchor)) throw new RangeError("That comment no longer points at text in the page.");
+        const threadId = crypto.randomUUID();
+        await writeComment(accountId, spaceId, noteId, { op: "create", threadId, anchor, body: commentBody(body) });
+        const thread = await requireThread(spaceId, noteId, threadId);
+        requireSignedIn(accountId);
+        return { ...thread, canResolve: canResolveCommentThread(userId, hold.role, thread.creator.userId) };
+      },
+
+      async reply(accountId, spaceId, noteId, threadId, body): Promise<void> {
+        await requireCommentable(accountId, spaceId, noteId);
+        await requireThread(spaceId, noteId, threadId);
+        await writeComment(accountId, spaceId, noteId, { op: "reply", threadId, body: commentBody(body) });
+      },
+
+      async setStatus(accountId, spaceId, noteId, threadId, status): Promise<void> {
+        const { hold, userId } = await requireCommentable(accountId, spaceId, noteId);
+        if (!isCommentStatus(status)) throw new RangeError(`Unknown comment status: ${String(status)}`);
+        const thread = await requireThread(spaceId, noteId, threadId);
+        requireSignedIn(accountId);
+        if (!canResolveCommentThread(userId, hold.role, thread.creator.userId)) {
+          throw new Error(spaceRefusalMessages.noPermission);
+        }
+        if (thread.status === status) return;
+        await writeComment(accountId, spaceId, noteId, { op: status === "resolved" ? "resolve" : "reopen", threadId });
+      },
+    },
   };
 
   return {
@@ -720,6 +828,17 @@ export function createWorkspaceClient({
       followed.clear();
     },
   };
+}
+
+const missingPageMessage = "That page no longer exists.";
+
+/** A comment's text as stored, or throws a RangeError the App can show. */
+function commentBody(body: string): string {
+  const normalized = normalizeCommentBody(body);
+  if (normalized === undefined) {
+    throw new RangeError(`A comment needs some text, at most ${maxCommentBodyLength.toLocaleString("en")} characters.`);
+  }
+  return normalized;
 }
 
 function toAttachmentSummary(row: StoredAttachment): AttachmentSummary {

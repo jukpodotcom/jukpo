@@ -1,10 +1,12 @@
 // Local Space copies shared across Accounts on the same Device, with SpaceNameAndLook CRDT and SQL catalog counts.
+import type { SpaceRole } from "@jukpo/core/membership";
 import { nameDocument, treeDocument } from "@jukpo/core/record";
 import { emptyNameAndLook, SpaceNameAndLook, type NameAndLook } from "@jukpo/core/space-name";
 import { emptyTreeState } from "@jukpo/core/space-tree";
 import type { SpaceRefusal } from "../../bridge";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 import { toAttachmentFile, type DroppedFiles } from "./attachments";
+import { dropAccountCommentsTx } from "./comments";
 import { enqueueChangeTx } from "./outbox";
 import { seedOwnerTx } from "./space-members";
 import {
@@ -19,7 +21,7 @@ import {
   stringCol,
 } from "./schema";
 
-export type LocalSpaceRole = "owner" | "editor" | "reader";
+export type LocalSpaceRole = SpaceRole;
 
 /**
  * How an Account holds a Space: `live` while the Server lets it in, `held` while the Server holds the Space for its
@@ -381,6 +383,7 @@ export async function detachAccountTx(tx: SqlConnection, accountId: string, spac
   ]);
   await tx.execute(`delete from attachments where account_id = ? and space_id = ?`, [accountId, spaceId]);
   await tx.execute(`delete from outbox where account_id = ? and space_id = ?`, [accountId, spaceId]);
+  await dropAccountCommentsTx(tx, spaceId, accountId);
   await tx.execute(`delete from refused_notes where account_id = ? and space_id = ?`, [accountId, spaceId]);
   await tx.execute(`delete from reverted_space_changes where account_id = ? and space_id = ?`, [accountId, spaceId]);
   await tx.execute(`delete from account_spaces where account_id = ? and space_id = ?`, [accountId, spaceId]);

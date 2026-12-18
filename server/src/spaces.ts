@@ -14,6 +14,7 @@ import {
   type SpacesAnswer,
 } from "@jukpo/core";
 import type { AttachmentHeader } from "@jukpo/core/attachment";
+import { maxCommentRecordBytes } from "@jukpo/core/comments";
 import { numberedEntryToWire, parseEntry, readEntry, type NumberedWireMembershipEntry } from "@jukpo/core/membership";
 import {
   isSignedBy,
@@ -42,7 +43,7 @@ const checkpointFloorBytes = 16 * 1024;
 const headerBytes = 370;
 
 type WriteRefusal = "not-a-member" | "read-only";
-type StoredKind = "change" | "checkpoint";
+type StoredKind = "change" | "checkpoint" | "comment";
 type StoredRecord = SealedRecord & { kind: StoredKind };
 
 /** An Attachment record as filed in the Space log; its sealed bytes live on the attachment volume. */
@@ -130,7 +131,12 @@ export function spaceRoutes(sql: Sql, volume: AttachmentVolume, now: () => Date)
     if (!isUuid(space)) return refuse(c, "bad-request");
     const entry = await parseEntry(Reflect.get(json, "entry"));
     const records = await parseSignedRecords(Reflect.get(json, "records"), space, sender);
-    if (!entry || !records || !records.some((record) => record.document === nameDocument)) {
+    if (
+      !entry ||
+      !records ||
+      !records.some((record) => record.document === nameDocument) ||
+      records.some((record) => record.kind === "comment")
+    ) {
       return refuse(c, "bad-request");
     }
 
@@ -282,7 +288,8 @@ async function parseSignedRecords(raw: unknown, space: string, sender: SignedIn)
     const record = parseRecord(item);
     if (
       !record ||
-      (record.kind !== "change" && record.kind !== "checkpoint") ||
+      (record.kind !== "change" && record.kind !== "checkpoint" && record.kind !== "comment") ||
+      (record.kind === "comment" && record.sealed.byteLength > maxCommentRecordBytes) ||
       record.space !== space ||
       record.author !== sender.id
     ) {
@@ -412,7 +419,8 @@ async function numberRecords(
   records: readonly StoredRecord[],
   at: Date,
 ): Promise<RecordsAnswer | "bad-request" | WriteRefusal | "old-key" | "erased"> {
-  const log = await lockWritableLog(tx, space, sender);
+  const commentsOnly = records.length > 0 && records.every((record) => record.kind === "comment");
+  const log = commentsOnly ? await lockMemberLog(tx, space, sender) : await lockWritableLog(tx, space, sender);
   if (typeof log === "string") return log;
   if (records.length === 0) return { numbers: [], checkpoints: [] };
 
@@ -529,7 +537,7 @@ export async function withSpaceLock<T>(
 export async function writeRefusal(sql: ISql, space: string, user: string): Promise<WriteRefusal | undefined> {
   const [member] = await sql<{ role: SpaceRole }[]>`
     select role from members where space_id = ${space} and user_id = ${user}`;
-  return refusalFor(member?.role);
+  return writerRefusalFor(member?.role);
 }
 
 /** Reads an Attachment's signed log header for a Space member, or returns why it is unavailable (F4). */
@@ -570,7 +578,7 @@ export async function readAttachmentHeader(
   };
 }
 
-function refusalFor(role: SpaceRole | undefined): WriteRefusal | undefined {
+function writerRefusalFor(role: SpaceRole | undefined): WriteRefusal | undefined {
   if (!role) return "not-a-member";
   if (role === "reader") return "read-only";
   return undefined;
@@ -580,21 +588,32 @@ function lockOf(space: string): SpaceLock {
   return { space, [spaceLockBrand]: true };
 }
 
+/** Locks the Space row (N15), then checks that `sender` is a Member (for comment-only batches under N5). */
+async function lockMemberLog(
+  tx: ISql,
+  space: string,
+  sender: string,
+): Promise<{ latest: number; key: number; role: SpaceRole; lock: SpaceLock } | "not-a-member"> {
+  const [log] = await tx<{ latest: string; key: number }[]>`
+    select latest, key from spaces where id = ${space} for update`;
+  if (!log) return "not-a-member";
+  const [member] = await tx<{ role: SpaceRole }[]>`
+    select role from members where space_id = ${space} and user_id = ${sender}`;
+  return member ? { latest: Number(log.latest), key: log.key, role: member.role, lock: lockOf(space) } : "not-a-member";
+}
+
 /**
- * Locks the Space row (N15), then checks that `sender` may write to its log (N5). Their role is read after the lock is
- * held, so a membership change committed while waiting judges this write, as Devices will (N15).
+ * Locks the Space row (N15), then checks that `sender` may write to its log as Owner or Editor (N5). Their role is
+ * read after the lock is held, so a membership change committed while waiting judges this write, as Devices will (N15).
  */
 async function lockWritableLog(
   tx: ISql,
   space: string,
   sender: string,
 ): Promise<{ latest: number; key: number; lock: SpaceLock } | WriteRefusal> {
-  const [log] = await tx<{ latest: string; key: number }[]>`
-    select latest, key from spaces where id = ${space} for update`;
-  if (!log) return "not-a-member";
-  const [member] = await tx<{ role: SpaceRole }[]>`
-    select role from members where space_id = ${space} and user_id = ${sender}`;
-  return refusalFor(member?.role) ?? { latest: Number(log.latest), key: log.key, lock: lockOf(space) };
+  const member = await lockMemberLog(tx, space, sender);
+  if (typeof member === "string") return member;
+  return writerRefusalFor(member.role) ?? { latest: member.latest, key: member.key, lock: member.lock };
 }
 
 /**

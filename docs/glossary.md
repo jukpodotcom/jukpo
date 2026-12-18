@@ -86,6 +86,14 @@ _Avoid_: default password
 A file embedded in a **Page**, encrypted under its **Space**'s key and synced apart from the **Page**'s text.
 _Avoid_: blob, upload
 
+**Comment**:
+A **Member**'s remark on a span of a **Page**'s text, written beside the **Page** rather than in it, so its body and Markdown never change. Any **Member**, a **Reader** included, may comment.
+_Avoid_: annotation, note (a **Page** is never a note)
+
+**Comment thread**:
+A **Comment** and the replies to it, open or resolved. Its creator, the **Owner**, and **Editors** may resolve or reopen it.
+_Avoid_: discussion, conversation
+
 **Block**:
 A single structured content unit inside a **Page** (such as a paragraph, heading, list, or link).
 
@@ -117,7 +125,7 @@ _Avoid_: admin (an **Admin** manages a **Server**, not a **Space**)
 A **Member** who can read and change the **Pages** and **Folders** in a **Space**.
 
 **Reader**:
-A **Member** who can read the **Pages** in a **Space** but cannot change them.
+A **Member** who can read the **Pages** in a **Space** and **Comment** on them, but cannot change them.
 _Avoid_: viewer
 
 **Held Space**:

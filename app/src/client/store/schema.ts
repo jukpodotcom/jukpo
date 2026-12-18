@@ -1,7 +1,8 @@
 // Versioned SQLite schema migrations and typed row decoders shared by all client store domain modules.
 import { applyEntry, readEntry, type Membership } from "@jukpo/core/membership";
 import { NoteDoc } from "@jukpo/core/note-doc";
-import { SpaceTree, type NoteStates } from "@jukpo/core/space-tree";
+import { treeDocument } from "@jukpo/core/record";
+import { noteIdsInTreeUpdate, SpaceTree, type NoteStates } from "@jukpo/core/space-tree";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 import { indexNoteReferencesTx } from "./note-references";
 import { indexAllNotePropertiesTx } from "./note-properties";
@@ -11,7 +12,7 @@ import { createSearchIndexTx } from "./search";
 import type { SpaceRefusal } from "../../bridge";
 import type { LocalSpaceRole } from "./spaces";
 
-export const STORE_SCHEMA_VERSION = 10;
+export const STORE_SCHEMA_VERSION = 11;
 
 const v1Statements: readonly string[] = [
   `create table if not exists accounts (
@@ -291,6 +292,32 @@ const v10Statements: readonly string[] = [
   `create index if not exists outbox_space_doc_seq_idx on outbox (space_id, document, seq)`,
 ];
 
+// Each Page's comment events, filed by the Server (`record_number`) or waiting for one local Account to send them
+// (`account_id`). They sit beside `notes` without a foreign key, since a comment can arrive before its Page.
+const v11Statements: readonly string[] = [
+  `create table if not exists comment_events (
+    space_id text not null references spaces (id) on delete cascade,
+    note_id text not null,
+    id text not null,
+    account_id text references accounts (id) on delete cascade,
+    record_number integer,
+    local_seq integer not null default 0,
+    read_to integer not null default 0,
+    author text not null,
+    author_role text not null check (author_role in ('owner', 'editor', 'reader')),
+    at integer not null,
+    payload blob not null,
+    primary key (space_id, id),
+    check ((record_number is null) = (account_id is not null))
+  ) strict`,
+
+  `create index if not exists comment_events_space_note_idx
+   on comment_events (space_id, note_id, record_number, local_seq)`,
+
+  `create index if not exists comment_events_pending_idx
+   on comment_events (account_id, space_id, local_seq) where record_number is null`,
+];
+
 const migrations: readonly (readonly string[])[] = [
   v1Statements,
   v2Statements,
@@ -302,6 +329,7 @@ const migrations: readonly (readonly string[])[] = [
   v8Statements,
   v9Statements,
   v10Statements,
+  v11Statements,
 ];
 
 export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
@@ -347,6 +375,13 @@ export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
     if (version < 8) await indexAllNotePropertiesTx(tx);
     if (version < 9) await indexAllNoteTagsTx(tx);
     if (version < 10) await rebuildAccountSpacesTx(tx);
+    if (version < 11) {
+      const columns = await tx.query(`pragma table_info(notes)`);
+      if (!columns.some((col) => stringCol(col, "name") === "unfiled_by")) {
+        await tx.execute(`alter table notes add column unfiled_by text references accounts (id) on delete set null`);
+      }
+      await backfillUnfiledNotesTx(tx);
+    }
     await tx.execute(`pragma user_version = ${STORE_SCHEMA_VERSION}`);
   });
 }
@@ -476,6 +511,24 @@ async function backfillTrashItemsTx(tx: SqlConnection): Promise<void> {
       }
     } finally {
       tree.destroy();
+    }
+  }
+}
+
+// Marks pre-v11 locally-created Pages whose tree outbox change has not yet been filed on the Server.
+async function backfillUnfiledNotesTx(tx: SqlConnection): Promise<void> {
+  const rows = await tx.query(
+    `select account_id, space_id, content from outbox where document = ? and kind = 'change' order by seq asc`,
+    [treeDocument],
+  );
+  for (const row of rows) {
+    const accountId = stringCol(row, "account_id");
+    const spaceId = stringCol(row, "space_id");
+    for (const noteId of noteIdsInTreeUpdate(bytesCol(row, "content"))) {
+      await tx.execute(
+        `update notes set unfiled_by = ? where space_id = ? and id = ? and erased = 0 and unfiled_by is null`,
+        [accountId, spaceId, noteId],
+      );
     }
   }
 }

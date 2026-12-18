@@ -124,10 +124,10 @@ describe("membership sync on a Device", () => {
       await verifyAndAppendMembership(store, account, spaceId, numbered([...first, removeKim], [1, 2, 3, 6])),
     ).toBe(true);
 
-    const writer = (await loadSpaceKeys(store, account, spaceId))?.reader.writer;
-    expect(writer?.(sam.id, 1, 5)).toEqual(sam.keys.signing.publicKey);
-    expect(writer?.(sam.id, 1, 7)).toBeUndefined();
-    expect(writer?.(sam.id, 2, 7)).toEqual(sam.keys.signing.publicKey);
+    const member = (await loadSpaceKeys(store, account, spaceId))?.reader.member;
+    expect(member?.(sam.id, 1, 5)?.signing).toEqual(sam.keys.signing.publicKey);
+    expect(member?.(sam.id, 1, 7)).toBeUndefined();
+    expect(member?.(sam.id, 2, 7)?.signing).toEqual(sam.keys.signing.publicKey);
   });
 
   it("pulls a record numbered before a rotation away from its key, and refuses one numbered after it", async () => {

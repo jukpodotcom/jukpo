@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { SpaceRole } from "./membership";
 import { newSpaceKey, type SpaceKey } from "./space-keys";
 import { newUserKeys } from "./user-keys";
 import {
@@ -30,6 +31,7 @@ const ids = {
   alex: "4fa07d3c-6d4e-4a5c-b1af-7e6d5c4b3a2f",
   version: "5ab18e4d-7e5f-4b6d-82b0-8f7e6d5c4b3a",
   attachment: "6bc29f5e-8f60-4c7e-93c1-908f7e6d5c4b",
+  comment: "7cd3a06f-9071-4d8f-a4d2-a19f8e7d6c5b",
 };
 
 const header: RecordHeader = {
@@ -51,11 +53,16 @@ const versionHeader: RecordHeader = {
 
 const content = Uint8Array.of(1, 2, 3, 250);
 
-const reader: RecordReader = {
+const commentHeader: RecordHeader = { ...header, kind: "comment", id: ids.comment };
+
+/** A reader for whom Alex holds `role`. */
+const readerAs = (role: SpaceRole): RecordReader => ({
   space: ids.space,
   key: (number) => (number === 1 ? key : undefined),
-  writer: (author) => (author === ids.alex ? alex.signing.publicKey : undefined),
-};
+  member: (author) => (author === ids.alex ? { signing: alex.signing.publicKey, role } : undefined),
+});
+
+const reader = readerAs("editor");
 
 async function numbered(number: number, target: RecordHeader = header): Promise<NumberedRecord> {
   return { ...(await sealRecord(target, content, key, alex.signing)), number, at: 1_000 };
@@ -63,21 +70,45 @@ async function numbered(number: number, target: RecordHeader = header): Promise<
 
 describe("openRecord", () => {
   it("opens records sealed by a writer when numbered after read", async () => {
-    expect(await openRecord(await numbered(42), reader)).toEqual({ ok: true, content });
-    expect(await openRecord(await numbered(1, { ...header, read: 0, document: treeDocument }), reader)).toEqual({
-      ok: true,
-      content,
-    });
-    expect(await openRecord(await numbered(1, { ...header, read: 0, document: nameDocument }), reader)).toEqual({
-      ok: true,
-      content,
-    });
-    expect(await openRecord(await numbered(42, versionHeader), reader)).toEqual({ ok: true, content });
+    const opened = { ok: true, content, role: "editor" };
+    expect(await openRecord(await numbered(42), reader)).toEqual(opened);
+    expect(await openRecord(await numbered(1, { ...header, read: 0, document: treeDocument }), reader)).toEqual(opened);
+    expect(await openRecord(await numbered(1, { ...header, read: 0, document: nameDocument }), reader)).toEqual(opened);
+    expect(await openRecord(await numbered(42, versionHeader), reader)).toEqual(opened);
+  });
+
+  it("opens comments by any Member, with the role the log gave them, and other records only by writers", async () => {
+    const comment = await numbered(42, commentHeader);
+    for (const role of ["owner", "editor", "reader"] as const) {
+      expect(await openRecord(comment, readerAs(role))).toEqual({ ok: true, content, role });
+    }
+    expect(await openRecord(await numbered(42), readerAs("reader"))).toEqual({ ok: false, reason: "not-a-writer" });
+    const outsider: RecordReader = { ...reader, member: () => undefined };
+    expect(await openRecord(comment, outsider)).toEqual({ ok: false, reason: "not-a-member" });
+    expect(await openRecord(await numbered(42), outsider)).toEqual({ ok: false, reason: "not-a-writer" });
+
+    const anyone: RecordReader = {
+      ...readerAs("reader"),
+      member: () => ({ signing: alex.signing.publicKey, role: "reader" }),
+    };
+    for (const tampered of [
+      { ...comment, kind: "change" as const },
+      { ...comment, document: ids.other },
+      { ...comment, author: ids.other },
+    ]) {
+      const refused = tampered.kind === "change" ? "not-a-writer" : "bad-signature";
+      expect(await openRecord(tampered, anyone)).toEqual({ ok: false, reason: refused });
+    }
+    const flipped = comment.sealed.slice();
+    flipped[30] = (flipped[30] ?? 0) ^ 1;
+    expect(await openRecord({ ...comment, sealed: flipped }, anyone)).toEqual({ ok: false, reason: "bad-signature" });
+    const signedBySam: RecordReader = { ...reader, member: () => ({ signing: sam.signing.publicKey, role: "reader" }) };
+    expect(await openRecord(comment, signedBySam)).toEqual({ ok: false, reason: "bad-signature" });
   });
 
   it("rejects tampering on every header field", async () => {
     const record = await numbered(42);
-    const anyWriter: RecordReader = { ...reader, writer: () => alex.signing.publicKey };
+    const anyWriter: RecordReader = { ...reader, member: () => ({ signing: alex.signing.publicKey, role: "editor" }) };
 
     for (const tampered of [
       { ...record, document: treeDocument },
@@ -118,7 +149,7 @@ describe("openRecord", () => {
 
   it("distinguishes unknown-key from corrupt-ciphertext and rejects non-writers or bad signatures", async () => {
     const record = await numbered(42);
-    expect(await openRecord(record, { ...reader, writer: () => undefined })).toEqual({
+    expect(await openRecord(record, { ...reader, member: () => undefined })).toEqual({
       ok: false,
       reason: "not-a-writer",
     });
@@ -126,7 +157,8 @@ describe("openRecord", () => {
       ok: false,
       reason: "unknown-key",
     });
-    expect(await openRecord(record, { ...reader, writer: () => sam.signing.publicKey })).toEqual({
+    const samAsEditor: RecordReader = { ...reader, member: () => ({ signing: sam.signing.publicKey, role: "editor" }) };
+    expect(await openRecord(record, samAsEditor)).toEqual({
       ok: false,
       reason: "bad-signature",
     });
@@ -161,6 +193,8 @@ describe("sealRecord", () => {
     { ...header, document: "trees" },
     { ...header, kind: "erase" as const, document: treeDocument },
     { ...header, kind: "attachment" as const, document: nameDocument },
+    { ...commentHeader, document: treeDocument },
+    { ...commentHeader, document: nameDocument },
     { ...versionHeader, document: treeDocument },
     { ...header, key: 0 },
     { ...header, key: 2 ** 32 },
@@ -181,6 +215,7 @@ describe("record wire codecs and page items", () => {
     ["attachment", { ...header, kind: "attachment", document: ids.attachment, id: ids.attachment }],
     ["version", versionHeader],
     ["erase", { ...header, kind: "erase" }],
+    ["comment", commentHeader],
   ] satisfies [string, RecordHeader][])("round-trips %s records synchronously through JSON", async (_, target) => {
     const record = await numbered(42, target);
     const wire = numberedToWire(record);
@@ -242,6 +277,8 @@ describe("record wire codecs and page items", () => {
     { kind: "version", saved: 1_000, document: treeDocument },
     { kind: "erase", document: treeDocument },
     { kind: "attachment", document: nameDocument },
+    { kind: "comment", document: treeDocument },
+    { kind: "comment", saved: 1_000 },
     { kind: "snapshot" },
     { saved: 1_000 },
     { document: "trees" },

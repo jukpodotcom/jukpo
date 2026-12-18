@@ -1,4 +1,5 @@
 import { encodeBase64, newUserKeys, PROTOCOL_HEADER, PROTOCOL_VERSION } from "@jukpo/core";
+import type { CommentAnchor } from "@jukpo/core/comments";
 import { NoteDoc, noteLinkTypes } from "@jukpo/core/note-doc";
 import { describe, expect, it, vi } from "vitest";
 import type { Account, SearchResult, WorkspaceEvent } from "../bridge";
@@ -829,6 +830,106 @@ describe("local Attachment files", () => {
       expect(events.slice(beforeEvents)).toContainEqual({ kind: "catalog-changed" });
     } finally {
       await client.close();
+    }
+  });
+
+  it("rejects comments calls and writes nothing when the Account signs out mid-call", async () => {
+    const anchor: CommentAnchor = {
+      fromRel: encodeBase64(Uint8Array.of(1)),
+      toRel: encodeBase64(Uint8Array.of(2)),
+      prefix: "",
+      quote: "text",
+      suffix: "",
+    };
+    const setup = async () => {
+      const harness = await makeHarness();
+      const [entry] = await harness.workspace.bridge.spaces.catalog();
+      const accountId = entry?.accountId ?? "";
+      const space = await harness.workspace.bridge.spaces.create(accountId, "Research");
+      const note = await harness.workspace.bridge.notes.create(accountId, space.id, null, "Doc");
+      const thread = await harness.workspace.bridge.comments.create(accountId, space.id, note.id, anchor, "Open");
+      return { ...harness, accountId, spaceId: space.id, noteId: note.id, threadId: thread.id };
+    };
+
+    const listCase = await setup();
+    try {
+      const original = listCase.store.comments.listThreads.bind(listCase.store.comments);
+      vi.spyOn(listCase.store.comments, "listThreads").mockImplementationOnce(async (spaceId, noteId) => {
+        const result = await original(spaceId, noteId);
+        listCase.workspace.stopAccount("http://127.0.0.1:4100", "ada");
+        return result;
+      });
+      await expect(
+        listCase.workspace.bridge.comments.list(listCase.accountId, listCase.spaceId, listCase.noteId),
+      ).rejects.toThrow("not signed in");
+    } finally {
+      await listCase.store.close();
+    }
+
+    const createCase = await setup();
+    try {
+      const original = createCase.store.notes.get.bind(createCase.store.notes);
+      vi.spyOn(createCase.store.notes, "get").mockImplementationOnce(async (spaceId, noteId) => {
+        const result = await original(spaceId, noteId);
+        createCase.workspace.stopAccount("http://127.0.0.1:4100", "ada");
+        return result;
+      });
+      await expect(
+        createCase.workspace.bridge.comments.create(
+          createCase.accountId,
+          createCase.spaceId,
+          createCase.noteId,
+          anchor,
+          "After logout",
+        ),
+      ).rejects.toThrow("not signed in");
+      expect(await createCase.store.comments.countPending(createCase.accountId, createCase.spaceId)).toBe(1);
+    } finally {
+      await createCase.store.close();
+    }
+
+    const replyCase = await setup();
+    try {
+      const original = replyCase.store.comments.listThreads.bind(replyCase.store.comments);
+      vi.spyOn(replyCase.store.comments, "listThreads").mockImplementationOnce(async (spaceId, noteId) => {
+        const result = await original(spaceId, noteId);
+        replyCase.workspace.stopAccount("http://127.0.0.1:4100", "ada");
+        return result;
+      });
+      await expect(
+        replyCase.workspace.bridge.comments.reply(
+          replyCase.accountId,
+          replyCase.spaceId,
+          replyCase.noteId,
+          replyCase.threadId,
+          "Reply after logout",
+        ),
+      ).rejects.toThrow("not signed in");
+      expect(await replyCase.store.comments.countPending(replyCase.accountId, replyCase.spaceId)).toBe(1);
+    } finally {
+      await replyCase.store.close();
+    }
+
+    const statusCase = await setup();
+    try {
+      const original = statusCase.store.comments.listThreads.bind(statusCase.store.comments);
+      vi.spyOn(statusCase.store.comments, "listThreads").mockImplementationOnce(async (spaceId, noteId) => {
+        const result = await original(spaceId, noteId);
+        statusCase.workspace.stopAccount("http://127.0.0.1:4100", "ada");
+        return result;
+      });
+      await expect(
+        statusCase.workspace.bridge.comments.setStatus(
+          statusCase.accountId,
+          statusCase.spaceId,
+          statusCase.noteId,
+          statusCase.threadId,
+          "resolved",
+        ),
+      ).rejects.toThrow("not signed in");
+      expect(await statusCase.store.comments.countPending(statusCase.accountId, statusCase.spaceId)).toBe(1);
+    } finally {
+      await statusCase.store.close();
     }
   });
 });
