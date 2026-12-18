@@ -53,6 +53,26 @@ describe("createPageComments", () => {
     expect(comments.threads).toHaveLength(1);
   });
 
+  it("drops loads once closed, while a reply already sent still finishes", async () => {
+    const failing = Promise.withResolvers<CommentThreadSummary[]>();
+    const sending = Promise.withResolvers<void>();
+    const api = bridge([thread("t1")]);
+    const { comments, onerror } = controller(api);
+    await comments.reload();
+    api.list.mockReturnValueOnce(failing.promise);
+    api.reply.mockReturnValueOnce(sending.promise);
+    const loading = comments.reload();
+    const replying = comments.reply("t1", "Hi");
+    comments.close();
+    failing.reject(new Error("Space is locked."));
+    await loading;
+    sending.resolve();
+    expect(await replying).toBe(true);
+    expect(api.reply).toHaveBeenCalledTimes(1);
+    expect(api.list).toHaveBeenCalledTimes(2);
+    expect(onerror).not.toHaveBeenCalled();
+  });
+
   it("opens a thread on the span being commented, then focuses it on the Open tab", async () => {
     const api = bridge();
     const { comments } = controller(api);

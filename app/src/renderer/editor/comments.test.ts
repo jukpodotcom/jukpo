@@ -283,6 +283,15 @@ describe("a comment anchor", () => {
     mine.view.dispatch(mine.state.tr.delete(to - 1, to));
     expect(spanText(mine, anchor)).toBe("worl");
     expect(spanText(theirs, anchor)).toBe("worl");
+
+    // The same holds mid-paragraph, where the span's old suffix still follows the added words.
+    const mid = sharedNoteEditors([line("hello world here")]);
+    const midAnchor = anchorOn(mid.mine, "world");
+    const midTo = after(mid.mine, "world");
+    mid.mine.commands.insertContentAt(midTo, " and more");
+    mid.mine.view.dispatch(mid.mine.state.tr.delete(midTo - 1, midTo));
+    expect(spanText(mid.mine, midAnchor)).toBe("worl");
+    expect(spanText(mid.theirs, midAnchor)).toBe("worl");
   });
 
   it("stays detached when erased, even if identical or shared-context blocks exist elsewhere", async () => {
@@ -365,13 +374,14 @@ describe("a comment anchor", () => {
   });
 
   it("keeps the surviving part of a span across blocks when the block holding one end is deleted", async () => {
+    // The middle block is code holding a line break of its own.
     for (const [deleted, kept] of [
-      [2, "beta\nmiddle"],
-      [0, "middle\ngamma"],
+      [2, "beta\none\ntwo"],
+      [0, "one\ntwo\ngamma"],
     ] as const) {
       const { mine, theirs } = sharedNoteEditors([
         line("alpha beta"),
-        line("middle"),
+        code("one\ntwo"),
         line("gamma delta"),
         line("end"),
       ]);

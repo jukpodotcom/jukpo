@@ -43,11 +43,6 @@
     if (autofocus) field?.focus({ preventScroll: true });
   });
 
-  /** Puts the cursor in the field. */
-  export function focus(): void {
-    field?.focus({ preventScroll: true });
-  }
-
   async function send(): Promise<void> {
     if (!ready) return;
     await onsend(value.trim());

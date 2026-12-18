@@ -28,8 +28,10 @@ export type PageComments = {
   readonly creating: boolean;
   /** Why the focused new comment last failed, or the focused thread's last action did, until that is tried again. */
   readonly actionError: string | undefined;
-  /** Loads the threads again; a load that ends after a newer one began is dropped. */
+  /** Loads the threads again; a load that ends after a newer one began, or after `close`, is dropped. */
   reload(): Promise<void>;
+  /** Stops loading and reporting once the Page closes; comments already being sent still finish. */
+  close(): void;
   /** Withdrawing the right to comment ends a comment being written. */
   setCanComment(canComment: boolean): void;
   /** Starts composing on `anchor`, unless a non-empty draft is already open; returns whether it started. */
@@ -76,6 +78,7 @@ export function createPageComments(
   // Only a thread's latest action may report its failure, so an older response never overwrites a newer outcome.
   const threadActionSeq = new SvelteMap<string, number>();
   let loads = 0;
+  let closed = false;
   let notify: (() => void) | undefined;
   const subscribe = createSubscriber((update) => {
     notify = update;
@@ -133,6 +136,7 @@ export function createPageComments(
   }
 
   async function reload(): Promise<void> {
+    if (closed) return;
     const load = ++loads;
     try {
       const next = await comments.list(accountId, spaceId, noteId);
@@ -188,6 +192,10 @@ export function createPageComments(
       return focus.kind === "thread" ? threadErrors.get(focus.threadId) : undefined;
     },
     reload,
+    close() {
+      closed = true;
+      loads++;
+    },
     setCanComment(next) {
       if (next === canComment) return;
       canComment = next;

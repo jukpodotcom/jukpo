@@ -143,17 +143,19 @@ function sharedSpan(state: EditorState, anchor: CommentAnchor): SharedAnchor {
   return recoverEditedSpan(state.doc, from, to, fromDeleted, toDeleted, anchor);
 }
 
-// From a live start, the rest of its block and then each following block still holding a middle line of the quote;
-// the block that held the erased end is not among them.
+// From a live start, the rest of its block and then each following block whose whole text is the next stretch of
+// the quote; the block that held the erased end is not among them.
 function survivingFrom(doc: Node, from: number, quote: string): Span | undefined {
   const $from = doc.resolve(from);
   if (!$from.parent.isTextblock) return undefined;
   let to = $from.end();
-  const middle = quote.split("\n").slice(1, -1);
-  for (const wanted of middle) {
-    const next = nextTextblockAfter(doc, to + 1);
-    if (next === undefined || next.node.textBetween(0, next.node.content.size, "\n") !== wanted) break;
+  let offset = doc.textBetween(from, to, "\n").length;
+  if (!quote.startsWith(doc.textBetween(from, to, "\n"))) return { from, to };
+  for (let next = nextTextblockAfter(doc, to + 1); next !== undefined; next = nextTextblockAfter(doc, to + 1)) {
+    const text = next.node.textBetween(0, next.node.content.size, "\n");
+    if (quote.slice(offset, offset + text.length + 2) !== `\n${text}\n`) break;
     to = next.start + next.node.content.size;
+    offset += text.length + 1;
   }
   return { from, to };
 }
@@ -163,11 +165,15 @@ function survivingTo(doc: Node, to: number, quote: string): Span | undefined {
   const $to = doc.resolve(to);
   if (!$to.parent.isTextblock) return undefined;
   let from = $to.start();
-  const middle = quote.split("\n").slice(1, -1).reverse();
-  for (const wanted of middle) {
-    const previous = previousTextblockBefore(doc, from - 1);
-    if (previous === undefined || previous.node.textBetween(0, previous.node.content.size, "\n") !== wanted) break;
+  const last = doc.textBetween(from, to, "\n");
+  if (!quote.endsWith(last)) return { from, to };
+  let end = quote.length - last.length;
+  for (let previous = previousTextblockBefore(doc, from - 1); previous !== undefined;) {
+    const text = previous.node.textBetween(0, previous.node.content.size, "\n");
+    if (end < text.length + 2 || quote.slice(end - text.length - 2, end) !== `\n${text}\n`) break;
     from = previous.start;
+    end -= text.length + 1;
+    previous = previousTextblockBefore(doc, from - 1);
   }
   return { from, to };
 }
@@ -218,7 +224,7 @@ function recoverEditedSpan(
 ): SharedAnchor {
   if (rawFrom >= rawTo && isEmptyTrailingParagraph(doc, rawFrom)) return { kind: "deleted-block" };
   if (rawFrom >= rawTo) {
-    const restored = fromDeleted && toDeleted ? restoredAround(doc, rawFrom, anchor) : undefined;
+    const restored = fromDeleted && toDeleted ? restoredAround(doc, rawFrom, anchor.quote) : undefined;
     if (restored !== undefined) return { kind: "found", span: restored };
     const split = recoverSplitAfter(doc, rawFrom, anchor);
     if (split !== undefined) return { kind: "found", span: split };
@@ -232,8 +238,8 @@ function recoverEditedSpan(
 }
 
 // Undo puts erased words back as new Yjs items, and a Device that did not undo sees the old endpoints collapse on
-// either side of them, so the exact quote with its same-line context is looked for on both sides.
-function restoredAround(doc: Node, pos: number, { prefix, quote, suffix }: CommentAnchor): Span | undefined {
+// either side of them, so the exact quote is looked for right before and right after where the span was.
+function restoredAround(doc: Node, pos: number, quote: string): Span | undefined {
   if (quote.includes("\n") || pos < 0 || pos > doc.content.size) return undefined;
   const $pos = doc.resolve(pos);
   if (!$pos.parent.isTextblock) return undefined;
@@ -241,14 +247,8 @@ function restoredAround(doc: Node, pos: number, { prefix, quote, suffix }: Comme
   const blockStart = $pos.start();
   const text = block.textBetween(0, block.content.size, "\n");
   const offset = doc.textBetween(blockStart, pos, "\n").length;
-  const before = lineBefore(prefix);
-  const after = lineAfter(suffix);
   for (const start of [offset - quote.length, offset]) {
     if (start < 0 || text.slice(start, start + quote.length) !== quote) continue;
-    const head = text.slice(0, start);
-    const tail = text.slice(start + quote.length);
-    if (!(prefix.includes("\n") || prefix.length < contextLength ? head === before : head.endsWith(before))) continue;
-    if (!(suffix.includes("\n") || suffix.length < contextLength ? tail === after : tail.startsWith(after))) continue;
     return {
       from: posAtBlockTextOffset(block, blockStart, start),
       to: posAtBlockTextOffset(block, blockStart, start + quote.length),
@@ -392,9 +392,10 @@ function recoverInBlock(
       // Nothing followed the span, so only the rest of a retyped word joins it, never words added after it.
       endOffset += /^[\p{L}\p{N}]+/u.exec(tail)?.[0].length ?? 0;
     } else {
+      // Only a retyped end of the last word lies between the span and its old suffix, never words added after it.
       const needle = wantedSuffix.slice(0, Math.min(wantedSuffix.length, strictContextLength));
       const at = tail.indexOf(needle);
-      if (at > 0) endOffset += at;
+      if (at > 0 && /^[\p{L}\p{N}]+$/u.test(tail.slice(0, at))) endOffset += at;
     }
   } else if (sameBlock && fromDeleted && rawTo - rawFrom === 1 && !/^[\p{L}\p{N}]/u.test(lineAfter(anchor.suffix))) {
     // When typing a replacement over a whole word shares its last letter (such as replacing "the whole" with

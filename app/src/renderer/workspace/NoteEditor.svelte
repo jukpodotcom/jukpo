@@ -340,6 +340,7 @@
     );
     return () => {
       closed = true;
+      comments?.close();
       editor = undefined;
       propertyActions = undefined;
       noteProperties = [];

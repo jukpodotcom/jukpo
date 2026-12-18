@@ -15,7 +15,6 @@
     error,
     draft,
     sending = false,
-    autofocus = false,
     ondraft,
     onreply,
     onstatus,
@@ -31,7 +30,6 @@
     draft: string;
     /** Whether a reply is currently in flight for this thread. */
     sending?: boolean;
-    autofocus?: boolean;
     ondraft: (body: string) => void;
     onreply: (body: string) => Promise<boolean>;
     onstatus: (status: CommentStatus) => void;
@@ -91,7 +89,6 @@
         placeholder="Reply…"
         value={draft}
         {sending}
-        {autofocus}
         onchange={ondraft}
         onsend={onreply}
       />
