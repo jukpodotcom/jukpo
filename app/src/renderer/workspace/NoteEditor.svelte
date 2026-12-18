@@ -449,7 +449,7 @@
   export function commentAnchor(threadId: string): { top: number; pos: number } | undefined {
     const current = editor;
     if (current === undefined || current.isDestroyed) return undefined;
-    const span = commentSpans.get(threadId);
+    const span = resolvedCommentsIn(current.state).get(threadId);
     if (span === undefined || span.from > current.state.doc.content.size) return undefined;
     try {
       return { top: current.view.coordsAtPos(span.from).top, pos: span.from };

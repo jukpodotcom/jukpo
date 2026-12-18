@@ -33,12 +33,12 @@
   const sendKeys = `${modKeyLabel()}Enter`;
 
   $effect(() => {
-    if (autofocus) field?.focus();
+    if (autofocus) field?.focus({ preventScroll: true });
   });
 
   /** Puts the cursor in the field. */
   export function focus(): void {
-    field?.focus();
+    field?.focus({ preventScroll: true });
   }
 
   /** Whether the field holds words that would be lost by closing it. */

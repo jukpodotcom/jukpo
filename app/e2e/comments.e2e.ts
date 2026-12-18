@@ -220,20 +220,26 @@ test.describe("Desktop inline Page comments", () => {
       await expect.poll(() => drawnOn(reader, "everyone")).toEqual(plain);
       await expect.poll(() => drawnOn(reader, "design with everyone remote team")).toEqual(plain);
 
-      // Open cards in the margin line up vertically with their highlighted text and stack without overlap.
+      // Open cards in the margin line up vertically with their highlighted text, stack without overlap, and adding
+      // a new comment further down a scrolled Page keeps the scroll position there instead of jumping to the top.
       const ownerApp = apps[0];
       if (ownerApp === undefined) throw new Error("Missing Owner app.");
       await ownerApp.electron.evaluate(({ BrowserWindow }) => {
-        for (const window of BrowserWindow.getAllWindows()) window.setSize(1180, 760);
+        for (const window of BrowserWindow.getAllWindows()) window.setSize(1240, 760);
       });
       await expect.poll(() => owner.evaluate(() => window.innerWidth)).toBeGreaterThan(1000);
-      const filler = Array.from({ length: 10 }, (_, index) => `Spacer line ${index + 1}.`).join("\n");
+      const filler = Array.from({ length: 35 }, (_, index) => `Spacer line ${index + 1}.`).join("\n");
       await ownerBody.getByText("Shared plan").click();
       await owner.keyboard.press("End");
       await owner.keyboard.press("Enter");
-      await owner.keyboard.type(filler);
+      await owner.keyboard.insertText(filler);
       await owner.getByRole("button", { name: "Comments (2 open)" }).click();
       await expect(panel(owner)).toBeVisible();
+      await owner.locator(".note-surface").evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+      const scrollBefore = await owner.locator(".note-surface").evaluate((el) => el.scrollTop);
+      expect(scrollBefore).toBeGreaterThan(300);
       await expect
         .poll(async () => {
           const spanBox = await ownerBody.locator("[data-comment-thread]", { hasText: "design" }).first().boundingBox();
@@ -246,9 +252,28 @@ test.describe("Desktop inline Page comments", () => {
           };
         })
         .toEqual({ aligned: true, stackedWithoutOverlap: true });
+      await dragSelect(owner, "remote team");
+      await owner
+        .getByRole("toolbar", { name: /^Selection/ })
+        .getByRole("button", { name: "Comment" })
+        .click();
+      const lowerDraft = owner.getByRole("dialog", { name: "New comment" });
+      await lowerDraft.getByRole("textbox", { name: "Comment" }).fill("Keep this visible.");
+      await lowerDraft.getByRole("textbox", { name: "Comment" }).press("ControlOrMeta+Enter");
+      await expect(lowerDraft).toBeHidden();
+      await expect(card(owner, "Keep this visible.")).toBeVisible();
+      await expect
+        .poll(() => owner.locator(".note-surface").evaluate((el) => el.scrollTop))
+        .toBeGreaterThanOrEqual(scrollBefore);
+      await card(owner, "Keep this visible.").getByRole("button", { name: "Resolve" }).click();
+      await expect(panel(owner).getByRole("tab", { name: "Open (2)" })).toBeVisible();
       await owner.getByRole("button", { name: "Close comments" }).click();
+      await owner.locator(".note-surface").evaluate((el) => {
+        el.scrollTop = 0;
+      });
 
       // A thread whose words are deleted stays detached even when another copy exists, and stays usable in the panel.
+      await reader.getByLabel("Page body").getByText("comments feature").scrollIntoViewIfNeeded();
       await comment(reader, "comments feature", "Scope check.");
       await reader.keyboard.press("Escape");
       await expect.poll(() => drawnOn(owner, "comments feature")).toBeDefined();
@@ -274,7 +299,7 @@ test.describe("Desktop inline Page comments", () => {
       await gone.getByRole("button", { name: "Reply", exact: true }).click();
       await expect(gone).toContainText("Moved to next week.");
       await gone.getByRole("button", { name: "Resolve" }).click();
-      await expect(panel(reader).getByRole("tab", { name: "Resolved (1)" })).toBeVisible();
+      await expect(panel(reader).getByRole("tab", { name: "Resolved (2)" })).toBeVisible();
       await expect(owner.getByRole("button", { name: "Comments (2 open)" })).toBeVisible();
     } finally {
       await closeAll(apps);

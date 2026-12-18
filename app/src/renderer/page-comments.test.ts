@@ -53,15 +53,17 @@ describe("createPageComments", () => {
     expect(comments.threads).toHaveLength(1);
   });
 
-  it("opens a thread on the span being commented, then focuses it", async () => {
+  it("opens a thread on the span being commented, then focuses it on the Open tab", async () => {
     const api = bridge();
     const { comments } = controller(api);
+    comments.setTab("resolved");
     comments.startComposing(3, 8, anchor);
     expect(comments.focus).toEqual({ kind: "composing", from: 3, to: 8, anchor });
 
     api.list.mockResolvedValue([thread("new")]);
     expect(await comments.create("Nice")).toBe(true);
     expect(api.create).toHaveBeenCalledWith("a1", "s1", "n1", anchor, "Nice");
+    expect(comments.tab).toBe("open");
     expect(comments.focus).toEqual({ kind: "thread", threadId: "new", via: "highlight" });
     expect(comments.threads.map((each) => each.id)).toEqual(["new"]);
   });

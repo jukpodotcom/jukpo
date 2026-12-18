@@ -4,10 +4,10 @@
   they stack as a scrollable list. Picking a thread expands it in place and reveals its words in the Page.
 -->
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { layoutMarginComments, type MarginItem } from "../comment-layout";
   import { formatEdited } from "../format";
-  import type { PageComments } from "../page-comments.svelte";
+  import type { CommentFocus, PageComments } from "../page-comments.svelte";
   import CommentThread from "./CommentThread.svelte";
   import Icon from "./Icon.svelte";
 
@@ -42,11 +42,12 @@
   const activeId = $derived(comments.focus.kind === "thread" ? comments.focus.threadId : undefined);
   const aligned = $derived(mode === "margin" && comments.tab === "open" && anchorOf !== undefined);
 
+  let panelHead = $state<HTMLDivElement>();
   let list = $state<HTMLDivElement>();
   let placed = $state.raw<ReadonlyMap<string, number>>(new Map());
   let canvasHeight = $state(0);
-  let ready = $state(false);
   let animated = $state(false);
+  let revealedFocus: CommentFocus | undefined;
   let frame = 0;
 
   function sameLayout(a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): boolean {
@@ -55,6 +56,24 @@
       if (b.get(id) !== top) return false;
     }
     return true;
+  }
+
+  function revealMarginCard(cardTop: number, cardHeight: number): void {
+    const surface = list?.closest<HTMLElement>(".note-surface");
+    if (list === undefined || surface === null || surface === undefined) return;
+    const surfaceRect = surface.getBoundingClientRect();
+    const headBottom = panelHead?.getBoundingClientRect().bottom ?? surfaceRect.top;
+    const visibleTop = Math.max(surfaceRect.top, headBottom) + 8;
+    const visibleBottom = surfaceRect.bottom - 12;
+    const top = list.getBoundingClientRect().top + cardTop;
+    const bottom = top + cardHeight;
+    if (top < visibleTop) {
+      surface.scrollTop += top - visibleTop;
+    } else if (bottom > visibleBottom) {
+      const needed = bottom - visibleBottom;
+      const room = Math.max(0, top - visibleTop);
+      surface.scrollTop += Math.min(needed, room);
+    }
   }
 
   function recompute(): void {
@@ -77,11 +96,21 @@
     const next = layoutMarginComments(items, { activeId, minTop: 0, gap: 10 });
     if (!sameLayout(placed, next.positions)) placed = next.positions;
     if (canvasHeight !== next.totalHeight) canvasHeight = next.totalHeight;
-    if (!ready) {
-      ready = true;
+    if (!animated && next.positions.size > 0) {
       requestAnimationFrame(() => {
-        animated = true;
+        if (aligned) animated = true;
       });
+    }
+    const focus = comments.focus;
+    if (focus.kind === "thread" && focus.via === "highlight" && focus !== revealedFocus) {
+      const cardTop = next.positions.get(focus.threadId);
+      if (cardTop !== undefined) {
+        revealedFocus = focus;
+        const cardHeight = heights[focus.threadId] ?? 92;
+        void tick().then(() => {
+          if (comments.focus === focus && aligned) revealMarginCard(cardTop, cardHeight);
+        });
+      }
     }
   }
 
@@ -108,7 +137,6 @@
         }
         if (placed.size > 0) placed = new Map();
         if (canvasHeight !== 0) canvasHeight = 0;
-        if (ready) ready = false;
         if (animated) animated = false;
       });
       return;
@@ -129,14 +157,19 @@
     });
   });
 
-  // A thread opened from its words in the Page comes into view here too.
+  // In drawer mode, bring a thread opened from its words into view inside the drawer's own scroll list.
   $effect(() => {
-    if (activeId !== undefined) list?.querySelector(".thread-card.active")?.scrollIntoView({ block: "nearest" });
+    const focus = comments.focus;
+    if (mode !== "drawer" || focus.kind !== "thread" || focus === revealedFocus) return;
+    untrack(() => {
+      revealedFocus = focus;
+      list?.querySelector(".thread-card.active")?.scrollIntoView({ block: "nearest" });
+    });
   });
 </script>
 
 <aside class="comments-panel {mode}" aria-label="Comments">
-  <div class="panel-head">
+  <div class="panel-head" bind:this={panelHead}>
     <header>
       <h2>Comments</h2>
       <button type="button" class="close" aria-label="Close comments" onclick={() => comments.togglePanel()}>
@@ -162,7 +195,6 @@
     bind:this={list}
     class="list"
     class:aligned={aligned && shown.length > 0}
-    class:pending={aligned && shown.length > 0 && !ready}
     class:animated={aligned && animated}
     style:min-height={aligned && shown.length > 0 ? `${canvasHeight}px` : undefined}
     role="tabpanel"
@@ -182,6 +214,7 @@
       <article
         class="thread-card"
         class:active={thread.id === activeId}
+        class:unplaced={aligned && top === undefined}
         data-thread-id={thread.id}
         style:top={top === undefined ? undefined : `${top}px`}
         aria-label="Thread by {thread.creator.displayName}"
@@ -334,10 +367,6 @@
     display: block;
   }
 
-  .comments-panel.margin .list.pending {
-    visibility: hidden;
-  }
-
   .comments-panel.margin .list.aligned .thread-card {
     position: absolute;
     right: 0;
@@ -346,6 +375,11 @@
 
   .comments-panel.margin .list.aligned.animated .thread-card {
     transition: top 140ms ease;
+  }
+
+  .comments-panel.margin .list.aligned .thread-card.unplaced {
+    visibility: hidden;
+    transition: none;
   }
 
   @media (prefers-reduced-motion: reduce) {

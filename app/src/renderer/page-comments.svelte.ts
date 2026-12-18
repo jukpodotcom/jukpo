@@ -165,7 +165,10 @@ export function createPageComments(
       return attempt(async () => {
         const created = await comments.create(accountId, spaceId, noteId, draft.anchor, body);
         if (!hasThread(created.id)) setThreads([...threads, created]);
-        if (focus === draft) focusOn({ kind: "thread", threadId: created.id, via: "highlight" });
+        if (focus === draft) {
+          tab = "open";
+          focusOn({ kind: "thread", threadId: created.id, via: "highlight" });
+        }
       });
     },
     reply(threadId, body) {
