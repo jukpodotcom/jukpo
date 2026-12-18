@@ -41,6 +41,39 @@
   background: color-mix(in srgb, var(--accent) 70%, transparent);
 }
 
+/* Commented spans sit over the text without changing it, in a warm amber of their own so they never read as a
+   highlight mark or a find match, whatever the accent; nested spans deepen where comments overlap. */
+.ProseMirror .comment-highlight,
+.ProseMirror .comment-draft {
+  --comment-amber: light-dark(#d9930f, #e0a43a);
+}
+
+.ProseMirror .comment-highlight {
+  background: color-mix(in srgb, var(--comment-amber) 16%, transparent);
+  border-bottom: 2px solid color-mix(in srgb, var(--comment-amber) 55%, transparent);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.ProseMirror .comment-highlight:hover {
+  background: color-mix(in srgb, var(--comment-amber) 26%, transparent);
+}
+
+.ProseMirror .comment-highlight.active {
+  background: color-mix(in srgb, var(--comment-amber) 34%, transparent);
+  border-bottom-color: var(--comment-amber);
+}
+
+.ProseMirror .comment-highlight.resolved.active {
+  background: color-mix(in srgb, var(--tx-4) 16%, transparent);
+  border-bottom: 2px dashed var(--tx-4);
+}
+
+.ProseMirror .comment-draft {
+  background: color-mix(in srgb, var(--comment-amber) 22%, transparent);
+  border-bottom: 2px dashed var(--comment-amber);
+}
+
 /* Callout: its icon, then its Blocks, on a soft panel. */
 .ProseMirror [data-type="callout"] {
   position: relative;

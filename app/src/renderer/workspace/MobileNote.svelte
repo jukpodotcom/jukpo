@@ -30,7 +30,7 @@
     oncreatepage,
   }: {
     notes: OpenNotes;
-    bridge: Pick<Bridge, "attachments" | "index" | "web">;
+    bridge: Pick<Bridge, "attachments" | "comments" | "index" | "web">;
     accountId: string;
     space: SpaceSummary;
     folders: readonly FolderSummary[];

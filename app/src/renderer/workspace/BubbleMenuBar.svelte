@@ -1,6 +1,7 @@
 <!--
-  Floating bar over selected text: turn its Blocks into another style, toggle marks and highlights, and add, open, or
-  remove a web link. It shows only for a text selection outside code blocks and table cell selections.
+  Floating bar over selected text: turn its Blocks into another style, toggle marks and highlights, add, open, or
+  remove a web link, and comment on the words. Formatting shows only for an editable text selection outside code blocks
+  and table cell selections; where only commenting applies, such as a Reader's Page or code, the bar shows just that.
 -->
 <script lang="ts" module>
   import type { Editor } from "@tiptap/core";
@@ -19,13 +20,31 @@
 </script>
 
 <script lang="ts">
+  import { untrack } from "svelte";
   import { BubbleMenuPlugin } from "@tiptap/extension-bubble-menu";
+  import type { EditorView } from "@tiptap/pm/view";
   import { isWebAddress } from "../../bridge";
+  import { commentableSelection } from "../editor/comments";
   import { currentTextStyle, defaultTextStyle, textStyles, textStylesAt, turnInto } from "../editor/slash-menu";
-  import { tooltip } from "../tooltip.svelte";
+  import { modKeyLabel, tooltip } from "../tooltip.svelte";
   import Icon from "./Icon.svelte";
 
-  let { editor, onopenlink }: { editor: Editor; onopenlink: (url: string) => void } = $props();
+  let {
+    editor,
+    onopenlink,
+    oncomment,
+    covered = false,
+  }: {
+    editor: Editor;
+    onopenlink: (url: string) => void;
+    /** Starts a comment on the selection; the bar offers commenting only when given. */
+    oncomment?: () => void;
+    /** True while a dialog covers the Page, so the bar gives way. */
+    covered?: boolean;
+  } = $props();
+
+  const key = "bubbleMenuBar";
+  const commentKeys = modKeyLabel() === "⌘" ? "⌘⌥M" : "Ctrl+Alt+M";
 
   const marks = [
     { name: "bold", label: "Bold", icon: "bold" },
@@ -42,6 +61,8 @@
   let style = $state.raw(defaultTextStyle);
   let styles = $state.raw(textStyles);
   let panel = $state<Panel | undefined>();
+  let formats = $state(false);
+  let commentable = $state(false);
   let address = $state("");
   let linkField = $state<HTMLInputElement>();
   const validAddress = $derived(isWebAddress(address.trim()));
@@ -67,34 +88,61 @@
     panel = undefined;
   }
 
+  function hide(): void {
+    if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(key, "hide"));
+  }
+
+  // A dialog over the Page, or losing the right to comment where commenting was all the bar offered, puts it away.
+  $effect(() => {
+    if (covered || (!formats && oncomment === undefined)) untrack(hide);
+  });
+
+  function comment(): void {
+    oncomment?.();
+    hide();
+  }
+
+  // A read-only body never takes focus, so there the selection itself says the reader is working in it.
+  function selectingIn(view: EditorView, element: HTMLElement): boolean {
+    if (element.contains(document.activeElement)) return true;
+    if (view.editable) return view.hasFocus();
+    const selection = document.getSelection();
+    return selection !== null && !selection.isCollapsed && view.dom.contains(selection.anchorNode);
+  }
+
   function mount(element: HTMLElement) {
-    const key = "bubbleMenuBar";
     // The prop is gone by the time the Note closes, while the plugin may still run, so both keep their own reference.
     const owner = editor;
-    owner.registerPlugin(
-      BubbleMenuPlugin({
-        pluginKey: key,
-        editor: owner,
-        element,
-        updateDelay: 100,
-        shouldShow: ({ view }) =>
-          !owner.isDestroyed &&
-          owner.isEditable &&
-          formatsSelection(owner) &&
-          (view.hasFocus() || element.contains(document.activeElement)),
-        options: {
-          placement: "top-start",
-          offset: 8,
-          flip: true,
-          shift: { padding: 8, crossAxis: true },
-          onHide: () => (panel = undefined),
-        },
-      }),
+    // Untracked, since the plugin asks shouldShow at once and re-registering it would close the Page's open menus.
+    untrack(() =>
+      owner.registerPlugin(
+        BubbleMenuPlugin({
+          pluginKey: key,
+          editor: owner,
+          element,
+          updateDelay: 100,
+          shouldShow: ({ view }) =>
+            !owner.isDestroyed &&
+            !covered &&
+            ((owner.isEditable && formatsSelection(owner)) ||
+              (oncomment !== undefined && commentableSelection(owner) !== undefined)) &&
+            selectingIn(view, element),
+          options: {
+            placement: "top-start",
+            offset: 8,
+            flip: true,
+            shift: { padding: 8, crossAxis: true },
+            onHide: () => (panel = undefined),
+          },
+        }),
+      ),
     );
     // After the transaction rather than during it, so a blur while Svelte draws never changes state mid-draw.
     const refresh = () =>
       queueMicrotask(() => {
         if (owner.isDestroyed) return;
+        formats = owner.isEditable && formatsSelection(owner);
+        commentable = commentableSelection(owner) !== undefined;
         active = new Set([...marks.map((mark) => mark.name), "link"].filter((name) => owner.isActive(name)));
         style = currentTextStyle(owner);
         styles = textStylesAt(owner);
@@ -113,11 +161,47 @@
   }
 </script>
 
+{#snippet formatting()}
+  <button
+    type="button"
+    class="style"
+    aria-label="Turn into"
+    aria-haspopup="menu"
+    aria-expanded={panel === "style"}
+    onclick={() => toggle("style")}
+  >
+    {style.label}
+    <Icon name="note" icon="chevron-down" />
+  </button>
+  <span class="divider" aria-hidden="true"></span>
+  {#each marks as mark (mark.name)}
+    <button
+      type="button"
+      aria-label={mark.label}
+      {@attach tooltip(mark.label)}
+      aria-pressed={active.has(mark.name)}
+      onclick={() => editor.chain().focus().toggleMark(mark.name).run()}
+    >
+      <Icon name="note" icon={mark.icon} />
+    </button>
+  {/each}
+  <button
+    type="button"
+    aria-label="Link"
+    {@attach tooltip("Link")}
+    aria-pressed={active.has("link")}
+    aria-expanded={panel === "link"}
+    onclick={() => toggle("link")}
+  >
+    <Icon name="link" />
+  </button>
+{/snippet}
+
 <!-- Pressing a button must not take focus from the editor, or the selection, and with it the bar, would go. -->
 <div
   class="bubble"
   role="toolbar"
-  aria-label="Selection formatting"
+  aria-label={formats ? "Selection formatting" : "Selection"}
   tabindex="-1"
   onmousedown={(event) => {
     if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
@@ -125,42 +209,25 @@
   {@attach mount}
 >
   <div class="row">
-    <button
-      type="button"
-      class="style"
-      aria-label="Turn into"
-      aria-haspopup="menu"
-      aria-expanded={panel === "style"}
-      onclick={() => toggle("style")}
-    >
-      {style.label}
-      <Icon name="note" icon="chevron-down" />
-    </button>
-    <span class="divider" aria-hidden="true"></span>
-    {#each marks as mark (mark.name)}
+    {#if formats}
+      {@render formatting()}
+    {/if}
+    {#if oncomment !== undefined && commentable}
+      {#if formats}<span class="divider" aria-hidden="true"></span>{/if}
       <button
         type="button"
-        aria-label={mark.label}
-        {@attach tooltip(mark.label)}
-        aria-pressed={active.has(mark.name)}
-        onclick={() => editor.chain().focus().toggleMark(mark.name).run()}
+        class="comment"
+        aria-label="Comment"
+        {@attach tooltip({ label: "Comment", keys: commentKeys })}
+        onclick={comment}
       >
-        <Icon name="note" icon={mark.icon} />
+        <Icon name="comment" />
+        {#if !formats}<span>Comment</span>{/if}
       </button>
-    {/each}
-    <button
-      type="button"
-      aria-label="Link"
-      {@attach tooltip("Link")}
-      aria-pressed={active.has("link")}
-      aria-expanded={panel === "link"}
-      onclick={() => toggle("link")}
-    >
-      <Icon name="link" />
-    </button>
+    {/if}
   </div>
 
-  {#if panel === "style"}
+  {#if formats && panel === "style"}
     <div class="panel menu" role="menu" aria-label="Turn into">
       {#each styles as option (option.label)}
         <button
@@ -178,7 +245,7 @@
         </button>
       {/each}
     </div>
-  {:else if panel === "link"}
+  {:else if formats && panel === "link"}
     <form
       class="panel link"
       onsubmit={(event) => {
@@ -301,6 +368,10 @@
     padding: 0 6px 0 8px;
     font-weight: 500;
     white-space: nowrap;
+  }
+
+  .comment span {
+    font-weight: 500;
   }
 
   .divider {

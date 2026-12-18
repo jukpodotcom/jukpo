@@ -1,7 +1,8 @@
 <!--
   Collaborative Page editor that opens a shared NoteDoc and runs its Tiptap body, with the same Block schema, menus,
   and find-in-page in every layout so a Page syncs between Devices intact. Desktop and mobile differ only in chrome;
-  the read-only `embed` layout renders a live body-only preview, such as an overview README.
+  the read-only `embed` layout renders a live body-only preview, such as an overview README. On Desktop it also owns
+  the Page's comments, drawing their spans and the popover; its `comments` lets the workspace show their panel.
 -->
 <script lang="ts">
   import { onMount, tick, untrack, type Snippet } from "svelte";
@@ -12,6 +13,15 @@
   import type { NoteProperty, PropertyValue } from "@jukpo/core/note-doc";
   import type { Bridge, FolderSummary, NoteSummary } from "../../bridge";
   import { textBlocks } from "../editor/blocks";
+  import {
+    captureCommentAnchor,
+    commentableSelection,
+    CommentAnchors,
+    commentDraftIn,
+    resolvedCommentsIn,
+    showCommentAnchors,
+    type ResolvedSpan,
+  } from "../editor/comments";
   import "../editor/editor-styles.css";
   import { findAgain, FindInNote, foundIn, showFound, type Found } from "../editor/find-in-note";
   import { MarkdownPaste } from "../editor/markdown-paste";
@@ -22,9 +32,11 @@
   import { SlashMenu } from "../editor/slash-menu";
   import { InlineTags } from "../editor/tags";
   import type { OpenNotes } from "../open-notes";
+  import { createPageComments, type CommentFocus, type PageComments } from "../page-comments.svelte";
   import type { OpenMode } from "../tabs";
   import BlockHandle from "./BlockHandle.svelte";
   import BubbleMenuBar from "./BubbleMenuBar.svelte";
+  import CommentPopover from "./CommentPopover.svelte";
   import FindBar from "./FindBar.svelte";
   import FormattingToolbar, { type NoteSheet } from "./FormattingToolbar.svelte";
   import InsertSheet from "./InsertSheet.svelte";
@@ -46,6 +58,8 @@
     spaceNotes,
     spaceFolders,
     canEdit,
+    canComment = false,
+    commentsVersion = 0,
     ontitle,
     onerror,
     onopen,
@@ -57,7 +71,7 @@
     leading,
   }: {
     notes: OpenNotes;
-    bridge: Pick<Bridge, "attachments" | "index" | "web">;
+    bridge: Pick<Bridge, "attachments" | "comments" | "index" | "web">;
     accountId: string;
     spaceId: string;
     noteId: string;
@@ -65,6 +79,10 @@
     spaceNotes: readonly NoteSummary[];
     spaceFolders: readonly FolderSummary[];
     canEdit: boolean;
+    /** Whether the Account may comment on the Page, as any Member of a Space they can still reach may. */
+    canComment?: boolean;
+    /** Changes whenever comments may have changed somewhere, so the Page's threads load again. */
+    commentsVersion?: number;
     /** Receives the live title on every local or remote change, then null once the editor closes. */
     ontitle?: (noteId: string, title: string | null) => void;
     onerror: (error: unknown) => void;
@@ -85,6 +103,13 @@
   // Fixed at mount, so a title reported while the editor closes still names its own Page.
   // svelte-ignore state_referenced_locally
   const openedId = noteId;
+
+  /** The Page's comment threads and their focus, on Desktop only, where the workspace shows their panel beside it. */
+  // svelte-ignore state_referenced_locally
+  export const comments: PageComments | undefined =
+    layout === "desktop"
+      ? createPageComments(bridge.comments, { accountId, spaceId, noteId: openedId }, { canComment, onerror })
+      : undefined;
 
   // The mobile toolbar opens one of these sheets in place of Desktop's menus.
   let sheet = $state<NoteSheet>();
@@ -246,6 +271,9 @@
               }),
               MarkdownPaste,
               FindInNote,
+              ...(embedded
+                ? []
+                : [CommentAnchors.configure({ onopen: (threadId) => comments?.openThread(threadId, "highlight") })]),
               SlashMenu.configure({ render: suggestionRender("Insert block") }),
               MentionMenu.configure({
                 sources: () => ({ notes: spaceNotes, self: openedId }),
@@ -281,6 +309,8 @@
                 if (closed) return;
                 const found = foundIn(created.state);
                 if (found !== bodyFound) bodyFound = found;
+                const spans = resolvedCommentsIn(created.state);
+                if (spans !== commentSpans) commentSpans = spans;
               });
             },
           });
@@ -386,12 +416,73 @@
   function handleWindowKeydown(event: KeyboardEvent): void {
     if (!active || isEmbed || editor === undefined) return;
     const mod = event.metaKey || event.ctrlKey;
-    if (!mod || event.altKey || event.shiftKey || event.key.toLowerCase() !== "f") return;
+    if (!mod || event.shiftKey) return;
     // A dialog, such as the image link one, keeps its own keys; the bar would open unseen behind it.
     if (event.target instanceof Element && event.target.closest("dialog, [role='dialog']") !== null) return;
-    event.preventDefault();
-    openFind();
+    // By key code, since Alt turns M into another character on a Mac.
+    if (event.altKey && event.code === "KeyM" && commentSelection()) {
+      event.preventDefault();
+    } else if (!event.altKey && event.key.toLowerCase() === "f") {
+      event.preventDefault();
+      openFind();
+    }
   }
+
+  // Each thread's span as last drawn, read after each transaction so the panel can tell which threads lost their words.
+  let commentSpans = $state.raw<ReadonlyMap<string, ResolvedSpan>>(new Map());
+
+  /** Whether a thread's words are gone from the Page, once it has opened. */
+  export function isDetached(threadId: string): boolean {
+    return editor !== undefined && !commentSpans.has(threadId);
+  }
+
+  /** Starts a comment on the selected words; false when there are none or the Account may not comment. */
+  function commentSelection(): boolean {
+    const current = editor;
+    if (current === undefined || comments === undefined || !comments.canComment || covered) return false;
+    const span = commentableSelection(current);
+    const anchor = span === undefined ? undefined : captureCommentAnchor(current.state, span.from, span.to);
+    if (span === undefined || anchor === undefined) return false;
+    comments.startComposing(span.from, span.to, anchor);
+    return true;
+  }
+
+  $effect(() => {
+    comments?.setCanComment(canComment);
+  });
+
+  $effect(() => {
+    void commentsVersion;
+    untrack(() => void comments?.reload());
+  });
+
+  // The comment being written, as first drawn; its span then follows edits, so a reload must not put it back.
+  let drafting: CommentFocus | undefined;
+  // The thread last picked in the panel, whose words were brought into view.
+  let revealed: CommentFocus | undefined;
+
+  $effect(() => {
+    const view = editor?.view;
+    if (view === undefined || comments === undefined) return;
+    const { threads, focus } = comments;
+    untrack(() => {
+      const draftRange =
+        focus.kind !== "composing" ? undefined : focus === drafting ? commentDraftIn(view.state) : focus;
+      drafting = focus.kind === "composing" ? focus : undefined;
+      const activeThreadId = focus.kind === "thread" ? focus.threadId : undefined;
+      showCommentAnchors(view, { threads, activeThreadId, draftRange });
+      if (focus.kind !== "thread" || focus.via !== "panel" || focus === revealed) return;
+      revealed = focus;
+      const span = view.dom.querySelector(`[data-comment-thread="${CSS.escape(focus.threadId)}"]`);
+      span?.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
+  });
+
+  const popoverShown = $derived(
+    comments !== undefined &&
+      !covered &&
+      (comments.focus.kind === "composing" || (comments.focus.kind === "thread" && !comments.panelOpen)),
+  );
 
   $effect(() => {
     editor?.setEditable(editable);
@@ -482,7 +573,15 @@
     <BlockHandle {editor} {covered} />
     <TableMenu {editor} />
   {/if}
-  <BubbleMenuBar {editor} onopenlink={openLink} />
+  <BubbleMenuBar
+    {editor}
+    {covered}
+    onopenlink={openLink}
+    oncomment={comments?.canComment === true ? commentSelection : undefined}
+  />
+  {#if comments !== undefined && popoverShown}
+    <CommentPopover {editor} {comments} />
+  {/if}
 {/if}
 
 {#if suggestion !== undefined && suggestionShown}
