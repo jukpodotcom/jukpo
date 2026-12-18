@@ -10,7 +10,7 @@ import {
   dropFiledCommentsTx,
   dropOrphanedPendingCommentsTx,
   dropPendingCommentsForUnfiledNotesTx,
-  hasOtherPendingCommentsTx,
+  hasPendingCommentsTx,
 } from "./comments";
 import { bytesCol, keptRefusalCol, nullableBytesCol, refusalCol, stringCol } from "./schema";
 import { detachAccountTx } from "./spaces";
@@ -48,17 +48,17 @@ export type RefusedEditsStore = {
   clearPendingRevert(spaceId: string): Promise<void>;
   /**
    * Detaches a lost Account from `spaceId` and, in the same transaction, snapshots remaining Accounts' pending Pages,
-   * marks a pending revert when other outbox rows remain, and empties the Space's shared local copy when any other
-   * Account remains on this Device. The caller deletes the files in `dropped`.
+   * marks a pending revert when other Accounts' pending edits or comments remain, and empties the Space's shared local
+   * copy when any other Account remains on this Device. The caller deletes the files in `dropped`.
    */
   detachAndResetIfShared(
     accountId: string,
     spaceId: string,
   ): Promise<{ dropped: DroppedFiles; sharedRemaining: boolean }>;
   /**
-   * Snapshots other Accounts' pending Pages, marks a pending revert when other outbox rows exist, drops the Account's
-   * refused edits and pending uploads, and empties the Space's local copy so pulling from the start restores the
-   * Server's state. The caller deletes the files the result names.
+   * Snapshots other Accounts' pending Pages, drops the Account's refused edits, pending uploads, and comments on its
+   * unfiled Pages, marks a pending revert when remaining edits or pending comments exist, and empties the Space's local
+   * copy so pulling from the start restores the Server's state. The caller deletes the files the result names.
    */
   revert(accountId: string, spaceId: string): Promise<DroppedFiles>;
 };
@@ -264,7 +264,7 @@ export function createRefusedEditsStore(driver: SqlDriver): RefusedEditsStore {
     async detachAndResetIfShared(accountId, spaceId) {
       return driver.transaction(async (tx) => {
         await snapshotPendingNotesTx(tx, spaceId, accountId);
-        await markPendingRevertIfOtherPendingTx(tx, spaceId, accountId);
+        await markPendingRevertIfPendingTx(tx, spaceId, accountId, false);
         const dropped = await detachAccountTx(tx, accountId, spaceId);
         const sharedRemaining = dropped.spaceIds.length === 0;
         if (sharedRemaining) await resetSpaceCopyTx(tx, spaceId);
@@ -275,7 +275,8 @@ export function createRefusedEditsStore(driver: SqlDriver): RefusedEditsStore {
     async revert(accountId, spaceId) {
       return driver.transaction(async (tx): Promise<DroppedFiles> => {
         await snapshotPendingNotesTx(tx, spaceId, accountId);
-        await markPendingRevertIfOtherPendingTx(tx, spaceId, accountId);
+        await dropPendingCommentsForUnfiledNotesTx(tx, spaceId, accountId);
+        await markPendingRevertIfPendingTx(tx, spaceId, accountId, true);
         await tx.execute(`delete from outbox where account_id = ? and space_id = ?`, [accountId, spaceId]);
         const pending = await tx.query(
           `select space_id, id from attachments where account_id = ? and space_id = ? and state = 'pending-upload'`,
@@ -294,7 +295,6 @@ export function createRefusedEditsStore(driver: SqlDriver): RefusedEditsStore {
           `update account_spaces set refusal = null where account_id = ? and space_id = ? and access != 'lost'`,
           [accountId, spaceId],
         );
-        await dropPendingCommentsForUnfiledNotesTx(tx, spaceId, accountId);
         await resetSpaceCopyTx(tx, spaceId);
         return { spaceIds: [], attachments: pending.map(toAttachmentFile) };
       });
@@ -303,13 +303,13 @@ export function createRefusedEditsStore(driver: SqlDriver): RefusedEditsStore {
 }
 
 /**
- * Snapshots remaining Accounts' pending Pages, marks a pending revert when other outbox rows remain, and empties the
- * shared Space copy inside an active transaction when `accountId`'s unsent edits are being dropped.
+ * Snapshots remaining Accounts' pending Pages, marks a pending revert when other Accounts' pending edits or comments
+ * remain, and empties the shared Space copy inside an active transaction when `accountId`'s unsent edits are dropped.
  */
 export async function prepareSharedRevertTx(tx: SqlConnection, accountId: string, spaceId: string): Promise<void> {
   await snapshotPendingNotesTx(tx, spaceId, accountId);
-  await markPendingRevertIfOtherPendingTx(tx, spaceId, accountId);
   await dropPendingCommentsForUnfiledNotesTx(tx, spaceId, accountId);
+  await markPendingRevertIfPendingTx(tx, spaceId, accountId, false);
   await resetSpaceCopyTx(tx, spaceId);
 }
 
@@ -325,16 +325,20 @@ async function snapshotPendingNotesTx(tx: SqlConnection, spaceId: string, exclud
   );
 }
 
-async function markPendingRevertIfOtherPendingTx(
+async function markPendingRevertIfPendingTx(
   tx: SqlConnection,
   spaceId: string,
   excludeAccountId: string,
+  includeOwnComments: boolean,
 ): Promise<void> {
   const otherOutbox = await tx.query(`select 1 as found from outbox where space_id = ? and account_id != ? limit 1`, [
     spaceId,
     excludeAccountId,
   ]);
-  if (otherOutbox.length > 0 || (await hasOtherPendingCommentsTx(tx, spaceId, excludeAccountId))) {
+  const hasPendingComments = includeOwnComments
+    ? await hasPendingCommentsTx(tx, spaceId)
+    : await hasPendingCommentsTx(tx, spaceId, excludeAccountId);
+  if (otherOutbox.length > 0 || hasPendingComments) {
     await tx.execute(`insert or ignore into pending_reverts (space_id) values (?)`, [spaceId]);
   }
 }

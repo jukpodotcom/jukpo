@@ -251,13 +251,9 @@ export function membersOf(
   return (author, key, number) => {
     const membership = log.findLast((entry) => entry.number < number)?.membership;
     if (membership?.key !== key) return undefined;
-    const role = roleIn(membership, author);
-    if (role === undefined) return undefined;
-    const signing =
-      role === "owner"
-        ? membership.owner.signing
-        : membership.members.find((candidate) => candidate.id === author)?.signing;
-    return signing === undefined ? undefined : { signing, role };
+    if (membership.owner.id === author) return { signing: membership.owner.signing, role: "owner" };
+    const member = membership.members.find((candidate) => candidate.id === author);
+    return member && { signing: member.signing, role: member.role };
   };
 }
 

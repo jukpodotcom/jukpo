@@ -515,11 +515,12 @@ async function backfillTrashItemsTx(tx: SqlConnection): Promise<void> {
   }
 }
 
-// Marks pre-v11 locally-created Pages whose tree outbox entry has not yet been filed on the Server.
+// Marks pre-v11 locally-created Pages whose tree outbox change has not yet been filed on the Server.
 async function backfillUnfiledNotesTx(tx: SqlConnection): Promise<void> {
-  const rows = await tx.query(`select account_id, space_id, content from outbox where document = ? order by seq asc`, [
-    treeDocument,
-  ]);
+  const rows = await tx.query(
+    `select account_id, space_id, content from outbox where document = ? and kind = 'change' order by seq asc`,
+    [treeDocument],
+  );
   for (const row of rows) {
     const accountId = stringCol(row, "account_id");
     const spaceId = stringCol(row, "space_id");

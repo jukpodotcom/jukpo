@@ -430,8 +430,13 @@ export function createSyncEngine({
     if (!uploaded.ok) throw new Error(refusalMessage(uploaded));
   }
 
-  /** Sends pending edits and uploads before the Account gives up its seat, failing unless already refused. */
+  /** Sends pending edits, comments, and uploads before leaving, failing unless already refused. */
   async function flushBeforeLeaving(account: SyncAccountContext, spaceId: string): Promise<void> {
+    if (await store.refusedEdits.hasPendingRevert(spaceId)) {
+      const entry = accounts.get(account.accountId);
+      const pulled = await pullSpaceLocked(account, spaceId, entry ? pullOptionsFor(entry, spaceId) : {});
+      if (!pulled.ok && pulled.refusal !== "not-a-member") throw new Error(refusalMessage(pulled));
+    }
     const pushed = await pusher.flush(account, spaceId);
     if (
       !pushed.ok &&
@@ -568,7 +573,7 @@ export function createSyncEngine({
     }
   }
 
-  /** Wakes other followed live Accounts holding `spaceId` once their outbox items are unblocked. */
+  /** Wakes other followed live Accounts holding `spaceId` once their pending edits or comments are unblocked. */
   async function schedulePendingPushers(spaceId: string, excludeAccountId?: string): Promise<void> {
     const { holders } = await store.spaces.listHolders(spaceId);
     for (const holder of holders) {
@@ -687,7 +692,12 @@ export function createSyncEngine({
         if (!flushed.ok && (flushed.waiting !== "comments" || flushed.refusal !== undefined)) {
           return {
             ok: false,
-            reason: flushed.waiting === "edits" ? "refused" : flushed.status === 0 ? "offline" : "refused",
+            reason:
+              flushed.waiting === "edits" || flushed.refusal !== undefined
+                ? "refused"
+                : flushed.status === 0
+                  ? "offline"
+                  : "refused",
             message:
               flushed.waiting === "edits"
                 ? waitingOtherAccountMessage

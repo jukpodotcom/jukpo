@@ -92,17 +92,22 @@ export async function dropAccountCommentsTx(tx: SqlConnection, spaceId: string, 
   await tx.execute(`delete from comment_events where account_id = ? and space_id = ?`, [accountId, spaceId]);
 }
 
-/** Whether any local Account other than `excludeAccountId` holds a pending comment in `spaceId`. */
-export async function hasOtherPendingCommentsTx(
+/** Whether `spaceId` holds any pending comment (optionally excluding one Account being detached). */
+export async function hasPendingCommentsTx(
   tx: SqlConnection,
   spaceId: string,
-  excludeAccountId: string,
+  excludeAccountId?: string,
 ): Promise<boolean> {
-  const rows = await tx.query(
-    `select 1 as found from comment_events
-     where space_id = ? and record_number is null and account_id != ? limit 1`,
-    [spaceId, excludeAccountId],
-  );
+  const rows =
+    excludeAccountId === undefined
+      ? await tx.query(`select 1 as found from comment_events where space_id = ? and record_number is null limit 1`, [
+          spaceId,
+        ])
+      : await tx.query(
+          `select 1 as found from comment_events
+           where space_id = ? and record_number is null and account_id != ? limit 1`,
+          [spaceId, excludeAccountId],
+        );
   return rows.length > 0;
 }
 

@@ -189,7 +189,9 @@ async function drainSpace(
   if (!comments.ok && comments.waiting === undefined) return comments;
   if (!edits.ok && edits.waiting === "edits") return edits;
   if (!comments.ok) {
-    return !edits.ok && edits.refusal !== undefined ? { ...comments, refusal: edits.refusal } : comments;
+    return !edits.ok && edits.refusal !== undefined
+      ? { ...comments, status: edits.status, refusal: edits.refusal }
+      : comments;
   }
   if (!edits.ok) return edits;
   return { ok: true, pushed: edits.pushed + comments.pushed, checkpointsSent: edits.checkpointsSent };

@@ -286,4 +286,14 @@ describe("comments store", () => {
       expect(samAfterLost.waitingOnOther).toBe(false);
     });
   });
+
+  it("marks a pending revert when the reverting Account itself holds a pending comment on a filed Page", async () => {
+    await withStore(async (store) => {
+      const { alex, spaceId, noteId } = await seed(store);
+      await store.comments.recordLocal(alex.id, spaceId, noteId, create(randomUUID(), "Own comment"));
+      await store.refusedEdits.revert(alex.id, spaceId);
+      expect(await store.refusedEdits.hasPendingRevert(spaceId)).toBe(true);
+      expect(await store.comments.nextSendable(alex.id, spaceId)).toEqual({ sendable: [], waitingOnOther: true });
+    });
+  });
 });
