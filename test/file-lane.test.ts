@@ -1,6 +1,6 @@
 import { inspect } from "node:util";
 import { newUserKeys } from "@jukpo/core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryAttachmentStore } from "../app/src/client/memory-attachment-store";
 import { openStore, type Store } from "../app/src/client/store";
 import { createFileLane } from "../app/src/client/sync/file-lane";
@@ -175,5 +175,55 @@ describe("file lane runs", () => {
     // Alex has no Space keys here, so the upload stops before sealing, but only after picking the Attachment up.
     expect(await lane.flushUploads(alex, spaceId)).toEqual({ ok: false, status: 409 });
     expect(readsFor).toEqual([attachmentId]);
+  });
+
+  it("runs once more for an upload requested during a run that then fails", async () => {
+    await store.accounts.upsert({
+      id: account.accountId,
+      serverOrigin: account.serverOrigin,
+      serverName: "The House",
+      userId: account.userId,
+      username: "alex",
+      displayName: "Alex",
+      role: "user",
+    });
+    await store.spaces.create({
+      id: spaceId,
+      accountId: account.accountId,
+      serverOrigin: account.serverOrigin,
+      name: "Team",
+    });
+    const note = await store.notes.create(account.accountId, spaceId, { title: "Ours" });
+    const files = createMemoryAttachmentStore();
+    const attachmentId = crypto.randomUUID();
+    await files.write(spaceId, attachmentId, Uint8Array.of(1, 2, 3));
+    await store.attachments.recordLocal({
+      accountId: account.accountId,
+      spaceId,
+      id: attachmentId,
+      name: "a.png",
+      mime: "image/png",
+      size: 3,
+    });
+    await store.attachments.setNoteAttachments(spaceId, note.id, [attachmentId]);
+    let reads = 0;
+    const lane = createFileLane(
+      store,
+      {
+        ...files,
+        async read(space, id) {
+          reads++;
+          // Asked again mid-run, as when the cause of a failure clears while the run is still failing.
+          if (reads === 1) lane.scheduleUpload(account, spaceId);
+          return files.read(space, id);
+        },
+      },
+      http,
+      { pullSpace: (acc, id, opts) => pullSpace(store, http, acc, id, opts) },
+    );
+
+    // The Account has no Space keys here, so each run stops at 409 after reading the Attachment.
+    expect(await lane.flushUploads(account, spaceId)).toEqual({ ok: false, status: 409 });
+    await vi.waitFor(() => expect(reads).toBe(2));
   });
 });
