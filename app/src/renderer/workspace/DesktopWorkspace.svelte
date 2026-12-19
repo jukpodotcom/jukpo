@@ -203,8 +203,10 @@
     void workspace.spaces.refresh();
     const unsubscribe = bridge.onWorkspaceEvent((event) => {
       if (event.kind === "catalog-changed") {
-        void workspace.spaces.refresh();
-        commentsVersion++;
+        void workspace.spaces.refresh().then(async () => {
+          await tick();
+          commentsVersion++;
+        });
       } else if (event.kind === "comments-changed") {
         commentsVersion++;
       } else if (event.kind === "space-changed") {

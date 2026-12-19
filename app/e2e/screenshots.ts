@@ -23,7 +23,7 @@ import {
   spaceOptionOnPhone,
 } from "./mobile-members";
 import { startMobileBundleServer } from "./mobile-server";
-import { comment, dragSelect } from "./page-comments";
+import { comment, dragSelect, selectWords } from "./page-comments";
 import { test, type RunningServer } from "./real-server";
 import { confirmRecoveryKey } from "./recovery";
 
@@ -1111,6 +1111,104 @@ test.describe("Auth screenshots", () => {
           expect(phone.errors).toEqual([]);
         } finally {
           await phone.context.close();
+        }
+      } finally {
+        await browser.close();
+      }
+    } finally {
+      await bundle.stop();
+    }
+  });
+
+  test("captures Mobile inline Page comments screens in light and dark mode", async ({ startServer }) => {
+    test.setTimeout(180_000);
+    const server = await startServer();
+    const dir = path.join(outDir, "mobile", "comments");
+    const admin = await setUpServerAdmin(server, "Field Notes");
+    const bundle = await startMobileBundleServer();
+    try {
+      const browser = await chromium.launch();
+      try {
+        const owner = await openPhone(browser, bundle.origin);
+        const reader = await openPhone(browser, bundle.origin);
+        try {
+          await joinOnPhone(owner.page, await admin.invite(), {
+            username: "ada",
+            displayName: "Ada Lovelace",
+            password: "field-pass-123",
+          });
+          await joinOnPhone(reader.page, await admin.invite(), {
+            username: "rae",
+            displayName: "Rae Okafor",
+            password: "reader-pass-123",
+          });
+          await createSpaceWithPage(
+            owner.page,
+            "Fieldwork",
+            "Ridge survey",
+            [
+              "Walk the north ridge at first light and log every lichen colony above the tree line.",
+              "Review the trail map before sunrise.",
+            ].join("\n"),
+          );
+          await shareOnPhone(owner.page, "rae", "reader");
+          await owner.page.getByRole("button", { name: "Ridge survey", exact: true }).click();
+          await openPageOnPhone(reader.page, "Fieldwork", "Ridge survey");
+
+          // 01: Reader composing a comment on a read-only Page.
+          await selectWords(reader.page, "lichen colony");
+          await reader.page
+            .getByRole("toolbar", { name: "Selection" })
+            .getByRole("button", { name: "Comment" })
+            .click();
+          const draft = reader.page.getByRole("dialog", { name: "New comment" });
+          await draft.getByRole("textbox", { name: "Comment" }).fill("Include GPS coordinates for each colony.");
+          await captureThemes(reader.page, dir, "01-compose");
+          await draft.getByRole("button", { name: "Comment", exact: true }).click();
+          await expect(reader.page.getByRole("dialog", { name: "Comment thread" })).toBeVisible();
+
+          // 02: Owner viewing a thread with a reply, Resolve, and comment actions.
+          await expect(owner.page.getByRole("button", { name: "Comments (1 open)" })).toBeVisible();
+          await owner.page
+            .getByLabel("Page body")
+            .locator("[data-comment-thread]", { hasText: "lichen colony" })
+            .first()
+            .click();
+          const ownerThread = owner.page.getByRole("dialog", { name: "Comment thread" });
+          await ownerThread.getByRole("textbox", { name: "Reply" }).fill("Good call — adding coordinates now.");
+          await ownerThread.getByRole("button", { name: "Reply", exact: true }).click();
+          await expect(ownerThread).toContainText("Good call — adding coordinates now.");
+          await expect(ownerThread).not.toContainText("Sending…");
+          await captureThemes(owner.page, dir, "02-thread");
+
+          // 03: Mobile ActionSheet for editing/deleting a reply.
+          await ownerThread.getByRole("button", { name: "More actions for reply 1" }).click();
+          await expect(owner.page.getByRole("dialog", { name: "Comment actions" })).toBeVisible();
+          await captureThemes(owner.page, dir, "03-actions");
+          await owner.page.getByRole("button", { name: "Cancel" }).click();
+          await ownerThread.getByRole("button", { name: "Close", exact: true }).click();
+
+          // 04: Comments list sheet with Open threads.
+          await selectWords(owner.page, "trail map");
+          await owner.page
+            .getByRole("toolbar", { name: "Formatting" })
+            .getByRole("button", { name: "Comment" })
+            .click();
+          const ownerDraft = owner.page.getByRole("dialog", { name: "New comment" });
+          await ownerDraft.getByRole("textbox", { name: "Comment" }).fill("Updated map is in the pack.");
+          await ownerDraft.getByRole("button", { name: "Comment", exact: true }).click();
+          await owner.page
+            .getByRole("dialog", { name: "Comment thread" })
+            .getByRole("button", { name: "Close" })
+            .click();
+          await owner.page.getByRole("button", { name: "Comments (2 open)" }).click();
+          await expect(owner.page.getByRole("dialog", { name: "Comments" })).toBeVisible();
+          await captureThemes(owner.page, dir, "04-list");
+
+          expect(owner.errors).toEqual([]);
+          expect(reader.errors).toEqual([]);
+        } finally {
+          await Promise.all([owner.context.close(), reader.context.close()]);
         }
       } finally {
         await browser.close();

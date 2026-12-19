@@ -39,6 +39,38 @@ export async function dragSelect(scope: Page | Locator, words: string): Promise<
   await mouse.up();
 }
 
+/** Selects the first `words` in `scope`'s Page body via DOM Selection (for touch viewports). */
+export async function selectWords(scope: Page | Locator, words: string): Promise<void> {
+  const body = scope.getByLabel("Page body");
+  const ok = await body.evaluate((element, wanted) => {
+    const texts: { node: Text; start: number }[] = [];
+    let all = "";
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      if (!(node instanceof Text)) continue;
+      texts.push({ node, start: all.length });
+      all += node.data;
+    }
+    const at = all.indexOf(wanted);
+    if (at < 0) return false;
+    const end = at + wanted.length;
+    const startHolder = texts.findLast((each) => each.start <= at);
+    const endHolder = texts.findLast((each) => each.start < end);
+    if (startHolder === undefined || endHolder === undefined) return false;
+    if (element instanceof HTMLElement && element.isContentEditable) element.focus({ preventScroll: true });
+    const range = document.createRange();
+    range.setStart(startHolder.node, at - startHolder.start);
+    range.setEnd(endHolder.node, end - endHolder.start);
+    const selection = window.getSelection();
+    if (selection === null) return false;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+    return true;
+  }, words);
+  if (!ok) throw new Error(`No "${words}" in the Page body.`);
+}
+
 /** Selects `words` and writes `body` as a new comment on them through the floating Comment button. */
 export async function comment(scope: Page | Locator, words: string, body: string): Promise<void> {
   await dragSelect(scope, words);

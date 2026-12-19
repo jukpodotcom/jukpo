@@ -18,6 +18,7 @@
     captureCommentAnchor,
     commentableSelection,
     CommentAnchors,
+    commentDraftIn,
     resolvedCommentsIn,
     showCommentAnchors,
     type ResolvedSpan,
@@ -39,6 +40,7 @@
   import CommentPopover from "./CommentPopover.svelte";
   import FindBar from "./FindBar.svelte";
   import FormattingToolbar, { type NoteSheet } from "./FormattingToolbar.svelte";
+  import Icon from "./Icon.svelte";
   import InsertSheet from "./InsertSheet.svelte";
   import LinkedFrom from "./LinkedFrom.svelte";
   import MediaLinkDialog from "./MediaLinkDialog.svelte";
@@ -73,7 +75,7 @@
   }: {
     notes: OpenNotes;
     bridge: Pick<Bridge, "attachments" | "index" | "web">;
-    /** Turns on the Page's inline comments; only Desktop, which shows their panel beside the Page, supplies it. */
+    /** Turns on the Page's inline comments for Desktop's panel or Mobile's sheet. */
     commentsBridge?: CommentsBridge;
     accountId: string;
     spaceId: string;
@@ -107,7 +109,7 @@
   // svelte-ignore state_referenced_locally
   const openedId = noteId;
 
-  /** The Page's comment threads and their focus, on Desktop only, where the workspace shows their panel beside it. */
+  /** The Page's comment threads and their focus, when the shell supplied a comments bridge. */
   // svelte-ignore state_referenced_locally
   export const comments: PageComments | undefined =
     commentsBridge === undefined
@@ -317,6 +319,10 @@
                 const spans = resolvedCommentsIn(created.state);
                 const spansChanged = spans !== commentSpans;
                 if (spansChanged) commentSpans = spans;
+                const draftGone = comments?.focus.kind === "composing" && commentDraftIn(created.state) === undefined;
+                if (draftGone !== draftDetached) draftDetached = draftGone;
+                const selectable = commentableSelection(created) !== undefined && liveSelectionInBody(created);
+                if (selectable !== hasCommentableSelection) hasCommentableSelection = selectable;
                 if (docChanged || spansChanged) commentLayoutVersion++;
               });
             },
@@ -439,6 +445,8 @@
   // Each thread's span as last drawn, read after each transaction so the panel can tell which threads lost their words.
   let commentSpans = $state.raw<ReadonlyMap<string, ResolvedSpan>>(new Map());
   let commentLayoutVersion = $state(0);
+  let draftDetached = $state(false);
+  let hasCommentableSelection = $state(false);
 
   /** Reactive counter bumped whenever edits or comment-span updates may shift highlighted text vertically. */
   export function commentLayout(): number {
@@ -448,6 +456,11 @@
   /** Whether a thread's words are gone from the Page, once it has opened. */
   export function isDetached(threadId: string): boolean {
     return editor !== undefined && !commentSpans.has(threadId);
+  }
+
+  /** Whether the words a new comment is being written on were removed while composing. */
+  export function isDraftDetached(): boolean {
+    return draftDetached;
   }
 
   /** Where `threadId`'s highlighted words start in the viewport, and their doc offset, or undefined if detached. */
@@ -463,10 +476,45 @@
     }
   }
 
+  // A ProseMirror selection outlives blur and read-only deselection, so check that the browser still selects inside
+  // the body before offering or starting a comment. Focus inside a selection toolbar keeps the body selection active.
+  function liveSelectionInBody(current: Editor): boolean {
+    const active = document.activeElement;
+    const inToolbar = active instanceof Element && active.closest('[role="toolbar"]') !== null;
+    if (current.isEditable && !current.view.hasFocus() && !inToolbar) return false;
+    const dom = current.view.dom;
+    const selection = document.getSelection();
+    if (selection === null || selection.isCollapsed) return false;
+    return dom.contains(selection.anchorNode) && dom.contains(selection.focusNode);
+  }
+
+  $effect(() => {
+    const current = editor;
+    if (current === undefined) {
+      hasCommentableSelection = false;
+      return;
+    }
+    const sync = (): void => {
+      if (current.isDestroyed) return;
+      const selectable = commentableSelection(current) !== undefined && liveSelectionInBody(current);
+      if (selectable !== hasCommentableSelection) hasCommentableSelection = selectable;
+    };
+    sync();
+    document.addEventListener("selectionchange", sync);
+    document.addEventListener("focusin", sync);
+    document.addEventListener("focusout", sync);
+    return () => {
+      document.removeEventListener("selectionchange", sync);
+      document.removeEventListener("focusin", sync);
+      document.removeEventListener("focusout", sync);
+    };
+  });
+
   /** Starts a comment on the selected words; false when there are none, a draft is open, or the Account may not. */
   function commentSelection(): boolean {
     const current = editor;
     if (current === undefined || comments === undefined || !comments.canComment || covered) return false;
+    if (!liveSelectionInBody(current)) return false;
     const span = commentableSelection(current);
     const anchor = span === undefined ? undefined : captureCommentAnchor(current.state, span.from, span.to);
     if (span === undefined || anchor === undefined) return false;
@@ -598,8 +646,31 @@
     {/if}
   </div>
 
-  {#if editable && layout === "mobile"}
-    <FormattingToolbar {editor} layout="mobile" onsheet={(opened) => (sheet = opened)} />
+  {#if layout === "mobile"}
+    {#if editable}
+      <FormattingToolbar
+        {editor}
+        layout="mobile"
+        onsheet={(opened) => (sheet = opened)}
+        oncomment={comments?.canComment === true ? commentSelection : undefined}
+        commentable={hasCommentableSelection}
+      />
+    {:else if comments?.canComment === true && hasCommentableSelection && !covered && comments.focus.kind === "idle"}
+      <div class="reader-comment-bar" role="toolbar" aria-label="Selection">
+        <button
+          type="button"
+          class="reader-comment-btn"
+          onpointerdown={(event) => event.preventDefault()}
+          onmousedown={(event) => event.preventDefault()}
+          onclick={() => {
+            commentSelection();
+          }}
+        >
+          <Icon name="comment" />
+          <span>Comment</span>
+        </button>
+      </div>
+    {/if}
   {/if}
 </div>
 
@@ -703,5 +774,39 @@
     overflow-y: auto;
     padding: 4px max(20px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom))
       max(20px, env(safe-area-inset-left));
+  }
+
+  .reader-comment-bar {
+    display: flex;
+    flex: none;
+    justify-content: center;
+    padding: 6px max(12px, env(safe-area-inset-right))
+      max(6px, calc(env(safe-area-inset-bottom) - var(--keyboard-inset, 0px))) max(12px, env(safe-area-inset-left));
+    background: var(--bg-2);
+    border-top: 1px solid var(--bg-4);
+  }
+
+  .reader-comment-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 18px;
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--tx);
+    background: var(--bg);
+    border: 1px solid var(--bg-4);
+    border-radius: 10px;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .reader-comment-btn:active {
+    background: var(--bg-3);
+  }
+
+  .reader-comment-btn :global(svg) {
+    width: 18px;
+    height: 18px;
   }
 </style>

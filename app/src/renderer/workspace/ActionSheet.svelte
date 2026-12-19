@@ -170,9 +170,10 @@
     flex-direction: column;
     gap: 8px;
     width: 100%;
-    max-height: calc(100dvh - max(24px, env(safe-area-inset-top)));
-    padding: 8px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
-      max(12px, env(safe-area-inset-left));
+    max-height: calc(100dvh - var(--keyboard-inset, 0px) - max(24px, env(safe-area-inset-top)));
+    margin-bottom: var(--keyboard-inset, 0px);
+    padding: 8px max(12px, env(safe-area-inset-right))
+      max(12px, calc(env(safe-area-inset-bottom) - var(--keyboard-inset, 0px))) max(12px, env(safe-area-inset-left));
     overflow: hidden;
     background: var(--bg-2);
     border-radius: 16px 16px 0 0;

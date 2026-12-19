@@ -1,13 +1,14 @@
 <!--
-  One comment thread as a card, for the popover and the Comments panel. It offers only what the thread's rights
-  (`canResolve`, each comment's `mine`) allow, asks before deleting, and keeps focus on the card as comments come
-  and go.
+  One comment thread as a card, for Desktop's popover and Comments panel and Mobile's CommentSheet. It offers only what
+  the thread's rights (`canComment`, `canResolve`, each comment's `mine`) allow, asks before deleting, and keeps focus
+  on the card as comments come and go.
 -->
 <script lang="ts">
   import { tick } from "svelte";
   import { initialOf, type CommentReplySummary, type CommentStatus, type CommentThreadSummary } from "../../bridge";
   import { formatEdited } from "../format";
   import { tooltip } from "../tooltip.svelte";
+  import ActionSheet from "./ActionSheet.svelte";
   import CommentComposer from "./CommentComposer.svelte";
   import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
@@ -21,6 +22,7 @@
     error,
     draft,
     sending = false,
+    mobile = false,
     ondraft,
     onreply,
     onstatus,
@@ -40,9 +42,11 @@
     draft: string;
     /** Whether a reply is currently in flight for this thread. */
     sending?: boolean;
+    /** Touch layout: always shows reply action buttons and opens an ActionSheet instead of a ContextMenu. */
+    mobile?: boolean;
     ondraft: (body: string) => void;
     onreply: (body: string) => Promise<boolean>;
-    onstatus: (status: CommentStatus) => void;
+    onstatus: (status: CommentStatus) => Promise<void> | void;
     /** Replaces the text of one of the Account's comments; resolves true once saved. */
     onedit: (commentId: string, body: string) => Promise<boolean>;
     /** Deletes one of the Account's comments; the first deletes the thread. */
@@ -69,10 +73,15 @@
     const held = [editing?.commentId, confirming, menu?.commentId];
     if (hidden.some((reply) => held.includes(reply.id))) expanded = true;
   });
-  // A comment deleted on another Device takes its open menu with it, so no action runs on a comment that is gone.
+  // A comment deleted elsewhere, or losing comment permission (e.g. Held Space), closes any open mutation UI on it.
   $effect.pre(() => {
-    const commentId = menu?.commentId;
-    if (commentId !== undefined && !thread.replies.some((reply) => reply.id === commentId)) menu = undefined;
+    const editable = (commentId: string | undefined): boolean => {
+      if (!canComment || commentId === undefined) return false;
+      return thread.replies.some((reply) => reply.id === commentId && reply.mine);
+    };
+    if (menu !== undefined && !editable(menu.commentId)) menu = undefined;
+    if (confirming !== undefined && !editable(confirming)) confirming = undefined;
+    if (editing !== undefined && !editable(editing.commentId)) editing = undefined;
   });
 
   let root = $state<HTMLDivElement>();
@@ -106,6 +115,35 @@
     if (editing?.commentId !== commentId) return;
     editing = saved ? undefined : { commentId, text: body, saving: false };
     if (saved) refocus(commentId);
+  }
+
+  let pendingStatus: CommentStatus | undefined;
+  let lastThreadId: string | undefined;
+
+  $effect(() => {
+    if (thread.id !== lastThreadId) {
+      lastThreadId = thread.id;
+      pendingStatus = undefined;
+    }
+  });
+
+  $effect(() => {
+    if (error !== undefined) pendingStatus = undefined;
+  });
+
+  $effect(() => {
+    const status = thread.status;
+    if (pendingStatus === undefined || status !== pendingStatus) return;
+    pendingStatus = undefined;
+    void tick().then(() => {
+      root?.querySelector<HTMLElement>("[data-status-action]")?.focus({ preventScroll: true });
+    });
+  });
+
+  function changeStatus(next: CommentStatus): void {
+    const hadFocus = root?.contains(document.activeElement) === true;
+    pendingStatus = hadFocus ? next : undefined;
+    void onstatus(next);
   }
 
   function cancelEdit(): void {
@@ -168,7 +206,7 @@
   <button
     type="button"
     class="tool"
-    class:hover-only={hoverOnly}
+    class:hover-only={hoverOnly && !mobile}
     class:open={menu?.commentId === reply.id}
     aria-label="More actions for {nameOf(reply)}"
     data-actions-for={reply.id}
@@ -198,6 +236,7 @@
         placeholder="Comment…"
         value={editing.text}
         sending={editing.saving}
+        {mobile}
         onchange={(text) => {
           if (editing !== undefined) editing = { ...editing, text };
         }}
@@ -210,12 +249,14 @@
   {/if}
 {/snippet}
 
-<div class="thread" class:resolved bind:this={root}>
+<div class="thread" class:resolved class:mobile bind:this={root}>
   {#if resolved}
     <div class="strip">
       <span class="strip-label"><Icon name="check" /> Resolved</span>
       {#if thread.canResolve}
-        <button type="button" class="strip-action" onclick={() => onstatus("open")}>Reopen</button>
+        <button type="button" class="strip-action" data-status-action onclick={() => changeStatus("open")}>
+          Reopen
+        </button>
       {/if}
     </div>
   {/if}
@@ -237,14 +278,15 @@
                 <button
                   type="button"
                   class="tool"
+                  data-status-action
                   aria-label="Resolve"
                   {@attach tooltip({ label: "Resolve", side: "bottom" })}
-                  onclick={() => onstatus("resolved")}
+                  onclick={() => changeStatus("resolved")}
                 >
                   <Icon name="check" />
                 </button>
               {/if}
-              {#if opening.mine}{@render moreButton(opening, false)}{/if}
+              {#if canComment && opening.mine}{@render moreButton(opening, false)}{/if}
               {#if onclose !== undefined}
                 <button type="button" class="tool" aria-label="Close comment" onclick={onclose}>
                   <Icon name="close" />
@@ -273,7 +315,7 @@
               <li class="comment reply" aria-label="Reply {answers.indexOf(reply) + 1} by {reply.author.displayName}">
                 <div class="head">
                   {@render byline(reply)}
-                  {#if reply.mine}<div class="tools">{@render moreButton(reply, true)}</div>{/if}
+                  {#if canComment && reply.mine}<div class="tools">{@render moreButton(reply, true)}</div>{/if}
                 </div>
                 {@render words(reply)}
                 {#if confirming === reply.id}
@@ -304,20 +346,24 @@
   {:else if canComment}
     <div class="footer">
       {#key thread.id}
-        <ReplyField value={draft} {sending} onchange={ondraft} onsend={onreply} />
+        <ReplyField value={draft} {sending} {mobile} onchange={ondraft} onsend={onreply} />
       {/key}
     </div>
   {/if}
 </div>
 
-{#if menu !== undefined}
-  <ContextMenu
-    label="Comment actions"
-    at={menu.at}
-    trigger={menu.trigger}
-    actions={actionsFor(menu.commentId)}
-    onclose={() => (menu = undefined)}
-  />
+{#if canComment && menu !== undefined}
+  {#if mobile}
+    <ActionSheet label="Comment actions" actions={actionsFor(menu.commentId)} onclose={() => (menu = undefined)} />
+  {:else}
+    <ContextMenu
+      label="Comment actions"
+      at={menu.at}
+      trigger={menu.trigger}
+      actions={actionsFor(menu.commentId)}
+      onclose={() => (menu = undefined)}
+    />
+  {/if}
 {/if}
 
 <style>
@@ -661,5 +707,18 @@
 
   .problem {
     margin: 0;
+  }
+
+  .thread.mobile .tool {
+    min-width: 36px;
+    min-height: 36px;
+  }
+
+  .thread.mobile .strip-action,
+  .thread.mobile .more-replies,
+  .thread.mobile .confirm button {
+    min-height: 36px;
+    padding: 0 12px;
+    font-size: 13.5px;
   }
 </style>

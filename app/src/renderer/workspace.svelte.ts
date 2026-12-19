@@ -1,16 +1,17 @@
 // Decomposed Svelte 5 workspace controller grouped into navigation, sidebar, split tabs, folder state, and items.
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
-import type {
-  AccountCatalog,
-  Bridge,
-  FolderSummary,
-  MemberChange,
-  NoteSummary,
-  SpaceLook,
-  SpaceLookChange,
-  SpaceSummary,
-  TrashItem,
-  TreeItem,
+import {
+  spaceRefusalMessages,
+  type AccountCatalog,
+  type Bridge,
+  type FolderSummary,
+  type MemberChange,
+  type NoteSummary,
+  type SpaceLook,
+  type SpaceLookChange,
+  type SpaceSummary,
+  type TrashItem,
+  type TreeItem,
 } from "../bridge";
 import type { CatalogStore } from "./catalog.svelte";
 import {
@@ -191,7 +192,12 @@ export function createWorkspaceController(
       }
     } catch (err: unknown) {
       if (version !== spaceLoadVersion || selectedSpace?.spaceId !== spaceId) return;
-      actionError = err instanceof Error ? err.message : String(err);
+      const message = err instanceof Error ? err.message : String(err);
+      if (message === spaceRefusalMessages.noAccess || message === spaceRefusalMessages.locked) {
+        void refreshCatalog().then(ensureInitial);
+        return;
+      }
+      actionError = message;
     }
   }
 

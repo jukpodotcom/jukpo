@@ -10,6 +10,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import type { Editor } from "@tiptap/core";
+  import { commentableSelection } from "../editor/comments";
   import { tooltip } from "../tooltip.svelte";
   import Icon from "./Icon.svelte";
   import MobileTableBar from "./MobileTableBar.svelte";
@@ -18,11 +19,17 @@
     editor,
     layout,
     onsheet,
+    oncomment,
+    commentable = true,
   }: {
     /** Undefined until the Page opens, which leaves every control disabled. */
     editor: Editor | undefined;
     layout: "desktop" | "mobile";
     onsheet: (sheet: NoteSheet) => void;
+    /** Starts an inline comment on the current selection (mobile layout only). */
+    oncomment?: () => void;
+    /** Whether the Page body currently holds a live commentable selection. */
+    commentable?: boolean;
   } = $props();
 
   type Tool = {
@@ -119,6 +126,19 @@
           [
             { label: "Insert", icon: "plus", run: opens("insert") },
             { label: "Link page", icon: "file-symlink", ...opensLink("note link") },
+            ...(oncomment === undefined
+              ? []
+              : [
+                  {
+                    label: "Comment",
+                    icon: "comment",
+                    run: () => {
+                      oncomment();
+                      return true;
+                    },
+                    enabled: (current: Editor) => commentable && commentableSelection(current) !== undefined,
+                  },
+                ]),
           ],
           history,
           "text style",
@@ -223,12 +243,17 @@
           aria-pressed={tool.active === undefined ? undefined : active}
           {@attach tooltip({ label: tool.label, side: "bottom" })}
           disabled={!enabled}
+          onpointerdown={(event) => event.preventDefault()}
           onmousedown={(event) => event.preventDefault()}
           onclick={() => {
             if (editor !== undefined) tool.run(editor);
           }}
         >
-          <Icon name="note" icon={tool.icon} />
+          {#if tool.icon === "comment"}
+            <Icon name="comment" />
+          {:else}
+            <Icon name="note" icon={tool.icon} />
+          {/if}
         </button>
       {/each}
     {/if}

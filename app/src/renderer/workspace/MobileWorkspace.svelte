@@ -1,6 +1,6 @@
 <!-- Mobile single-pane workspace: a Spaces → Folders and Notes → Note stack over the shared workspace controller. -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import {
     CLOSE_FLUSH_BUDGET_MS,
     type Account,
@@ -107,6 +107,7 @@
   let searchPanel = $state<SearchPanel | undefined>(undefined);
   let homeVersion = $state(0);
   let tasksVersion = $state(0);
+  let commentsVersion = $state(0);
   let navSeq = 0;
   let keyboardInset = $state(0);
 
@@ -166,6 +167,14 @@
   $effect(() => {
     if (dialogTarget === undefined) spaceDialog = undefined;
   });
+  const covered = $derived(
+    settings.open ||
+      searchTarget !== undefined ||
+      showTrash ||
+      sheet !== undefined ||
+      dialogTarget !== undefined ||
+      iconTarget !== undefined,
+  );
   $effect(() => {
     if (sheet?.kind === "space-options" && spaceSheetView === undefined) sheet = undefined;
   });
@@ -192,7 +201,12 @@
     void workspace.spaces.refresh();
     const unsubscribe = bridge.onWorkspaceEvent((event) => {
       if (event.kind === "catalog-changed") {
-        void workspace.spaces.refresh();
+        void workspace.spaces.refresh().then(async () => {
+          await tick();
+          if (view.kind === "note") commentsVersion++;
+        });
+      } else if (event.kind === "comments-changed") {
+        if (view.kind === "note") commentsVersion++;
       } else if (event.kind === "space-changed") {
         homeVersion++;
         if (workspace.active?.space.id === event.spaceId) {
@@ -564,12 +578,16 @@
         <MobileNote
           notes={openNotes}
           {bridge}
+          commentsBridge={bridge.comments}
           accountId={active.entry.accountId}
           space={active.space}
           folders={workspace.items.folders}
           spaceNotes={workspace.items.notes}
           {note}
           {canEdit}
+          canComment={spaceCapabilities(active.space).canComment}
+          {commentsVersion}
+          {covered}
           back={backTo(active, note.parentId)}
           notice={stateBanner}
           onpickicon={() => (iconTarget = { item: { kind: "note", id: note.id }, current: note.icon })}
