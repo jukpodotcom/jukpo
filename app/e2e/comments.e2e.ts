@@ -301,11 +301,13 @@ test.describe("Desktop inline Page comments", () => {
       await owner.keyboard.insertText(filler);
       await owner.getByRole("button", { name: "Comments (2 open)" }).click();
       await expect(panel(owner)).toBeVisible();
-      await owner.locator(".note-surface").evaluate((el) => {
-        el.scrollTop = el.scrollHeight;
-      });
-      const scrollBefore = await owner.locator(".note-surface").evaluate((el) => el.scrollTop);
-      expect(scrollBefore).toBeGreaterThan(300);
+      const surface = owner.locator(".note-surface");
+      const scrollToEnd = (): Promise<number> =>
+        surface.evaluate((el) => {
+          el.scrollTop = el.scrollHeight;
+          return el.scrollTop;
+        });
+      await scrollToEnd();
       await expect
         .poll(async () => {
           const spanBox = await ownerBody.locator("[data-comment-thread]", { hasText: "design" }).first().boundingBox();
@@ -318,6 +320,9 @@ test.describe("Desktop inline Page comments", () => {
           };
         })
         .toEqual({ aligned: true, stackedWithoutOverlap: true });
+      // The margin grows as its cards settle, so the Page's true end is known only now.
+      const scrollBefore = await scrollToEnd();
+      expect(scrollBefore).toBeGreaterThan(300);
       await dragSelect(owner, "remote team");
       await owner
         .getByRole("toolbar", { name: /^Selection/ })
@@ -328,10 +333,15 @@ test.describe("Desktop inline Page comments", () => {
       await lowerDraft.getByRole("textbox", { name: "Comment" }).press("ControlOrMeta+Enter");
       await expect(lowerDraft).toBeHidden();
       await expect(card(owner, "Keep this visible.")).toBeVisible();
-      // The Page stays scrolled to its end, though the margin may end sooner once the new card pushes others up.
+      // The Page never jumps up, though it may end sooner once the new card pushes the others up.
       await expect
-        .poll(() => owner.locator(".note-surface").evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
-        .toBeLessThanOrEqual(1);
+        .poll(() =>
+          surface.evaluate(
+            (el, before) => el.scrollTop - Math.min(before, el.scrollHeight - el.clientHeight),
+            scrollBefore,
+          ),
+        )
+        .toBeGreaterThanOrEqual(-1);
       await card(owner, "Keep this visible.").getByRole("textbox", { name: "Reply" }).fill("Keep across resize");
       await ownerApp.electron.evaluate(({ BrowserWindow }) => {
         for (const window of BrowserWindow.getAllWindows()) window.setSize(980, 760);

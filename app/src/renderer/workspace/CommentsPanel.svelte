@@ -373,9 +373,11 @@
     border-bottom: 1px solid var(--bg-3);
   }
 
+  /* The head reaches up into the Page surface's 16px padding, and sticks from the same offset so it never covers the
+     first card. */
   .comments-panel.margin .panel-head {
     position: sticky;
-    top: 0;
+    top: -16px;
     z-index: 2;
     margin: -16px 0 10px;
     padding-top: 12px;
