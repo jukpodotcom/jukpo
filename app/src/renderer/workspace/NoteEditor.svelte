@@ -321,7 +321,7 @@
                 if (spansChanged) commentSpans = spans;
                 const draftGone = comments?.focus.kind === "composing" && commentDraftIn(created.state) === undefined;
                 if (draftGone !== draftDetached) draftDetached = draftGone;
-                const selectable = commentableSelection(created) !== undefined;
+                const selectable = commentableSelection(created) !== undefined && liveSelectionInBody(created);
                 if (selectable !== hasCommentableSelection) hasCommentableSelection = selectable;
                 if (docChanged || spansChanged) commentLayoutVersion++;
               });
@@ -476,10 +476,43 @@
     }
   }
 
+  // A ProseMirror selection outlives blur and read-only deselection, so check that the browser still selects inside
+  // the body before offering or starting a comment.
+  function liveSelectionInBody(current: Editor): boolean {
+    if (current.isEditable && !current.view.hasFocus()) return false;
+    const dom = current.view.dom;
+    const selection = document.getSelection();
+    if (selection === null || selection.isCollapsed) return false;
+    return dom.contains(selection.anchorNode) && dom.contains(selection.focusNode);
+  }
+
+  $effect(() => {
+    const current = editor;
+    if (current === undefined) {
+      hasCommentableSelection = false;
+      return;
+    }
+    const sync = (): void => {
+      if (current.isDestroyed) return;
+      const selectable = commentableSelection(current) !== undefined && liveSelectionInBody(current);
+      if (selectable !== hasCommentableSelection) hasCommentableSelection = selectable;
+    };
+    sync();
+    document.addEventListener("selectionchange", sync);
+    document.addEventListener("focusin", sync);
+    document.addEventListener("focusout", sync);
+    return () => {
+      document.removeEventListener("selectionchange", sync);
+      document.removeEventListener("focusin", sync);
+      document.removeEventListener("focusout", sync);
+    };
+  });
+
   /** Starts a comment on the selected words; false when there are none, a draft is open, or the Account may not. */
   function commentSelection(): boolean {
     const current = editor;
     if (current === undefined || comments === undefined || !comments.canComment || covered) return false;
+    if (!liveSelectionInBody(current)) return false;
     const span = commentableSelection(current);
     const anchor = span === undefined ? undefined : captureCommentAnchor(current.state, span.from, span.to);
     if (span === undefined || anchor === undefined) return false;
@@ -618,6 +651,7 @@
         layout="mobile"
         onsheet={(opened) => (sheet = opened)}
         oncomment={comments?.canComment === true ? commentSelection : undefined}
+        commentable={hasCommentableSelection}
       />
     {:else if comments?.canComment === true && hasCommentableSelection && !covered && comments.focus.kind === "idle"}
       <div class="reader-comment-bar" role="toolbar" aria-label="Selection">

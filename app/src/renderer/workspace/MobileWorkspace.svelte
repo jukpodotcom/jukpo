@@ -1,6 +1,6 @@
 <!-- Mobile single-pane workspace: a Spaces → Folders and Notes → Note stack over the shared workspace controller. -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import {
     CLOSE_FLUSH_BUDGET_MS,
     type Account,
@@ -201,10 +201,12 @@
     void workspace.spaces.refresh();
     const unsubscribe = bridge.onWorkspaceEvent((event) => {
       if (event.kind === "catalog-changed") {
-        void workspace.spaces.refresh();
-        commentsVersion++;
+        void workspace.spaces.refresh().then(async () => {
+          await tick();
+          if (view.kind === "note") commentsVersion++;
+        });
       } else if (event.kind === "comments-changed") {
-        commentsVersion++;
+        if (view.kind === "note") commentsVersion++;
       } else if (event.kind === "space-changed") {
         homeVersion++;
         if (workspace.active?.space.id === event.spaceId) {

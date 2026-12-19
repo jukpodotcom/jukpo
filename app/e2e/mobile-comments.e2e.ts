@@ -1,6 +1,13 @@
 import { chromium, expect, type Browser, type Page } from "@playwright/test";
 import { setUpServerAdmin, type Member } from "./members";
-import { createSpaceWithPage, joinOnPhone, openPageOnPhone, openPhone, shareOnPhone } from "./mobile-members";
+import {
+  createSpaceWithPage,
+  joinOnPhone,
+  openPageOnPhone,
+  openPhone,
+  shareOnPhone,
+  spaceOptionOnPhone,
+} from "./mobile-members";
 import { startMobileBundleServer, type MobileBundleServer } from "./mobile-server";
 import { selectWords } from "./page-comments";
 import { test } from "./real-server";
@@ -199,6 +206,111 @@ test.describe("Mobile inline Page comments", () => {
         expect(owner.errors).toEqual([]);
       } finally {
         await owner.context.close();
+      }
+    });
+  });
+
+  test("clears stale selections, keeps actions above the keyboard, restores focus, and removes cleanly", async ({
+    startServer,
+  }) => {
+    const server = await startServer();
+    await withPhones(async (browser, bundle) => {
+      const admin = await setUpServerAdmin(server);
+      const owner = await openPhone(browser, bundle.origin);
+      const reader = await openPhone(browser, bundle.origin);
+      try {
+        await joinOnPhone(owner.page, await admin.invite(), ada);
+        await joinOnPhone(reader.page, await admin.invite(), rae);
+        await createSpaceWithPage(owner.page, "Studio", "Plan", planBody);
+        await shareOnPhone(owner.page, "rae", "reader");
+
+        await owner.page.getByRole("button", { name: "Plan", exact: true }).click();
+        await openPageOnPhone(reader.page, "Studio", "Plan");
+
+        // Editor: selecting text enables Comment; moving focus to the Page title disables it.
+        const commentTool = owner.page.getByRole("toolbar", { name: "Formatting" }).getByRole("button", {
+          name: "Comment",
+        });
+        await selectWords(owner.page, "the design");
+        await expect(commentTool).toBeEnabled();
+        await owner.page.getByLabel("Page title").click();
+        await expect(commentTool).toBeDisabled();
+
+        // Reader: Selection bar hides when selection leaves the body or after submitting a comment.
+        const readerBar = reader.page.getByRole("toolbar", { name: "Selection" });
+        await selectWords(reader.page, "comments feature");
+        await expect(readerBar).toBeVisible();
+        await reader.page.evaluate(() => window.getSelection()?.removeAllRanges());
+        await expect(readerBar).toBeHidden();
+
+        await commentOnPhone(reader.page, "comments feature", "Needs a mobile pass.", false);
+        await reader.page
+          .getByRole("dialog", { name: "Comment thread" })
+          .getByRole("button", { name: "Close" })
+          .click();
+        await expect(readerBar).toBeHidden();
+
+        // Focus returns to the Comments button after opening with Enter and closing with Escape.
+        const commentsBtn = owner.page.getByRole("button", { name: "Comments (1 open)" });
+        await expect(commentsBtn).toBeVisible();
+        await commentsBtn.focus();
+        await owner.page.keyboard.press("Enter");
+        await expect(owner.page.getByRole("dialog", { name: "Comments" })).toBeVisible();
+        await owner.page.keyboard.press("Escape");
+        await expect(owner.page.getByRole("dialog", { name: "Comments" })).toBeHidden();
+        await expect(commentsBtn).toBeFocused();
+
+        // Own-comment ActionSheet honors --keyboard-inset so Edit, Delete, and Cancel stay above the keyboard.
+        await reader.page.getByRole("button", { name: "Comments (1 open)" }).click();
+        await reader.page.getByRole("dialog", { name: "Comments" }).getByRole("article").getByRole("button").click();
+        await reader.page.evaluate(() => {
+          document.querySelector<HTMLElement>(".mobile")?.style.setProperty("--keyboard-inset", "320px");
+        });
+        await reader.page
+          .getByRole("dialog", { name: "Comment thread" })
+          .getByRole("button", { name: /More actions/ })
+          .click();
+        const actions = reader.page.getByRole("dialog", { name: "Comment actions" });
+        await expect(actions).toBeVisible();
+        const sheetBox = await actions.boundingBox();
+        const viewport = reader.page.viewportSize();
+        expect(sheetBox).not.toBeNull();
+        expect(viewport).not.toBeNull();
+        if (sheetBox !== null && viewport !== null) {
+          expect(sheetBox.y + sheetBox.height).toBeLessThanOrEqual(viewport.height - 320 + 1);
+        }
+        await actions.getByRole("button", { name: "Cancel" }).click();
+        await reader.page
+          .getByRole("dialog", { name: "Comment thread" })
+          .getByRole("button", { name: "Close" })
+          .click();
+
+        // Removing the Reader while they are on the Page transitions to Spaces without a spurious error alert.
+        await reader.page.evaluate(() => {
+          const seen: string[] = [];
+          document.body.dataset.seenAlerts = "[]";
+          new MutationObserver(() => {
+            for (const el of document.querySelectorAll('[role="alert"]')) {
+              const text = el.textContent?.trim();
+              if (text) {
+                seen.push(text);
+                document.body.dataset.seenAlerts = JSON.stringify(seen);
+              }
+            }
+          }).observe(document.body, { childList: true, subtree: true });
+        });
+        await owner.page.getByRole("button", { name: "Back to Studio" }).click();
+        await spaceOptionOnPhone(owner.page, "Share…");
+        const shareDialog = owner.page.getByRole("dialog", { name: "Share space" });
+        await shareDialog.getByRole("button", { name: `Remove ${rae.displayName}` }).click();
+        await shareDialog.getByRole("button", { name: "Confirm remove" }).click();
+        await expect(reader.page.getByRole("heading", { name: "Spaces" })).toBeVisible({ timeout: 15_000 });
+        const seenAlerts = await reader.page.evaluate(() => JSON.parse(document.body.dataset.seenAlerts ?? "[]"));
+        expect(seenAlerts).toEqual([]);
+        expect(owner.errors).toEqual([]);
+        expect(reader.errors).toEqual([]);
+      } finally {
+        await Promise.all([owner.context.close(), reader.context.close()]);
       }
     });
   });

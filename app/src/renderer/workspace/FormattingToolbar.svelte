@@ -20,6 +20,7 @@
     layout,
     onsheet,
     oncomment,
+    commentable = true,
   }: {
     /** Undefined until the Page opens, which leaves every control disabled. */
     editor: Editor | undefined;
@@ -27,6 +28,8 @@
     onsheet: (sheet: NoteSheet) => void;
     /** Starts an inline comment on the current selection (mobile layout only). */
     oncomment?: () => void;
+    /** Whether the Page body currently holds a live commentable selection. */
+    commentable?: boolean;
   } = $props();
 
   type Tool = {
@@ -133,7 +136,7 @@
                       oncomment();
                       return true;
                     },
-                    enabled: (current: Editor) => commentableSelection(current) !== undefined,
+                    enabled: (current: Editor) => commentable && commentableSelection(current) !== undefined,
                   },
                 ]),
           ],

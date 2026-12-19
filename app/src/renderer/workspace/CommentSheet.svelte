@@ -4,7 +4,9 @@
   unsent compose drafts safe from accidental backdrop taps, and reuses the shared CommentThread and CommentComposer.
 -->
 <script lang="ts">
+  import { onMount, tick } from "svelte";
   import { initialOf } from "../../bridge";
+  import { rememberOpener, returnFocus, scheduleFocusReturn } from "../focus-return";
   import { formatEdited } from "../format";
   import type { PageComments } from "../page-comments.svelte";
   import CommentComposer from "./CommentComposer.svelte";
@@ -45,7 +47,17 @@
     focus.kind === "composing" && (comments.composeDraft.trim().length > 0 || comments.creating),
   );
 
+  const previous = document.activeElement;
   let sheet = $state<HTMLElement>();
+
+  // Remember the opener on mount and return focus to it when the sheet closes.
+  onMount(() => {
+    if (sheet !== undefined) rememberOpener(sheet, previous);
+    return () => {
+      returnFocus(previous);
+      void tick().then(() => scheduleFocusReturn(previous));
+    };
+  });
 
   // Put focus inside the sheet on open when no field inside it already took focus.
   $effect(() => {
@@ -81,7 +93,11 @@
     ];
     const first = focusables.at(0);
     const last = focusables.at(-1);
-    if (first === undefined || last === undefined) return;
+    if (first === undefined || last === undefined) {
+      event.preventDefault();
+      sheet.focus({ preventScroll: true });
+      return;
+    }
     const active = document.activeElement;
     const atEdge = event.shiftKey ? active === first || active === sheet : active === last;
     if (atEdge || !sheet.contains(active)) {
