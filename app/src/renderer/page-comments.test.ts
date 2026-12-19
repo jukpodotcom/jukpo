@@ -7,7 +7,9 @@ const anchor: CommentAnchor = { fromRel: "AQ==", toRel: "Ag==", prefix: "", quot
 const author = { userId: "u1", username: "ada", displayName: "Ada" };
 
 function thread(id: string, status: CommentStatus = "open"): CommentThreadSummary {
-  const replies = [{ id: `${id}-1`, author, body: `About ${id}`, createdAt: 1, pending: false }];
+  const replies = [
+    { id: `${id}-1`, author, body: `About ${id}`, createdAt: 1, editedAt: null, pending: false, mine: true },
+  ];
   return { id, creator: author, anchor, status, createdAt: 1, replies, canResolve: true };
 }
 
@@ -17,6 +19,8 @@ function bridge(listed: CommentThreadSummary[] = []) {
     create: vi.fn<CommentsBridge["create"]>().mockResolvedValue(thread("new")),
     reply: vi.fn<CommentsBridge["reply"]>().mockResolvedValue(undefined),
     setStatus: vi.fn<CommentsBridge["setStatus"]>().mockResolvedValue(undefined),
+    edit: vi.fn<CommentsBridge["edit"]>().mockResolvedValue(undefined),
+    delete: vi.fn<CommentsBridge["delete"]>().mockResolvedValue(undefined),
   };
 }
 
@@ -101,6 +105,36 @@ describe("createPageComments", () => {
       ["a1", "s1", "n1", "t1", "open"],
     ]);
     expect(api.list).toHaveBeenCalledTimes(4);
+  });
+
+  it("edits a comment, keeping a failure on the thread until the next try", async () => {
+    const api = bridge([thread("t1")]);
+    const { comments } = controller(api);
+    await comments.reload();
+    comments.openThread("t1", "highlight");
+    api.edit.mockRejectedValueOnce(new Error("No permission"));
+    expect(await comments.editComment("t1", "t1-1", "Better")).toBe(false);
+    expect(comments.actionError).toBe("No permission");
+    expect(await comments.editComment("t1", "t1-1", "Better")).toBe(true);
+    expect(comments.actionError).toBeUndefined();
+    expect(api.edit).toHaveBeenLastCalledWith("a1", "s1", "n1", "t1", "t1-1", "Better");
+  });
+
+  it("deletes a comment, drops focus once its thread is gone, and keeps a failure on the thread", async () => {
+    const api = bridge([thread("t1")]);
+    const { comments } = controller(api);
+    await comments.reload();
+    comments.openThread("t1", "highlight");
+
+    api.delete.mockRejectedValueOnce(new Error("No permission"));
+    await comments.deleteComment("t1", "t1-1");
+    expect(comments.actionError).toBe("No permission");
+
+    api.list.mockResolvedValue([]);
+    await comments.deleteComment("t1", "t1-1");
+    await vi.waitFor(() => expect(comments.focus).toEqual({ kind: "idle" }));
+    expect(api.delete).toHaveBeenLastCalledWith("a1", "s1", "n1", "t1", "t1-1");
+    expect(comments.threads).toEqual([]);
   });
 
   it("shows an opened thread on its tab and clears focus on tab switch, resolve, or panel close", async () => {
@@ -204,23 +238,28 @@ describe("createPageComments", () => {
     expect(comments.composeDraft).toBe("");
   });
 
-  it("reports only the latest action's failure on a thread when actions settle out of order", async () => {
+  it("reports a failed action on a thread even when another action on it settles first", async () => {
     const reply = Promise.withResolvers<void>();
-    const status = Promise.withResolvers<void>();
+    const edit = Promise.withResolvers<void>();
     const api = bridge([thread("t1")]);
     api.reply.mockReturnValueOnce(reply.promise);
-    api.setStatus.mockReturnValueOnce(status.promise);
+    api.edit.mockReturnValueOnce(edit.promise);
     const { comments } = controller(api);
     await comments.reload();
     comments.openThread("t1", "panel");
 
     const replying = comments.reply("t1", "Hi");
     const resolving = comments.setStatus("t1", "resolved");
-    status.resolve();
     await resolving;
     reply.reject(new Error("Offline"));
     expect(await replying).toBe(false);
-    expect(comments.actionError).toBeUndefined();
+    expect(comments.actionError).toBe("Offline");
+
+    const editing = comments.editComment("t1", "t1-1", "Better");
+    expect(await comments.reply("t1", "Again")).toBe(true);
+    edit.reject(new Error("No permission"));
+    expect(await editing).toBe(false);
+    expect(comments.actionError).toBe("No permission");
   });
 
   it("lets go of a thread that is gone once the threads load again", async () => {

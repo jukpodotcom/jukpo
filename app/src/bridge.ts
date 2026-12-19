@@ -395,8 +395,12 @@ export type CommentReplySummary = {
   author: CommentAuthor;
   body: string;
   createdAt: number;
+  /** When its text last changed, or null if never edited. */
+  editedAt: number | null;
   /** Not yet filed by the Server. */
   pending: boolean;
+  /** Whether the Account wrote it, and so may edit or delete it. */
+  mine: boolean;
 };
 
 /** A comment thread on a Page, its comments oldest first; the first is the one that opened it. */
@@ -425,6 +429,17 @@ export type CommentsBridge = {
   reply(accountId: string, spaceId: string, noteId: string, threadId: string, body: string): Promise<void>;
   /** Resolves or reopens a thread; does nothing when it already has `status`. */
   setStatus(accountId: string, spaceId: string, noteId: string, threadId: string, status: CommentStatus): Promise<void>;
+  /** Replaces the text of a comment the Account wrote. */
+  edit(
+    accountId: string,
+    spaceId: string,
+    noteId: string,
+    threadId: string,
+    commentId: string,
+    body: string,
+  ): Promise<void>;
+  /** Deletes a comment the Account wrote; deleting the thread's first comment deletes the whole thread. */
+  delete(accountId: string, spaceId: string, noteId: string, threadId: string, commentId: string): Promise<void>;
 };
 
 /**

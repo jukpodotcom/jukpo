@@ -2,6 +2,7 @@
 import { isUuid } from "@jukpo/core";
 import { attachmentFits } from "@jukpo/core/attachment";
 import {
+  canChangeComment,
   canResolveCommentThread,
   encodeCommentPayload,
   maxCommentBodyLength,
@@ -233,6 +234,37 @@ export function createWorkspaceClient({
       : undefined;
     if (thread === undefined) throw new Error("That comment thread no longer exists.");
     return thread;
+  }
+
+  /** `thread` as `userId` in `role` sees it, or as nobody who may act when the Account may not comment. */
+  function withRights(
+    thread: StoredCommentThread,
+    actor: { userId: string; role: SpaceRole } | undefined,
+  ): CommentThreadSummary {
+    return {
+      ...thread,
+      canResolve: actor !== undefined && canResolveCommentThread(actor.userId, actor.role, thread.creator.userId),
+      replies: thread.replies.map((reply) => ({
+        ...reply,
+        mine: actor !== undefined && canChangeComment(actor.userId, reply.author.userId),
+      })),
+    };
+  }
+
+  /** Throws unless the Account may comment on the Page and wrote `commentId`, which is still in `threadId`. */
+  async function requireOwnComment(
+    accountId: string,
+    spaceId: string,
+    noteId: string,
+    threadId: string,
+    commentId: string,
+  ): Promise<void> {
+    const { userId } = await requireCommentable(accountId, spaceId, noteId);
+    const thread = await requireThread(spaceId, noteId, threadId);
+    requireSignedIn(accountId);
+    const comment = thread.replies.find((reply) => reply.id === commentId);
+    if (comment === undefined) throw new Error("That comment no longer exists.");
+    if (!canChangeComment(userId, comment.author.userId)) throw new Error(spaceRefusalMessages.noPermission);
   }
 
   /** Queues the Account's comment event on the Page and sends it soon. */
@@ -756,9 +788,8 @@ export function createWorkspaceClient({
         ]);
         requireSignedIn(accountId);
         const commentable = commentRefusal(hold, note) === undefined;
-        const may = (creator: string): boolean =>
-          commentable && account !== undefined && canResolveCommentThread(account.userId, hold.role, creator);
-        return threads.map((thread) => ({ ...thread, canResolve: may(thread.creator.userId) }));
+        const actor = commentable && account !== undefined ? { userId: account.userId, role: hold.role } : undefined;
+        return threads.map((thread) => withRights(thread, actor));
       },
 
       async create(accountId, spaceId, noteId, anchor, body): Promise<CommentThreadSummary> {
@@ -768,7 +799,7 @@ export function createWorkspaceClient({
         await writeComment(accountId, spaceId, noteId, { op: "create", threadId, anchor, body: commentBody(body) });
         const thread = await requireThread(spaceId, noteId, threadId);
         requireSignedIn(accountId);
-        return { ...thread, canResolve: canResolveCommentThread(userId, hold.role, thread.creator.userId) };
+        return withRights(thread, { userId, role: hold.role });
       },
 
       async reply(accountId, spaceId, noteId, threadId, body): Promise<void> {
@@ -787,6 +818,16 @@ export function createWorkspaceClient({
         }
         if (thread.status === status) return;
         await writeComment(accountId, spaceId, noteId, { op: status === "resolved" ? "resolve" : "reopen", threadId });
+      },
+
+      async edit(accountId, spaceId, noteId, threadId, commentId, body): Promise<void> {
+        await requireOwnComment(accountId, spaceId, noteId, threadId, commentId);
+        await writeComment(accountId, spaceId, noteId, { op: "edit", threadId, commentId, body: commentBody(body) });
+      },
+
+      async delete(accountId, spaceId, noteId, threadId, commentId): Promise<void> {
+        await requireOwnComment(accountId, spaceId, noteId, threadId, commentId);
+        await writeComment(accountId, spaceId, noteId, { op: "delete", threadId, commentId });
       },
     },
   };

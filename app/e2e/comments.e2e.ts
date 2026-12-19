@@ -90,7 +90,11 @@ async function clickSpan(scope: Page | Locator, words: string): Promise<void> {
 
 const thread = (scope: Page | Locator) => scope.getByRole("dialog", { name: "Comment thread" });
 const panel = (scope: Page | Locator) => scope.getByRole("complementary", { name: "Comments" });
-const card = (scope: Page | Locator, quote: string) => panel(scope).getByRole("article").filter({ hasText: quote });
+/** The panel card for the thread on `text`: its commented words, which name it, or words in its comments. */
+const card = (scope: Page | Locator, text: string) =>
+  panel(scope)
+    .getByRole("article", { name: text })
+    .or(panel(scope).getByRole("article").filter({ hasText: text }));
 
 async function closeAll(apps: readonly LaunchedApp[]): Promise<void> {
   await Promise.all(apps.map((app) => app.close()));
@@ -202,6 +206,52 @@ test.describe("Desktop inline Page comments", () => {
       await expect(thread(editor)).toBeHidden();
       await expect(editor.getByRole("button", { name: "Comments (2 open)" })).toBeFocused();
 
+      // Only a comment's author may edit or delete it: the Reader edits then deletes their reply, gets no actions on
+      // the Owner's comment, and the Owner deletes their own thread. Replies arriving mid-edit never fold the reply
+      // being edited out of view, and focus returns to the comment's actions or the reply field.
+      await clickSpan(reader, "the design");
+      await thread(reader).getByRole("textbox", { name: "Reply" }).fill("Count me in.");
+      await thread(reader).getByRole("button", { name: "Reply", exact: true }).click();
+      const mine = thread(reader).getByRole("listitem", { name: "Reply 1 by Rae Okafor" });
+      await expect(mine).toContainText("Count me in.");
+      const owners = thread(reader).getByRole("listitem", { name: "Comment by Ada Lovelace" });
+      await expect(owners.getByRole("button", { name: /^More actions/ })).toHaveCount(0);
+      const myActions = mine.getByRole("button", { name: "More actions for reply 1" });
+      await mine.hover();
+      await myActions.click();
+      await reader.getByRole("menuitem", { name: "Edit reply" }).click();
+      const editField = mine.getByRole("textbox", { name: "Edit comment" });
+      await editField.fill("Count me in");
+      await clickSpan(owner, "the design");
+      for (const body of ["Booked for Tuesday.", "Room 4."]) {
+        await thread(owner).getByRole("textbox", { name: "Reply" }).fill(body);
+        await thread(owner).getByRole("button", { name: "Reply", exact: true }).click();
+        await expect(thread(reader)).toContainText(body);
+      }
+      await owner.keyboard.press("Escape");
+      await expect(editField).toBeFocused();
+      await reader.keyboard.type(", and Sam.");
+      await mine.getByRole("button", { name: "Save" }).click();
+      await expect(mine).toContainText("Count me in, and Sam.");
+      await expect(mine).toContainText("edited");
+      await expect(myActions).toBeFocused();
+      await myActions.click();
+      await reader.getByRole("menuitem", { name: "Delete reply" }).click();
+      await mine.getByRole("button", { name: "Delete", exact: true }).click();
+      await expect(thread(reader)).not.toContainText("Count me in");
+      await expect(thread(reader).getByRole("textbox", { name: "Reply" })).toBeFocused();
+      await expect(thread(reader)).toContainText("Let's book a slot.");
+      await reader.keyboard.press("Escape");
+      await clickSpan(owner, "the design");
+      await thread(owner).getByRole("button", { name: "More actions for the comment" }).click();
+      await owner.getByRole("menuitem", { name: "Delete comment" }).click();
+      await expect(thread(owner)).toContainText("Delete thread & 2 replies?");
+      await thread(owner).getByRole("button", { name: "Delete", exact: true }).click();
+      await expect(thread(owner)).toBeHidden();
+      await expect(owner.getByLabel("Page body")).toBeFocused();
+      await expect.poll(() => drawnOn(reader, "the design")).toBeUndefined();
+      await expect(editor.getByRole("button", { name: "Comments (1 open)" })).toBeVisible();
+
       // Nobody's comments changed the Page.
       expect(await owner.getByLabel("Page body").innerText()).toBe(bodyBefore);
       for (const app of apps) expect(app.errors).toEqual([]);
@@ -265,11 +315,13 @@ test.describe("Desktop inline Page comments", () => {
       await owner.keyboard.insertText(filler);
       await owner.getByRole("button", { name: "Comments (2 open)" }).click();
       await expect(panel(owner)).toBeVisible();
-      await owner.locator(".note-surface").evaluate((el) => {
-        el.scrollTop = el.scrollHeight;
-      });
-      const scrollBefore = await owner.locator(".note-surface").evaluate((el) => el.scrollTop);
-      expect(scrollBefore).toBeGreaterThan(300);
+      const surface = owner.locator(".note-surface");
+      const scrollToEnd = (): Promise<number> =>
+        surface.evaluate((el) => {
+          el.scrollTop = el.scrollHeight;
+          return el.scrollTop;
+        });
+      await scrollToEnd();
       await expect
         .poll(async () => {
           const spanBox = await ownerBody.locator("[data-comment-thread]", { hasText: "design" }).first().boundingBox();
@@ -282,6 +334,9 @@ test.describe("Desktop inline Page comments", () => {
           };
         })
         .toEqual({ aligned: true, stackedWithoutOverlap: true });
+      // The margin grows as its cards settle, so the Page's true end is known only now.
+      const scrollBefore = await scrollToEnd();
+      expect(scrollBefore).toBeGreaterThan(300);
       await dragSelect(owner, "remote team");
       await owner
         .getByRole("toolbar", { name: /^Selection/ })
@@ -292,9 +347,15 @@ test.describe("Desktop inline Page comments", () => {
       await lowerDraft.getByRole("textbox", { name: "Comment" }).press("ControlOrMeta+Enter");
       await expect(lowerDraft).toBeHidden();
       await expect(card(owner, "Keep this visible.")).toBeVisible();
+      // The Page never jumps up, though it may end sooner once the new card pushes the others up.
       await expect
-        .poll(() => owner.locator(".note-surface").evaluate((el) => el.scrollTop))
-        .toBeGreaterThanOrEqual(scrollBefore);
+        .poll(() =>
+          surface.evaluate(
+            (el, before) => el.scrollTop - Math.min(before, el.scrollHeight - el.clientHeight),
+            scrollBefore,
+          ),
+        )
+        .toBeGreaterThanOrEqual(-1);
       await card(owner, "Keep this visible.").getByRole("textbox", { name: "Reply" }).fill("Keep across resize");
       await ownerApp.electron.evaluate(({ BrowserWindow }) => {
         for (const window of BrowserWindow.getAllWindows()) window.setSize(980, 760);
@@ -374,6 +435,24 @@ test.describe("Desktop inline Page comments", () => {
       await comment(right, "the whole team", "All hands.");
       await owner.keyboard.press("Escape");
       await expect.poll(() => drawnOn(left, "the whole team")).toEqual(plain);
+
+      // Saving an edit unchanged does not mark it edited.
+      await clickSpan(right, "the week");
+      await thread(right).getByRole("textbox", { name: "Reply" }).fill("Guests too.");
+      await thread(right).getByRole("button", { name: "Reply", exact: true }).click();
+      const rightReply = thread(right).getByRole("listitem", { name: "Reply 1 by Ada Lovelace" });
+      await expect(rightReply).toContainText("Guests too.");
+      await rightReply.hover();
+      await rightReply.getByRole("button", { name: "More actions for reply 1" }).click();
+      await owner.getByRole("menuitem", { name: "Edit reply" }).click();
+      await rightReply.getByRole("button", { name: "Save" }).click();
+      await expect(rightReply.getByRole("textbox", { name: "Edit comment" })).toBeHidden();
+      // A later reply reloads the thread, which would by then show an edit had one been sent.
+      await thread(right).getByRole("textbox", { name: "Reply" }).fill("Partners too.");
+      await thread(right).getByRole("button", { name: "Reply", exact: true }).click();
+      await expect(thread(right)).toContainText("Partners too.");
+      await expect(rightReply).not.toContainText("edited");
+      await owner.keyboard.press("Escape");
 
       // Escape pressed in the other pane never throws away a comment still being written in this one.
       await dragSelect(left, "the design");

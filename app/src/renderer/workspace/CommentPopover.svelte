@@ -110,37 +110,47 @@
   aria-label={focus.kind === "composing" ? "New comment" : "Comment thread"}
 >
   {#if focus.kind === "composing"}
-    {#if draftDetached}
-      <p class="quote gone"><Icon name="info" /> Referenced text removed</p>
-    {/if}
-    <p class="quote" class:was={draftDetached}>{focus.anchor.quote}</p>
-    {#if comments.actionError !== undefined}<p class="problem" role="alert">{comments.actionError}</p>{/if}
-    {#key focus.anchor}
-      <CommentComposer
-        label="Comment"
-        action="Comment"
-        placeholder="Add a comment…"
-        value={comments.composeDraft}
-        sending={comments.creating}
-        autofocus
-        onchange={(body) => comments.setComposeDraft(body)}
-        onsend={(body) => comments.create(body)}
-        oncancel={close}
+    <div class="compose">
+      <div class="compose-head">
+        <span class="title">New comment</span>
+        <button type="button" class="close" aria-label="Close comment" onclick={close}>
+          <Icon name="close" />
+        </button>
+      </div>
+      {#if draftDetached}
+        <p class="gone"><Icon name="info" /> Referenced text removed</p>
+      {/if}
+      {#if comments.actionError !== undefined}<p class="problem" role="alert">{comments.actionError}</p>{/if}
+      {#key focus.anchor}
+        <CommentComposer
+          label="Comment"
+          action="Comment"
+          placeholder="Add a comment…"
+          value={comments.composeDraft}
+          sending={comments.creating}
+          onchange={(body) => comments.setComposeDraft(body)}
+          onsend={(body) => comments.create(body)}
+          oncancel={close}
+        />
+      {/key}
+    </div>
+  {:else if thread !== undefined}
+    {#key thread.id}
+      <CommentThread
+        {thread}
+        detached={false}
+        canComment={comments.canComment}
+        error={comments.actionError}
+        draft={comments.draftOf(thread.id)}
+        sending={comments.isReplying(thread.id)}
+        ondraft={(body) => comments.setDraft(thread.id, body)}
+        onreply={(body) => comments.reply(thread.id, body)}
+        onstatus={(status) => void comments.setStatus(thread.id, status)}
+        onedit={(commentId, body) => comments.editComment(thread.id, commentId, body)}
+        ondelete={(commentId) => void comments.deleteComment(thread.id, commentId)}
+        onclose={close}
       />
     {/key}
-  {:else if thread !== undefined}
-    <CommentThread
-      {thread}
-      detached={false}
-      canComment={comments.canComment}
-      error={comments.actionError}
-      draft={comments.draftOf(thread.id)}
-      sending={comments.isReplying(thread.id)}
-      ondraft={(body) => comments.setDraft(thread.id, body)}
-      onreply={(body) => comments.reply(thread.id, body)}
-      onstatus={(status) => void comments.setStatus(thread.id, status)}
-      onclose={close}
-    />
   {/if}
 </div>
 
@@ -150,16 +160,10 @@
     top: 0;
     left: 0;
     z-index: 40;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    width: min(320px, calc(100vw - 16px));
-    max-height: min(440px, calc(100vh - 16px));
+    width: min(340px, calc(100vw - 16px));
+    max-height: min(480px, calc(100vh - 16px));
     overflow-y: auto;
-    padding: 12px;
-    background: var(--bg);
-    border: 1px solid var(--bg-4);
-    border-radius: 10px;
+    border-radius: 14px;
     box-shadow: var(--dialog-shadow);
   }
 
@@ -167,40 +171,64 @@
     visibility: hidden;
   }
 
-  .quote {
-    margin: 0;
-    padding-left: 8px;
-    font-size: 12px;
-    line-height: 1.45;
-    color: var(--tx-3);
-    border-left: 2px dashed light-dark(#d9930f, #e0a43a);
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
-    line-clamp: 3;
-    overflow: hidden;
-    overflow-wrap: anywhere;
-    white-space: pre-wrap;
+  .compose {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    background: var(--bg-2);
+    border: 1px solid var(--bg-4);
+    border-radius: 14px;
   }
 
-  .quote.gone {
+  .compose-head {
     display: flex;
     align-items: center;
-    gap: 5px;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--tx);
+  }
+
+  .close {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    margin: -4px -4px -4px 0;
+    padding: 0;
+    color: var(--tx-3);
+    background: none;
+    border-radius: 6px;
+  }
+
+  .close:hover {
+    color: var(--tx);
+    background: var(--bg-3);
+  }
+
+  .close :global(svg) {
+    width: 14px;
+    height: 14px;
+  }
+
+  .gone {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-size: 12px;
     font-style: italic;
     color: var(--tx-4);
-    border-left-color: var(--bg-5);
   }
 
-  .quote.gone :global(svg) {
-    width: 12px;
-    height: 12px;
-  }
-
-  .quote.was {
-    text-decoration: line-through;
-    text-decoration-color: var(--tx-5);
-    border-left-color: var(--bg-4);
+  .gone :global(svg) {
+    width: 13px;
+    height: 13px;
   }
 
   .problem {

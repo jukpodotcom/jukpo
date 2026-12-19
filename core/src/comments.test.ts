@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { decodeUtf8, encodeBase64, encodeUtf8 } from "./bytes";
 import {
+  canChangeComment,
   canResolveCommentThread,
   decodeCommentPayload,
   encodeCommentPayload,
@@ -38,6 +39,8 @@ describe("comment payload codec", () => {
     { op: "reply", threadId, body: "Agreed" },
     { op: "resolve", threadId },
     { op: "reopen", threadId },
+    { op: "edit", threadId, commentId: otherThread, body: "Fixed" },
+    { op: "delete", threadId, commentId: otherThread },
   ])("round-trips $op payloads", (payload) => {
     expect(decodeCommentPayload(encodeCommentPayload(payload))).toEqual(payload);
   });
@@ -57,6 +60,8 @@ describe("comment payload codec", () => {
     ["a body too long", { op: "reply", threadId, body: "x".repeat(maxCommentBodyLength + 1) }],
     ["an empty relative position", { op: "create", threadId, anchor: { ...anchor, fromRel: "" }, body: "x" }],
     ["a lone surrogate", { op: "reply", threadId, body: "\ud800" }],
+    ["a non-UUID comment to delete", { op: "delete", threadId, commentId: "event-1" }],
+    ["a blank edit", { op: "edit", threadId, commentId: otherThread, body: " " }],
   ])("refuses to encode %s", (_, payload) => {
     expect(() => encodeCommentPayload(payload)).toThrow(RangeError);
   });
@@ -173,10 +178,17 @@ describe("replayComments", () => {
         status: "open",
         createdAt: opened.at,
         replies: [
-          { id: opened.id, author: users.reader, body: "First", createdAt: opened.at, pending: false },
-          { id: first.id, author: users.owner, body: "Filed", createdAt: first.at, pending: false },
-          { id: second.id, author: users.editor, body: "Second", createdAt: second.at, pending: false },
-          { id: pending.id, author: users.owner, body: "Pending", createdAt: pending.at, pending: true },
+          { id: opened.id, author: users.reader, body: "First", createdAt: opened.at, editedAt: null, pending: false },
+          { id: first.id, author: users.owner, body: "Filed", createdAt: first.at, editedAt: null, pending: false },
+          { id: second.id, author: users.editor, body: "Second", createdAt: second.at, editedAt: null, pending: false },
+          {
+            id: pending.id,
+            author: users.owner,
+            body: "Pending",
+            createdAt: pending.at,
+            editedAt: null,
+            pending: true,
+          },
         ],
       },
     ]);
@@ -235,5 +247,59 @@ describe("replayComments", () => {
     const asEditor = event(2, users.editor, "editor", resolve);
     const demoted = event(4, users.editor, "reader", reopen);
     expect(replayComments([opened, asEditor, demoted])[0]?.status).toBe("resolved");
+  });
+
+  describe("editing and deleting", () => {
+    const remove = (commentId: string): CommentEventPayload => ({ op: "delete", threadId, commentId });
+    const edit = (commentId: string, body: string): CommentEventPayload => ({ op: "edit", threadId, commentId, body });
+
+    it("lets only a comment's author change it, whatever anyone else's role", () => {
+      expect(canChangeComment(users.reader, users.reader)).toBe(true);
+      expect(canChangeComment(users.owner, users.reader)).toBe(false);
+    });
+
+    it("edits a comment its author edits, latest edit winning, and ignores anyone else's edit", () => {
+      const opened = event(1, users.reader, "reader", create(threadId, "Open"));
+      const fixed = event(2, users.reader, "reader", edit(opened.id, "Opened"));
+      const again = event(3, users.reader, "reader", edit(opened.id, "Opened, again"));
+      const forged = event(4, users.owner, "owner", edit(opened.id, "Owner's words"));
+      const [comment] = replayComments([opened, fixed, again, forged])[0]?.replies ?? [];
+      expect(comment).toMatchObject({ body: "Opened, again", editedAt: again.at, createdAt: opened.at });
+    });
+
+    it("removes a reply only its author deletes, ignoring the Owner, Editors, and other Readers", () => {
+      const opened = event(1, users.reader, "reader", create(threadId, "Open"));
+      const answer = event(2, users.other, "reader", reply(threadId, "Answer"));
+      const bodies = (...later: CommentEventRecord[]) =>
+        replayComments([opened, answer, ...later])[0]?.replies.map((r) => r.body);
+      expect(bodies(event(3, users.other, "reader", remove(answer.id)))).toEqual(["Open"]);
+      expect(bodies(event(3, users.editor, "editor", remove(answer.id)))).toEqual(["Open", "Answer"]);
+      expect(bodies(event(3, users.owner, "owner", remove(answer.id)))).toEqual(["Open", "Answer"]);
+      expect(bodies(event(3, users.reader, "reader", remove(answer.id)))).toEqual(["Open", "Answer"]);
+    });
+
+    it("deletes the whole thread with its first comment, and never lets it come back", () => {
+      const opened = event(1, users.reader, "reader", create(threadId, "Open"));
+      const answer = event(2, users.owner, "owner", reply(threadId, "Answer"));
+      const gone = event(3, users.reader, "reader", remove(opened.id));
+      const again = event(4, users.reader, "reader", create(threadId, "Again"));
+      const late = event(5, users.owner, "owner", reply(threadId, "Late"));
+      expect(replayComments([opened, answer, gone, again, late])).toEqual([]);
+      expect(replayComments([opened, event(3, users.owner, "owner", remove(opened.id))])).toHaveLength(1);
+    });
+
+    it("ignores changes to comments it does not know", () => {
+      const opened = event(1, users.owner, "owner", create(threadId, "Owner's"));
+      const unknown = event(2, users.owner, "owner", remove(otherThread));
+      const stray = event(3, users.owner, "owner", edit(otherThread, "Nowhere"));
+      expect(replayComments([opened, unknown, stray])[0]?.replies.map((r) => r.body)).toEqual(["Owner's"]);
+    });
+
+    it("deletes a pending reply as soon as its delete is queued", () => {
+      const opened = event(1, users.owner, "owner", create(threadId, "Open"));
+      const pending = event(null, users.owner, "owner", reply(threadId, "Oops"));
+      const undo = event(null, users.owner, "owner", remove(pending.id));
+      expect(replayComments([opened, pending, undo])[0]?.replies.map((r) => r.body)).toEqual(["Open"]);
+    });
   });
 });

@@ -52,6 +52,10 @@ export type PageComments = {
   /** Ignored while a reply to `threadId` is being sent, so the reply that lands is the draft it clears. */
   setDraft(threadId: string, body: string): void;
   setStatus(threadId: string, status: CommentStatus): Promise<void>;
+  /** Replaces the text of the Account's own comment; false, with `actionError` set, when it failed. */
+  editComment(threadId: string, commentId: string, body: string): Promise<boolean>;
+  /** Deletes the Account's own comment, or the whole thread when it is the first; a failure lands in `actionError`. */
+  deleteComment(threadId: string, commentId: string): Promise<void>;
 };
 
 const idle: CommentFocus = { kind: "idle" };
@@ -75,8 +79,6 @@ export function createPageComments(
   const threadDrafts = new SvelteMap<string, string>();
   const threadReplying = new SvelteSet<string>();
   const threadErrors = new SvelteMap<string, string>();
-  // Only a thread's latest action may report its failure, so an older response never overwrites a newer outcome.
-  const threadActionSeq = new SvelteMap<string, number>();
   let loads = 0;
   let closed = false;
   let notify: (() => void) | undefined;
@@ -146,14 +148,13 @@ export function createPageComments(
     }
   }
 
-  // Starts an action on `threadId`; the returned report records its failure unless a newer action has started.
+  // Starts an action on `threadId`, clearing its last failure; the returned report records this action's failure even
+  // if another action on the thread started since, as a reply and an edit can be in flight together.
   function beginThreadAction(threadId: string): (error: unknown) => void {
-    const seq = (threadActionSeq.get(threadId) ?? 0) + 1;
-    threadActionSeq.set(threadId, seq);
     threadErrors.delete(threadId);
     changed();
     return (error) => {
-      if (threadActionSeq.get(threadId) === seq) threadErrors.set(threadId, errorMessage(error));
+      threadErrors.set(threadId, errorMessage(error));
     };
   }
 
@@ -293,6 +294,30 @@ export function createPageComments(
       const fail = beginThreadAction(threadId);
       try {
         await comments.setStatus(accountId, spaceId, noteId, threadId, status);
+      } catch (error) {
+        fail(error);
+      } finally {
+        changed();
+        void reload();
+      }
+    },
+    async editComment(threadId, commentId, body) {
+      const fail = beginThreadAction(threadId);
+      try {
+        await comments.edit(accountId, spaceId, noteId, threadId, commentId, body);
+        return true;
+      } catch (error) {
+        fail(error);
+        return false;
+      } finally {
+        changed();
+        void reload();
+      }
+    },
+    async deleteComment(threadId, commentId) {
+      const fail = beginThreadAction(threadId);
+      try {
+        await comments.delete(accountId, spaceId, noteId, threadId, commentId);
       } catch (error) {
         fail(error);
       } finally {

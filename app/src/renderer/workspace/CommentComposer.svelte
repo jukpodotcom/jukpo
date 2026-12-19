@@ -1,10 +1,11 @@
 <!--
-  Writes one comment or reply: Cmd/Ctrl+Enter or the button sends it, and Escape or Cancel gives up. The words stay
-  until sending succeeds, so a failed send keeps them to try again.
+  Writes a new comment or an edit, taking focus when it opens; Cmd/Ctrl+Enter or the named button sends, and Escape or
+  Cancel gives up. The words stay until sending succeeds, so a failed send keeps them to try again.
 -->
 <script lang="ts">
   import { maxCommentBodyLength } from "@jukpo/core/comments";
-  import { modKeyLabel } from "../tooltip.svelte";
+  import { growWithText } from "../grow-with-text";
+  import { modKeyLabel, tooltip } from "../tooltip.svelte";
 
   let {
     label,
@@ -12,47 +13,37 @@
     placeholder,
     value,
     sending = false,
-    autofocus = false,
     onchange,
     onsend,
     oncancel,
   }: {
     /** The field's accessible name. */
     label: string;
-    /** The send button's text. */
+    /** The send button's name. */
     action: string;
     placeholder: string;
-    /** Controlled draft text owned by the controller so remounts and concurrent sends stay in sync. */
+    /** Controlled text owned by the caller, so remounts keep it. */
     value: string;
-    /** Whether a send is currently in flight for this composer's target. */
+    /** Whether a send is in flight, which fixes the text. */
     sending?: boolean;
-    autofocus?: boolean;
-    /** Called whenever the user edits the text. */
     onchange: (body: string) => void;
-    /** Sends the trimmed words; resolves true once they are saved. */
-    onsend: (body: string) => Promise<boolean>;
-    /** Shows a Cancel button, also run by Escape. */
-    oncancel?: () => void;
+    /** Sends the trimmed words; the caller clears or keeps them by what it does with `value`. */
+    onsend: (body: string) => void;
+    oncancel: () => void;
   } = $props();
 
-  let field = $state<HTMLTextAreaElement>();
   const ready = $derived(value.trim().length > 0 && !sending);
   const sendKeys = `${modKeyLabel()}Enter`;
 
-  $effect(() => {
-    if (autofocus) field?.focus({ preventScroll: true });
-  });
-
-  async function send(): Promise<void> {
-    if (!ready) return;
-    await onsend(value.trim());
+  function send(): void {
+    if (ready) onsend(value.trim());
   }
 
   function keydown(event: KeyboardEvent): void {
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
-      void send();
-    } else if (event.key === "Escape" && oncancel !== undefined && !sending) {
+      send();
+    } else if (event.key === "Escape" && !sending) {
       event.preventDefault();
       event.stopPropagation();
       oncancel();
@@ -64,11 +55,12 @@
   class="composer"
   onsubmit={(event) => {
     event.preventDefault();
-    void send();
+    send();
   }}
 >
   <textarea
-    bind:this={field}
+    {@attach (field) => field.focus({ preventScroll: true })}
+    {@attach growWithText(value)}
     {value}
     disabled={sending}
     aria-label={label}
@@ -77,12 +69,11 @@
     maxlength={maxCommentBodyLength}
     oninput={(event) => onchange(event.currentTarget.value)}
     onkeydown={keydown}></textarea>
-  <div class="row">
-    <span class="hint">{sendKeys} to send</span>
-    {#if oncancel !== undefined}
-      <button type="button" class="quiet" disabled={sending} onclick={oncancel}>Cancel</button>
-    {/if}
-    <button type="submit" class="primary" disabled={!ready}>{action}</button>
+  <div class="buttons">
+    <button type="button" class="quiet" disabled={sending} onclick={oncancel}>Cancel</button>
+    <button type="submit" class="primary" disabled={!ready} {@attach tooltip({ label: action, keys: sendKeys })}>
+      {action}
+    </button>
   </div>
 </form>
 
@@ -90,28 +81,27 @@
   .composer {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
 
   textarea {
-    min-height: 52px;
-    max-height: 180px;
-    resize: vertical;
-    line-height: 1.45;
-    background: var(--bg-3);
+    display: block;
+    max-height: 160px;
+    padding: 7px 10px;
+    font-size: 13px;
+    line-height: 1.5;
+    resize: none;
+    border: none;
+    border-radius: 8px;
   }
 
-  .row {
+  textarea:focus {
+    box-shadow: 0 0 0 1.5px var(--accent);
+  }
+
+  .buttons {
     display: flex;
-    align-items: center;
-    gap: 4px;
-  }
-
-  .hint {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    justify-content: flex-end;
+    gap: 6px;
   }
 </style>

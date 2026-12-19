@@ -179,6 +179,38 @@ describe("Page comments against a real Server", () => {
       await waitForThread(kimPhone, "kim", teamId, note.id, opened.id, (thread) => thread.status === "resolved");
       await waitForThread(laptop, "alex", teamId, note.id, opened.id, (thread) => thread.status === "resolved");
 
+      // Only a comment's author may edit or delete it: the Owner is refused, and the author's changes reach everyone.
+      const onKimNow = await waitForThread(kimPhone, "kim", teamId, note.id, opened.id, filedReplies(2));
+      expect(onKimNow.replies.map((reply) => reply.mine)).toEqual([true, false]);
+      const samsReply = onKimNow.replies[1]?.id ?? "";
+      await expect(kimPhone.bridge.comments.delete(kimId, teamId, note.id, opened.id, samsReply)).rejects.toThrow(
+        "permission",
+      );
+      const samsOpening = samsThread.replies[0]?.id ?? "";
+      const alexId = laptop.accountOf("alex");
+      await expect(
+        laptop.bridge.comments.edit(alexId, teamId, note.id, samsThread.id, samsOpening, "Hm"),
+      ).rejects.toThrow("permission");
+      await expect(laptop.bridge.comments.delete(alexId, teamId, note.id, samsThread.id, samsOpening)).rejects.toThrow(
+        "permission",
+      );
+      const samId = samPhone.accountOf("sam");
+      await samPhone.bridge.comments.edit(samId, teamId, note.id, opened.id, samsReply, "Summer, surely");
+      const edited = await waitForThread(kimPhone, "kim", teamId, note.id, opened.id, (thread) =>
+        thread.replies.some((reply) => reply.body === "Summer, surely" && !reply.pending),
+      );
+      expect(edited.replies[1]?.editedAt).not.toBeNull();
+      await samPhone.bridge.comments.delete(samId, teamId, note.id, samsThread.id, samsOpening);
+      for (const [device, username] of [
+        [laptop, "alex"],
+        [samPhone, "sam"],
+        [kimPhone, "kim"],
+      ] as const) {
+        await waitFor(
+          async () => !(await threadsOn(device, username, teamId, note.id)).some((t) => t.id === samsThread.id),
+        );
+      }
+
       // Comments never touch the Page itself, so its state and anything exported from it stay byte for byte the same.
       const after = await Promise.all([laptop, samPhone, kimPhone].map((d) => d.store.notes.get(teamId, note.id)));
       expect(after).toEqual(before);

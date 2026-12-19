@@ -2,7 +2,7 @@
 // Server or waiting for one local Account to send them, and the threads they replay into with their authors' names.
 import { decodeCommentPayload, replayComments, type CommentEventRecord } from "@jukpo/core/comments";
 import { treeDocument } from "@jukpo/core/record";
-import type { CommentAuthor, CommentThreadSummary } from "../../bridge";
+import type { CommentAuthor, CommentReplySummary, CommentThreadSummary } from "../../bridge";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 import { boolCol, bytesCol, nullableNumberCol, nullableStringCol, numberCol, roleCol, stringCol } from "./schema";
 import type { LocalSpaceRole } from "./spaces";
@@ -22,7 +22,11 @@ export type ConfirmedCommentEvent = {
   payload: Uint8Array;
 };
 
-export type StoredCommentThread = Omit<CommentThreadSummary, "canResolve">;
+export type StoredCommentReply = Omit<CommentReplySummary, "mine">;
+
+export type StoredCommentThread = Omit<CommentThreadSummary, "canResolve" | "replies"> & {
+  replies: StoredCommentReply[];
+};
 
 export type CommentsStore = {
   /**

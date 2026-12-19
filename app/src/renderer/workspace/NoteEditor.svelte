@@ -506,6 +506,19 @@
       (comments.focus.kind === "composing" || (comments.focus.kind === "thread" && !comments.panelOpen)),
   );
 
+  // When the popover goes away and leaves nothing focused, such as its thread deleted here or elsewhere, focus returns
+  // to the Page.
+  let popoverWasShown = false;
+  $effect(() => {
+    const shown = popoverShown;
+    const closed = popoverWasShown && !shown;
+    popoverWasShown = shown;
+    if (!closed) return;
+    void tick().then(() => {
+      if (document.activeElement === document.body && editor?.isEditable === true) editor.view.focus();
+    });
+  });
+
   $effect(() => {
     editor?.setEditable(editable);
     if (!editable) sheet = undefined;
