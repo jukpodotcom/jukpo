@@ -5,8 +5,9 @@ import {
   type EncryptionPublicKey,
   type SigningPublicKey,
 } from "@jukpo/core/user-keys";
+import type { CommentAuthor } from "../../bridge";
 import type { SqlDriver, SqlRow } from "../ports";
-import { bytesCol, numberCol, stringCol } from "./schema";
+import { bytesCol, nullableStringCol, numberCol, stringCol } from "./schema";
 
 export type KnownUser = {
   serverOrigin: string;
@@ -28,6 +29,21 @@ export type PinKnownUserInput = {
   encryptionKey: EncryptionPublicKey;
   now?: number;
 };
+
+/**
+ * Names a comment's or Version's author from a row's `username` and `display_name` columns, which callers read from
+ * `known_users`, `accounts`, and `space_members` in that order of preference.
+ */
+export function namedAuthor(userId: string, row: SqlRow): CommentAuthor {
+  const username = nullableStringCol(row, "username");
+  const displayName = nullableStringCol(row, "display_name") ?? username ?? formerMember(userId).displayName;
+  return { userId, username, displayName };
+}
+
+/** An author this Device never knew, such as a Member removed before it synced. */
+export function formerMember(userId: string): CommentAuthor {
+  return { userId, username: null, displayName: "Former member" };
+}
 
 export type PinResult = { ok: true; user: KnownUser } | { ok: false; reason: "key-mismatch" };
 

@@ -1,5 +1,5 @@
-// Owns the gapless log numbering a Space's membership entries and records share, checkpoint pruning, and paginated
-// log reads (M1, M4, M20–M21, N1–N17, F3). Hides row-locking discipline, wire-weight checkpoint
+// Owns the gapless log numbering a Space's membership entries and records share, checkpoint pruning, Version thinning,
+// and paginated log reads (M1, M4, M20–M21, N1–N17, F3). Hides row-locking discipline, wire-weight checkpoint
 // thresholds, and idempotent retry handling.
 import { timingSafeEqual } from "node:crypto";
 import {
@@ -30,6 +30,7 @@ import {
   type PageItem,
   type SealedRecord,
 } from "@jukpo/core/record";
+import { maxVersionRecordBytes, thinnedVersions } from "@jukpo/core/versions";
 import { Hono } from "hono";
 import postgres, { type ISql, type Sql } from "postgres";
 import { requireSignedIn, sessionOf, type SignedIn } from "./accounts";
@@ -47,10 +48,10 @@ const checkpointFloorBytes = 16 * 1024;
 const headerBytes = 370;
 
 type WriteRefusal = "not-a-member" | "read-only";
-type StoredKind = "change" | "checkpoint" | "comment";
+type StoredKind = "change" | "checkpoint" | "comment" | "version";
 type StoredRecord =
   | (Omit<Extract<SealedRecord, { kind: "comment" }>, "kind" | "thread" | "erases"> & { kind: "change" | "checkpoint" })
-  | Extract<SealedRecord, { kind: "comment" }>;
+  | Extract<SealedRecord, { kind: "comment" | "version" }>;
 
 /** An Attachment record as filed in the Space log; its sealed bytes live on the attachment volume. */
 export type AttachmentFiling = AttachmentHeader & { signature: Uint8Array };
@@ -75,6 +76,7 @@ type RecordRow = {
   erases: string | null;
   origin: string | null;
   created_at: Date | null;
+  saved: string | null;
 };
 
 type EntryRow = {
@@ -145,7 +147,7 @@ export function spaceRoutes(sql: Sql, volume: AttachmentVolume, now: () => Date)
       !entry ||
       !records ||
       !records.some((record) => record.document === nameDocument) ||
-      records.some((record) => record.kind === "comment")
+      records.some((record) => record.kind === "comment" || record.kind === "version")
     ) {
       return refuse(c, "bad-request");
     }
@@ -267,7 +269,8 @@ export function spaceRoutes(sql: Sql, volume: AttachmentVolume, now: () => Date)
       if (!log) return "not-a-member" as const;
       const entries = await entriesAfter(tx, space, after);
       const records = await tx<RecordRow[]>`
-        select number, id, kind, document, key, author, read, sealed, signature, at, thread, erases, origin, created_at
+        select number, id, kind, document, key, author, read, sealed, signature, at, thread, erases, origin, created_at,
+          saved
         from (
           select *,
             sum(octet_length(sealed)) over (order by number) as total,
@@ -298,15 +301,17 @@ async function parseSignedRecords(raw: unknown, space: string, sender: SignedIn)
     const record = parseRecord(item);
     if (
       !record ||
-      (record.kind !== "change" && record.kind !== "checkpoint" && record.kind !== "comment") ||
+      record.kind === "attachment" ||
+      record.kind === "erase" ||
       (record.kind === "comment" && record.sealed.byteLength > maxCommentRecordBytes) ||
+      (record.kind === "version" && record.sealed.byteLength > maxVersionRecordBytes) ||
       record.space !== space ||
       record.author !== sender.id
     ) {
       return undefined;
     }
     if (!(await isSignedBy(record, sender.signingKey))) return undefined;
-    if (record.kind === "comment") {
+    if (record.kind === "comment" || record.kind === "version") {
       records.push(record);
     } else {
       records.push({ ...record, kind: record.kind });
@@ -492,6 +497,7 @@ async function numberRecords(
     erases: string | null;
     origin: number | null;
     created_at: Date | null;
+    saved: number | null;
   }[] = [];
   const freshComments: { number: number; record: Extract<StoredRecord, { kind: "comment" }> }[] = [];
   const numbers: number[] = [];
@@ -517,6 +523,7 @@ async function numberRecords(
         erases: record.kind === "comment" ? (record.erases ?? null) : null,
         origin: null,
         created_at: null,
+        saved: record.kind === "version" ? record.saved : null,
       });
       if (record.kind === "comment") freshComments.push({ number, record });
     }
@@ -726,6 +733,7 @@ async function numberRecords(
     "erases",
     "origin",
     "created_at",
+    "saved",
   ] as const;
   for (let start = 0; start < toInsert.length; start += recordsPerInsert) {
     await tx`insert into records ${tx(toInsert.slice(start, start + recordsPerInsert), columns)}`;
@@ -772,6 +780,15 @@ async function numberRecords(
         and number <= ${record.read}`;
   }
 
+  const freshVersionsByDoc = new Map<string, Set<string>>();
+  for (const record of fresh) {
+    if (record.kind !== "version") continue;
+    const ids = freshVersionsByDoc.get(record.document) ?? new Set<string>();
+    ids.add(record.id);
+    freshVersionsByDoc.set(record.document, ids);
+  }
+  for (const [document, freshIds] of freshVersionsByDoc) await thinVersions(tx, space, document, freshIds, at);
+
   for (const { number, record } of freshComments) {
     const parsed = parseCommentErasureDirective(record.erases);
     if (parsed === undefined || droppedLateIds.has(record.id)) continue;
@@ -804,6 +821,30 @@ async function numberRecords(
     await announceSpace(tx, space);
   }
   return { numbers, checkpoints: await wantedCheckpoints(tx, space, records, numbers) };
+}
+
+/**
+ * Deletes the Page's Versions `thinnedVersions` drops at `at` (N11). If every fresh Version in this batch is already
+ * superseded, only those fresh rows are dropped so existing Versions stay untouched across all Devices. Dropped IDs
+ * stay in `record_ids`, so a resent Version still answers its original number (N16) without coming back.
+ */
+async function thinVersions(
+  tx: ISql,
+  space: string,
+  document: string,
+  freshIds: ReadonlySet<string>,
+  at: Date,
+): Promise<void> {
+  const rows = await tx<{ id: string; saved: string }[]>`
+    select id, saved from records where space_id = ${space} and document = ${document} and kind = 'version'`;
+  const versions = rows.map((row) => ({ id: row.id, saved: Number(row.saved) }));
+  const kept = new Set(thinnedVersions(versions, at.getTime()).map((version) => version.id));
+  const anyFreshKept = [...freshIds].some((id) => kept.has(id));
+  const dropped = anyFreshKept
+    ? versions.flatMap((version) => (kept.has(version.id) ? [] : [version.id]))
+    : [...freshIds];
+  if (dropped.length === 0) return;
+  await tx`delete from records where space_id = ${space} and id = any(${dropped}::uuid[])`;
 }
 
 /** Runs `run` in a transaction holding the Space row lock (N15), which every change to a Space's placed files needs. */
@@ -1039,6 +1080,14 @@ function pageItemFrom(row: RecordRow, space: string): PageItem {
         sealed: row.sealed,
         signature: row.signature,
       },
+    };
+  }
+  if (row.kind === "version") {
+    if (row.saved === null) throw new Error(`Version record ${row.number} of Space ${space} is missing saved`);
+    const saved = Number(row.saved);
+    return {
+      type: "record",
+      record: { ...header, kind: "version", saved, sealed: row.sealed, signature: row.signature },
     };
   }
   return { type: "record", record: { ...header, kind: row.kind, sealed: row.sealed, signature: row.signature } };

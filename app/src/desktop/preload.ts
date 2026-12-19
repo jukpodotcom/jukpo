@@ -109,6 +109,14 @@ const bridge: Bridge = {
     delete: (accountId, spaceId, noteId, threadId, commentId) =>
       invoke("comments", "delete", accountId, spaceId, noteId, threadId, commentId),
   },
+  versions: {
+    list: (accountId, spaceId, noteId) => invoke("versions", "list", accountId, spaceId, noteId),
+    read: (accountId, spaceId, noteId, versionId) => invoke("versions", "read", accountId, spaceId, noteId, versionId),
+    save: (accountId, spaceId, noteId) => invoke("versions", "save", accountId, spaceId, noteId),
+    flush: (accountId, spaceId, noteId) => invoke("versions", "flush", accountId, spaceId, noteId),
+    restore: (accountId, spaceId, noteId, versionId) =>
+      invoke("versions", "restore", accountId, spaceId, noteId, versionId),
+  },
   attachments: {
     add: (accountId, spaceId, noteId, file) => invoke("attachments", "add", accountId, spaceId, noteId, file),
     get: (spaceId, attachmentId) => invoke("attachments", "get", spaceId, attachmentId),

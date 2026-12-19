@@ -36,6 +36,7 @@ import {
   type RecordHeader,
   type WireRecord,
 } from "@jukpo/core/record";
+import { maxVersionRecordBytes } from "@jukpo/core/versions";
 import { describe, expect } from "vitest";
 import { test, type TestServer } from "./test-app";
 
@@ -106,8 +107,9 @@ async function makeRecord(
   space: string,
   key: SpaceKey,
   options: {
-    kind?: "change" | "checkpoint" | "comment";
+    kind?: "change" | "checkpoint" | "comment" | "version";
     document?: string;
+    saved?: number;
     thread?: string;
     erases?: "thread" | string;
     id?: string;
@@ -134,9 +136,32 @@ async function makeRecord(
           thread: options.thread ?? base.id,
           ...(options.erases === undefined ? {} : { erases: options.erases }),
         }
-      : { ...base, kind };
+      : kind === "version"
+        ? { ...base, kind, saved: options.saved ?? 0 }
+        : { ...base, kind };
   const sealed = await sealRecord(header, options.payload ?? new Uint8Array([1, 2, 3]), key, user.keys.signing);
   return recordToWire(sealed);
+}
+
+/** Posts `records` as `user`, answering the status and the refusal or numbers. */
+async function postRecords(server: TestServer, user: TestUser, space: string, records: WireRecord[]) {
+  const res = await server.request(`/spaces/${space}/records`, {
+    method: "POST",
+    token: user.token,
+    body: { records },
+  });
+  const json: unknown = await res.json();
+  return { status: res.status, error: parseRefusal(json)?.error, numbers: parseRecordsAnswer(json)?.numbers };
+}
+
+async function kindsOf(server: TestServer, user: TestUser, space: string, document: string): Promise<string[]> {
+  const page: PageAnswer = await (
+    await server.request(`/spaces/${space}/records?after=0`, { token: user.token })
+  ).json();
+  return page.items.flatMap((item) => {
+    const parsed = parsePageItem(item);
+    return parsed?.type === "record" && parsed.record.document === document ? [parsed.record.kind] : [];
+  });
 }
 
 describe("spaces and listing", () => {
@@ -1057,27 +1082,6 @@ describe("permanent erasure and tombstones (N8, N10)", () => {
 });
 
 describe("comment records (N5, N8, N10, N17)", () => {
-  /** Posts `records` as `user`, answering the status and the refusal or numbers. */
-  async function postRecords(server: TestServer, user: TestUser, space: string, records: WireRecord[]) {
-    const res = await server.request(`/spaces/${space}/records`, {
-      method: "POST",
-      token: user.token,
-      body: { records },
-    });
-    const json: unknown = await res.json();
-    return { status: res.status, error: parseRefusal(json)?.error, numbers: parseRecordsAnswer(json)?.numbers };
-  }
-
-  async function kindsOf(server: TestServer, user: TestUser, space: string, document: string): Promise<string[]> {
-    const page: PageAnswer = await (
-      await server.request(`/spaces/${space}/records?after=0`, { token: user.token })
-    ).json();
-    return page.items.flatMap((item) => {
-      const parsed = parsePageItem(item);
-      return parsed?.type === "record" && parsed.record.document === document ? [parsed.record.kind] : [];
-    });
-  }
-
   test("lets a Reader file comment-only batches, and refuses any other batch from them", async ({ server, sql }) => {
     const alex = await setupUser(server, "alex");
     const kim = await joinUser(server, alex, "kim");
@@ -1367,6 +1371,188 @@ describe("comment records (N5, N8, N10, N17)", () => {
       method: "POST",
       token: alex.token,
       body: { space: personalId, entry: entryToWire(entry), records: [name, comment] },
+    });
+    expect(res.status).toBe(400);
+    expect(parseRefusal(await res.json())?.error).toBe("bad-request");
+  });
+});
+
+describe("version records (N5, N8 to N11, N16, N17)", () => {
+  const hour = 60 * 60 * 1000;
+  const day = 24 * hour;
+
+  /** The Page's `version` records as `user` reads them, oldest number first, with their `saved` times. */
+  async function versionsOf(server: TestServer, user: TestUser, space: string, document: string) {
+    const page: PageAnswer = await (
+      await server.request(`/spaces/${space}/records?after=0`, { token: user.token })
+    ).json();
+    return page.items.flatMap((item) => {
+      const parsed = parsePageItem(item);
+      if (parsed?.type !== "record" || parsed.record.kind !== "version" || parsed.record.document !== document) {
+        return [];
+      }
+      return [{ id: parsed.record.id, saved: parsed.record.saved, number: parsed.record.number }];
+    });
+  }
+
+  test("files Owners' and Editors' Versions with their save times and refuses everyone else's", async ({
+    server,
+    sql,
+  }) => {
+    const alex = await setupUser(server, "alex");
+    const sam = await joinUser(server, alex, "sam");
+    const kim = await joinUser(server, alex, "kim");
+    const { space, key } = await createSpace(server, alex);
+    await sql`insert into members (space_id, user_id, role) values (${space}, ${sam.id}, 'editor')`;
+    const noteId = randomUUID();
+    const saved = server.now().getTime() - hour;
+    const version = (user: TestUser, read: number) =>
+      makeRecord(user, space, key, { kind: "version", document: noteId, read, saved });
+
+    const own = await version(alex, 1);
+    expect(await postRecords(server, alex, space, [own])).toMatchObject({ status: 200, numbers: [2] });
+    expect(await postRecords(server, sam, space, [await version(sam, 2)])).toMatchObject({
+      status: 200,
+      numbers: [3],
+    });
+    expect(await postRecords(server, kim, space, [await version(kim, 3)])).toMatchObject({
+      status: 403,
+      error: "not-a-member",
+    });
+    await sql`insert into members (space_id, user_id, role) values (${space}, ${kim.id}, 'reader')`;
+    expect(await postRecords(server, kim, space, [await version(kim, 3)])).toMatchObject({
+      status: 403,
+      error: "read-only",
+    });
+    const mixed = [await version(kim, 3), await makeRecord(kim, space, key, { kind: "comment", document: noteId })];
+    expect(await postRecords(server, kim, space, mixed)).toMatchObject({ status: 403, error: "read-only" });
+
+    const versions = await versionsOf(server, kim, space, noteId);
+    expect(versions.map(({ saved: at, number }) => ({ at, number }))).toEqual([
+      { at: saved, number: 2 },
+      { at: saved, number: 3 },
+    ]);
+    const [row] = await sql<{ saved: string }[]>`select saved from records where id = ${own.id}`;
+    expect(Number(row?.saved)).toBe(saved);
+
+    // Resending a filed Version answers its number again (N16).
+    expect(await postRecords(server, alex, space, [own])).toMatchObject({ status: 200, numbers: [2] });
+
+    const oversized = await makeRecord(alex, space, key, {
+      kind: "version",
+      document: noteId,
+      read: 3,
+      saved,
+      payload: new Uint8Array(maxVersionRecordBytes),
+    });
+    expect(await postRecords(server, alex, space, [oversized])).toMatchObject({ status: 400, error: "bad-request" });
+    const onTree = { ...(await version(alex, 3)), document: treeDocument };
+    expect(await postRecords(server, alex, space, [onTree])).toMatchObject({ status: 400, error: "bad-request" });
+  });
+
+  test("thins a Page's Versions as each new one is filed, keeping thinned IDs numbered (N11, N16)", async ({
+    server,
+    sql,
+  }) => {
+    const alex = await setupUser(server, "alex");
+    const { space, key } = await createSpace(server, alex);
+    const noteId = randomUUID();
+    const otherNoteId = randomUUID();
+    const now = server.now().getTime();
+    const dayStart = Math.floor((now - 3 * day) / day) * day;
+    const version = (document: string, saved: number) =>
+      makeRecord(alex, space, key, { kind: "version", document, read: 1, saved });
+
+    const morning = await version(noteId, dayStart + hour);
+    const noon = await version(noteId, dayStart + 12 * hour);
+    const recent = await version(noteId, now - hour);
+    const elsewhere = await version(otherNoteId, dayStart + hour);
+    expect(await postRecords(server, alex, space, [morning, elsewhere, recent])).toMatchObject({
+      status: 200,
+      numbers: [2, 3, 4],
+    });
+    expect((await versionsOf(server, alex, space, noteId)).map(({ id }) => id)).toEqual([morning.id, recent.id]);
+
+    // A later Version of the same UTC day replaces the earlier one; other Pages keep theirs.
+    expect(await postRecords(server, alex, space, [noon])).toMatchObject({ status: 200, numbers: [5] });
+    expect((await versionsOf(server, alex, space, noteId)).map(({ id }) => id)).toEqual([recent.id, noon.id]);
+    expect((await versionsOf(server, alex, space, otherNoteId)).map(({ id }) => id)).toEqual([elsewhere.id]);
+
+    // The thinned Version keeps its number on a resend, and stays gone.
+    expect(await postRecords(server, alex, space, [morning])).toMatchObject({ status: 200, numbers: [2] });
+    expect((await versionsOf(server, alex, space, noteId)).map(({ id }) => id)).toEqual([recent.id, noon.id]);
+    const [reserved] = await sql<{ number: string }[]>`select number from record_ids where id = ${morning.id}`;
+    expect(Number(reserved?.number)).toBe(2);
+
+    // An offline Version older than one already kept for its day is numbered and dropped at once,
+    // without thinning unrelated existing Versions from other days.
+    const late = await version(noteId, dayStart + 2 * hour);
+    expect(await postRecords(server, alex, space, [late])).toMatchObject({ status: 200, numbers: [6] });
+    expect((await versionsOf(server, alex, space, noteId)).map(({ id }) => id)).toEqual([recent.id, noon.id]);
+
+    // Even when time advances past 24h for two previously-kept Versions, a superseded late offline Version
+    // drops only itself and leaves existing Versions untouched so other Devices stay converged.
+    const recent2 = await version(noteId, now - hour);
+    expect(await postRecords(server, alex, space, [recent2])).toMatchObject({ status: 200, numbers: [7] });
+    expect((await versionsOf(server, alex, space, noteId)).map(({ id }) => id)).toEqual([
+      recent.id,
+      noon.id,
+      recent2.id,
+    ]);
+    server.wait(3 * day);
+    const late2 = await version(noteId, dayStart + hour);
+    expect(await postRecords(server, alex, space, [late2])).toMatchObject({ status: 200, numbers: [8] });
+    expect((await versionsOf(server, alex, space, noteId)).map(({ id }) => id)).toEqual([
+      recent.id,
+      noon.id,
+      recent2.id,
+    ]);
+  });
+
+  test("keeps Versions through a checkpoint, erases them with their Page, and refuses them afterwards", async ({
+    server,
+  }) => {
+    const alex = await setupUser(server, "alex");
+    const { space, key } = await createSpace(server, alex);
+    const noteId = randomUUID();
+    const saved = server.now().getTime();
+    const records = [
+      await makeRecord(alex, space, key, { document: noteId, read: 1 }),
+      await makeRecord(alex, space, key, { kind: "version", document: noteId, read: 1, saved }),
+      await makeRecord(alex, space, key, { document: noteId, read: 1 }),
+    ];
+    expect(await postRecords(server, alex, space, records)).toMatchObject({ status: 200, numbers: [2, 3, 4] });
+    const checkpoint = await makeRecord(alex, space, key, { kind: "checkpoint", document: noteId, read: 4 });
+    expect(await postRecords(server, alex, space, [checkpoint])).toMatchObject({ status: 200, numbers: [5] });
+    expect(await kindsOf(server, alex, space, noteId)).toEqual(["version", "checkpoint"]);
+
+    const tree = await makeRecord(alex, space, key, { document: treeDocument, read: 5 });
+    const erased = await server.request(`/spaces/${space}/erase`, {
+      method: "POST",
+      token: alex.token,
+      body: { read: 5, tree, notes: [noteId], attachments: [] },
+    });
+    expect(erased.status).toBe(200);
+    expect(await kindsOf(server, alex, space, noteId)).toEqual([]);
+
+    const late = await makeRecord(alex, space, key, { kind: "version", document: noteId, read: 6, saved });
+    expect(await postRecords(server, alex, space, [late])).toMatchObject({ status: 410, error: "erased" });
+    expect(await postRecords(server, alex, space, [records[1] ?? late])).toMatchObject({
+      status: 410,
+      error: "erased",
+    });
+  });
+
+  test("refuses Versions in a Personal Space's first records", async ({ server }) => {
+    const alex = await setupUser(server, "alex");
+    const personalId = randomUUID();
+    const { entry, key } = await writeOpenEntry(personalId, alex);
+    const name = await makeRecord(alex, personalId, key, { document: nameDocument, read: 0 });
+    const version = await makeRecord(alex, personalId, key, { kind: "version", document: randomUUID(), read: 0 });
+    const res = await server.request("/personal", {
+      method: "POST",
+      token: alex.token,
+      body: { space: personalId, entry: entryToWire(entry), records: [name, version] },
     });
     expect(res.status).toBe(400);
     expect(parseRefusal(await res.json())?.error).toBe("bad-request");

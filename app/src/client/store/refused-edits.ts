@@ -14,6 +14,7 @@ import {
 } from "./comments";
 import { bytesCol, keptRefusalCol, nullableBytesCol, refusalCol, stringCol } from "./schema";
 import { detachAccountTx } from "./spaces";
+import { dropFiledVersionsTx } from "./versions";
 
 /** The pre-revert title and state of a Page another local Account still has unsent edits for. */
 export type ErasedNoteFallback = { title: string; state: Uint8Array };
@@ -355,4 +356,5 @@ async function resetSpaceCopyTx(tx: SqlConnection, spaceId: string): Promise<voi
   // Deleting a Page drops its links, Attachment references, tasks, properties, tags, and search entry with it.
   await tx.execute(`delete from notes where space_id = ?`, [spaceId]);
   await dropFiledCommentsTx(tx, spaceId);
+  await dropFiledVersionsTx(tx, spaceId);
 }

@@ -9,6 +9,8 @@ import {
   normalizeCommentBody,
   type CommentEventPayload,
 } from "@jukpo/core/comments";
+import { NoteDoc } from "@jukpo/core/note-doc";
+import { diffVersionSnapshot, encodeVersionPayload, type VersionSnapshot } from "@jukpo/core/versions";
 import {
   isCommentAnchor,
   isCommentStatus,
@@ -38,6 +40,7 @@ import {
   type SpaceTask,
   type TrashItem,
   type TreeItem,
+  type VersionSummary,
   type WorkspaceBridge,
   type WorkspaceEvent,
 } from "../bridge";
@@ -52,9 +55,12 @@ import type {
   StoredCommentThread,
   StoredFolder,
   StoredNoteSummary,
+  StoredVersion,
+  StoredVersionSummary,
   Store,
 } from "./store";
 import type { DownloadResult, SyncEngine } from "./sync";
+import { createVersionScheduler } from "./version-scheduler";
 
 export type WorkspaceClientDeps = {
   store: Store;
@@ -93,7 +99,8 @@ export type WorkspaceClient = {
    */
   sweepAbandoned(): Promise<void>;
   stopAccount(origin: string, username: string): void;
-  stopAll(): void;
+  /** Saves every Page edited since its last Version, then stops following every Account, as the App quits. */
+  close(): Promise<void>;
 };
 
 const defaultSearchLimit = 20;
@@ -271,6 +278,65 @@ export function createWorkspaceClient({
     if (comment === undefined) throw new Error("That comment no longer exists.");
     if (!canChangeComment(userId, comment.author.userId)) throw new Error(spaceRefusalMessages.noPermission);
     return { thread, comment };
+  }
+
+  /** Resolves once the signed-in Account may read the Space's Pages on this Device, or throws. */
+  async function requireReadableHold(accountId: string, spaceId: string): Promise<void> {
+    await requireHold(accountId, spaceId);
+    if (await lease.isLockedFor(accountId, spaceId)) throw new Error(spaceRefusalMessages.locked);
+    requireSignedIn(accountId);
+  }
+
+  /** The Page's title, Blocks, and properties as this Device holds them, or throws when it is gone. */
+  async function currentSnapshot(spaceId: string, noteId: string): Promise<VersionSnapshot> {
+    const note = await store.notes.get(spaceId, noteId);
+    if (note === undefined || note.erased) throw new Error(missingPageMessage);
+    const doc = new NoteDoc(note.state);
+    try {
+      return doc.snapshot;
+    } finally {
+      doc.destroy();
+    }
+  }
+
+  /**
+   * Saves the Page as a Version by the Account's User, or answers null when the Account reads, the Page is too large
+   * for a Version, or its newest Version already holds it.
+   */
+  async function saveVersion(accountId: string, spaceId: string, noteId: string): Promise<StoredVersion | null> {
+    const hold = await requireHold(accountId, spaceId);
+    if (hold.role === "reader") return null;
+    await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
+    const payload = encodeVersionPayload(await currentSnapshot(spaceId, noteId));
+    if (payload === undefined) return null;
+    const saved = await store.versions.recordLocal(accountId, spaceId, noteId, now(), payload);
+    requireSignedIn(accountId);
+    if (saved === null) return null;
+    emitEvent({ kind: "versions-changed", spaceId, noteId });
+    sync.notifyLocalEdit(accountId, spaceId);
+    return saved;
+  }
+
+  // A timed save that fails, such as for a Page erased or a Space locked since the edit, is dropped; the Page's next
+  // edit schedules another.
+  const versionSchedule = createVersionScheduler(({ accountId, spaceId, noteId }) =>
+    saveVersion(accountId, spaceId, noteId).then(
+      () => undefined,
+      () => undefined,
+    ),
+  );
+
+  /** Merges a local edit into the Page and queues it for sync, telling the App what else it changed. */
+  async function saveLocalUpdate(accountId: string, spaceId: string, noteId: string, update: Uint8Array) {
+    const saved = await store.notes.saveLocalUpdate(accountId, spaceId, noteId, update);
+    sync.notifyLocalEdit(accountId, spaceId);
+    if (saved.attachmentsAdded) sync.notifyAttachmentAdded(accountId, spaceId);
+    if (saved.titleChanged || saved.restored || saved.linksChanged) {
+      emitEvent({ kind: "space-changed", spaceId });
+    }
+    if (saved.restored) {
+      emitEvent({ kind: "catalog-changed" });
+    }
   }
 
   /** Queues the Account's comment event on the Page and sends it soon. */
@@ -598,15 +664,8 @@ export function createWorkspaceClient({
       async saveUpdate(accountId: string, spaceId: string, noteId: string, update: Uint8Array): Promise<void> {
         await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
         if (update.length === 0) throw new RangeError("A page update cannot be empty.");
-        const saved = await store.notes.saveLocalUpdate(accountId, spaceId, noteId, update);
-        sync.notifyLocalEdit(accountId, spaceId);
-        if (saved.attachmentsAdded) sync.notifyAttachmentAdded(accountId, spaceId);
-        if (saved.titleChanged || saved.restored || saved.linksChanged) {
-          emitEvent({ kind: "space-changed", spaceId });
-        }
-        if (saved.restored) {
-          emitEvent({ kind: "catalog-changed" });
-        }
+        await saveLocalUpdate(accountId, spaceId, noteId, update);
+        versionSchedule.edited({ accountId, spaceId, noteId });
       },
     },
 
@@ -843,6 +902,57 @@ export function createWorkspaceClient({
         await writeComment(accountId, spaceId, noteId, { op: "delete", threadId, commentId });
       },
     },
+
+    versions: {
+      async list(accountId, spaceId, noteId) {
+        await requireReadableHold(accountId, spaceId);
+        const versions = await store.versions.list(spaceId, noteId);
+        requireSignedIn(accountId);
+        return versions.map(toVersionSummary);
+      },
+
+      async read(accountId, spaceId, noteId, versionId) {
+        await requireReadableHold(accountId, spaceId);
+        const version = await store.versions.get(spaceId, noteId, versionId);
+        if (version === undefined) return null;
+        const current = await currentSnapshot(spaceId, noteId);
+        requireSignedIn(accountId);
+        return {
+          ...toVersionSummary(version),
+          snapshot: version.snapshot,
+          diff: diffVersionSnapshot(version.snapshot, current),
+        };
+      },
+
+      async save(accountId, spaceId, noteId) {
+        const saved = await saveVersion(accountId, spaceId, noteId);
+        return saved === null ? null : toVersionSummary(saved);
+      },
+
+      flush: (accountId, spaceId, noteId) => versionSchedule.flushNote({ accountId, spaceId, noteId }),
+
+      async restore(accountId, spaceId, noteId, versionId) {
+        await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
+        const version = await store.versions.get(spaceId, noteId, versionId);
+        if (version === undefined) throw new Error("That version no longer exists.");
+        const result = await store.notes.restoreSnapshot(accountId, spaceId, noteId, version.snapshot, now());
+        requireSignedIn(accountId);
+        if (result.savedBackup) {
+          emitEvent({ kind: "versions-changed", spaceId, noteId });
+          sync.notifyLocalEdit(accountId, spaceId);
+        }
+        if (result.update === null || result.saved === null) return;
+        sync.notifyLocalEdit(accountId, spaceId);
+        if (result.saved.attachmentsAdded) sync.notifyAttachmentAdded(accountId, spaceId);
+        if (result.saved.titleChanged || result.saved.restored || result.saved.linksChanged) {
+          emitEvent({ kind: "space-changed", spaceId });
+        }
+        if (result.saved.restored) {
+          emitEvent({ kind: "catalog-changed" });
+        }
+        emitEvent({ kind: "note-updated", spaceId, noteId, update: result.update });
+      },
+    },
   };
 
   return {
@@ -872,7 +982,8 @@ export function createWorkspaceClient({
     },
 
     stopAccount: (origin, username) => stopFollowing(accountKey(origin, username)),
-    stopAll() {
+    async close() {
+      await versionSchedule.flushAll();
       closed = true;
       for (const key of followed.keys()) {
         bumpGeneration(key);
@@ -915,6 +1026,10 @@ function toFolderSummary(row: StoredFolder): FolderSummary {
     icon: row.icon,
     createdAt: row.createdAt,
   };
+}
+
+function toVersionSummary({ id, savedAt, author, pending, title }: StoredVersionSummary): VersionSummary {
+  return { id, savedAt, author, pending, title };
 }
 
 function toNoteSummary(row: StoredNoteSummary): NoteSummary {

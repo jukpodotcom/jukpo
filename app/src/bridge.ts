@@ -2,6 +2,7 @@
 import { hasExactKeys, isUsername as isUsernameText, userChanges, type UserChange } from "@jukpo/core";
 import type { CommentAnchor, CommentStatus } from "@jukpo/core/comments";
 import type { PropertyType } from "@jukpo/core/note-doc";
+import type { VersionDiff, VersionSnapshot } from "@jukpo/core/versions";
 import { isServerOrigin } from "./server-address";
 import { isNullableItemIcon, isSpaceColor, type SpaceColor, type SpaceLook } from "./space-look";
 import type { WorkspaceEvent } from "./workspace-events";
@@ -21,6 +22,7 @@ export {
 export { isNonEmptyBytes, isWorkspaceEvent, type WorkspaceEvent } from "./workspace-events";
 export type { UserChange } from "@jukpo/core";
 export { isCommentAnchor, isCommentStatus, type CommentAnchor, type CommentStatus } from "@jukpo/core/comments";
+export type { BlockChange, PropertyChange, TextChange, VersionDiff, VersionSnapshot } from "@jukpo/core/versions";
 
 export type Role = "admin" | "user";
 
@@ -387,7 +389,10 @@ export type IndexBridge = {
   tags(spaceId: string, excludeNoteId?: string): Promise<string[]>;
 };
 
-/** Who wrote a comment, named as the member list names them; `username` is null for a User this Device never knew. */
+/**
+ * Who wrote a comment or saved a Version, named as the member list names them; `username` is null for a User this
+ * Device never knew.
+ */
 export type CommentAuthor = { userId: string; username: string | null; displayName: string };
 
 export type CommentReplySummary = {
@@ -440,6 +445,38 @@ export type CommentsBridge = {
   ): Promise<void>;
   /** Deletes a comment the Account wrote; deleting the thread's first comment deletes the whole thread. */
   delete(accountId: string, spaceId: string, noteId: string, threadId: string, commentId: string): Promise<void>;
+};
+
+/** A saved Version of a Page as its history lists it; `pending` until the Server files it. */
+export type VersionSummary = {
+  id: string;
+  savedAt: number;
+  author: CommentAuthor;
+  pending: boolean;
+  title: string;
+};
+
+/** A Version with what it kept, and how the Page has changed since (`diff` runs from the Version to the Page). */
+export type VersionDetail = VersionSummary & { snapshot: VersionSnapshot; diff: VersionDiff };
+
+/**
+ * A Page's saved Versions (N9, N11). Any Member may read them; only the Owner and Editors save and restore them. The
+ * App also saves one 2 minutes after the last edit, 10 minutes into continuous editing, and as the App quits.
+ */
+export type VersionsBridge = {
+  /** The Page's Versions, newest first. */
+  list(accountId: string, spaceId: string, noteId: string): Promise<VersionSummary[]>;
+  /** Resolves null when this Device holds no such Version, such as one thinned out since it was listed. */
+  read(accountId: string, spaceId: string, noteId: string, versionId: string): Promise<VersionDetail | null>;
+  /** Saves the Page as a Version now; resolves null when its newest Version already holds it or the Account reads. */
+  save(accountId: string, spaceId: string, noteId: string): Promise<VersionSummary | null>;
+  /** Saves the Page as a Version if this Device edited it since its last one; the App calls it as the Page closes. */
+  flush(accountId: string, spaceId: string, noteId: string): Promise<void>;
+  /**
+   * Saves the Page as it is, then makes it read as the Version in one ordinary edit that syncs; restoring the Version
+   * saved just before takes it back.
+   */
+  restore(accountId: string, spaceId: string, noteId: string, versionId: string): Promise<void>;
 };
 
 /**
@@ -516,6 +553,7 @@ export type Bridge = {
   trash: TrashBridge;
   index: IndexBridge;
   comments: CommentsBridge;
+  versions: VersionsBridge;
   attachments: AttachmentsBridge;
   clipboard: ClipboardBridge;
   files: FilesBridge;
@@ -529,7 +567,7 @@ export type Bridge = {
 };
 
 /** The part of Bridge that reads and edits Spaces, their trees, and their Pages, identical on every platform. */
-export type WorkspaceBridge = Pick<Bridge, "spaces" | "notes" | "tree" | "trash" | "index" | "comments">;
+export type WorkspaceBridge = Pick<Bridge, "spaces" | "notes" | "tree" | "trash" | "index" | "comments" | "versions">;
 
 export const isOrigin = (value: unknown): value is string => typeof value === "string" && isServerOrigin(value);
 

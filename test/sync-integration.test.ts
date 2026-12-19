@@ -353,7 +353,7 @@ describe("sync engine against real server", () => {
       expect(updatedSpaces).toContain(newSpaceId);
       expect((await workspace.bridge.spaces.catalog())[0]?.spaces.map((space) => space.id)).toContain(newSpaceId);
     } finally {
-      workspace.stopAll();
+      await workspace.close();
       await Promise.all([laptop.stop(), phone.stop()]);
     }
   });

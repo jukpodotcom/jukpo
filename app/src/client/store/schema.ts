@@ -13,7 +13,7 @@ import { createSearchIndexTx } from "./search";
 import type { SpaceRefusal } from "../../bridge";
 import type { LocalSpaceRole } from "./spaces";
 
-export const STORE_SCHEMA_VERSION = 12;
+export const STORE_SCHEMA_VERSION = 13;
 
 const v1Statements: readonly string[] = [
   `create table if not exists accounts (
@@ -323,6 +323,30 @@ const v11Statements: readonly string[] = [
 // re-running earlier migrations stays idempotent.
 const v12Statements: readonly string[] = [];
 
+// Each Page's saved Versions, filed by the Server (`record_number`) or waiting for one local Account to send them
+// (`account_id`). Like comments they sit beside `notes` without a foreign key, since a Version can arrive first.
+const v13Statements: readonly string[] = [
+  `create table if not exists note_versions (
+    space_id text not null references spaces (id) on delete cascade,
+    note_id text not null,
+    id text not null,
+    account_id text references accounts (id) on delete cascade,
+    record_number integer,
+    read_to integer not null default 0,
+    saved_at integer not null,
+    author text not null,
+    title text,
+    payload blob not null,
+    primary key (space_id, id),
+    check ((record_number is null) = (account_id is not null))
+  ) strict`,
+
+  `create index if not exists note_versions_space_note_idx on note_versions (space_id, note_id, saved_at desc)`,
+
+  `create index if not exists note_versions_pending_idx
+   on note_versions (account_id, space_id, saved_at) where record_number is null`,
+];
+
 const migrations: readonly (readonly string[])[] = [
   v1Statements,
   v2Statements,
@@ -336,6 +360,7 @@ const migrations: readonly (readonly string[])[] = [
   v10Statements,
   v11Statements,
   v12Statements,
+  v13Statements,
 ];
 
 export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {

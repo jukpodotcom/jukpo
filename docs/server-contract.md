@@ -15,7 +15,7 @@ Rules are added to this contract in the slice that implements and tests them, so
 ## Servers and setup
 
 - **S1** Every request except the health check names the App's protocol version in `Jukpo-Protocol`
-  (currently `PROTOCOL_VERSION = 3`). The Server refuses a mismatch with `protocol-missing`,
+  (currently `PROTOCOL_VERSION = 4`). The Server refuses a mismatch with `protocol-missing`,
   `app-too-old`, or `server-too-old`.
 - **S2** `GET /health` needs no login and no protocol header, and reports whether the Server and Postgres are reachable (`200` or `503`).
 - **S4** Without logging in, anyone can check whether the Server is set up and read its Server name (`GET /server`).
@@ -128,17 +128,35 @@ Rules are added to this contract in the slice that implements and tests them, so
   `tree` record at the Space's current key (`old-key`) with `tree.read === read` and `read === latest` (refusing
   `read < latest` with `outdated` and `read > latest` with `bad-request`), numbers `tree`, records each Page ID in
   `erased_notes`, deletes all `records`, `comment_threads`, `comment_authors`, and `record_ids` for those Pages (their
-  `comment` records included) and all `attachment` records (and stored bytes) for the listed unreferenced Attachments,
-  and announces the Space update. Resending an already-numbered `tree` record with matching ID and signature returns its
+  `comment` and `version` records included) and all `attachment` records (and stored bytes) for the listed unreferenced
+  Attachments, and announces the Space update. Resending an already-numbered `tree` record with matching ID and signature returns its
   original number idempotently (`N16`). An Attachment uploaded by another Device after the erase and referenced only by
   an already-erased Page stays on the Server (F6 does not remove committed Attachments).
-- **N10** Once a Page ID is recorded in `erased_notes`, the Server refuses any fresh record for that Page, `comment` records included, on `POST /spaces/{id}/records` with `erased` (`410`).
+- **N9** A `version` record keeps one Version of a Page: its document is the Page ID, its signed header carries
+  `saved` (when the Device saved it, in ms since the epoch), and its sealed payload holds the Page's title, Blocks, and
+  properties, at most 4 MiB sealed (larger ones are refused with `bad-request`). Only the Owner and Editors file
+  Versions (`N5`), so a Reader's batch holding one is refused with `read-only`, and `POST /personal` refuses them with
+  `bad-request`. `GET /spaces/{id}/records` returns each Version with its `saved` time.
+- **N10** Once a Page ID is recorded in `erased_notes`, the Server refuses any fresh record for that Page, `comment`
+  and `version` records included, on `POST /spaces/{id}/records` with `erased` (`410`).
+- **N11** When a batch files a fresh `version` record, the Server thins that Page's Versions under the Space row lock
+  with `thinnedVersions` from `core/` at the filing time: it keeps every Version saved in the last 24 hours (or later),
+  then the newest of each UTC day for 30 days, then the newest of each 7-day bucket, judging each bucket across all of
+  the Page's Versions so the newest always stays. If every fresh Version in the batch is already superseded, only those
+  fresh rows are deleted so existing Versions stay untouched across all Devices. Dropped IDs stay in `record_ids`, so a
+  resend answers its original number (`N16`) without filing it again. Devices thin their confirmed copies by the same
+  rule, and keep unsent local Versions across `N13` reverts until they are sent, their Page is erased, or their Account
+  leaves the Device.
 - **N12** The Server refuses fresh records encrypted under a Space key other than the Space's current key with `old-key`. Devices keep unsent outbox entries unencrypted and re-encrypt them under the new key on retry, so a key rotation loses no offline edits from remaining Members.
 - **N13** When the Server refuses offline edits because the User became a Reader (`N5`), lost the Space (`M14`), or edited an erased Page (`N10`), with `read-only`, `not-a-member`, or `erased`, the App lists the unsaved Pages and offers to export them. It then drops the refused edits and reverts to the Server's state.
 - **N14** Devices generate random UUID v4 IDs for Spaces, Pages, and records. Record IDs are globally unique across Spaces and kinds.
 - **N15** The Server numbers each Space's membership entries and records in one sequence `1`, `2`, `3`, and so on without gaps under a lock on the Space row (`FOR UPDATE OF spaces`), and serves pages in order after `after`.
 - **N16** Resending an already-numbered record ID returns its original number idempotently (even after a key rotation).
-- **N17** When a document's `change` records since its last `checkpoint` weigh more than that checkpoint and more than 16 KB on the wire, `POST /spaces/{id}/records` returns that document ID in `checkpoints` to the batch carrying its latest change. When a `checkpoint` record arrives, the Server deletes that document's `change` and `checkpoint` records at or below the checkpoint's `read` number, keeping its `comment` records, which no checkpoint covers.
+- **N17** When a document's `change` records since its last `checkpoint` weigh more than that checkpoint and more than
+  16 KB on the wire, `POST /spaces/{id}/records` returns that document ID in `checkpoints` to the batch carrying its
+  latest change. When a `checkpoint` record arrives, the Server deletes that document's `change` and `checkpoint`
+  records at or below the checkpoint's `read` number, keeping its `comment` and `version` records, which no checkpoint
+  covers.
 - **N18** While running, the App holds an open `GET /events` (`application/x-ndjson`) stream. The Server fans out content-free `{ space, latest }` lines via transactional Postgres `LISTEN`/`NOTIFY` only to connected Members of that Space, and to Users a membership change just took out (`D6`), emits a blank heartbeat line every 25 seconds, isolates transient delivery errors per stream, ends streams on `LISTEN` reconnect so Devices resync, and drains open streams cleanly on `SIGTERM`.
 - **N19** Every `comment` record binds an opaque thread UUID (`thread`) and an optional `erases` directive (`"thread"`,
   a comment UUID for edits, or `"delete:<uuid>"` for reply deletes) into its signed header and AEAD associated data; a
@@ -183,4 +201,4 @@ Rules are added to this contract in the slice that implements and tests them, so
 
 ## Planned sections by slice
 
-- **Slice 5.** Version history (`N9`, `N11`, and keeping unsent local Versions across `N13` reverts) and backups and restore (`S13`, `S14`).
+- **Slice 5.** Backups and restore (`S13`, `S14`).

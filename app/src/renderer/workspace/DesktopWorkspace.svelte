@@ -61,7 +61,7 @@
     openNotes.evictSpace(accountId, spaceId),
   );
   // svelte-ignore state_referenced_locally
-  const openNotes = createOpenNotes(bridge.notes, (error) => workspace.reportError(error));
+  const openNotes = createOpenNotes(bridge.notes, bridge.versions, (error) => workspace.reportError(error));
   // svelte-ignore state_referenced_locally
   const spaceSearch = createSpaceSearch(bridge.index, openNotes);
 
@@ -222,7 +222,7 @@
         if (workspace.active?.space.id === event.spaceId) tasksVersion++;
       }
     });
-    const unregister = bridge.onBeforeClose(() => openNotes.flushAll({ retryBudgetMs: CLOSE_FLUSH_BUDGET_MS }));
+    const unregister = bridge.onBeforeClose(() => openNotes.flushForClose({ retryBudgetMs: CLOSE_FLUSH_BUDGET_MS }));
     return () => {
       unsubscribe();
       unregister();

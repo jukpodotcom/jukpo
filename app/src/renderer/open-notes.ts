@@ -1,7 +1,7 @@
 // Ref-counted cache sharing one live NoteDoc per open Note and Account: saves local edits in order, retries saves
-// that fail for a passing reason until they land, and merges remote updates in.
+// that fail for a passing reason until they land, merges remote updates in, and saves a Version as a Page closes.
 import { mergeDocumentUpdates, NoteDoc } from "@jukpo/core/note-doc";
-import { spaceRefusalMessages, type NotesBridge } from "../bridge";
+import { spaceRefusalMessages, type NotesBridge, type VersionsBridge } from "../bridge";
 
 /** One holder's claim on a shared NoteDoc; call `release` once when the holder closes. */
 export type OpenNote = {
@@ -16,9 +16,11 @@ export type OpenNotes = {
   applyRemoteUpdate(spaceId: string, noteId: string, update: Uint8Array): void;
   /**
    * Resolves once every local edit made so far is saved, refused for good, or still failing after `retryBudgetMs`
-   * (default 0: one fresh attempt), so a lock that lasts cannot hold up closing.
+   * (default 0: one fresh attempt), without forcing a Version snapshot.
    */
   flushAll(options?: { retryBudgetMs?: number }): Promise<void>;
+  /** Flushes all pending edits as `flushAll` does, then flushes Versions for every open or edited Page on close. */
+  flushForClose(options?: { retryBudgetMs?: number }): Promise<void>;
   /**
    * Closes every holder's open NoteDocs for `spaceId` and drops `accountId`'s unsaved edits, as after dropping
    * refused edits (N13), so the next acquire opens the Server's state without losing another Account's queued saves.
@@ -65,10 +67,12 @@ const permanentSaveRefusals = [
 
 export function createOpenNotes(
   notes: Pick<NotesBridge, "load" | "saveUpdate">,
+  versions: Pick<VersionsBridge, "flush">,
   onSaveError: (error: unknown) => void,
 ): OpenNotes {
   const entries = new Map<string, Entry>();
   const queues = new Map<string, SaveQueue>();
+  const pendingVersionFlush = new Set<string>();
   let closed = false;
 
   function queueSave(ref: NoteRef, delta: Uint8Array): void {
@@ -119,6 +123,9 @@ export function createOpenNotes(
       queue.running = undefined;
       if (queue.unsaved.length === 0) {
         queues.delete(key);
+        if (pendingVersionFlush.delete(key)) {
+          void versions.flush(queue.accountId, queue.spaceId, queue.noteId).catch(() => undefined);
+        }
       } else if (!closed) {
         const delay = Math.min(firstRetryMs * 2 ** (queue.failures - 1), longestRetryMs);
         queue.retry = setTimeout(() => void save(key, queue), delay);
@@ -167,6 +174,20 @@ export function createOpenNotes(
     }
   }
 
+  /** Saves the closed Page's Version once its queued edits land, waiting across retries if a save failed. */
+  async function flushVersion(ref: NoteRef): Promise<void> {
+    const key = keyOf(ref);
+    const queue = queues.get(key);
+    if (queue !== undefined) await queue.running;
+    const remaining = queues.get(key);
+    if (remaining !== undefined && remaining.unsaved.length > 0) {
+      pendingVersionFlush.add(key);
+      return;
+    }
+    pendingVersionFlush.delete(key);
+    await versions.flush(ref.accountId, ref.spaceId, ref.noteId).catch(() => undefined);
+  }
+
   function evict(entry: Entry): void {
     if (entry.state.kind === "ready") {
       entry.state.stopSaving();
@@ -206,10 +227,22 @@ export function createOpenNotes(
     );
   }
 
+  async function flushForClose(options?: { retryBudgetMs?: number }): Promise<void> {
+    const refs = new Map<string, NoteRef>();
+    for (const [key, entry] of entries) refs.set(key, pickRef(entry));
+    for (const [key, queue] of queues) refs.set(key, pickRef(queue));
+    await flushAll(options);
+    await Promise.all(
+      [...refs.values()].map((ref) => versions.flush(ref.accountId, ref.spaceId, ref.noteId).catch(() => undefined)),
+    );
+  }
+
   return {
     async acquire(accountId, spaceId, noteId) {
       if (closed) throw new Error("This workspace has closed its pages.");
-      const entry = entryFor({ accountId, spaceId, noteId });
+      const ref = { accountId, spaceId, noteId };
+      pendingVersionFlush.delete(keyOf(ref));
+      const entry = entryFor(ref);
       entry.holders++;
       const doc = entry.state.kind === "ready" ? entry.state.doc : await openedDoc(entry);
       if (doc === undefined || entry.state.kind !== "ready") {
@@ -223,7 +256,9 @@ export function createOpenNotes(
           if (released) return;
           released = true;
           entry.holders--;
-          if (entry.holders === 0) evict(entry);
+          if (entry.holders > 0) return;
+          evict(entry);
+          void flushVersion(entry);
         },
       };
     },
@@ -233,6 +268,7 @@ export function createOpenNotes(
     },
 
     flushAll,
+    flushForClose,
 
     evictSpace(accountId, spaceId) {
       for (const entry of [...entries.values()]) {
@@ -244,6 +280,9 @@ export function createOpenNotes(
         queue.retry = undefined;
         queue.unsaved = [];
         if (queue.running === undefined) queues.delete(key);
+      }
+      for (const key of [...pendingVersionFlush]) {
+        if (key.includes(`"${accountId}","${spaceId}"`)) pendingVersionFlush.delete(key);
       }
     },
 

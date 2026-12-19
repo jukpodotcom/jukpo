@@ -1,6 +1,6 @@
 import { encodeBase64, newUserKeys, PROTOCOL_HEADER, PROTOCOL_VERSION } from "@jukpo/core";
 import type { CommentAnchor } from "@jukpo/core/comments";
-import { NoteDoc, noteLinkTypes } from "@jukpo/core/note-doc";
+import { mergeDocumentUpdates, NoteDoc, noteLinkTypes, type BlockJson } from "@jukpo/core/note-doc";
 import { describe, expect, it, vi } from "vitest";
 import type { Account, SearchResult, WorkspaceEvent } from "../bridge";
 import { createAppClient } from "../client/app-client";
@@ -12,7 +12,7 @@ import { createSyncEngine, type SyncAccountContext, type SyncEngine } from "../c
 import { createWorkspaceClient } from "../client/workspace-client";
 import { createDesktopSqlDriver } from "./sql-driver";
 
-async function makeHarness() {
+async function makeHarness(now?: () => number) {
   const store = await openStore(createDesktopSqlDriver(":memory:"));
   const keys = await newUserKeys();
   const origin = "http://127.0.0.1:4100";
@@ -80,6 +80,7 @@ async function makeHarness() {
     onSpaceRemoved: (spaceId) => {
       removedSpaces.push(spaceId);
     },
+    ...(now === undefined ? {} : { now }),
   });
 
   return {
@@ -442,7 +443,7 @@ describe("createWorkspaceClient", () => {
       await expect(workspace.bridge.spaces.load(space.id)).rejects.toThrow("access");
       await expect(workspace.bridge.notes.create(entry.accountId, space.id, null)).rejects.toThrow("not signed in");
     } finally {
-      workspace.stopAll();
+      await workspace.close();
       snapshot.resolve(new Response(null, { status: 503 }));
       await store.close();
     }
@@ -930,6 +931,130 @@ describe("local Attachment files", () => {
       expect(await statusCase.store.comments.countPending(statusCase.accountId, statusCase.spaceId)).toBe(1);
     } finally {
       await statusCase.store.close();
+    }
+  });
+});
+
+describe("Page Versions", () => {
+  const paragraph = (text: string): BlockJson => ({ type: "paragraph", content: [{ type: "text", text }] });
+
+  /** A harness whose clock moves a second on every read, so each Version saves at its own time. */
+  async function versionHarness() {
+    let time = Date.now();
+    const harness = await makeHarness(() => (time += 1000));
+    const [entry] = await harness.workspace.bridge.spaces.catalog();
+    const accountId = entry?.accountId ?? "";
+    const space = await harness.workspace.bridge.spaces.create(accountId, "Notes");
+    const note = await harness.workspace.bridge.notes.create(accountId, space.id, null, "Plan");
+    const edit = async (change: (doc: NoteDoc) => void) => {
+      const loaded = await harness.workspace.bridge.notes.load(space.id, note.id);
+      if (loaded === undefined) throw new Error("Expected the Page");
+      const doc = new NoteDoc(loaded.state);
+      const updates: Uint8Array[] = [];
+      doc.onEdit((update) => updates.push(update));
+      change(doc);
+      doc.destroy();
+      await harness.workspace.bridge.notes.saveUpdate(accountId, space.id, note.id, mergeDocumentUpdates(updates));
+    };
+    const current = async () => {
+      const loaded = await harness.workspace.bridge.notes.load(space.id, note.id);
+      if (loaded === undefined) throw new Error("Expected the Page");
+      const doc = new NoteDoc(loaded.state);
+      const snapshot = doc.snapshot;
+      doc.destroy();
+      return snapshot;
+    };
+    return { ...harness, accountId, spaceId: space.id, noteId: note.id, edit, current };
+  }
+
+  it("saves, lists, and reads Versions with a diff, and restores one as a synced edit restoring undoes", async () => {
+    const { store, workspace, events, notified, accountId, spaceId, noteId, edit, current } = await versionHarness();
+    const versions = workspace.bridge.versions;
+    try {
+      await edit((doc) => {
+        doc.blocks = [paragraph("First draft")];
+      });
+      const first = await versions.save(accountId, spaceId, noteId);
+      expect(first).toMatchObject({ title: "Plan", pending: true, author: { username: "ada" } });
+      expect(events).toContainEqual({ kind: "versions-changed", spaceId, noteId });
+      expect(await versions.save(accountId, spaceId, noteId)).toBeNull();
+
+      await edit((doc) => {
+        doc.title = "Plan B";
+        doc.blocks = [paragraph("Second draft")];
+      });
+      const detail = await versions.read(accountId, spaceId, noteId, first?.id ?? "");
+      expect(detail?.snapshot.blocks).toEqual([paragraph("First draft")]);
+      expect(detail?.diff.title.changed).toBe(true);
+      expect(detail?.diff.blocks.map((change) => change.kind)).toEqual(["changed"]);
+      expect(await versions.read(accountId, spaceId, noteId, crypto.randomUUID())).toBeNull();
+
+      events.length = 0;
+      notified.length = 0;
+      await versions.restore(accountId, spaceId, noteId, first?.id ?? "");
+      expect(await current()).toMatchObject({ title: "Plan", blocks: [paragraph("First draft")] });
+      expect(events).toContainEqual(expect.objectContaining({ kind: "note-updated", spaceId, noteId }));
+      expect(notified).toContainEqual({ accountId, spaceId });
+      const listed = await versions.list(accountId, spaceId, noteId);
+      expect(listed.map((version) => version.title)).toEqual(["Plan B", "Plan"]);
+
+      await versions.restore(accountId, spaceId, noteId, listed[0]?.id ?? "");
+      expect(await current()).toMatchObject({ title: "Plan B", blocks: [paragraph("Second draft")] });
+      const outbox = await store.outbox.listPending(accountId, spaceId);
+      expect(outbox.filter((item) => item.document === noteId).length).toBeGreaterThan(0);
+      await expect(versions.restore(accountId, spaceId, noteId, crypto.randomUUID())).rejects.toThrow(
+        "no longer exists",
+      );
+    } finally {
+      await workspace.close();
+      await store.close();
+    }
+  });
+
+  it("lets a Reader list Versions but never save one", async () => {
+    const { store, workspace, accountId, spaceId, noteId } = await versionHarness();
+    try {
+      await workspace.bridge.versions.save(accountId, spaceId, noteId);
+      await store.spaces.attachAccount(accountId, spaceId, "reader");
+      expect(await workspace.bridge.versions.save(accountId, spaceId, noteId)).toBeNull();
+      expect(await workspace.bridge.versions.list(accountId, spaceId, noteId)).toHaveLength(1);
+      await expect(workspace.bridge.versions.restore(accountId, spaceId, noteId, crypto.randomUUID())).rejects.toThrow(
+        "permission",
+      );
+    } finally {
+      await workspace.close();
+      await store.close();
+    }
+  });
+
+  it("auto-saves a Version 2 minutes after an edit, as its Page closes, and as the App quits", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { store, workspace, accountId, spaceId, noteId, edit } = await versionHarness();
+    const titles = async () => (await store.versions.list(spaceId, noteId)).map((version) => version.title);
+    try {
+      await edit((doc) => {
+        doc.title = "Idle";
+      });
+      await vi.advanceTimersByTimeAsync(2 * 60 * 1000 - 1);
+      expect(await titles()).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      await vi.waitFor(async () => expect(await titles()).toEqual(["Idle"]));
+
+      await edit((doc) => {
+        doc.title = "Closed";
+      });
+      await workspace.bridge.versions.flush(accountId, spaceId, noteId);
+      expect(await titles()).toEqual(["Closed", "Idle"]);
+
+      await edit((doc) => {
+        doc.title = "Quit";
+      });
+      await workspace.close();
+      expect(await titles()).toEqual(["Quit", "Closed", "Idle"]);
+    } finally {
+      vi.useRealTimers();
+      await workspace.close();
+      await store.close();
     }
   });
 });

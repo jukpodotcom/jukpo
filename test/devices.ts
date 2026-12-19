@@ -167,7 +167,7 @@ export async function deviceOf(
     },
     refusals,
     stop: async () => {
-      workspace.stopAll();
+      await workspace.close();
       await store.close();
     },
   };

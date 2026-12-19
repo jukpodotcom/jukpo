@@ -94,6 +94,12 @@ _Avoid_: annotation, note (a **Page** is never a note)
 A **Comment** and the replies to it, open or resolved. Its creator, the **Owner**, and **Editors** may resolve or reopen it. Only a comment's author may edit or delete it; deleting the first deletes the whole thread. Edits and deletes physically erase superseded wording on the **Server** and synced **Devices** (`N19`), leaving only the latest wording or a content-free delete tombstone.
 _Avoid_: discussion, conversation
 
+**Version**:
+A saved snapshot of a **Page**'s title, **Blocks**, and **Page properties**, taken after a pause in editing, during long
+editing, and when the **Page** closes or the **App** quits. Older **Versions** thin out to one a day after 24 hours and
+one a week after 30 days (`N11`). Restoring one is an ordinary, undoable edit to the **Page**.
+_Avoid_: revision, snapshot (in UI text), backup
+
 **Block**:
 A single structured content unit inside a **Page** (such as a paragraph, heading, list, or link).
 

@@ -253,4 +253,15 @@ export const migrations: readonly Migration[] = [
       select id, space_id, document, number, kind from records;
     `,
   },
+  {
+    name: "0009_versions",
+    sql: `
+      alter table records drop constraint records_kind_check;
+      alter table records add constraint records_kind_check
+        check (kind in ('change', 'checkpoint', 'attachment', 'comment', 'version'));
+      alter table records add column saved bigint check (saved >= 0);
+      alter table records add constraint records_version_saved_check check ((saved is not null) = (kind = 'version'));
+      create index records_version_doc_idx on records (space_id, document, saved desc, id desc) where kind = 'version';
+    `,
+  },
 ];
