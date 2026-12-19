@@ -385,10 +385,11 @@ function isValidHeader(header: RecordHeader): boolean {
     case "comment": {
       if (!isUuid(header.document) || !isUuid(header.thread)) return false;
       if (header.erases === undefined) return true;
-      if (!isValidCommentErasure(header.erases, header.id)) return false;
       const parsed = parseCommentErasureDirective(header.erases);
-      // Deleting the opening comment must erase the whole thread, never use a reply-delete directive.
-      return parsed !== undefined && !(parsed.kind === "delete" && parsed.commentId === header.thread);
+      if (parsed === undefined) return false;
+      if (parsed.kind === "thread") return true;
+      // Cannot erase self, and deleting the opening comment must use "thread", never a reply-delete directive.
+      return parsed.commentId !== header.id && !(parsed.kind === "delete" && parsed.commentId === header.thread);
     }
     case "version":
       return isUuid(header.document) && isCount(header.saved);
@@ -426,17 +427,11 @@ function encodeCommentMeta(thread: string, erases: CommentErasure | undefined): 
 }
 
 function parseCommentErasure(raw: unknown, selfId: string): CommentErasure | undefined {
-  if (raw === "thread") return "thread";
   if (typeof raw !== "string") return undefined;
-  if (raw.startsWith(deleteErasurePrefix)) {
-    const target = raw.slice(deleteErasurePrefix.length);
-    return isUuid(target) && target !== selfId ? raw : undefined;
-  }
-  return isUuid(raw) && raw !== selfId ? raw : undefined;
-}
-
-function isValidCommentErasure(erases: CommentErasure, selfId: string): boolean {
-  return parseCommentErasure(erases, selfId) !== undefined;
+  const parsed = parseCommentErasureDirective(raw);
+  if (parsed === undefined) return undefined;
+  if (parsed.kind !== "thread" && parsed.commentId === selfId) return undefined;
+  return raw;
 }
 
 async function verifySignature(

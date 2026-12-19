@@ -1331,6 +1331,30 @@ describe("comment records (N5, N8, N10, N17)", () => {
     const checkpoint = await makeRecord(alex, space, key, { kind: "checkpoint", document: note2, read: 10 });
     expect(await postRecords(server, alex, space, [checkpoint])).toMatchObject({ status: 200, numbers: [11] });
     expect(await postRecords(server, alex, space, [change])).toMatchObject({ status: 200, numbers: [10] });
+
+    // Filing an opening edit before the original `create` reserves the slot so a late original is never stored.
+    const offlineThread = randomUUID();
+    const offlineEditId = randomUUID();
+    const offlineEdit = await makeRecord(alex, space, key, {
+      kind: "comment",
+      document: note2,
+      thread: offlineThread,
+      id: offlineEditId,
+      erases: offlineThread,
+      read: 11,
+    });
+    expect(await postRecords(server, alex, space, [offlineEdit])).toMatchObject({ status: 200, numbers: [12] });
+    const lateOriginal = await makeRecord(alex, space, key, {
+      kind: "comment",
+      document: note2,
+      thread: offlineThread,
+      id: offlineThread,
+      read: 11,
+    });
+    expect(await postRecords(server, alex, space, [lateOriginal])).toMatchObject({ status: 200, numbers: [13] });
+    const offlineThreadRows = await sql<{ id: string }[]>`
+      select id from records where space_id = ${space} and kind = 'comment' and thread = ${offlineThread}`;
+    expect(offlineThreadRows.map((row) => row.id)).toEqual([offlineEditId]);
   });
 
   test("refuses comments in a Personal Space's first records", async ({ server }) => {

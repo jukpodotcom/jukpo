@@ -147,10 +147,10 @@ Rules are added to this contract in the slice that implements and tests them, so
   `(document, thread_id, author_id, origin, created_at, deleted)` in `comment_authors`. Only an opening-slot record
   (`id === thread` with no `erases`, an opening edit `erases === thread`, or a thread delete `erases === "thread"`) may
   start a new thread; any other record for an unknown thread, cross-Page reuse, non-author edits/deletes,
-  `delete:<threadId>`, and non-creator `erases: "thread"` are refused with `bad-request`. On a slot edit (`erases: "<uuid>"`),
-  the Server stamps the slot's original `origin` and `created_at` on the record and physically deletes prior `comment`
-  records for that slot authored by the sender; if the slot is already marked `deleted`, the late edit is numbered in
-  `record_ids` without storing its ciphertext. On a reply delete (`erases: "delete:<uuid>"`), the Server marks the slot
+  `delete:<threadId>`, and non-creator `erases: "thread"` are refused with `bad-request`. On a slot edit
+  (`erases: "<uuid>"`), the Server stamps the slot's original `origin` and `created_at` on the record and physically
+  deletes prior `comment` records for that slot authored by the sender; if the slot is already marked `deleted`, the
+  late edit is numbered in `record_ids` without storing its ciphertext. On a reply delete (`erases: "delete:<uuid>"`), the Server marks the slot
   `deleted = true` and physically deletes prior records for that slot. On a thread delete (`erases: "thread"`), the
   Server marks `comment_threads.deleted = true` and physically deletes every prior `comment` record in that thread,
   leaving only the content-free delete tombstone; late offline records for a deleted thread are numbered idempotently in

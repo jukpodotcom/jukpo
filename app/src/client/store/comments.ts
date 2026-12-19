@@ -131,9 +131,31 @@ export async function dropPendingCommentsForUnfiledNotesTx(
   );
 }
 
-/** Drops one detached Account's pending comments and any pending comments on its unfiled local Pages. */
+/** Drops one detached Account's pending comments, its unfiled Pages' comments, and replies to its unfiled threads. */
 export async function dropAccountCommentsTx(tx: SqlConnection, spaceId: string, accountId: string): Promise<void> {
   await dropPendingCommentsForUnfiledNotesTx(tx, spaceId, accountId);
+  // Drop other Accounts' pending replies to threads whose only opening belonged to the detached Account.
+  await tx.execute(
+    `delete from comment_events
+     where space_id = ? and record_number is null and account_id != ?
+       and exists (
+         select 1 from comment_events opener
+         where opener.space_id = comment_events.space_id
+           and opener.note_id = comment_events.note_id
+           and opener.thread_id = comment_events.thread_id
+           and opener.record_number is null
+           and opener.account_id = ?
+           and (opener.id = opener.thread_id or opener.erases = opener.thread_id or opener.erases = ?)
+       )
+       and not exists (
+         select 1 from comment_events filed
+         where filed.space_id = comment_events.space_id
+           and filed.note_id = comment_events.note_id
+           and filed.thread_id = comment_events.thread_id
+           and filed.record_number is not null
+       )`,
+    [spaceId, accountId, accountId, threadErasure()],
+  );
   await tx.execute(`delete from comment_events where account_id = ? and space_id = ?`, [accountId, spaceId]);
 }
 
@@ -375,14 +397,23 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
                     and earlier.local_seq < e.local_seq
                     and asp.access = 'live'
                 ) as behind_live_other,
-                exists (
-                  select 1 from comment_events creator
-                  where creator.space_id = e.space_id
-                    and creator.note_id = e.note_id
-                    and creator.thread_id = e.thread_id
-                    and creator.record_number is null
-                    and creator.account_id != e.account_id
-                    and (creator.id = creator.thread_id or creator.erases = creator.thread_id or creator.erases = ?)
+                (
+                  exists (
+                    select 1 from comment_events creator
+                    where creator.space_id = e.space_id
+                      and creator.note_id = e.note_id
+                      and creator.thread_id = e.thread_id
+                      and creator.record_number is null
+                      and creator.account_id != e.account_id
+                      and (creator.id = creator.thread_id or creator.erases = creator.thread_id or creator.erases = ?)
+                  )
+                  and not exists (
+                    select 1 from comment_events filed
+                    where filed.space_id = e.space_id
+                      and filed.note_id = e.note_id
+                      and filed.thread_id = e.thread_id
+                      and filed.record_number is not null
+                  )
                 ) as unfiled_thread_by_other
          from comment_events e
          left join notes n on n.space_id = e.space_id and n.id = e.note_id
@@ -705,9 +736,8 @@ async function pruneAfterConfirmedTx(
   for (const row of rows) {
     if (stringCol(row, "author") !== event.author) continue;
     const num = nullableNumberCol(row, "record_number");
-    // Never drop pending local edits when pulling an earlier confirmed edit from another Device.
-    if (num === null) continue;
-    if (!isSlotDelete && num >= event.recordNumber) continue;
+    // Never drop pending local edits when pulling an earlier confirmed edit, but do prune them on a confirmed delete.
+    if (!isSlotDelete && (num === null || num >= event.recordNumber)) continue;
     const rowId = stringCol(row, "id");
     const rowParsed = parseCommentErasureDirective(nullableStringCol(row, "erases") ?? undefined);
     const rowSlot = rowParsed === undefined || rowParsed.kind === "thread" ? undefined : rowParsed.commentId;

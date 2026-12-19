@@ -430,9 +430,19 @@ describe("comments store", () => {
         at: 370,
       });
       expect(prunedReply).toBe(true);
+      // Queued local edit is pruned immediately by the confirmed reply delete, even before acknowledgePending.
+      expect((await store.comments.listThreads(spaceId, noteId))[0]?.replies.map((r) => r.id)).toEqual([threadId]);
       await store.comments.acknowledgePending(spaceId, [{ id: pendingReplyEdit, recordNumber: 7 }], "owner");
       expect((await store.comments.listThreads(spaceId, noteId))[0]?.replies.map((r) => r.id)).toEqual([threadId]);
 
+      // Unreadable edit erasure persists a confirmed marker so acknowledging an older pending edit drops it.
+      const staleOpeningEdit = await store.comments.recordLocal(
+        alex.id,
+        spaceId,
+        noteId,
+        encodeCommentPayload({ op: "edit", threadId, commentId: threadId, body: "Stale older edit", anchor }),
+        375,
+      );
       const pruned = await store.comments.applyConfirmedErasure({
         spaceId,
         noteId,
@@ -444,6 +454,7 @@ describe("comments store", () => {
         at: 380,
       });
       expect(pruned).toBe(true);
+      await store.comments.acknowledgePending(spaceId, [{ id: staleOpeningEdit, recordNumber: 7 }], "owner");
       expect(await store.comments.listThreads(spaceId, noteId)).toEqual([]);
 
       // Concurrent local edit cannot undo an already-queued reply delete.
@@ -546,14 +557,39 @@ describe("comments store", () => {
       expect((await store.notes.get(spaceId, localDraft.id))?.unfiledBy).toBe(alex.id);
       expect(await store.comments.nextSendable(alex.id, spaceId)).toEqual({ sendable: [], waitingOnOther: false });
 
-      // A lost Account's earlier pending comment on a filed Page must NOT block a live Account on the same Page.
-      await store.comments.recordLocal(alex.id, spaceId, noteId, create(randomUUID(), "Lost Account comment"));
-      await store.comments.recordLocal(sam.id, spaceId, noteId, create(randomUUID(), "Live Account comment"));
+      // A lost Account's earlier pending comment on a filed Page must NOT block a live Account on the same Page,
+      // and a lost Account's pending opening edit on an already-filed thread must NOT block replies to that thread.
+      const filedThread = randomUUID();
+      await store.comments.upsertConfirmed({
+        spaceId,
+        noteId,
+        threadId: filedThread,
+        id: filedThread,
+        recordNumber: 20,
+        author: alex.userId,
+        authorRole: "owner",
+        at: 100,
+        payload: create(filedThread, "Filed thread"),
+      });
+      await store.comments.recordLocal(
+        alex.id,
+        spaceId,
+        noteId,
+        encodeCommentPayload({ op: "edit", threadId: filedThread, commentId: filedThread, body: "Lost edit", anchor }),
+      );
+      await store.comments.recordLocal(sam.id, spaceId, noteId, reply(filedThread, "Sam reply on filed thread"));
+      const unfiledThread = randomUUID();
+      await store.comments.recordLocal(alex.id, spaceId, noteId, create(unfiledThread, "Unfiled by Alex"));
+      await store.comments.recordLocal(sam.id, spaceId, noteId, reply(unfiledThread, "Sam reply on unfiled thread"));
       expect(await store.comments.nextSendable(sam.id, spaceId)).toEqual({ sendable: [], waitingOnOther: true });
       await store.spaces.setAccess(alex.id, spaceId, "lost");
       const samAfterLost = await store.comments.nextSendable(sam.id, spaceId);
-      expect(samAfterLost.sendable).toHaveLength(1);
+      expect(samAfterLost.sendable.map((item) => item.threadId)).toEqual([filedThread]);
       expect(samAfterLost.waitingOnOther).toBe(false);
+      // Detaching Alex drops Sam's orphaned reply to Alex's unfiled thread while preserving Sam's reply to filedThread.
+      await store.spaces.detachAccount(alex.id, spaceId);
+      const samAfterDetach = await store.comments.nextSendable(sam.id, spaceId);
+      expect(samAfterDetach.sendable.map((item) => item.threadId)).toEqual([filedThread]);
     });
   });
 

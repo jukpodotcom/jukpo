@@ -645,7 +645,8 @@ async function numberRecords(
           if (owner.authorId !== sender || owner.threadId !== record.thread || owner.document !== record.document) {
             return "bad-request";
           }
-          if (owner.deleted) {
+          if (owner.deleted || parsed === undefined) {
+            // Slot is already deleted or was already established by a newer edit; number without storing old wording.
             droppedLateIds.add(record.id);
             continue;
           }
