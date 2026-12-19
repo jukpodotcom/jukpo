@@ -1,6 +1,7 @@
 <!--
-  Writes a new comment or an edit, taking focus when it opens; Cmd/Ctrl+Enter or the named button sends, and Escape or
-  Cancel gives up. The words stay until sending succeeds, so a failed send keeps them to try again.
+  Writes a new comment or an edit, taking focus when it opens; Cmd/Ctrl+Enter or the named button sends, and Cancel (or
+  Escape, unless `guardEscape` protects a non-empty draft) gives up. The words stay until sending succeeds, so a failed
+  send keeps them to try again.
 -->
 <script lang="ts">
   import { maxCommentBodyLength } from "@jukpo/core/comments";

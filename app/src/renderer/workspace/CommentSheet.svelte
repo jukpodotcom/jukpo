@@ -65,7 +65,7 @@
     void activeThread?.status;
     void comments.threads;
     void tick().then(() => {
-      if (sheet === undefined || sheet.contains(document.activeElement)) return;
+      if (sheet === undefined || sheet === null || sheet.contains(document.activeElement)) return;
       const active = document.activeElement;
       if (active instanceof Element && active.closest('[role="dialog"]') !== null) return;
       sheet.focus({ preventScroll: true });
@@ -203,7 +203,7 @@
           sending={comments.isReplying(activeThread.id)}
           ondraft={(body) => comments.setDraft(activeThread.id, body)}
           onreply={(body) => comments.reply(activeThread.id, body)}
-          onstatus={(status) => void comments.setStatus(activeThread.id, status)}
+          onstatus={(status) => comments.setStatus(activeThread.id, status)}
           onedit={(commentId, body) => comments.editComment(activeThread.id, commentId, body)}
           ondelete={(commentId) => void comments.deleteComment(activeThread.id, commentId)}
         />
@@ -226,13 +226,7 @@
         {/each}
       </div>
 
-      <div
-        id="comments-tabpanel"
-        class="body list"
-        role="tabpanel"
-        aria-labelledby="comments-tab-{comments.tab}"
-        aria-label={comments.tab === "open" ? "Open threads" : "Resolved threads"}
-      >
+      <div id="comments-tabpanel" class="body list" role="tabpanel" aria-labelledby="comments-tab-{comments.tab}">
         {#if shown.length === 0}
           <p class="empty">
             {comments.tab === "open"

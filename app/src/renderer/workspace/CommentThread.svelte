@@ -1,7 +1,7 @@
 <!--
-  One comment thread as a card, for the popover and the Comments panel. It offers only what the thread's rights
-  (`canResolve`, each comment's `mine`) allow, asks before deleting, and keeps focus on the card as comments come
-  and go.
+  One comment thread as a card, for Desktop's popover and Comments panel and Mobile's CommentSheet. It offers only what
+  the thread's rights (`canComment`, `canResolve`, each comment's `mine`) allow, asks before deleting, and keeps focus
+  on the card as comments come and go.
 -->
 <script lang="ts">
   import { tick } from "svelte";
@@ -46,7 +46,7 @@
     mobile?: boolean;
     ondraft: (body: string) => void;
     onreply: (body: string) => Promise<boolean>;
-    onstatus: (status: CommentStatus) => void;
+    onstatus: (status: CommentStatus) => Promise<void> | void;
     /** Replaces the text of one of the Account's comments; resolves true once saved. */
     onedit: (commentId: string, body: string) => Promise<boolean>;
     /** Deletes one of the Account's comments; the first deletes the thread. */
@@ -117,20 +117,33 @@
     if (saved) refocus(commentId);
   }
 
-  let statusFocusPending = false;
+  let pendingStatus: CommentStatus | undefined;
+  let lastThreadId: string | undefined;
 
   $effect(() => {
-    void thread.status;
-    if (!statusFocusPending) return;
-    statusFocusPending = false;
+    if (thread.id !== lastThreadId) {
+      lastThreadId = thread.id;
+      pendingStatus = undefined;
+    }
+  });
+
+  $effect(() => {
+    if (error !== undefined) pendingStatus = undefined;
+  });
+
+  $effect(() => {
+    const status = thread.status;
+    if (pendingStatus === undefined || status !== pendingStatus) return;
+    pendingStatus = undefined;
     void tick().then(() => {
       root?.querySelector<HTMLElement>("[data-status-action]")?.focus({ preventScroll: true });
     });
   });
 
   function changeStatus(next: CommentStatus): void {
-    statusFocusPending = root?.contains(document.activeElement) === true;
-    onstatus(next);
+    const hadFocus = root?.contains(document.activeElement) === true;
+    pendingStatus = hadFocus ? next : undefined;
+    void onstatus(next);
   }
 
   function cancelEdit(): void {
