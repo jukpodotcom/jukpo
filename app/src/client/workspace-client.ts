@@ -941,7 +941,7 @@ export function createWorkspaceClient({
           emitEvent({ kind: "versions-changed", spaceId, noteId });
           sync.notifyLocalEdit(accountId, spaceId);
         }
-        if (result.update === null || result.saved === null) return;
+        if (result.update === null || result.saved === null) return result.backupId;
         sync.notifyLocalEdit(accountId, spaceId);
         if (result.saved.attachmentsAdded) sync.notifyAttachmentAdded(accountId, spaceId);
         if (result.saved.titleChanged || result.saved.restored || result.saved.linksChanged) {
@@ -951,6 +951,7 @@ export function createWorkspaceClient({
           emitEvent({ kind: "catalog-changed" });
         }
         emitEvent({ kind: "note-updated", spaceId, noteId, update: result.update });
+        return result.backupId;
       },
     },
   };

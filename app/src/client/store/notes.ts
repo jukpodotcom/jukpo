@@ -94,6 +94,8 @@ export type NotesStore = {
   /**
    * Atomically backs up the Page's current state as a Version and replaces its content with `snapshot` in one
    * transaction so concurrent edits cannot be overwritten without being preserved in the recovery Version.
+   * `backupId` names the Version holding the Page as it was: the one just saved, or its newest when that already held
+   * it (`savedBackup` false).
    */
   restoreSnapshot(
     accountId: string,
@@ -101,7 +103,7 @@ export type NotesStore = {
     noteId: string,
     snapshot: VersionSnapshot,
     now?: number,
-  ): Promise<{ savedBackup: boolean; update: Uint8Array | null; saved: SavedLocalNote | null }>;
+  ): Promise<{ backupId: string; savedBackup: boolean; update: Uint8Array | null; saved: SavedLocalNote | null }>;
   applyRemoteNoteUpdate(
     spaceId: string,
     noteId: string,
@@ -450,14 +452,16 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
         let references: ReferenceChanges | undefined;
         let update: Uint8Array | null = null;
         let savedBackup: boolean;
+        let backupId: string;
         try {
           const before = doc.snapshot;
           const backupPayload = encodeVersionPayload(before);
           if (backupPayload === undefined) {
             throw new Error("This page is too large to back up before restoring.");
           }
-          const backupId = await recordLocalVersionTx(tx, accountId, spaceId, noteId, now, backupPayload, before.title);
-          savedBackup = backupId !== undefined;
+          const backup = await recordLocalVersionTx(tx, accountId, spaceId, noteId, now, backupPayload, before.title);
+          backupId = backup.id;
+          savedBackup = backup.saved;
 
           const edits: Uint8Array[] = [];
           const stop = doc.onEdit((edit) => edits.push(edit));
@@ -483,7 +487,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
           doc.destroy();
         }
         if (update === null || references === undefined) {
-          return { savedBackup, update: null, saved: null };
+          return { backupId, savedBackup, update: null, saved: null };
         }
         if (nullableNumberCol(noteRow, "deleted_at") !== null) {
           await reprojectTreeTx(tx, spaceId, now);
@@ -499,6 +503,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
         if (!updated) throw new Error(`Page missing after update: ${noteId}`);
         const savedNote = toStoredNote(updated);
         return {
+          backupId,
           savedBackup,
           update,
           saved: {

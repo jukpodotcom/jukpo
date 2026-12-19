@@ -991,15 +991,21 @@ describe("Page Versions", () => {
 
       events.length = 0;
       notified.length = 0;
-      await versions.restore(accountId, spaceId, noteId, first?.id ?? "");
+      const backupId = await versions.restore(accountId, spaceId, noteId, first?.id ?? "");
       expect(await current()).toMatchObject({ title: "Plan", blocks: [paragraph("First draft")] });
       expect(events).toContainEqual(expect.objectContaining({ kind: "note-updated", spaceId, noteId }));
       expect(notified).toContainEqual({ accountId, spaceId });
       const listed = await versions.list(accountId, spaceId, noteId);
       expect(listed.map((version) => version.title)).toEqual(["Plan B", "Plan"]);
+      expect(backupId).toBe(listed[0]?.id);
 
-      await versions.restore(accountId, spaceId, noteId, listed[0]?.id ?? "");
+      const undoId = await versions.restore(accountId, spaceId, noteId, backupId);
       expect(await current()).toMatchObject({ title: "Plan B", blocks: [paragraph("Second draft")] });
+      expect((await versions.list(accountId, spaceId, noteId))[0]?.id).toBe(undoId);
+
+      // When the newest Version already holds the Page, restore names it rather than saving a copy.
+      const held = await versions.save(accountId, spaceId, noteId);
+      expect(await versions.restore(accountId, spaceId, noteId, first?.id ?? "")).toBe(held?.id);
       const outbox = await store.outbox.listPending(accountId, spaceId);
       expect(outbox.filter((item) => item.document === noteId).length).toBeGreaterThan(0);
       await expect(versions.restore(accountId, spaceId, noteId, crypto.randomUUID())).rejects.toThrow(

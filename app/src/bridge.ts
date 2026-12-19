@@ -473,10 +473,10 @@ export type VersionsBridge = {
   /** Saves the Page as a Version if this Device edited it since its last one; the App calls it as the Page closes. */
   flush(accountId: string, spaceId: string, noteId: string): Promise<void>;
   /**
-   * Saves the Page as it is, then makes it read as the Version in one ordinary edit that syncs; restoring the Version
-   * saved just before takes it back.
+   * Saves the Page as it is, then makes it read as the Version in one ordinary edit that syncs. Resolves the ID of a
+   * Version holding the Page as it was just before, so restoring that one takes this restore back.
    */
-  restore(accountId: string, spaceId: string, noteId: string, versionId: string): Promise<void>;
+  restore(accountId: string, spaceId: string, noteId: string, versionId: string): Promise<string>;
 };
 
 /**

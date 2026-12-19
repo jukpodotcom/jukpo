@@ -69,7 +69,8 @@ export type VersionsStore = {
 
 /**
  * Inserts a pending local Version inside an existing transaction when `payload` differs from the Page's newest
- * Version, and thins this Account's own pending rows. Answers the new Version's ID, or undefined when unchanged.
+ * Version, and thins this Account's own pending rows. Answers the ID of the Version holding `payload`: the new one,
+ * or the newest (`saved` false) when it already held it.
  */
 export async function recordLocalVersionTx(
   tx: SqlConnection,
@@ -79,7 +80,7 @@ export async function recordLocalVersionTx(
   savedAt: number,
   payload: Uint8Array,
   title: string | null,
-): Promise<string | undefined> {
+): Promise<{ id: string; saved: boolean }> {
   const [hold] = await tx.query(
     `select s.read_to, a.user_id
      from account_spaces h
@@ -92,11 +93,13 @@ export async function recordLocalVersionTx(
   const [note] = await tx.query(`select erased from notes where space_id = ? and id = ?`, [spaceId, noteId]);
   if (note === undefined || boolCol(note, "erased")) throw new Error("That page no longer exists.");
   const [newest] = await tx.query(
-    `select payload from note_versions where space_id = ? and note_id = ?
+    `select id, payload from note_versions where space_id = ? and note_id = ?
      order by saved_at desc, id desc limit 1`,
     [spaceId, noteId],
   );
-  if (newest !== undefined && sameBytes(bytesCol(newest, "payload"), payload)) return undefined;
+  if (newest !== undefined && sameBytes(bytesCol(newest, "payload"), payload)) {
+    return { id: stringCol(newest, "id"), saved: false };
+  }
   const id = crypto.randomUUID();
   await tx.execute(
     `insert into note_versions (space_id, note_id, id, account_id, record_number, read_to, saved_at, author,
@@ -105,7 +108,7 @@ export async function recordLocalVersionTx(
     [spaceId, noteId, id, accountId, numberCol(hold, "read_to"), savedAt, stringCol(hold, "user_id"), title, payload],
   );
   await thinPendingTx(tx, spaceId, noteId, accountId, savedAt);
-  return id;
+  return { id, saved: true };
 }
 
 /** Drops every Version (filed or pending) of an erased Page. */
@@ -148,10 +151,10 @@ export function createVersionsStore(driver: SqlDriver): VersionsStore {
   return {
     async recordLocal(accountId, spaceId, noteId, savedAt, payload) {
       const title = decodeVersionPayload(payload)?.title ?? null;
-      const id = await driver.transaction((tx) =>
+      const { id, saved } = await driver.transaction((tx) =>
         recordLocalVersionTx(tx, accountId, spaceId, noteId, savedAt, payload, title),
       );
-      if (id === undefined) return null;
+      if (!saved) return null;
       const [row] = await driver.query(`${selectVersions} where v.space_id = ? and v.id = ?`, [spaceId, id]);
       return row === undefined ? null : (toStoredVersion(row) ?? null);
     },
