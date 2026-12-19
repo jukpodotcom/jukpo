@@ -1,6 +1,7 @@
 // Local Account metadata persistence (server identity, display name, sync timestamps, deletion lease).
 import type { SqlDriver, SqlRow } from "../ports";
 import { toAttachmentFile, type DroppedFiles } from "./attachments";
+import { dropAccountCommentsTx } from "./comments";
 import { prepareSharedRevertTx } from "./refused-edits";
 import { nullableNumberCol, nullableStringCol, stringCol } from "./schema";
 
@@ -138,6 +139,11 @@ export function createAccountsStore(driver: SqlDriver): AccountsStore {
 
     async remove(id) {
       return driver.transaction(async (tx): Promise<DroppedFiles> => {
+        // Clean comment replies to this Account's unfiled threads BEFORE prepareSharedRevertTx resets confirmed rows.
+        const accountSpaces = await tx.query(`select space_id from account_spaces where account_id = ?`, [id]);
+        for (const row of accountSpaces) {
+          await dropAccountCommentsTx(tx, stringCol(row, "space_id"), id);
+        }
         const sharedWithPending = await tx.query(
           `select distinct o.space_id from outbox o
            where o.account_id = ?

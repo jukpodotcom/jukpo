@@ -3,6 +3,7 @@
 import { decodeBase64, decodeUtf8, encodeUtf8 } from "./bytes";
 import type { SpaceRole } from "./membership";
 import { hasExactKeys, isPlainObject, isUuid } from "./protocol";
+import { deleteReplyErasure, editErasure, threadErasure, type CommentErasure } from "./record";
 
 export const maxCommentBodyLength = 10_000;
 export const maxAnchorRelBase64Length = 16_384;
@@ -24,9 +25,9 @@ export type CommentEventPayload =
   | { op: "reply"; threadId: string; body: string }
   | { op: "resolve"; threadId: string }
   | { op: "reopen"; threadId: string }
-  /** Replaces one comment's text. */
-  | { op: "edit"; threadId: string; commentId: string; body: string }
-  /** Deletes one comment; deleting the comment that opened a thread deletes the whole thread. */
+  /** Replaces one comment's text, carrying `anchor` for a thread's opening comment so `create` can be erased. */
+  | { op: "edit"; threadId: string; commentId: string; body: string; anchor?: CommentAnchor }
+  /** Deletes one comment; deleting the comment that opened a thread (`commentId === threadId`) deletes the thread. */
   | { op: "delete"; threadId: string; commentId: string };
 
 /**
@@ -40,6 +41,11 @@ export type CommentEventRecord = {
   at: number;
   author: string;
   authorRole: SpaceRole;
+  /** Server-authoritative first log number and creation time of an edited comment slot (N19). */
+  origin?: number;
+  createdAt?: number;
+  /** True when a `delete` record erased the whole thread on the Server, leaving no earlier `create` to inspect. */
+  erasesThread?: boolean;
   payload: CommentEventPayload;
 };
 
@@ -136,10 +142,21 @@ export function decodeCommentPayload(bytes: Uint8Array): CommentEventPayload | u
     case "edit": {
       const commentId: unknown = Reflect.get(json, "commentId");
       const body = storedBody(Reflect.get(json, "body"));
-      if (!hasExactKeys(json, [...headKeys, "commentId", "body"]) || !isUuid(commentId) || body === undefined) {
+      const hasAnchor = Object.hasOwn(json, "anchor");
+      const anchor: unknown = hasAnchor ? Reflect.get(json, "anchor") : undefined;
+      const validKeys = hasAnchor
+        ? hasExactKeys(json, [...headKeys, "commentId", "body", "anchor"])
+        : hasExactKeys(json, [...headKeys, "commentId", "body"]);
+      if (!validKeys || !isUuid(commentId) || body === undefined || (hasAnchor && !isCommentAnchor(anchor))) {
         return undefined;
       }
-      return { op, threadId, commentId, body };
+      return {
+        op,
+        threadId,
+        commentId,
+        body,
+        ...(hasAnchor && isCommentAnchor(anchor) ? { anchor: anchorOf(anchor) } : {}),
+      };
     }
     case "delete": {
       const commentId: unknown = Reflect.get(json, "commentId");
@@ -152,64 +169,202 @@ export function decodeCommentPayload(bytes: Uint8Array): CommentEventPayload | u
   }
 }
 
+/** Returns the signed `erases` header directive required for `payload`, or undefined when none applies. */
+export function erasureForCommentPayload(payload: CommentEventPayload): CommentErasure | undefined {
+  if (payload.op === "edit") return editErasure(payload.commentId);
+  if (payload.op === "delete") {
+    return payload.commentId === payload.threadId ? threadErasure() : deleteReplyErasure(payload.commentId);
+  }
+  return undefined;
+}
+
 /**
- * Folds a Page's comment events into its threads in the order they were opened, applying filed events in log order
- * before pending ones; the first `create` owns a thread, a deleted thread never comes back, and events a thread or its
- * author's role does not allow do nothing.
+ * Folds a Page's comment events into its threads in creation order, applying filed events in log order before pending
+ * ones; works identically when earlier `create` or `reply` records were erased by later self-contained `edit`s or a
+ * thread `delete` tombstone.
  */
 export function replayComments(events: readonly CommentEventRecord[]): CommentThread[] {
-  const threads = new Map<string, CommentThread & { replies: CommentReply[] }>();
+  const ordered: CommentEventRecord[] = [];
   const seen = new Set<string>();
-  const deleted = new Set<string>();
   for (const event of [...events].sort(byLogOrder)) {
     if (seen.has(event.id)) continue;
     seen.add(event.id);
+    ordered.push(event);
+  }
+
+  type Rank = { origin: number | null; localSeq: number; id: string };
+  type RankedReply = Rank & { reply: CommentReply };
+  type RankedThread = Rank & { thread: Omit<CommentThread, "replies"> & { replies: RankedReply[] } };
+
+  const threads = new Map<string, RankedThread>();
+  const createIndex = new Map<string, number>();
+  const deletedThreads = new Set<string>();
+  const deletedReplies = new Set<string>();
+
+  // Pass 1: establish each surviving thread from its `create` or (when `create` was erased) its opening `edit`.
+  // Opening edits must target the thread's own ID (`commentId === threadId`), so no other slot can hijack a thread.
+  for (let i = 0; i < ordered.length; i++) {
+    const event = ordered[i];
+    if (event === undefined) continue;
     const { payload } = event;
-    const thread = threads.get(payload.threadId);
-    switch (payload.op) {
-      case "create":
-        if (thread !== undefined || deleted.has(payload.threadId)) break;
-        threads.set(payload.threadId, {
+    const entry = threads.get(payload.threadId);
+    if (payload.op === "create") {
+      if (entry !== undefined || deletedThreads.has(payload.threadId)) continue;
+      createIndex.set(payload.threadId, i);
+      const opening = replyOf(event, payload.body);
+      threads.set(payload.threadId, {
+        id: payload.threadId,
+        origin: event.number,
+        localSeq: event.localSeq,
+        thread: {
           id: payload.threadId,
           creator: event.author,
           anchor: payload.anchor,
           status: "open",
           createdAt: event.at,
-          replies: [replyOf(event, payload.body)],
+          replies: [{ id: opening.id, reply: opening, origin: event.number, localSeq: event.localSeq }],
+        },
+      });
+    } else if (payload.op === "edit" && payload.anchor !== undefined && payload.commentId === payload.threadId) {
+      if (deletedThreads.has(payload.threadId)) continue;
+      if (entry === undefined) {
+        const createdAt = event.createdAt ?? event.at;
+        const origin = event.origin ?? event.number;
+        const opening: CommentReply = {
+          id: payload.commentId,
+          author: event.author,
+          body: payload.body,
+          createdAt,
+          editedAt: event.at,
+          pending: event.number === null,
+        };
+        threads.set(payload.threadId, {
+          id: payload.threadId,
+          origin,
+          localSeq: event.localSeq,
+          thread: {
+            id: payload.threadId,
+            creator: event.author,
+            anchor: payload.anchor,
+            status: "open",
+            createdAt,
+            replies: [{ id: opening.id, reply: opening, origin, localSeq: event.localSeq }],
+          },
         });
+      } else {
+        const opening = entry.thread.replies[0]?.reply;
+        if (
+          opening !== undefined &&
+          opening.id === payload.commentId &&
+          canChangeComment(event.author, opening.author)
+        ) {
+          opening.body = payload.body;
+          opening.editedAt = event.at;
+          opening.pending = event.number === null;
+        }
+      }
+    } else if (payload.op === "delete") {
+      const opening = entry?.thread.replies[0]?.reply;
+      if (
+        (opening !== undefined && opening.id === payload.commentId && canChangeComment(event.author, opening.author)) ||
+        (entry === undefined && event.erasesThread === true && payload.commentId === payload.threadId)
+      ) {
+        threads.delete(payload.threadId);
+        createIndex.delete(payload.threadId);
+        deletedThreads.add(payload.threadId);
+      }
+    }
+  }
+
+  // Pass 2: fold replies, reply edits (including materialized edits whose original reply was erased), status, deletes.
+  for (let i = 0; i < ordered.length; i++) {
+    const event = ordered[i];
+    if (event === undefined) continue;
+    const { payload } = event;
+    if (deletedThreads.has(payload.threadId)) continue;
+    const entry = threads.get(payload.threadId);
+    if (entry === undefined) continue;
+    const createdAtIndex = createIndex.get(payload.threadId);
+    if (createdAtIndex !== undefined && i <= createdAtIndex) continue;
+    const { thread } = entry;
+    switch (payload.op) {
+      case "create":
         break;
       case "reply":
-        thread?.replies.push(replyOf(event, payload.body));
+        if (!deletedReplies.has(event.id) && !thread.replies.some((item) => item.reply.id === event.id)) {
+          thread.replies.push({
+            id: event.id,
+            reply: replyOf(event, payload.body),
+            origin: event.number,
+            localSeq: event.localSeq,
+          });
+        }
         break;
       case "resolve":
       case "reopen":
-        if (thread !== undefined && canResolveCommentThread(event.author, event.authorRole, thread.creator)) {
+        if (canResolveCommentThread(event.author, event.authorRole, thread.creator)) {
           thread.status = payload.op === "resolve" ? "resolved" : "open";
         }
         break;
       case "edit": {
-        const target = thread?.replies.find((reply) => reply.id === payload.commentId);
-        if (target === undefined || !canChangeComment(event.author, target.author)) break;
-        target.body = payload.body;
-        target.editedAt = event.at;
+        if (deletedReplies.has(payload.commentId)) break;
+        const target = thread.replies.find((item) => item.reply.id === payload.commentId);
+        if (target !== undefined) {
+          if (!canChangeComment(event.author, target.reply.author)) break;
+          target.reply.body = payload.body;
+          target.reply.editedAt = event.at;
+          target.reply.pending = event.number === null;
+        } else if (payload.anchor === undefined && payload.commentId !== payload.threadId) {
+          const origin = event.origin ?? event.number;
+          thread.replies.push({
+            id: payload.commentId,
+            origin,
+            localSeq: event.localSeq,
+            reply: {
+              id: payload.commentId,
+              author: event.author,
+              body: payload.body,
+              createdAt: event.createdAt ?? event.at,
+              editedAt: event.at,
+              pending: event.number === null,
+            },
+          });
+        }
         break;
       }
       case "delete": {
-        const index = thread?.replies.findIndex((reply) => reply.id === payload.commentId) ?? -1;
-        const target = thread?.replies[index];
-        if (thread === undefined || target === undefined) break;
-        if (!canChangeComment(event.author, target.author)) break;
-        if (index === 0) {
-          threads.delete(thread.id);
-          deleted.add(thread.id);
-        } else {
-          thread.replies.splice(index, 1);
+        const index = thread.replies.findIndex((item) => item.reply.id === payload.commentId);
+        const target = thread.replies[index]?.reply;
+        if (target === undefined) {
+          deletedReplies.add(payload.commentId);
+          break;
         }
+        if (index === 0 || !canChangeComment(event.author, target.author)) break;
+        thread.replies.splice(index, 1);
+        deletedReplies.add(payload.commentId);
         break;
       }
     }
   }
-  return [...threads.values()];
+
+  return [...threads.values()].sort(compareRank).map(({ thread }) => {
+    const [opening, ...rest] = thread.replies;
+    rest.sort(compareRank);
+    return {
+      ...thread,
+      replies: opening === undefined ? [] : [opening.reply, ...rest.map((item) => item.reply)],
+    };
+  });
+}
+
+function compareRank(
+  a: { origin: number | null; localSeq: number; id: string },
+  b: { origin: number | null; localSeq: number; id: string },
+): number {
+  if (a.origin !== null && b.origin !== null) return a.origin - b.origin || compareIds(a.id, b.id);
+  if (a.origin !== null) return -1;
+  if (b.origin !== null) return 1;
+  return a.localSeq - b.localSeq || compareIds(a.id, b.id);
 }
 
 function payloadToJson(payload: CommentEventPayload): object | undefined {
@@ -230,8 +385,19 @@ function payloadToJson(payload: CommentEventPayload): object | undefined {
       return head;
     case "edit": {
       const body = normalizeCommentBody(payload.body);
-      if (!isUuid(payload.commentId) || body === undefined) return undefined;
-      return { ...head, commentId: payload.commentId, body };
+      if (
+        !isUuid(payload.commentId) ||
+        body === undefined ||
+        (payload.anchor !== undefined && !isCommentAnchor(payload.anchor))
+      ) {
+        return undefined;
+      }
+      return {
+        ...head,
+        commentId: payload.commentId,
+        body,
+        ...(payload.anchor === undefined ? {} : { anchor: anchorOf(payload.anchor) }),
+      };
     }
     case "delete":
       return isUuid(payload.commentId) ? { ...head, commentId: payload.commentId } : undefined;

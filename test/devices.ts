@@ -12,7 +12,7 @@ import {
 import { expect } from "vitest";
 import type { MemberChange, SpaceSummary, WorkspaceBridge } from "../app/src/bridge";
 import { createMemoryAttachmentStore } from "../app/src/client/memory-attachment-store";
-import type { HttpClient } from "../app/src/client/ports";
+import type { HttpClient, SqlDriver } from "../app/src/client/ports";
 import { createSessionVault } from "../app/src/client/sessions";
 import { openStore, type Store } from "../app/src/client/store";
 import { createSyncEngine, type SyncEngine } from "../app/src/client/sync";
@@ -27,6 +27,7 @@ export const origin = "https://notes.example";
 export type SignIn = TestUser & { password?: string };
 
 export type Device = {
+  sql: SqlDriver;
   store: Store;
   sync: SyncEngine;
   workspace: WorkspaceClient;
@@ -87,7 +88,8 @@ export async function deviceOf(
   users: readonly SignIn[],
   options: DeviceOptions = {},
 ): Promise<Device> {
-  const store = await openStore(createDesktopSqlDriver(":memory:"));
+  const sql = createDesktopSqlDriver(":memory:");
+  const store = await openStore(sql);
   let saved: string | undefined;
   const vault = createSessionVault({
     read: async () => saved,
@@ -154,6 +156,7 @@ export async function deviceOf(
     await waitFor(async () => sync.connectionState(accountOf(user.username)) === "connected");
   }
   return {
+    sql,
     store,
     sync,
     workspace,

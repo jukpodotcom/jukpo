@@ -83,12 +83,100 @@ describe("comments store", () => {
 
     const upgraded = await openStore(createDesktopSqlDriver(file));
     try {
-      expect(STORE_SCHEMA_VERSION).toBe(11);
+      expect(STORE_SCHEMA_VERSION).toBe(12);
       expect((await upgraded.notes.get(spaceId, noteId))?.title).toBe("Plan");
       expect((await upgraded.notes.get(spaceId, noteId))?.unfiledBy).toBeNull();
       expect((await upgraded.notes.get(spaceId, localDraft.id))?.unfiledBy).toBe(alex.id);
       await upgraded.comments.recordLocal(alex.id, spaceId, noteId, create(randomUUID(), "After upgrade"));
       expect(await upgraded.comments.countPending(alex.id, spaceId)).toBe(1);
+    } finally {
+      await upgraded.close();
+    }
+  });
+
+  it("migrates v11 to v12 by dropping pre-v3 confirmed comments and backfilling pending creates", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "jukpo-comments-v12-"));
+    dirs.push(dir);
+    const file = path.join(dir, "jukpo.sqlite");
+    const first = await openStore(createDesktopSqlDriver(file));
+    const { alex, spaceId, noteId } = await seed(first);
+    await first.close();
+
+    const v11 = createDesktopSqlDriver(file);
+    const legacyConfirmedThread = randomUUID();
+    const pendingEditedThread = randomUUID();
+    const legacyEditedCreateId = randomUUID();
+    const pendingDeletedThread = randomUUID();
+    const legacyDeletedCreateId = randomUUID();
+    await v11.execute(
+      `insert into comment_events (space_id, note_id, id, account_id, record_number, local_seq, read_to, author,
+                                   author_role, at, payload, thread_id, erases)
+       values (?, ?, ?, null, 5, 0, 0, ?, 'owner', 100, ?, null, null)`,
+      [spaceId, noteId, legacyConfirmedThread, alex.userId, create(legacyConfirmedThread, "Legacy confirmed")],
+    );
+    // Pending create + pending edit on it -> folded into one create with id === threadId and the edited body.
+    await v11.execute(
+      `insert into comment_events (space_id, note_id, id, account_id, record_number, local_seq, read_to, author,
+                                   author_role, at, payload, thread_id, erases)
+       values (?, ?, ?, ?, null, 1, 0, ?, 'owner', 200, ?, null, null)`,
+      [spaceId, noteId, legacyEditedCreateId, alex.id, alex.userId, create(pendingEditedThread, "Draft before edit")],
+    );
+    await v11.execute(
+      `insert into comment_events (space_id, note_id, id, account_id, record_number, local_seq, read_to, author,
+                                   author_role, at, payload, thread_id, erases)
+       values (?, ?, ?, ?, null, 2, 0, ?, 'owner', 250, ?, null, null)`,
+      [
+        spaceId,
+        noteId,
+        randomUUID(),
+        alex.id,
+        alex.userId,
+        encodeCommentPayload({
+          op: "edit",
+          threadId: pendingEditedThread,
+          commentId: legacyEditedCreateId,
+          body: "Edited before upgrade",
+        }),
+      ],
+    );
+    // Pending create + pending delete on it -> dropped completely so deleted offline text is never published.
+    await v11.execute(
+      `insert into comment_events (space_id, note_id, id, account_id, record_number, local_seq, read_to, author,
+                                   author_role, at, payload, thread_id, erases)
+       values (?, ?, ?, ?, null, 3, 0, ?, 'owner', 300, ?, null, null)`,
+      [spaceId, noteId, legacyDeletedCreateId, alex.id, alex.userId, create(pendingDeletedThread, "Secret deleted")],
+    );
+    await v11.execute(
+      `insert into comment_events (space_id, note_id, id, account_id, record_number, local_seq, read_to, author,
+                                   author_role, at, payload, thread_id, erases)
+       values (?, ?, ?, ?, null, 4, 0, ?, 'owner', 350, ?, null, null)`,
+      [
+        spaceId,
+        noteId,
+        randomUUID(),
+        alex.id,
+        alex.userId,
+        encodeCommentPayload({ op: "delete", threadId: pendingDeletedThread, commentId: legacyDeletedCreateId }),
+      ],
+    );
+    // Pending reply to a dropped pre-v3 confirmed thread -> dropped as orphaned.
+    await v11.execute(
+      `insert into comment_events (space_id, note_id, id, account_id, record_number, local_seq, read_to, author,
+                                   author_role, at, payload, thread_id, erases)
+       values (?, ?, ?, ?, null, 5, 0, ?, 'owner', 400, ?, null, null)`,
+      [spaceId, noteId, randomUUID(), alex.id, alex.userId, reply(legacyConfirmedThread, "Orphan reply")],
+    );
+    await v11.execute("pragma user_version = 11");
+    await v11.close();
+
+    const upgraded = await openStore(createDesktopSqlDriver(file));
+    try {
+      const threads = await upgraded.comments.listThreads(spaceId, noteId);
+      expect(threads.map((thread) => [thread.id, thread.replies[0]?.body])).toEqual([
+        [pendingEditedThread, "Edited before upgrade"],
+      ]);
+      const { sendable } = await upgraded.comments.nextSendable(alex.id, spaceId);
+      expect(sendable.map((item) => [item.id, item.threadId])).toEqual([[pendingEditedThread, pendingEditedThread]]);
     } finally {
       await upgraded.close();
     }
@@ -137,7 +225,15 @@ describe("comments store", () => {
       const payload = create(threadId, "Hello");
       const id = await store.comments.recordLocal(sam.id, spaceId, noteId, payload, 100);
 
-      const pulled = { spaceId, noteId, id, recordNumber: 9, author: sam.userId, authorRole: "reader" as const };
+      const pulled = {
+        spaceId,
+        noteId,
+        threadId,
+        id,
+        recordNumber: 9,
+        author: sam.userId,
+        authorRole: "reader" as const,
+      };
       expect(await store.comments.upsertConfirmed({ ...pulled, at: 5_000, payload })).toBe(true);
       expect(await store.comments.upsertConfirmed({ ...pulled, at: 5_000, payload })).toBe(true);
       expect(await store.comments.acknowledgePending(spaceId, [{ id, recordNumber: 9 }])).toEqual([]);
@@ -173,6 +269,7 @@ describe("comments store", () => {
         store.comments.upsertConfirmed({
           spaceId,
           noteId,
+          threadId,
           id: randomUUID(),
           recordNumber: number,
           author,
@@ -208,6 +305,7 @@ describe("comments store", () => {
       await store.comments.upsertConfirmed({
         spaceId,
         noteId,
+        threadId: filedThread,
         id: randomUUID(),
         recordNumber: 4,
         author: alex.userId,
@@ -252,9 +350,223 @@ describe("comments store", () => {
       expect((await store.notes.get(spaceId, noteId))?.erased).toBe(true);
       expect(await store.comments.countPending(sam.id, spaceId)).toBe(0);
       expect(await store.comments.listThreads(spaceId, noteId)).toEqual([]);
-      const late = { spaceId, noteId, id: randomUUID(), recordNumber: 30, author: alex.userId, at: 1 };
+      const late = { spaceId, noteId, threadId, id: randomUUID(), recordNumber: 30, author: alex.userId, at: 1 };
       const payload = reply(threadId, "Late");
       expect(await store.comments.upsertConfirmed({ ...late, authorRole: "owner", payload })).toBe(false);
+    });
+  });
+
+  it("drops a retried erased edit and a late reply to a deleted thread on acknowledgePending", async () => {
+    await withStore(async (store) => {
+      const { alex, spaceId, noteId } = await seed(store);
+      const threadId = randomUUID();
+      await store.comments.upsertConfirmed({
+        spaceId,
+        noteId,
+        threadId,
+        id: threadId,
+        recordNumber: 2,
+        author: alex.userId,
+        authorRole: "owner",
+        at: 100,
+        payload: create(threadId, "Opening"),
+      });
+      // Local edit queued on phone (will be retried as #3 after laptop already filed #4).
+      const oldEditId = await store.comments.recordLocal(
+        alex.id,
+        spaceId,
+        noteId,
+        encodeCommentPayload({ op: "edit", threadId, commentId: threadId, body: "Phone v1", anchor }),
+        200,
+      );
+      await store.comments.upsertConfirmed({
+        spaceId,
+        noteId,
+        threadId,
+        erases: threadId,
+        origin: 2,
+        createdAt: 100,
+        id: randomUUID(),
+        recordNumber: 4,
+        author: alex.userId,
+        authorRole: "owner",
+        at: 300,
+        payload: encodeCommentPayload({ op: "edit", threadId, commentId: threadId, body: "Laptop v2", anchor }),
+      });
+      // Retrying oldEditId returns #3 from record_ids; acknowledgePending must drop it instead of keeping #3.
+      await store.comments.acknowledgePending(spaceId, [{ id: oldEditId, recordNumber: 3 }], "owner");
+      const [thread] = await store.comments.listThreads(spaceId, noteId);
+      expect(thread?.replies[0]?.body).toBe("Laptop v2");
+
+      // applyConfirmedErasure prunes superseded rows even when the replacement payload could not be stored,
+      // and persists a tombstone for reply deletes so a pending offline edit cannot resurrect the reply on ack.
+      const replyId = randomUUID();
+      await store.comments.upsertConfirmed({
+        spaceId,
+        noteId,
+        threadId,
+        id: replyId,
+        recordNumber: 5,
+        author: alex.userId,
+        authorRole: "owner",
+        at: 350,
+        payload: reply(threadId, "Reply before corrupt delete"),
+      });
+      const pendingReplyEdit = await store.comments.recordLocal(
+        alex.id,
+        spaceId,
+        noteId,
+        encodeCommentPayload({ op: "edit", threadId, commentId: replyId, body: "Offline edit after delete" }),
+        360,
+      );
+      const prunedReply = await store.comments.applyConfirmedErasure({
+        spaceId,
+        noteId,
+        threadId,
+        erases: `delete:${replyId}`,
+        id: randomUUID(),
+        recordNumber: 6,
+        author: alex.userId,
+        at: 370,
+      });
+      expect(prunedReply).toBe(true);
+      // Queued local edit is pruned immediately by the confirmed reply delete, even before acknowledgePending.
+      expect((await store.comments.listThreads(spaceId, noteId))[0]?.replies.map((r) => r.id)).toEqual([threadId]);
+      await store.comments.acknowledgePending(spaceId, [{ id: pendingReplyEdit, recordNumber: 7 }], "owner");
+      expect((await store.comments.listThreads(spaceId, noteId))[0]?.replies.map((r) => r.id)).toEqual([threadId]);
+
+      // Unreadable edit erasure persists a confirmed marker so acknowledging an older pending edit drops it.
+      const staleOpeningEdit = await store.comments.recordLocal(
+        alex.id,
+        spaceId,
+        noteId,
+        encodeCommentPayload({ op: "edit", threadId, commentId: threadId, body: "Stale older edit", anchor }),
+        375,
+      );
+      const pruned = await store.comments.applyConfirmedErasure({
+        spaceId,
+        noteId,
+        threadId,
+        erases: threadId,
+        id: randomUUID(),
+        recordNumber: 8,
+        author: alex.userId,
+        at: 380,
+      });
+      expect(pruned).toBe(true);
+      await store.comments.acknowledgePending(spaceId, [{ id: staleOpeningEdit, recordNumber: 7 }], "owner");
+      expect(await store.comments.listThreads(spaceId, noteId)).toEqual([]);
+
+      // Concurrent local edit cannot undo an already-queued reply delete.
+      const tGuard = randomUUID();
+      await store.comments.upsertConfirmed({
+        spaceId,
+        noteId,
+        threadId: tGuard,
+        id: tGuard,
+        recordNumber: 9,
+        author: alex.userId,
+        authorRole: "owner",
+        at: 390,
+        payload: create(tGuard, "Guard thread"),
+      });
+      const guardReply = randomUUID();
+      await store.comments.upsertConfirmed({
+        spaceId,
+        noteId,
+        threadId: tGuard,
+        id: guardReply,
+        recordNumber: 10,
+        author: alex.userId,
+        authorRole: "owner",
+        at: 395,
+        payload: reply(tGuard, "Guard reply"),
+      });
+      await store.comments.recordLocal(
+        alex.id,
+        spaceId,
+        noteId,
+        encodeCommentPayload({ op: "delete", threadId: tGuard, commentId: guardReply }),
+        396,
+      );
+      await expect(
+        store.comments.recordLocal(
+          alex.id,
+          spaceId,
+          noteId,
+          encodeCommentPayload({ op: "edit", threadId: tGuard, commentId: guardReply, body: "Resurrect?" }),
+          397,
+        ),
+      ).rejects.toThrow(/no longer exists/i);
+
+      // Concurrent thread deletes: optimistic ack at #13 is replaced when the real Server tombstone #12 is pulled.
+      const t2 = randomUUID();
+      await store.comments.upsertConfirmed({
+        spaceId,
+        noteId,
+        threadId: t2,
+        id: t2,
+        recordNumber: 11,
+        author: alex.userId,
+        authorRole: "owner",
+        at: 400,
+        payload: create(t2, "Concurrent delete target"),
+      });
+      const localDeleteId = await store.comments.recordLocal(
+        alex.id,
+        spaceId,
+        noteId,
+        encodeCommentPayload({ op: "delete", threadId: t2, commentId: t2 }),
+        450,
+      );
+      await store.comments.acknowledgePending(spaceId, [{ id: localDeleteId, recordNumber: 13 }], "owner");
+      const serverDeleteId = randomUUID();
+      const kept = await store.comments.upsertConfirmed({
+        spaceId,
+        noteId,
+        threadId: t2,
+        erases: "thread",
+        id: serverDeleteId,
+        recordNumber: 12,
+        author: alex.userId,
+        authorRole: "owner",
+        at: 440,
+        payload: encodeCommentPayload({ op: "delete", threadId: t2, commentId: t2 }),
+      });
+      expect(kept).toBe(true);
+      expect((await store.comments.listThreads(spaceId, noteId)).map((t) => t.id)).toEqual([tGuard]);
+      // Acknowledging a late slot original numbered AFTER an edit already established the slot drops the original.
+      const lateOrigThread = randomUUID();
+      const lateOrigId = await store.comments.recordLocal(
+        alex.id,
+        spaceId,
+        noteId,
+        create(lateOrigThread, "Late superseded original"),
+        460,
+      );
+      await store.comments.upsertConfirmed({
+        spaceId,
+        noteId,
+        threadId: lateOrigThread,
+        erases: lateOrigThread,
+        origin: 20,
+        createdAt: 455,
+        id: randomUUID(),
+        recordNumber: 20,
+        author: alex.userId,
+        authorRole: "owner",
+        at: 455,
+        payload: encodeCommentPayload({
+          op: "edit",
+          threadId: lateOrigThread,
+          commentId: lateOrigThread,
+          body: "Earlier filed edit",
+          anchor,
+        }),
+      });
+      await store.comments.acknowledgePending(spaceId, [{ id: lateOrigId, recordNumber: 21 }], "owner");
+      const lateThreads = await store.comments.listThreads(spaceId, noteId);
+      expect(lateThreads.find((t) => t.id === lateOrigThread)?.replies[0]?.body).toBe("Earlier filed edit");
     });
   });
 
@@ -277,14 +589,79 @@ describe("comments store", () => {
       expect((await store.notes.get(spaceId, localDraft.id))?.unfiledBy).toBe(alex.id);
       expect(await store.comments.nextSendable(alex.id, spaceId)).toEqual({ sendable: [], waitingOnOther: false });
 
-      // A lost Account's earlier pending comment on a filed Page must NOT block a live Account on the same Page.
-      await store.comments.recordLocal(alex.id, spaceId, noteId, create(randomUUID(), "Lost Account comment"));
-      await store.comments.recordLocal(sam.id, spaceId, noteId, create(randomUUID(), "Live Account comment"));
+      // A lost Account's earlier pending comment on a filed Page must NOT block a live Account on the same Page,
+      // and a lost Account's pending opening edit on an already-filed thread must NOT block replies to that thread.
+      const filedThread = randomUUID();
+      await store.comments.upsertConfirmed({
+        spaceId,
+        noteId,
+        threadId: filedThread,
+        id: filedThread,
+        recordNumber: 20,
+        author: alex.userId,
+        authorRole: "owner",
+        at: 100,
+        payload: create(filedThread, "Filed thread"),
+      });
+      await store.comments.recordLocal(
+        alex.id,
+        spaceId,
+        noteId,
+        encodeCommentPayload({ op: "edit", threadId: filedThread, commentId: filedThread, body: "Lost edit", anchor }),
+      );
+      await store.comments.recordLocal(sam.id, spaceId, noteId, reply(filedThread, "Sam reply on filed thread"));
+      const unfiledThread = randomUUID();
+      await store.comments.recordLocal(alex.id, spaceId, noteId, create(unfiledThread, "Unfiled by Alex"));
+      await store.comments.recordLocal(sam.id, spaceId, noteId, reply(unfiledThread, "Sam reply on unfiled thread"));
       expect(await store.comments.nextSendable(sam.id, spaceId)).toEqual({ sendable: [], waitingOnOther: true });
       await store.spaces.setAccess(alex.id, spaceId, "lost");
       const samAfterLost = await store.comments.nextSendable(sam.id, spaceId);
-      expect(samAfterLost.sendable).toHaveLength(1);
+      expect(samAfterLost.sendable.map((item) => item.threadId)).toEqual([filedThread]);
       expect(samAfterLost.waitingOnOther).toBe(false);
+      // Detaching Alex drops Sam's orphaned reply to Alex's unfiled thread while preserving Sam's reply to filedThread.
+      await store.spaces.detachAccount(alex.id, spaceId);
+      const samAfterDetach = await store.comments.nextSendable(sam.id, spaceId);
+      expect(samAfterDetach.sendable.map((item) => item.threadId)).toEqual([filedThread]);
+    });
+  });
+
+  it("drops other Accounts' pending replies to unfiled threads when removing an Account", async () => {
+    await withStore(async (store) => {
+      const { alex, sam, spaceId, noteId } = await seed(store);
+      const filedThread = randomUUID();
+      await store.comments.upsertConfirmed({
+        spaceId,
+        noteId,
+        threadId: filedThread,
+        id: filedThread,
+        recordNumber: 20,
+        author: alex.userId,
+        authorRole: "owner",
+        at: 100,
+        payload: create(filedThread, "Filed thread"),
+      });
+      // Also queue a pending opening edit + outbox row for Alex so prepareSharedRevertTx runs during accounts.remove.
+      await store.comments.recordLocal(
+        alex.id,
+        spaceId,
+        noteId,
+        encodeCommentPayload({
+          op: "edit",
+          threadId: filedThread,
+          commentId: filedThread,
+          body: "Pending edit",
+          anchor,
+        }),
+      );
+      await store.notes.create(alex.id, spaceId, { title: "Pending outbox note" });
+      await store.comments.recordLocal(sam.id, spaceId, noteId, reply(filedThread, "Sam reply on filed thread"));
+      const unfiledThread = randomUUID();
+      await store.comments.recordLocal(alex.id, spaceId, noteId, create(unfiledThread, "Unfiled by Alex"));
+      await store.comments.recordLocal(sam.id, spaceId, noteId, reply(unfiledThread, "Sam reply on unfiled thread"));
+
+      await store.accounts.remove(alex.id);
+      // Sam's reply to filedThread stays queued (1 pending) while the unfiled reply is gone.
+      expect(await store.comments.countPending(sam.id, spaceId)).toBe(1);
     });
   });
 
