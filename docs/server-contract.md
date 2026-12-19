@@ -144,8 +144,10 @@ Rules are added to this contract in the slice that implements and tests them, so
   a comment UUID for edits, or `"delete:<uuid>"` for reply deletes) into its signed header and AEAD associated data; a
   thread's opening `create` record uses `id === thread`. Under the Space row lock, the Server records each thread's
   `(document, creator_id, deleted)` in `comment_threads` and each comment slot's
-  `(document, thread_id, author_id, origin, created_at, deleted)` in `comment_authors`, refusing cross-Page reuse,
-  non-author edits/deletes, and non-creator `erases: "thread"` with `bad-request`. On a slot edit (`erases: "<uuid>"`),
+  `(document, thread_id, author_id, origin, created_at, deleted)` in `comment_authors`. Only an opening-slot record
+  (`id === thread` with no `erases`, an opening edit `erases === thread`, or a thread delete `erases === "thread"`) may
+  start a new thread; any other record for an unknown thread, cross-Page reuse, non-author edits/deletes,
+  `delete:<threadId>`, and non-creator `erases: "thread"` are refused with `bad-request`. On a slot edit (`erases: "<uuid>"`),
   the Server stamps the slot's original `origin` and `created_at` on the record and physically deletes prior `comment`
   records for that slot authored by the sender; if the slot is already marked `deleted`, the late edit is numbered in
   `record_ids` without storing its ciphertext. On a reply delete (`erases: "delete:<uuid>"`), the Server marks the slot

@@ -966,6 +966,19 @@ describe("Page comments against a real Server", () => {
       });
       expect(corruptRes.status).toBe(200);
       await waitFor(async () => (await samPhone.bridge.comments.list(samId, spaceId, note.id)).length === 0);
+
+      // Offline create -> edit opening -> sync, and offline create -> delete thread -> sync both succeed cleanly.
+      laptop.setOffline(true);
+      const offlineEdited = await laptop.bridge.comments.create(alexId, spaceId, note.id, anchor, "Offline draft");
+      await laptop.bridge.comments.edit(alexId, spaceId, note.id, offlineEdited.id, offlineEdited.id, "Offline final");
+      const offlineDeleted = await laptop.bridge.comments.create(alexId, spaceId, note.id, anchor, "Offline secret");
+      await laptop.bridge.comments.delete(alexId, spaceId, note.id, offlineDeleted.id, offlineDeleted.id);
+      laptop.setOffline(false);
+      await laptop.sync.flushSpace(alexId, spaceId);
+      await waitFor(async () => {
+        const list = await samPhone.bridge.comments.list(samId, spaceId, note.id);
+        return list.length === 1 && list[0]?.id === offlineEdited.id && list[0]?.replies[0]?.body === "Offline final";
+      });
     } finally {
       await Promise.all([laptop.stop(), alexTablet.stop(), samPhone.stop()]);
     }

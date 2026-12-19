@@ -486,7 +486,7 @@ describe("comments store", () => {
           encodeCommentPayload({ op: "edit", threadId: tGuard, commentId: guardReply, body: "Resurrect?" }),
           397,
         ),
-      ).rejects.toThrow(/already been deleted/i);
+      ).rejects.toThrow(/no longer exists/i);
 
       // Concurrent thread deletes: optimistic ack at #13 is replaced when the real Server tombstone #12 is pulled.
       const t2 = randomUUID();

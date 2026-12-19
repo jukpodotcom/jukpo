@@ -319,8 +319,9 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
         ]);
         if (erasedNote.length > 0) return false;
         const parsed = parseCommentErasureDirective(event.erases);
-        // Persist a content-free tombstone row for thread/reply deletes so late pending edits cannot restore wording.
-        if (parsed?.kind === "thread" || parsed?.kind === "delete") {
+        // Persist a content-free confirmed row for any verified erasure directive (role is an unused placeholder) so
+        // late pending edits or replies cannot resurrect erased wording on acknowledgePending.
+        if (parsed !== undefined) {
           await tx.execute(
             `insert into comment_events (space_id, note_id, id, account_id, record_number, author, author_role, at,
                                          payload, thread_id, erases)
@@ -373,12 +374,21 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
                     and earlier.account_id != e.account_id
                     and earlier.local_seq < e.local_seq
                     and asp.access = 'live'
-                ) as behind_live_other
+                ) as behind_live_other,
+                exists (
+                  select 1 from comment_events creator
+                  where creator.space_id = e.space_id
+                    and creator.note_id = e.note_id
+                    and creator.thread_id = e.thread_id
+                    and creator.record_number is null
+                    and creator.account_id != e.account_id
+                    and (creator.id = creator.thread_id or creator.erases = creator.thread_id or creator.erases = ?)
+                ) as unfiled_thread_by_other
          from comment_events e
          left join notes n on n.space_id = e.space_id and n.id = e.note_id
          where e.account_id = ? and e.space_id = ? and e.record_number is null and coalesce(n.erased, 0) = 0
          order by e.local_seq asc`,
-        [accountId, spaceId],
+        [threadErasure(), accountId, spaceId],
       );
       const sendable: PendingCommentEvent[] = [];
       let waitingOnOther = false;
@@ -390,6 +400,7 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
           waitingOnOther = true;
           continue;
         }
+        if (boolCol(row, "unfiled_thread_by_other")) continue;
         if (boolCol(row, "note_present") && nullableStringCol(row, "unfiled_by") === null) {
           sendable.push(toPendingComment(row));
         }
@@ -534,7 +545,8 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
         if (!authors.has(author)) authors.set(author, authorOf(author, row));
         const payload = decodeCommentPayload(bytesCol(row, "payload"));
         if (payload === undefined) continue;
-        const erasesThread = nullableStringCol(row, "erases") === "thread";
+        const erasesThread =
+          parseCommentErasureDirective(nullableStringCol(row, "erases") ?? undefined)?.kind === "thread";
         const origin = nullableNumberCol(row, "origin");
         const createdAt = nullableNumberCol(row, "created_at");
         events.push({
@@ -609,7 +621,7 @@ async function pruneBeforeLocalTx(
     for (const row of rows) {
       const rowParsed = parseCommentErasureDirective(nullableStringCol(row, "erases") ?? undefined);
       if (rowParsed?.kind === "thread" || (rowParsed?.kind === "delete" && rowParsed.commentId === decoded.commentId)) {
-        throw new Error("Comment has already been deleted");
+        throw new Error("That comment no longer exists.");
       }
     }
   }

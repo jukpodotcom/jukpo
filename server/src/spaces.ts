@@ -620,15 +620,20 @@ async function numberRecords(
           threadsMarkedDeleted.add(record.thread);
         }
       } else {
-        // Only an opening `create` (`id === thread`, no `erases`) may establish a thread and its creator (N19).
-        if (record.id !== record.thread || parsed !== undefined) return "bad-request";
-        threadMeta.set(record.thread, { document: record.document, creatorId: sender, deleted: false });
+        // Only an opening-slot record (`id === thread`, opening `edit`, or thread `delete`) may start a thread (N19).
+        const opensThread =
+          (record.id === record.thread && parsed === undefined) ||
+          (parsed?.kind === "edit" && parsed.commentId === record.thread) ||
+          parsed?.kind === "thread";
+        if (!opensThread) return "bad-request";
+        const deleted = parsed?.kind === "thread";
+        threadMeta.set(record.thread, { document: record.document, creatorId: sender, deleted });
         newThreads.push({
           space_id: space,
           document: record.document,
           thread_id: record.thread,
           creator_id: sender,
-          deleted: false,
+          deleted,
         });
       }
 
