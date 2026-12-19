@@ -14,8 +14,24 @@ export type RecordKind = "change" | "checkpoint" | "attachment" | "version" | "e
 export const treeDocument = "tree";
 export const nameDocument = "name";
 
-/** Prior comment records a signed `comment` record erases on the Server and every synced Device. */
+/**
+ * Prior comment records a signed `comment` record erases on the Server and every synced Device:
+ * `"thread"` erases an entire thread, `"<uuid>"` edits a slot, and `"delete:<uuid>"` permanently deletes a reply slot.
+ */
 export type CommentErasure = "thread" | string;
+
+export const deleteErasurePrefix = "delete:";
+
+/** Returns the target comment UUID when `erases` targets one slot (edit or reply delete), or undefined. */
+export function erasedCommentId(erases: CommentErasure | undefined): string | undefined {
+  if (erases === undefined || erases === "thread") return undefined;
+  return erases.startsWith(deleteErasurePrefix) ? erases.slice(deleteErasurePrefix.length) : erases;
+}
+
+/** True when `erases` permanently deletes a single reply slot (`"delete:<commentId>"`). */
+export function isReplyDeleteErasure(erases: CommentErasure | undefined): boolean {
+  return erases !== undefined && erases.startsWith(deleteErasurePrefix);
+}
 
 /** Cleartext record header bound into both the AEAD associated data and the author's Ed25519 signature. */
 export type RecordHeader = {
@@ -235,10 +251,17 @@ export function parseNumberedRecord(json: unknown): NumberedRecord | undefined {
   const hasCreatedAt = Object.hasOwn(json, "createdAt");
   if (hasOrigin !== hasCreatedAt) return undefined;
   if (hasOrigin) {
-    if (record.kind !== "comment" || record.erases === undefined || record.erases === "thread") return undefined;
+    if (
+      record.kind !== "comment" ||
+      record.erases === undefined ||
+      record.erases === "thread" ||
+      isReplyDeleteErasure(record.erases)
+    ) {
+      return undefined;
+    }
     const origin: unknown = Reflect.get(json, "origin");
     const createdAt: unknown = Reflect.get(json, "createdAt");
-    if (!isPositiveCount(origin) || !isCount(createdAt) || origin > number || createdAt > at) return undefined;
+    if (!isPositiveCount(origin) || !isCount(createdAt) || origin > number) return undefined;
     return { ...record, number, at, origin, createdAt };
   }
   return { ...record, number, at };
@@ -381,11 +404,19 @@ function frameText(text: string): Uint8Array {
 function encodeCommentMeta(thread: string, erases: CommentErasure | undefined): Uint8Array {
   if (erases === undefined) return concat(frameText(thread), Uint8Array.of(0));
   if (erases === "thread") return concat(frameText(thread), Uint8Array.of(1));
+  if (erases.startsWith(deleteErasurePrefix)) {
+    return concat(frameText(thread), Uint8Array.of(3), frameText(erases.slice(deleteErasurePrefix.length)));
+  }
   return concat(frameText(thread), Uint8Array.of(2), frameText(erases));
 }
 
 function parseCommentErasure(raw: unknown, selfId: string): CommentErasure | undefined {
   if (raw === "thread") return "thread";
+  if (typeof raw !== "string") return undefined;
+  if (raw.startsWith(deleteErasurePrefix)) {
+    const target = raw.slice(deleteErasurePrefix.length);
+    return isUuid(target) && target !== selfId ? raw : undefined;
+  }
   return isUuid(raw) && raw !== selfId ? raw : undefined;
 }
 

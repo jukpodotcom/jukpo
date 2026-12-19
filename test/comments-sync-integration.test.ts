@@ -904,6 +904,29 @@ describe("Page comments against a real Server", () => {
         select id from records where space_id = ${spaceId} and kind = 'comment'
           and (id = ${openingId}::uuid or erases = ${openingId})`;
       expect(openingSlots).toHaveLength(1);
+
+      // Stale offline reply edit after another Device deleted the reply must NOT resurrect the deleted reply.
+      await waitForThread(laptop, "alex", spaceId, note.id, t1.id, (t) => t.replies[1]?.body === "Reply A tablet");
+      alexTablet.setOffline(true);
+      await alexTablet.bridge.comments.edit(tabletId, spaceId, note.id, t1.id, replyAId, "Stale resurrected reply");
+      await laptop.bridge.comments.delete(alexId, spaceId, note.id, t1.id, replyAId);
+      await waitForThread(samPhone, "sam", spaceId, note.id, t1.id, (t) => t.replies.length === 2);
+      alexTablet.setOffline(false);
+      await alexTablet.sync.flushSpace(tabletId, spaceId);
+      await alexTablet.sync.syncNow(tabletId);
+      await samPhone.sync.syncNow(samId);
+      expect((await samPhone.bridge.comments.list(samId, spaceId, note.id))[0]?.replies.length).toBe(2);
+      expect((await alexTablet.bridge.comments.list(tabletId, spaceId, note.id))[0]?.replies.length).toBe(2);
+
+      // Concurrent thread deletes on laptop and alexTablet converge cleanly without stalling or keeping old rows.
+      alexTablet.setOffline(true);
+      await laptop.bridge.comments.delete(alexId, spaceId, note.id, t2.id, t2.id);
+      await waitFor(async () => (await samPhone.bridge.comments.list(samId, spaceId, note.id)).length === 1);
+      await alexTablet.bridge.comments.delete(tabletId, spaceId, note.id, t2.id, t2.id);
+      alexTablet.setOffline(false);
+      await alexTablet.sync.flushSpace(tabletId, spaceId);
+      await alexTablet.sync.syncNow(tabletId);
+      expect((await alexTablet.bridge.comments.list(tabletId, spaceId, note.id)).map((t) => t.id)).toEqual([t1.id]);
     } finally {
       await Promise.all([laptop.stop(), alexTablet.stop(), samPhone.stop()]);
     }

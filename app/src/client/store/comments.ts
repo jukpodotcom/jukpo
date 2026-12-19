@@ -1,7 +1,13 @@
 // The only reader and writer of `comment_events`: each Page's comment events as this Device holds them, filed by the
 // Server or waiting for one local Account to send them, and the threads they replay into with their authors' names.
 import { decodeCommentPayload, replayComments, type CommentEventRecord } from "@jukpo/core/comments";
-import { treeDocument, type CommentErasure } from "@jukpo/core/record";
+import {
+  deleteErasurePrefix,
+  erasedCommentId,
+  isReplyDeleteErasure,
+  treeDocument,
+  type CommentErasure,
+} from "@jukpo/core/record";
 import type { CommentAuthor, CommentReplySummary, CommentThreadSummary } from "../../bridge";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 import { boolCol, bytesCol, nullableNumberCol, nullableStringCol, numberCol, roleCol, stringCol } from "./schema";
@@ -33,6 +39,17 @@ export type ConfirmedCommentEvent = {
   payload: Uint8Array;
 };
 
+/** Authenticated erasure header from a Server-filed comment whose ciphertext could not be kept. */
+export type ConfirmedCommentErasure = {
+  spaceId: string;
+  noteId: string;
+  threadId: string;
+  erases: CommentErasure;
+  id: string;
+  recordNumber: number;
+  author: string;
+};
+
 export type StoredCommentReply = Omit<CommentReplySummary, "mine">;
 
 export type StoredCommentThread = Omit<CommentThreadSummary, "canResolve" | "replies"> & {
@@ -49,6 +66,12 @@ export type CommentsStore = {
    * Keeps a filed event, replacing a pending copy of it; answers false, keeping nothing, when its Page is erased here.
    */
   upsertConfirmed(event: ConfirmedCommentEvent): Promise<boolean>;
+  /**
+   * Applies an authenticated Server-filed erasure directive locally even when the record's ciphertext was corrupt or
+   * discarded, so Devices never retain wording the Server physically erased. Answers whether any local rows were
+   * pruned.
+   */
+  applyConfirmedErasure(event: ConfirmedCommentErasure): Promise<boolean>;
   /**
    * Pending comment events `accountId` may send now, plus whether any pending comment is waiting on another live local
    * Account (a Space revert, another Account's unfiled Page creation, or another Account's earlier pending comment on
@@ -217,14 +240,27 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
           event.noteId,
         ]);
         if (erased.length > 0) return false;
-        const deletedThread = await tx.query(
-          `select 1 as found from comment_events
-           where space_id = ? and note_id = ? and thread_id = ? and erases = 'thread' and record_number is not null
-             and id != ?
-           limit 1`,
-          [event.spaceId, event.noteId, event.threadId, event.id],
-        );
-        if (deletedThread.length > 0) return false;
+        if (event.erases !== "thread") {
+          const deletedThread = await tx.query(
+            `select 1 as found from comment_events
+             where space_id = ? and note_id = ? and thread_id = ? and erases = 'thread' and record_number is not null
+               and id != ?
+             limit 1`,
+            [event.spaceId, event.noteId, event.threadId, event.id],
+          );
+          if (deletedThread.length > 0) return false;
+          const slotId = erasedCommentId(event.erases);
+          if (slotId !== undefined && !isReplyDeleteErasure(event.erases)) {
+            const deletedSlot = await tx.query(
+              `select 1 as found from comment_events
+               where space_id = ? and note_id = ? and thread_id = ? and author = ? and erases = ?
+                 and record_number is not null and id != ?
+               limit 1`,
+              [event.spaceId, event.noteId, event.threadId, event.author, `${deleteErasurePrefix}${slotId}`, event.id],
+            );
+            if (deletedSlot.length > 0) return false;
+          }
+        }
         await tx.execute(
           `insert into comment_events (space_id, note_id, id, account_id, record_number, author, author_role, at,
                                        payload, thread_id, erases, origin, created_at)
@@ -258,6 +294,10 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
         await pruneAfterConfirmedTx(tx, event);
         return true;
       });
+    },
+
+    async applyConfirmedErasure(event) {
+      return driver.transaction((tx) => pruneAfterConfirmedTx(tx, event));
     },
 
     async nextSendable(accountId, spaceId) {
@@ -333,18 +373,19 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
           const payload = bytesCol(row, "payload");
           const threadId = nullableStringCol(row, "thread_id") ?? decodeCommentPayload(payload)?.threadId ?? "";
           const erases = nullableStringCol(row, "erases") ?? undefined;
-          const slotId = erases !== undefined && erases !== "thread" ? erases : id;
+          const slotId = erasedCommentId(erases) ?? id;
+          const deleteDirective = `${deleteErasurePrefix}${slotId}`;
 
-          // If a confirmed thread tombstone or a newer confirmed edit/delete of this slot already landed, drop it.
+          // If a confirmed thread tombstone, reply delete, or newer edit of this slot already landed, drop it.
           const supersededByThread =
-            erases !== "thread" &&
             (
               await tx.query(
                 `select 1 as found from comment_events
                  where space_id = ? and note_id = ? and thread_id = ? and erases = 'thread'
                    and record_number is not null and id != ?
+                   and (? != 'thread' or record_number < ?)
                  limit 1`,
-                [spaceId, noteId, threadId, id],
+                [spaceId, noteId, threadId, id, erases ?? "", recordNumber],
               )
             ).length > 0;
           const supersededBySlot =
@@ -352,10 +393,27 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
             (
               await tx.query(
                 `select 1 as found from comment_events
-                 where space_id = ? and note_id = ? and thread_id = ? and author = ? and erases = ?
-                   and record_number is not null and record_number > ?
+                 where space_id = ? and note_id = ? and thread_id = ? and author = ?
+                   and record_number is not null and id != ?
+                   and (
+                     (erases = ? and (? != ? or record_number < ?))
+                     or (erases in (?, ?) and record_number > ?)
+                   )
                  limit 1`,
-                [spaceId, noteId, threadId, author, slotId, recordNumber],
+                [
+                  spaceId,
+                  noteId,
+                  threadId,
+                  author,
+                  id,
+                  deleteDirective,
+                  erases ?? "",
+                  deleteDirective,
+                  recordNumber,
+                  slotId,
+                  deleteDirective,
+                  recordNumber,
+                ],
               )
             ).length > 0;
           if (supersededByThread || supersededBySlot) {
@@ -378,8 +436,6 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
             id,
             recordNumber,
             author,
-            authorRole: authorRole ?? roleCol(row, "author_role"),
-            at: numberCol(row, "at"),
             payload,
           });
           notes.add(noteId);
@@ -474,7 +530,11 @@ async function pruneBeforeLocalTx(
   );
 
   const isThreadDelete = decoded.op === "delete" && decoded.commentId === decoded.threadId;
-  const erases: CommentErasure = isThreadDelete ? "thread" : decoded.commentId;
+  const erases: CommentErasure = isThreadDelete
+    ? "thread"
+    : decoded.op === "delete"
+      ? `${deleteErasurePrefix}${decoded.commentId}`
+      : decoded.commentId;
 
   // Capture the target comment's original log number and creation time for local display while the edit is pending.
   let origin: number | undefined;
@@ -482,8 +542,8 @@ async function pruneBeforeLocalTx(
   if (decoded.op === "edit") {
     for (const row of rows) {
       const rowId = stringCol(row, "id");
-      const rowErasure = nullableStringCol(row, "erases");
-      if (rowId !== decoded.commentId && rowErasure !== decoded.commentId) continue;
+      const rowSlot = erasedCommentId(nullableStringCol(row, "erases") ?? undefined);
+      if (rowId !== decoded.commentId && rowSlot !== decoded.commentId) continue;
       const rowOrigin = nullableNumberCol(row, "origin") ?? nullableNumberCol(row, "record_number");
       const rowCreatedAt = nullableNumberCol(row, "created_at") ?? numberCol(row, "at");
       if (rowOrigin !== null && (origin === undefined || rowOrigin < origin)) origin = rowOrigin;
@@ -499,8 +559,8 @@ async function pruneBeforeLocalTx(
     if (nullableNumberCol(row, "record_number") !== null) continue;
     if (nullableStringCol(row, "account_id") !== accountId) continue;
     const rowId = stringCol(row, "id");
-    const rowErasure = nullableStringCol(row, "erases");
-    if (!isThreadDelete && rowId !== decoded.commentId && rowErasure !== decoded.commentId) continue;
+    const rowSlot = erasedCommentId(nullableStringCol(row, "erases") ?? undefined);
+    if (!isThreadDelete && rowId !== decoded.commentId && rowSlot !== decoded.commentId) continue;
     supersededIds.push(rowId);
     const seq = numberCol(row, "local_seq");
     if (minSeq === undefined || seq < minSeq) minSeq = seq;
@@ -509,9 +569,17 @@ async function pruneBeforeLocalTx(
   return { erases, reuseLocalSeq: minSeq, origin, createdAt };
 }
 
-async function pruneAfterConfirmedTx(tx: SqlConnection, event: ConfirmedCommentEvent): Promise<void> {
-  const decoded = decodeCommentPayload(event.payload);
-  if (event.erases === undefined && decoded?.op !== "edit" && decoded?.op !== "delete") return;
+async function pruneAfterConfirmedTx(
+  tx: SqlConnection,
+  event: Pick<
+    ConfirmedCommentEvent,
+    "spaceId" | "noteId" | "threadId" | "erases" | "id" | "recordNumber" | "author"
+  > & {
+    payload?: Uint8Array;
+  },
+): Promise<boolean> {
+  const decoded = event.payload === undefined ? undefined : decodeCommentPayload(event.payload);
+  if (event.erases === undefined && decoded?.op !== "edit" && decoded?.op !== "delete") return false;
   const rows = await tx.query(
     `select id, record_number, author, erases
      from comment_events
@@ -521,28 +589,29 @@ async function pruneAfterConfirmedTx(tx: SqlConnection, event: ConfirmedCommentE
 
   if (event.erases === "thread") {
     // Server drops every record in a deleted thread except the tombstone; prune all other rows in it locally too.
-    await deleteCommentRowsTx(
-      tx,
-      event.spaceId,
-      rows.map((row) => stringCol(row, "id")),
-    );
-    return;
+    const ids = rows.map((row) => stringCol(row, "id"));
+    await deleteCommentRowsTx(tx, event.spaceId, ids);
+    return ids.length > 0;
   }
 
   const targetCommentId =
-    event.erases ?? (decoded?.op === "edit" || decoded?.op === "delete" ? decoded.commentId : undefined);
-  if (targetCommentId === undefined) return;
+    erasedCommentId(event.erases) ??
+    (decoded?.op === "edit" || decoded?.op === "delete" ? decoded.commentId : undefined);
+  if (targetCommentId === undefined) return false;
+  const isSlotDelete = isReplyDeleteErasure(event.erases) || decoded?.op === "delete";
   const toDelete: string[] = [];
   for (const row of rows) {
     if (stringCol(row, "author") !== event.author) continue;
     const num = nullableNumberCol(row, "record_number");
     // Never drop pending local edits when pulling an earlier confirmed edit from another Device.
-    if (num === null || num >= event.recordNumber) continue;
+    if (num === null) continue;
+    if (!isSlotDelete && num >= event.recordNumber) continue;
     const rowId = stringCol(row, "id");
-    const rowErasure = nullableStringCol(row, "erases");
-    if (rowId === targetCommentId || rowErasure === targetCommentId) toDelete.push(rowId);
+    const rowSlot = erasedCommentId(nullableStringCol(row, "erases") ?? undefined);
+    if (rowId === targetCommentId || rowSlot === targetCommentId) toDelete.push(rowId);
   }
   await deleteCommentRowsTx(tx, event.spaceId, toDelete);
+  return toDelete.length > 0;
 }
 
 async function deleteCommentRowsTx(tx: SqlConnection, spaceId: string, ids: readonly string[]): Promise<void> {

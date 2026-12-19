@@ -1242,6 +1242,29 @@ describe("comment records (N5, N8, N10, N17)", () => {
     });
     expect(await postRecords(server, alex, space, [forgedErase])).toMatchObject({ status: 400, error: "bad-request" });
 
+    // Alex deletes their reply with `erases: "delete:<replyId>"`; a late offline edit of that reply is dropped.
+    const alexReplyDeleteId = randomUUID();
+    const alexReplyDelete = await makeRecord(alex, space, key, {
+      kind: "comment",
+      document: noteId,
+      thread: threadId,
+      id: alexReplyDeleteId,
+      erases: `delete:${alexReplyId}`,
+      read: 4,
+    });
+    expect(await postRecords(server, alex, space, [alexReplyDelete])).toMatchObject({ status: 200, numbers: [5] });
+    const staleReplyEdit = await makeRecord(alex, space, key, {
+      kind: "comment",
+      document: noteId,
+      thread: threadId,
+      erases: alexReplyId,
+      read: 4,
+    });
+    expect(await postRecords(server, alex, space, [staleReplyEdit])).toMatchObject({ status: 200, numbers: [6] });
+    const afterReplyDelete = await sql<{ id: string; erases: string | null }[]>`
+      select id, erases from records where space_id = ${space} and kind = 'comment' order by number`;
+    expect(afterReplyDelete.map((row) => row.id)).toEqual([samEditId, alexReplyDeleteId]);
+
     // Sam (the thread creator) deletes the thread: every prior record (including Alex's reply) is physically erased.
     const samDelete = await makeRecord(sam, space, key, {
       kind: "comment",
@@ -1249,39 +1272,48 @@ describe("comment records (N5, N8, N10, N17)", () => {
       thread: threadId,
       id: samDeleteId,
       erases: "thread",
-      read: 4,
+      read: 6,
     });
-    expect(await postRecords(server, sam, space, [samDelete])).toMatchObject({ status: 200, numbers: [5] });
+    expect(await postRecords(server, sam, space, [samDelete])).toMatchObject({ status: 200, numbers: [7] });
     // A late offline reply arriving after thread deletion is numbered idempotently but never stored in `records`.
     const lateReply = await makeRecord(alex, space, key, {
       kind: "comment",
       document: noteId,
       thread: threadId,
-      read: 4,
+      read: 6,
     });
-    expect(await postRecords(server, alex, space, [lateReply])).toMatchObject({ status: 200, numbers: [6] });
-    expect(await postRecords(server, alex, space, [lateReply])).toMatchObject({ status: 200, numbers: [6] });
+    expect(await postRecords(server, alex, space, [lateReply])).toMatchObject({ status: 200, numbers: [8] });
+    expect(await postRecords(server, alex, space, [lateReply])).toMatchObject({ status: 200, numbers: [8] });
     const afterDelete = await sql<{ id: string; erases: string | null }[]>`
       select id, erases from records where space_id = ${space} and kind = 'comment' order by number`;
     expect(afterDelete).toEqual([{ id: samDeleteId, erases: "thread" }]);
 
-    // Erasing the Page cleans up `comment_threads`, `comment_authors`, and `erased_records` too.
-    const tree = await makeRecord(alex, space, key, { document: treeDocument, read: 6 });
+    // N14: reusing an erased comment record ID on POST /spaces/:id/erase is refused with 400.
+    const reusedTree = await makeRecord(alex, space, key, { document: treeDocument, id: samCreateId, read: 8 });
+    const reusedErase = await server.request(`/spaces/${space}/erase`, {
+      method: "POST",
+      token: alex.token,
+      body: { read: 8, tree: reusedTree, notes: [noteId], attachments: [] },
+    });
+    expect(reusedErase.status).toBe(400);
+
+    // Erasing the Page cleans up `comment_threads`, `comment_authors`, and `record_ids` for that Page too.
+    const tree = await makeRecord(alex, space, key, { document: treeDocument, read: 8 });
     const erased = await server.request(`/spaces/${space}/erase`, {
       method: "POST",
       token: alex.token,
-      body: { read: 6, tree, notes: [noteId], attachments: [] },
+      body: { read: 8, tree, notes: [noteId], attachments: [] },
     });
     expect(erased.status).toBe(200);
     const remainingThreads = await sql<{ thread_id: string }[]>`
       select thread_id from comment_threads where space_id = ${space} and document = ${noteId}`;
     const remainingAuthors = await sql<{ comment_id: string }[]>`
       select comment_id from comment_authors where space_id = ${space} and document = ${noteId}`;
-    const remainingErased = await sql<{ id: string }[]>`
-      select id from erased_records where space_id = ${space} and document = ${noteId}`;
+    const remainingIds = await sql<{ id: string }[]>`
+      select id from record_ids where space_id = ${space} and document = ${noteId}`;
     expect(remainingThreads).toEqual([]);
     expect(remainingAuthors).toEqual([]);
-    expect(remainingErased).toEqual([]);
+    expect(remainingIds).toEqual([]);
   });
 
   test("refuses comments in a Personal Space's first records", async ({ server }) => {

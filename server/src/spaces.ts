@@ -17,6 +17,9 @@ import type { AttachmentHeader } from "@jukpo/core/attachment";
 import { maxCommentRecordBytes } from "@jukpo/core/comments";
 import { numberedEntryToWire, parseEntry, readEntry, type NumberedWireMembershipEntry } from "@jukpo/core/membership";
 import {
+  deleteErasurePrefix,
+  erasedCommentId,
+  isReplyDeleteErasure,
   isSignedBy,
   nameDocument,
   pageItemToWire,
@@ -388,6 +391,9 @@ async function eraseFromSpace(
 
   const number = log.latest + 1;
   await tx`
+    insert into record_ids (id, space_id, document, number, kind)
+    values (${tree.id}, ${space}, ${tree.document}, ${number}, ${tree.kind})`;
+  await tx`
     insert into records (space_id, number, id, kind, document, key, author, read, sealed, signature, at)
     values (
       ${space}, ${number}, ${tree.id}, ${tree.kind}, ${tree.document},
@@ -409,7 +415,7 @@ async function eraseFromSpace(
     await tx`delete from records where space_id = ${space} and document = any(${[...notes]}::text[])`;
     await tx`delete from comment_threads where space_id = ${space} and document = any(${[...notes]}::text[])`;
     await tx`delete from comment_authors where space_id = ${space} and document = any(${[...notes]}::text[])`;
-    await tx`delete from erased_records where space_id = ${space} and document = any(${[...notes]}::text[])`;
+    await tx`delete from record_ids where space_id = ${space} and document = any(${[...notes]}::text[])`;
   }
 
   let removedAttachments: string[] = [];
@@ -439,10 +445,18 @@ async function numberRecords(
   if (records.length === 0) return { numbers: [], checkpoints: [] };
 
   const kinds = new Map<string, StoredKind>();
+  const docs = new Map<string, string>();
   for (const record of records) {
-    const prior = kinds.get(record.id);
-    if (prior !== undefined && prior !== record.kind) return "bad-request";
+    const priorKind = kinds.get(record.id);
+    const priorDoc = docs.get(record.id);
+    if (
+      (priorKind !== undefined && priorKind !== record.kind) ||
+      (priorDoc !== undefined && priorDoc !== record.document)
+    ) {
+      return "bad-request";
+    }
     kinds.set(record.id, record.kind);
+    docs.set(record.id, record.document);
   }
   const recordIds = [...kinds.keys()];
   const held = await tx<{ id: string; space_id: string; kind: StoredKind; number: string }[]>`
@@ -450,12 +464,24 @@ async function numberRecords(
     from records
     where id = any(${recordIds}::uuid[])`;
   if (held.some((row) => row.space_id !== space || row.kind !== kinds.get(row.id))) return "bad-request";
+  const liveIds = new Set(held.map((row) => row.id));
 
-  const erasedHeld = await tx<{ id: string; space_id: string; number: string }[]>`
-    select id, space_id, number
-    from erased_records
+  const reserved = await tx<{ id: string; space_id: string; document: string; kind: string; number: string }[]>`
+    select id, space_id, document, kind, number
+    from record_ids
     where id = any(${recordIds}::uuid[])`;
-  if (erasedHeld.some((row) => row.space_id !== space || kinds.get(row.id) !== "comment")) return "bad-request";
+  const erasedHeld = reserved.filter((row) => !liveIds.has(row.id));
+  if (
+    erasedHeld.some(
+      (row) =>
+        row.space_id !== space ||
+        row.kind !== "comment" ||
+        kinds.get(row.id) !== "comment" ||
+        row.document !== docs.get(row.id),
+    )
+  ) {
+    return "bad-request";
+  }
 
   const given = new Map<string, number>([
     ...held.map((row): [string, number] => [row.id, Number(row.number)]),
@@ -531,10 +557,11 @@ async function numberRecords(
     author_id: string;
     origin: number;
     created_at: Date;
+    deleted: boolean;
   }[] = [];
   const droppedLateIds = new Set<string>();
-  const droppedLateRows: { space_id: string; document: string; id: string; number: number }[] = [];
   const threadsMarkedDeleted = new Set<string>();
+  const authorsMarkedDeleted = new Set<string>();
   const originByRecordId = new Map<string, { origin: number; createdAt: Date }>();
 
   if (freshComments.length > 0) {
@@ -554,7 +581,7 @@ async function numberRecords(
       ...new Set(
         freshComments
           .filter(({ record }) => record.erases !== "thread")
-          .map(({ record }) => (record.erases !== undefined ? record.erases : record.id)),
+          .map(({ record }) => erasedCommentId(record.erases) ?? record.id),
       ),
     ];
     const existingAuthors =
@@ -568,9 +595,10 @@ async function numberRecords(
               author_id: string;
               origin: string;
               created_at: Date;
+              deleted: boolean;
             }[]
           >`
-            select comment_id, document, thread_id, author_id, origin, created_at
+            select comment_id, document, thread_id, author_id, origin, created_at, deleted
             from comment_authors
             where space_id = ${space} and comment_id = any(${slotIds}::uuid[])`;
     const authorMeta = new Map(
@@ -582,6 +610,7 @@ async function numberRecords(
           authorId: row.author_id,
           origin: Number(row.origin),
           createdAt: row.created_at,
+          deleted: row.deleted,
         },
       ]),
     );
@@ -593,7 +622,6 @@ async function numberRecords(
         if (record.erases === "thread" && existing.creatorId !== sender) return "bad-request";
         if (existing.deleted) {
           droppedLateIds.add(record.id);
-          droppedLateRows.push({ space_id: space, document: record.document, id: record.id, number });
           continue;
         }
         if (record.erases === "thread") {
@@ -613,13 +641,21 @@ async function numberRecords(
       }
 
       if (record.erases !== "thread") {
-        const slotId = record.erases ?? record.id;
+        const slotId = erasedCommentId(record.erases) ?? record.id;
+        const isSlotDelete = isReplyDeleteErasure(record.erases);
         const owner = authorMeta.get(slotId);
         if (owner !== undefined) {
           if (owner.authorId !== sender || owner.threadId !== record.thread || owner.document !== record.document) {
             return "bad-request";
           }
-          if (record.erases !== undefined) {
+          if (owner.deleted) {
+            droppedLateIds.add(record.id);
+            continue;
+          }
+          if (isSlotDelete) {
+            owner.deleted = true;
+            authorsMarkedDeleted.add(slotId);
+          } else if (record.erases !== undefined) {
             originByRecordId.set(record.id, { origin: owner.origin, createdAt: owner.createdAt });
           }
         } else {
@@ -629,6 +665,7 @@ async function numberRecords(
             authorId: sender,
             origin: number,
             createdAt: at,
+            deleted: isSlotDelete,
           });
           newAuthors.push({
             space_id: space,
@@ -638,8 +675,9 @@ async function numberRecords(
             author_id: sender,
             origin: number,
             created_at: at,
+            deleted: isSlotDelete,
           });
-          if (record.erases !== undefined) {
+          if (record.erases !== undefined && !isSlotDelete) {
             originByRecordId.set(record.id, { origin: number, createdAt: at });
           }
         }
@@ -653,6 +691,24 @@ async function numberRecords(
       row.origin = meta.origin;
       row.created_at = meta.createdAt;
     }
+  }
+
+  const idRows = fresh.map((row) => ({
+    id: row.id,
+    space_id: row.space_id,
+    document: row.document,
+    number: row.number,
+    kind: row.kind,
+  }));
+  for (let start = 0; start < idRows.length; start += recordsPerInsert) {
+    await tx`
+      insert into record_ids ${tx(idRows.slice(start, start + recordsPerInsert), [
+        "id",
+        "space_id",
+        "document",
+        "number",
+        "kind",
+      ])}`;
   }
 
   const toInsert = droppedLateIds.size === 0 ? fresh : fresh.filter((row) => !droppedLateIds.has(row.id));
@@ -690,13 +746,22 @@ async function numberRecords(
   if (newAuthors.length > 0) {
     await tx`
       insert into comment_authors
-      ${tx(newAuthors, ["space_id", "document", "thread_id", "comment_id", "author_id", "origin", "created_at"])}
+      ${tx(newAuthors, [
+        "space_id",
+        "document",
+        "thread_id",
+        "comment_id",
+        "author_id",
+        "origin",
+        "created_at",
+        "deleted",
+      ])}
       on conflict do nothing`;
   }
-  if (droppedLateRows.length > 0) {
+  if (authorsMarkedDeleted.size > 0) {
     await tx`
-      insert into erased_records ${tx(droppedLateRows, ["space_id", "document", "id", "number"])}
-      on conflict do nothing`;
+      update comment_authors set deleted = true
+      where space_id = ${space} and comment_id = any(${[...authorsMarkedDeleted]}::uuid[])`;
   }
 
   for (const record of fresh) {
@@ -711,36 +776,27 @@ async function numberRecords(
 
   for (const { number, record } of freshComments) {
     if (record.erases === undefined || droppedLateIds.has(record.id)) continue;
-    const removed =
-      record.erases === "thread"
-        ? await tx<{ id: string; document: string; number: string }[]>`
-            delete from records
-            where space_id = ${space}
-              and kind = 'comment'
-              and document = ${record.document}
-              and thread = ${record.thread}
-              and number < ${number}
-            returning id, document, number`
-        : await tx<{ id: string; document: string; number: string }[]>`
-            delete from records
-            where space_id = ${space}
-              and kind = 'comment'
-              and document = ${record.document}
-              and thread = ${record.thread}
-              and author = ${sender}
-              and (id = ${record.erases}::uuid or erases = ${record.erases})
-              and number < ${number}
-            returning id, document, number`;
-    if (removed.length > 0) {
-      const tombstones = removed.map((row) => ({
-        space_id: space,
-        document: row.document,
-        id: row.id,
-        number: Number(row.number),
-      }));
+    if (record.erases === "thread") {
       await tx`
-        insert into erased_records ${tx(tombstones, ["space_id", "document", "id", "number"])}
-        on conflict do nothing`;
+        delete from records
+        where space_id = ${space}
+          and kind = 'comment'
+          and document = ${record.document}
+          and thread = ${record.thread}
+          and number < ${number}`;
+    } else {
+      const slotId = erasedCommentId(record.erases);
+      if (slotId === undefined) continue;
+      const deleteDirective = `${deleteErasurePrefix}${slotId}`;
+      await tx`
+        delete from records
+        where space_id = ${space}
+          and kind = 'comment'
+          and document = ${record.document}
+          and thread = ${record.thread}
+          and author = ${sender}
+          and (id = ${slotId}::uuid or erases = ${slotId} or erases = ${deleteDirective})
+          and number < ${number}`;
     }
   }
 
@@ -879,6 +935,9 @@ export async function fileAttachment(
       if (record.key !== log.key) return "old-key";
       if (record.read >= number) return "bad-request";
       await tx`
+        insert into record_ids (id, space_id, document, number, kind)
+        values (${record.id}, ${space}, ${attachment}, ${number}, 'attachment')`;
+      await tx`
         insert into records (space_id, number, id, kind, document, key, author, read, sealed, signature, at)
         values (
           ${space}, ${number}, ${record.id}, 'attachment', ${attachment}, ${record.key}, ${record.author},
@@ -946,7 +1005,9 @@ async function entriesAfter(tx: ISql, space: string, after: number): Promise<Num
 /** Whether `error` is Postgres refusing a record ID already used anywhere on this Server (N14). */
 function isDuplicateRecordId(error: unknown): boolean {
   return (
-    error instanceof postgres.PostgresError && error.code === "23505" && error.constraint_name === "records_id_key"
+    error instanceof postgres.PostgresError &&
+    error.code === "23505" &&
+    (error.constraint_name === "records_id_key" || error.constraint_name === "record_ids_pkey")
   );
 }
 

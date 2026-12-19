@@ -14,7 +14,9 @@ Rules are added to this contract in the slice that implements and tests them, so
 
 ## Servers and setup
 
-- **S1** Every request except the health check names the App's protocol version in `Jukpo-Protocol` (currently `PROTOCOL_VERSION = 2`). The Server refuses a mismatch with `protocol-missing`, `app-too-old`, or `server-too-old`.
+- **S1** Every request except the health check names the App's protocol version in `Jukpo-Protocol`
+  (currently `PROTOCOL_VERSION = 3`). The Server refuses a mismatch with `protocol-missing`,
+  `app-too-old`, or `server-too-old`.
 - **S2** `GET /health` needs no login and no protocol header, and reports whether the Server and Postgres are reachable (`200` or `503`).
 - **S4** Without logging in, anyone can check whether the Server is set up and read its Server name (`GET /server`).
 - **S5** A new Server prints a one-time Setup code of 8 letters and numbers, such as `7Q4K-M2XD`. The Server ignores case, dashes, and spaces when checking it.
@@ -121,7 +123,15 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **N4** The Server accepts offline edits on the next sync if the User still has write access (`N5`, `N12`).
 - **N5** Only the Owner and Editors can write (`POST /spaces/{id}/records`), except that any Member may post a batch holding only `comment` records (each at most 128 KiB sealed; larger `comment` records are refused with `bad-request`). The Server refuses any other batch from a Reader, an empty one included, with `read-only`, and writes from non-Members with `not-a-member`. `POST /personal` refuses `comment` records with `bad-request`. Devices hold every record to the same rule, judging its author's role by the membership entries numbered below it. Because the Server cannot read encrypted Space trees, it cannot check whether a `comment` document UUID names a live Page; Devices drop confirmed comments for unknown Pages once caught up and ignore corrupted or oversized `comment` records, and Owners remove abusive Members (`M13`).
 - **N6** The Server keeps each Space's history and is the authority for record order.
-- **N8** Permanent erasure (`POST /spaces/{id}/erase`) takes `{ read, tree, notes, attachments }`. Only the Owner and Editors can erase (`read-only`, `not-a-member`). Under the Space row lock, the Server requires `tree` to be a signed `tree` record at the Space's current key (`old-key`) with `tree.read === read` and `read === latest` (refusing `read < latest` with `outdated` and `read > latest` with `bad-request`), numbers `tree`, records each Page ID in `erased_notes`, deletes all `records`, `comment_threads`, `comment_authors`, and `erased_records` for those Pages (their `comment` records included) and all `attachment` records (and stored bytes) for the listed unreferenced Attachments, and announces the Space update. Resending an already-numbered `tree` record with matching ID and signature returns its original number idempotently (`N16`). An Attachment uploaded by another Device after the erase and referenced only by an already-erased Page stays on the Server (F6 does not remove committed Attachments).
+- **N8** Permanent erasure (`POST /spaces/{id}/erase`) takes `{ read, tree, notes, attachments }`. Only the Owner and
+  Editors can erase (`read-only`, `not-a-member`). Under the Space row lock, the Server requires `tree` to be a signed
+  `tree` record at the Space's current key (`old-key`) with `tree.read === read` and `read === latest` (refusing
+  `read < latest` with `outdated` and `read > latest` with `bad-request`), numbers `tree`, records each Page ID in
+  `erased_notes`, deletes all `records`, `comment_threads`, `comment_authors`, and `record_ids` for those Pages (their
+  `comment` records included) and all `attachment` records (and stored bytes) for the listed unreferenced Attachments,
+  and announces the Space update. Resending an already-numbered `tree` record with matching ID and signature returns its
+  original number idempotently (`N16`). An Attachment uploaded by another Device after the erase and referenced only by
+  an already-erased Page stays on the Server (F6 does not remove committed Attachments).
 - **N10** Once a Page ID is recorded in `erased_notes`, the Server refuses any fresh record for that Page, `comment` records included, on `POST /spaces/{id}/records` with `erased` (`410`).
 - **N12** The Server refuses fresh records encrypted under a Space key other than the Space's current key with `old-key`. Devices keep unsent outbox entries unencrypted and re-encrypt them under the new key on retry, so a key rotation loses no offline edits from remaining Members.
 - **N13** When the Server refuses offline edits because the User became a Reader (`N5`), lost the Space (`M14`), or edited an erased Page (`N10`), with `read-only`, `not-a-member`, or `erased`, the App lists the unsaved Pages and offers to export them. It then drops the refused edits and reverts to the Server's state.
@@ -130,7 +140,23 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **N16** Resending an already-numbered record ID returns its original number idempotently (even after a key rotation).
 - **N17** When a document's `change` records since its last `checkpoint` weigh more than that checkpoint and more than 16 KB on the wire, `POST /spaces/{id}/records` returns that document ID in `checkpoints` to the batch carrying its latest change. When a `checkpoint` record arrives, the Server deletes that document's `change` and `checkpoint` records at or below the checkpoint's `read` number, keeping its `comment` records, which no checkpoint covers.
 - **N18** While running, the App holds an open `GET /events` (`application/x-ndjson`) stream. The Server fans out content-free `{ space, latest }` lines via transactional Postgres `LISTEN`/`NOTIFY` only to connected Members of that Space, and to Users a membership change just took out (`D6`), emits a blank heartbeat line every 25 seconds, isolates transient delivery errors per stream, ends streams on `LISTEN` reconnect so Devices resync, and drains open streams cleanly on `SIGTERM`.
-- **N19** Every `comment` record binds an opaque thread UUID (`thread`) and an optional `erases` directive (`"thread"` or the target comment UUID) into its signed header and AEAD associated data; a thread's opening `create` record uses `id === thread`. Under the Space row lock, the Server records each thread's `(document, creator_id, deleted)` in `comment_threads` and each comment slot's `(document, thread_id, author_id, origin, created_at)` in `comment_authors`, refusing cross-Page reuse, non-author edits/deletes, and non-creator `erases: "thread"` with `bad-request`. When `erases` names a comment UUID (on edit or reply delete), the Server stamps the slot's original `origin` and `created_at` on the record and physically deletes all prior `comment` records for that slot (`id = target` or `erases = target`) authored by the sender. When `erases === "thread"` (on deleting a thread's opening comment), the Server marks `comment_threads.deleted = true` and physically deletes every prior `comment` record in that thread, leaving only the content-free delete tombstone; late offline records for a deleted thread are numbered idempotently in `erased_records` without storing their ciphertext. All physically erased comment record IDs are remembered in `erased_records` so `N16` retries return their original log numbers without resurrecting erased wording, and `POST /spaces/{id}/erase` (`N8`) clears `comment_threads`, `comment_authors`, and `erased_records` for erased Pages. Once a thread's original `create` is erased, Devices rely on the Server for creator checks on `erases: "thread"` tombstones, just as they rely on the Server for record numbering (`N6`) and erasure enforcement.
+- **N19** Every `comment` record binds an opaque thread UUID (`thread`) and an optional `erases` directive (`"thread"`,
+  a comment UUID for edits, or `"delete:<uuid>"` for reply deletes) into its signed header and AEAD associated data; a
+  thread's opening `create` record uses `id === thread`. Under the Space row lock, the Server records each thread's
+  `(document, creator_id, deleted)` in `comment_threads` and each comment slot's `(document, thread_id, author_id,
+origin, created_at, deleted)` in `comment_authors`, refusing cross-Page reuse, non-author edits/deletes, and
+  non-creator `erases: "thread"` with `bad-request`. On a slot edit (`erases: "<uuid>"`), the Server stamps the slot's
+  original `origin` and `created_at` on the record and physically deletes prior `comment` records for that slot authored
+  by the sender; if the slot is already marked `deleted`, the late edit is numbered in `record_ids` without storing its
+  ciphertext. On a reply delete (`erases: "delete:<uuid>"`), the Server marks the slot `deleted = true` and physically
+  deletes prior records for that slot. On a thread delete (`erases: "thread"`), the Server marks
+  `comment_threads.deleted = true` and physically deletes every prior `comment` record in that thread, leaving only the
+  content-free delete tombstone; late offline records for a deleted thread are numbered idempotently in `record_ids`
+  without storing their ciphertext. Global ID reservation in `record_ids` enforces `N14` across all filing paths and
+  lets `N16` retries of erased comments return their original log numbers without resurrecting erased wording, and
+  `POST /spaces/{id}/erase` (`N8`) clears `comment_threads`, `comment_authors`, and `record_ids` for erased Pages. Once
+  a thread's original `create` is erased, Devices rely on the Server for creator checks on `erases: "thread"`
+  tombstones, just as they rely on the Server for record numbering (`N6`) and erasure enforcement.
 
 ## Deleted Spaces
 

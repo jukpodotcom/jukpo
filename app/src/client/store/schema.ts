@@ -411,6 +411,14 @@ export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
         const decoded = decodeCommentPayload(bytesCol(row, "payload"));
         if (decoded === undefined || decoded.op === "edit" || decoded.op === "delete") {
           await tx.execute(`delete from comment_events where space_id = ? and id = ?`, [spaceId, id]);
+        } else if (decoded.op === "create" && id !== decoded.threadId) {
+          await tx.execute(`delete from comment_events where space_id = ? and id = ?`, [spaceId, decoded.threadId]);
+          await tx.execute(`update comment_events set id = ?, thread_id = ? where space_id = ? and id = ?`, [
+            decoded.threadId,
+            decoded.threadId,
+            spaceId,
+            id,
+          ]);
         } else {
           await tx.execute(`update comment_events set thread_id = ? where space_id = ? and id = ?`, [
             decoded.threadId,
