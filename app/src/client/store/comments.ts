@@ -505,16 +505,27 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
                     [spaceId, noteId, threadId, author, deleteDirective, id, recordNumber],
                   )
                 ).length > 0
-              : (
-                  await tx.query(
-                    `select 1 as found from comment_events
-                     where space_id = ? and note_id = ? and thread_id = ? and author = ?
-                       and record_number is not null and id != ?
-                       and (erases = ? or (erases = ? and record_number > ?))
-                     limit 1`,
-                    [spaceId, noteId, threadId, author, id, deleteDirective, editDirective, recordNumber],
-                  )
-                ).length > 0);
+              : parsedErasure === undefined
+                ? (
+                    await tx.query(
+                      `select 1 as found from comment_events
+                       where space_id = ? and note_id = ? and thread_id = ? and author = ?
+                         and record_number is not null and id != ?
+                         and erases in (?, ?)
+                       limit 1`,
+                      [spaceId, noteId, threadId, author, id, deleteDirective, editDirective],
+                    )
+                  ).length > 0
+                : (
+                    await tx.query(
+                      `select 1 as found from comment_events
+                       where space_id = ? and note_id = ? and thread_id = ? and author = ?
+                         and record_number is not null and id != ?
+                         and (erases = ? or (erases = ? and record_number > ?))
+                       limit 1`,
+                      [spaceId, noteId, threadId, author, id, deleteDirective, editDirective, recordNumber],
+                    )
+                  ).length > 0);
           if (supersededByThread || supersededBySlot) {
             await tx.execute(`delete from comment_events where space_id = ? and id = ?`, [spaceId, id]);
             notes.add(noteId);

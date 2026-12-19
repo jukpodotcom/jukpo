@@ -139,6 +139,11 @@ export function createAccountsStore(driver: SqlDriver): AccountsStore {
 
     async remove(id) {
       return driver.transaction(async (tx): Promise<DroppedFiles> => {
+        // Clean comment replies to this Account's unfiled threads BEFORE prepareSharedRevertTx resets confirmed rows.
+        const accountSpaces = await tx.query(`select space_id from account_spaces where account_id = ?`, [id]);
+        for (const row of accountSpaces) {
+          await dropAccountCommentsTx(tx, stringCol(row, "space_id"), id);
+        }
         const sharedWithPending = await tx.query(
           `select distinct o.space_id from outbox o
            where o.account_id = ?
@@ -147,10 +152,6 @@ export function createAccountsStore(driver: SqlDriver): AccountsStore {
         );
         for (const row of sharedWithPending) {
           await prepareSharedRevertTx(tx, id, stringCol(row, "space_id"));
-        }
-        const accountSpaces = await tx.query(`select space_id from account_spaces where account_id = ?`, [id]);
-        for (const row of accountSpaces) {
-          await dropAccountCommentsTx(tx, stringCol(row, "space_id"), id);
         }
         const pending = await tx.query(`select space_id, id from attachments where account_id = ?`, [id]);
         await tx.execute(`delete from accounts where id = ?`, [id]);

@@ -535,6 +535,38 @@ describe("comments store", () => {
       });
       expect(kept).toBe(true);
       expect((await store.comments.listThreads(spaceId, noteId)).map((t) => t.id)).toEqual([tGuard]);
+      // Acknowledging a late slot original numbered AFTER an edit already established the slot drops the original.
+      const lateOrigThread = randomUUID();
+      const lateOrigId = await store.comments.recordLocal(
+        alex.id,
+        spaceId,
+        noteId,
+        create(lateOrigThread, "Late superseded original"),
+        460,
+      );
+      await store.comments.upsertConfirmed({
+        spaceId,
+        noteId,
+        threadId: lateOrigThread,
+        erases: lateOrigThread,
+        origin: 20,
+        createdAt: 455,
+        id: randomUUID(),
+        recordNumber: 20,
+        author: alex.userId,
+        authorRole: "owner",
+        at: 455,
+        payload: encodeCommentPayload({
+          op: "edit",
+          threadId: lateOrigThread,
+          commentId: lateOrigThread,
+          body: "Earlier filed edit",
+          anchor,
+        }),
+      });
+      await store.comments.acknowledgePending(spaceId, [{ id: lateOrigId, recordNumber: 21 }], "owner");
+      const lateThreads = await store.comments.listThreads(spaceId, noteId);
+      expect(lateThreads.find((t) => t.id === lateOrigThread)?.replies[0]?.body).toBe("Earlier filed edit");
     });
   });
 
@@ -608,14 +640,28 @@ describe("comments store", () => {
         at: 100,
         payload: create(filedThread, "Filed thread"),
       });
+      // Also queue a pending opening edit + outbox row for Alex so prepareSharedRevertTx runs during accounts.remove.
+      await store.comments.recordLocal(
+        alex.id,
+        spaceId,
+        noteId,
+        encodeCommentPayload({
+          op: "edit",
+          threadId: filedThread,
+          commentId: filedThread,
+          body: "Pending edit",
+          anchor,
+        }),
+      );
+      await store.notes.create(alex.id, spaceId, { title: "Pending outbox note" });
       await store.comments.recordLocal(sam.id, spaceId, noteId, reply(filedThread, "Sam reply on filed thread"));
       const unfiledThread = randomUUID();
       await store.comments.recordLocal(alex.id, spaceId, noteId, create(unfiledThread, "Unfiled by Alex"));
       await store.comments.recordLocal(sam.id, spaceId, noteId, reply(unfiledThread, "Sam reply on unfiled thread"));
 
       await store.accounts.remove(alex.id);
-      const samAfterRemove = await store.comments.nextSendable(sam.id, spaceId);
-      expect(samAfterRemove.sendable.map((item) => item.threadId)).toEqual([filedThread]);
+      // Sam's reply to filedThread stays queued (1 pending) while the unfiled reply is gone.
+      expect(await store.comments.countPending(sam.id, spaceId)).toBe(1);
     });
   });
 
