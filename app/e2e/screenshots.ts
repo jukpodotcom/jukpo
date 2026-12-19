@@ -572,6 +572,14 @@ test.describe("Auth screenshots", () => {
       await page.getByRole("button", { name: "Cancel" }).click();
       await settings.getByRole("list", { name: "Open invites" }).scrollIntoViewIfNeeded();
       await captureThemes(page, dir, "05-deleted-and-invites");
+
+      await settings.getByRole("navigation").getByRole("button", { name: "Appearance" }).click();
+      await expect(settings.getByRole("radio", { name: /Flynt/ })).toBeChecked();
+      await captureThemes(page, dir, "06-appearance");
+      await settings.getByText("Tokyo Night", { exact: true }).click();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "tokyo-night");
+      await settings.getByRole("button", { name: "Close" }).click();
+      await captureThemes(page, dir, "07-tokyo-night");
       expect(app.errors).toEqual([]);
     } finally {
       await app.close();
@@ -1088,6 +1096,12 @@ test.describe("Auth screenshots", () => {
           await page.getByRole("button", { name: "Cancel" }).click();
           await settings.getByRole("list", { name: "Open invites" }).scrollIntoViewIfNeeded();
           await captureThemes(page, dir, "06-deleted-and-invites");
+
+          await settings.getByRole("button", { name: "Back to Settings" }).click();
+          await settings.getByRole("button", { name: "Appearance" }).click();
+          await settings.getByText("Catppuccin", { exact: true }).click();
+          await expect(page.locator("html")).toHaveAttribute("data-theme", "catppuccin");
+          await captureThemes(page, dir, "07-appearance");
           expect(phone.errors).toEqual([]);
         } finally {
           await phone.context.close();

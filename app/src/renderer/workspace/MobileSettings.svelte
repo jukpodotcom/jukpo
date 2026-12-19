@@ -16,6 +16,7 @@
   import { createSettingsDirectories } from "../settings-directories.svelte";
   import Icon from "./Icon.svelte";
   import ManageServer from "./ManageServer.svelte";
+  import ThemePicker from "./ThemePicker.svelte";
 
   let {
     bridge,
@@ -57,9 +58,11 @@
   const viewKey = $derived(
     shown === undefined
       ? "root"
-      : shown.kind === "account"
-        ? `account:${shown.accountId}`
-        : `server:${shown.serverAddress}`,
+      : shown.kind === "appearance"
+        ? "appearance"
+        : shown.kind === "account"
+          ? `account:${shown.accountId}`
+          : `server:${shown.serverAddress}`,
   );
   let lastViewKey: string | undefined;
 
@@ -96,6 +99,7 @@
   function show(next: SettingsTab): void {
     selectedTab = next;
     problem = undefined;
+    if (next.kind === "appearance") return;
     if (next.kind === "account") {
       const target = catalog.find((entry) => entry.accountId === next.accountId);
       if (target !== undefined) void dirs.load(target);
@@ -139,7 +143,7 @@
     if (event.key !== "Tab" || dialogEl === undefined) return;
     const focusables = [
       ...dialogEl.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        'button:not([disabled]), input:not([disabled], [type="radio"]:not(:checked)), [tabindex]:not([tabindex="-1"])',
       ),
     ];
     const first = focusables[0];
@@ -233,7 +237,25 @@
               </div>
             </section>
           {/each}
+          <section class="group" role="group" aria-label="This device">
+            <div class="group-head">
+              <span class="group-name">This device</span>
+            </div>
+            <div class="group-list">
+              <button type="button" class="row device-row" onclick={() => show({ kind: "appearance" })}>
+                <span class="row-icon" aria-hidden="true"><Icon name="appearance" /></span>
+                <span class="row-name">Appearance</span>
+                <span class="chevron" aria-hidden="true"><Icon name="chevron" /></span>
+              </button>
+            </div>
+          </section>
         </div>
+      {:else if shown.kind === "appearance"}
+        <div class="detail-head">
+          <h2>Appearance</h2>
+          <p class="detail-sub">Theme for this device</p>
+        </div>
+        <ThemePicker />
       {:else if shownEntry !== undefined}
         {@const entry = shownEntry}
         {@const account = entry.account}
@@ -491,7 +513,8 @@
     background: var(--bg-3);
   }
 
-  .manage-row {
+  .manage-row,
+  .device-row {
     min-height: 48px;
   }
 
@@ -533,7 +556,8 @@
     white-space: nowrap;
   }
 
-  .manage-row .row-name {
+  .manage-row .row-name,
+  .device-row .row-name {
     flex: 1;
   }
 
