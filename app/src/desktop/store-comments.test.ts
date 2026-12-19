@@ -159,6 +159,7 @@ describe("comments store", () => {
           createdAt: 5_000,
           editedAt: null,
           pending: false,
+          origin: 9,
         },
       ]);
 

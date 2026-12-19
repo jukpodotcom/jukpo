@@ -109,7 +109,7 @@ async function makeRecord(
     kind?: "change" | "checkpoint" | "comment";
     document?: string;
     thread?: string;
-    erases?: "thread" | readonly string[];
+    erases?: "thread" | string;
     id?: string;
     key?: number;
     author?: string;
@@ -1199,17 +1199,28 @@ describe("comment records (N5, N8, N10, N17)", () => {
     });
     expect(await postRecords(server, sam, space, [wrongPage])).toMatchObject({ status: 400, error: "bad-request" });
 
-    // Sam edits their opening comment, passing both their own ID and Alex's reply ID in `erases`:
-    // Server erases only Sam's own record (`author = sender`) and preserves Alex's reply.
+    // Sam cannot target Alex's reply ID in `erases`.
+    const forgedTarget = await makeRecord(sam, space, key, {
+      kind: "comment",
+      document: noteId,
+      thread: threadId,
+      erases: alexReplyId,
+      read: 3,
+    });
+    expect(await postRecords(server, sam, space, [forgedTarget])).toMatchObject({ status: 400, error: "bad-request" });
+
+    // Sam edits their opening comment twice: each edit erases the prior record for that comment slot,
+    // and retrying the erased record ID returns its original number without resurrecting it (N16).
     const samEdit = await makeRecord(sam, space, key, {
       kind: "comment",
       document: noteId,
       thread: threadId,
       id: samEditId,
-      erases: [samCreateId, alexReplyId],
+      erases: samCreateId,
       read: 3,
     });
     expect(await postRecords(server, sam, space, [samEdit])).toMatchObject({ status: 200, numbers: [4] });
+    expect(await postRecords(server, sam, space, [samCreate, samEdit])).toMatchObject({ status: 200, numbers: [2, 4] });
     const afterEdit = await sql<{ id: string }[]>`
       select id from records where space_id = ${space} and kind = 'comment' order by number`;
     expect(afterEdit.map((row) => row.id)).toEqual([alexReplyId, samEditId]);
@@ -1234,21 +1245,36 @@ describe("comment records (N5, N8, N10, N17)", () => {
       read: 4,
     });
     expect(await postRecords(server, sam, space, [samDelete])).toMatchObject({ status: 200, numbers: [5] });
+    // A late offline reply arriving after thread deletion is numbered idempotently but never stored in `records`.
+    const lateReply = await makeRecord(alex, space, key, {
+      kind: "comment",
+      document: noteId,
+      thread: threadId,
+      read: 4,
+    });
+    expect(await postRecords(server, alex, space, [lateReply])).toMatchObject({ status: 200, numbers: [6] });
+    expect(await postRecords(server, alex, space, [lateReply])).toMatchObject({ status: 200, numbers: [6] });
     const afterDelete = await sql<{ id: string; erases: string | null }[]>`
       select id, erases from records where space_id = ${space} and kind = 'comment' order by number`;
     expect(afterDelete).toEqual([{ id: samDeleteId, erases: "thread" }]);
 
-    // Erasing the Page cleans up `comment_threads` too.
-    const tree = await makeRecord(alex, space, key, { document: treeDocument, read: 5 });
+    // Erasing the Page cleans up `comment_threads`, `comment_authors`, and `erased_records` too.
+    const tree = await makeRecord(alex, space, key, { document: treeDocument, read: 6 });
     const erased = await server.request(`/spaces/${space}/erase`, {
       method: "POST",
       token: alex.token,
-      body: { read: 5, tree, notes: [noteId], attachments: [] },
+      body: { read: 6, tree, notes: [noteId], attachments: [] },
     });
     expect(erased.status).toBe(200);
     const remainingThreads = await sql<{ thread_id: string }[]>`
       select thread_id from comment_threads where space_id = ${space} and document = ${noteId}`;
+    const remainingAuthors = await sql<{ comment_id: string }[]>`
+      select comment_id from comment_authors where space_id = ${space} and document = ${noteId}`;
+    const remainingErased = await sql<{ id: string }[]>`
+      select id from erased_records where space_id = ${space} and document = ${noteId}`;
     expect(remainingThreads).toEqual([]);
+    expect(remainingAuthors).toEqual([]);
+    expect(remainingErased).toEqual([]);
   });
 
   test("refuses comments in a Personal Space's first records", async ({ server }) => {

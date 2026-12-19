@@ -718,4 +718,165 @@ describe("Page comments against a real Server", () => {
       await Promise.all([laptop.stop(), samPhone.stop(), kimPhone.stop()]);
     }
   });
+
+  test("blocks forged edits, preserves order across edits, and converges offline/concurrent edits cleanly", async ({
+    server,
+    sql,
+  }) => {
+    const alex = await setupAdmin(server, "alex");
+    const sam = await joinUser(server, alex, "sam");
+    const laptop = await deviceOf(server, [alex]);
+    const alexTablet = await deviceOf(server, [alex]);
+    const samPhone = await deviceOf(server, [sam]);
+
+    try {
+      const alexId = laptop.accountOf("alex");
+      const tabletId = alexTablet.accountOf("alex");
+      const samId = samPhone.accountOf("sam");
+
+      const spaceId = await shareSpace(laptop, "alex", [{ kind: "grant", username: "sam", role: "reader" }]);
+      const note = await laptop.bridge.notes.create(alexId, spaceId, null, "Order");
+      await Promise.all([
+        waitFor(async () => (await alexTablet.store.notes.get(spaceId, note.id)) !== undefined),
+        waitFor(async () => (await samPhone.store.notes.get(spaceId, note.id)) !== undefined),
+      ]);
+
+      // Two threads + two replies in one batch (same server timestamp) to test thread and reply ordering.
+      const t1 = await laptop.bridge.comments.create(alexId, spaceId, note.id, anchor, "Thread 1 v1");
+      await waitForThread(samPhone, "sam", spaceId, note.id, t1.id, filedReplies(1));
+      const t2 = await laptop.bridge.comments.create(alexId, spaceId, note.id, anchor, "Thread 2");
+      await waitForThread(samPhone, "sam", spaceId, note.id, t2.id, filedReplies(1));
+
+      laptop.setOffline(true);
+      await laptop.bridge.comments.reply(alexId, spaceId, note.id, t1.id, "Reply A v1");
+      await laptop.bridge.comments.reply(alexId, spaceId, note.id, t1.id, "Reply B");
+      laptop.setOffline(false);
+      await laptop.sync.flushSpace(alexId, spaceId);
+      const t1WithReplies = await waitForThread(samPhone, "sam", spaceId, note.id, t1.id, filedReplies(3));
+      const openingId = t1WithReplies.replies[0]?.id;
+      const replyAId = t1WithReplies.replies[1]?.id;
+      if (openingId === undefined || replyAId === undefined) throw new Error("Expected opening and reply A IDs");
+
+      // Forged opening edit by Sam without `erases` is accepted by Server (opaque) but dropped by pullers;
+      // forged opening edit by Sam WITH `erases: openingId` is refused 400 by the Server.
+      const samKeys = await loadSpaceKeys(
+        samPhone.store,
+        {
+          accountId: samId,
+          serverOrigin: origin,
+          userId: sam.id,
+          username: sam.username,
+          token: sam.token,
+          keys: sam.keys,
+        },
+        spaceId,
+      );
+      const samSpace = await samPhone.store.spaces.get(spaceId);
+      if (samKeys === undefined || samSpace === undefined) throw new Error("Expected Sam Space keys");
+      const forgedWithErase = await sealRecord(
+        {
+          space: spaceId,
+          kind: "comment",
+          document: note.id,
+          thread: t1.id,
+          erases: openingId,
+          id: randomUUID(),
+          key: samKeys.membership.key,
+          author: sam.id,
+          read: samSpace.readTo,
+        },
+        encodeCommentPayload({
+          op: "edit",
+          threadId: t1.id,
+          commentId: openingId,
+          body: "Hijacked",
+          createdAt: 1,
+          anchor,
+        }),
+        samKeys.currentKey,
+        sam.keys.signing,
+      );
+      const badRes = await server.request(`/spaces/${spaceId}/records`, {
+        method: "POST",
+        token: sam.token,
+        body: { records: [recordToWire(forgedWithErase)] },
+      });
+      expect(badRes.status).toBe(400);
+
+      const forgedWithoutErase = await sealRecord(
+        {
+          space: spaceId,
+          kind: "comment",
+          document: note.id,
+          thread: t1.id,
+          id: randomUUID(),
+          key: samKeys.membership.key,
+          author: sam.id,
+          read: samSpace.readTo,
+        },
+        encodeCommentPayload({
+          op: "edit",
+          threadId: t1.id,
+          commentId: openingId,
+          body: "Hijacked silently",
+          createdAt: 1,
+          anchor,
+        }),
+        samKeys.currentKey,
+        sam.keys.signing,
+      );
+      const opaqueRes = await server.request(`/spaces/${spaceId}/records`, {
+        method: "POST",
+        token: sam.token,
+        body: { records: [recordToWire(forgedWithoutErase)] },
+      });
+      expect(opaqueRes.status).toBe(200);
+
+      // Sequential offline edits to opening comment + concurrent edit on alexTablet (offline) survive pull and win.
+      await waitForThread(alexTablet, "alex", spaceId, note.id, t1.id, filedReplies(3));
+      laptop.setOffline(true);
+      await laptop.bridge.comments.edit(alexId, spaceId, note.id, t1.id, openingId, "Thread 1 v2");
+      await laptop.bridge.comments.edit(alexId, spaceId, note.id, t1.id, openingId, "Thread 1 v3");
+      await laptop.bridge.comments.edit(alexId, spaceId, note.id, t1.id, replyAId, "Reply A v2");
+      laptop.setOffline(false);
+      await laptop.sync.flushSpace(alexId, spaceId);
+
+      // alexTablet edits Reply A while offline, then reconnects: its pending edit must survive pulling v2 and win!
+      alexTablet.setOffline(true);
+      await alexTablet.bridge.comments.edit(tabletId, spaceId, note.id, t1.id, replyAId, "Reply A tablet");
+      alexTablet.setOffline(false);
+      await alexTablet.sync.syncNow(tabletId);
+      await alexTablet.sync.flushSpace(tabletId, spaceId);
+
+      await waitForThread(
+        samPhone,
+        "sam",
+        spaceId,
+        note.id,
+        t1.id,
+        (t) =>
+          t.replies[0]?.body === "Thread 1 v3" &&
+          t.replies[1]?.body === "Reply A tablet" &&
+          t.replies[2]?.body === "Reply B" &&
+          t.replies.every((r) => !r.pending),
+      );
+      // Thread 1 stayed BEFORE Thread 2, and Alex stayed the creator (forged edit ignored).
+      const samThreads = await samPhone.bridge.comments.list(samId, spaceId, note.id);
+      expect(samThreads.map((t) => [t.id, t.creator.userId])).toEqual([
+        [t1.id, alex.id],
+        [t2.id, alex.id],
+      ]);
+      // Postgres holds only the latest edit for openingId and replyAId (no v1/v2 left behind).
+      const replyASlots = await sql<{ id: string }[]>`
+        select id from records where space_id = ${spaceId} and kind = 'comment'
+          and (id = ${replyAId}::uuid or erases = ${replyAId})`;
+      expect(replyASlots).toHaveLength(1);
+      const openingSlots = await sql<{ id: string }[]>`
+        select id from records where space_id = ${spaceId} and kind = 'comment'
+          and (id = ${openingId}::uuid or erases = ${openingId})`;
+      expect(openingSlots).toHaveLength(1);
+    } finally {
+      await Promise.all([laptop.stop(), alexTablet.stop(), samPhone.stop()]);
+    }
+  });
 });

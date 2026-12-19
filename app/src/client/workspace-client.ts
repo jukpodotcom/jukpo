@@ -244,9 +244,14 @@ export function createWorkspaceClient({
     return {
       ...thread,
       canResolve: actor !== undefined && canResolveCommentThread(actor.userId, actor.role, thread.creator.userId),
-      replies: thread.replies.map((reply) => ({
-        ...reply,
-        mine: actor !== undefined && canChangeComment(actor.userId, reply.author.userId),
+      replies: thread.replies.map(({ id, author, body, createdAt, editedAt, pending }) => ({
+        id,
+        author,
+        body,
+        createdAt,
+        editedAt,
+        pending,
+        mine: actor !== undefined && canChangeComment(actor.userId, author.userId),
       })),
     };
   }
@@ -830,6 +835,7 @@ export function createWorkspaceClient({
           commentId,
           body: commentBody(body),
           createdAt: comment.createdAt,
+          ...(comment.origin === undefined ? {} : { origin: comment.origin }),
           ...(isOpening ? { anchor: thread.anchor } : {}),
         });
       },

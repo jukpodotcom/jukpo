@@ -205,6 +205,7 @@ export const migrations: readonly Migration[] = [
     sql: `
       alter table records add column thread uuid;
       alter table records add column erases text;
+      delete from records where kind = 'comment' and thread is null;
       alter table records add constraint records_comment_thread_check
         check ((kind = 'comment') = (thread is not null));
       alter table records add constraint records_comment_erases_check
@@ -217,9 +218,29 @@ export const migrations: readonly Migration[] = [
         document text not null,
         thread_id uuid not null,
         creator_id uuid not null,
+        deleted boolean not null default false,
         primary key (space_id, thread_id)
       );
       create index comment_threads_space_doc_idx on comment_threads (space_id, document);
+
+      create table comment_authors (
+        space_id uuid not null references spaces (id) on delete cascade,
+        document text not null,
+        thread_id uuid not null,
+        comment_id uuid not null,
+        author_id uuid not null,
+        primary key (space_id, comment_id)
+      );
+      create index comment_authors_space_doc_idx on comment_authors (space_id, document);
+
+      create table erased_records (
+        space_id uuid not null references spaces (id) on delete cascade,
+        document text not null,
+        id uuid not null unique,
+        number bigint not null check (number > 0),
+        primary key (space_id, id)
+      );
+      create index erased_records_space_doc_idx on erased_records (space_id, document);
     `,
   },
 ];

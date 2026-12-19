@@ -24,8 +24,16 @@ export type CommentEventPayload =
   | { op: "reply"; threadId: string; body: string }
   | { op: "resolve"; threadId: string }
   | { op: "reopen"; threadId: string }
-  /** Replaces one comment's text, carrying `createdAt` (and opening `anchor`) so earlier records can be erased. */
-  | { op: "edit"; threadId: string; commentId: string; body: string; createdAt: number; anchor?: CommentAnchor }
+  /** Replaces one comment's text, carrying `createdAt`/`origin` (and opening `anchor`) for replay after erasure. */
+  | {
+      op: "edit";
+      threadId: string;
+      commentId: string;
+      body: string;
+      createdAt?: number;
+      origin?: number;
+      anchor?: CommentAnchor;
+    }
   /** Deletes one comment; deleting the comment that opened a thread deletes the whole thread. */
   | { op: "delete"; threadId: string; commentId: string };
 
@@ -45,7 +53,7 @@ export type CommentEventRecord = {
   payload: CommentEventPayload;
 };
 
-/** One comment; `editedAt` is when its text last changed, or null if never. */
+/** One comment; `editedAt` is when its text last changed, or null if never; `origin` is its first filed log number. */
 export type CommentReply = {
   id: string;
   author: string;
@@ -53,6 +61,7 @@ export type CommentReply = {
   createdAt: number;
   editedAt: number | null;
   pending: boolean;
+  origin?: number;
 };
 
 /** A thread as replayed: its first reply is the comment that opened it. */
@@ -138,17 +147,22 @@ export function decodeCommentPayload(bytes: Uint8Array): CommentEventPayload | u
     case "edit": {
       const commentId: unknown = Reflect.get(json, "commentId");
       const body = storedBody(Reflect.get(json, "body"));
-      const createdAt: unknown = Reflect.get(json, "createdAt");
+      const hasCreatedAt = Object.hasOwn(json, "createdAt");
+      const createdAt: unknown = hasCreatedAt ? Reflect.get(json, "createdAt") : undefined;
+      const hasOrigin = Object.hasOwn(json, "origin");
+      const origin: unknown = hasOrigin ? Reflect.get(json, "origin") : undefined;
       const hasAnchor = Object.hasOwn(json, "anchor");
       const anchor: unknown = hasAnchor ? Reflect.get(json, "anchor") : undefined;
-      const validKeys = hasAnchor
-        ? hasExactKeys(json, [...headKeys, "commentId", "body", "createdAt", "anchor"])
-        : hasExactKeys(json, [...headKeys, "commentId", "body", "createdAt"]);
+      const expectedKeys: string[] = [...headKeys, "commentId", "body"];
+      if (hasCreatedAt) expectedKeys.push("createdAt");
+      if (hasOrigin) expectedKeys.push("origin");
+      if (hasAnchor) expectedKeys.push("anchor");
       if (
-        !validKeys ||
+        !hasExactKeys(json, expectedKeys) ||
         !isUuid(commentId) ||
         body === undefined ||
-        !isTimestamp(createdAt) ||
+        (hasCreatedAt && !isTimestamp(createdAt)) ||
+        (hasOrigin && !isLogNumber(origin)) ||
         (hasAnchor && !isCommentAnchor(anchor))
       ) {
         return undefined;
@@ -158,7 +172,8 @@ export function decodeCommentPayload(bytes: Uint8Array): CommentEventPayload | u
         threadId,
         commentId,
         body,
-        createdAt,
+        ...(hasCreatedAt && isTimestamp(createdAt) ? { createdAt } : {}),
+        ...(hasOrigin && isLogNumber(origin) ? { origin } : {}),
         ...(hasAnchor && isCommentAnchor(anchor) ? { anchor: anchorOf(anchor) } : {}),
       };
     }
@@ -187,7 +202,14 @@ export function replayComments(events: readonly CommentEventRecord[]): CommentTh
     ordered.push(event);
   }
 
-  const threads = new Map<string, CommentThread & { replies: CommentReply[] }>();
+  type RankedReply = { reply: CommentReply; origin: number | null; localSeq: number };
+  type RankedThread = {
+    thread: Omit<CommentThread, "replies"> & { replies: RankedReply[] };
+    origin: number | null;
+    localSeq: number;
+  };
+
+  const threads = new Map<string, RankedThread>();
   const createIndex = new Map<string, number>();
   const deletedThreads = new Set<string>();
   const deletedReplies = new Set<string>();
@@ -197,40 +219,51 @@ export function replayComments(events: readonly CommentEventRecord[]): CommentTh
     const event = ordered[i];
     if (event === undefined) continue;
     const { payload } = event;
-    const thread = threads.get(payload.threadId);
+    const entry = threads.get(payload.threadId);
     if (payload.op === "create") {
-      if (thread !== undefined || deletedThreads.has(payload.threadId)) continue;
+      if (entry !== undefined || deletedThreads.has(payload.threadId)) continue;
       createIndex.set(payload.threadId, i);
+      const opening = replyOf(event, payload.body);
       threads.set(payload.threadId, {
-        id: payload.threadId,
-        creator: event.author,
-        anchor: payload.anchor,
-        status: "open",
-        createdAt: event.at,
-        replies: [replyOf(event, payload.body)],
-      });
-    } else if (payload.op === "edit" && payload.anchor !== undefined) {
-      if (deletedThreads.has(payload.threadId)) continue;
-      if (thread === undefined) {
-        threads.set(payload.threadId, {
+        origin: event.number,
+        localSeq: event.localSeq,
+        thread: {
           id: payload.threadId,
           creator: event.author,
           anchor: payload.anchor,
           status: "open",
-          createdAt: payload.createdAt,
-          replies: [
-            {
-              id: payload.commentId,
-              author: event.author,
-              body: payload.body,
-              createdAt: payload.createdAt,
-              editedAt: event.at,
-              pending: event.number === null,
-            },
-          ],
+          createdAt: event.at,
+          replies: [{ reply: opening, origin: event.number, localSeq: event.localSeq }],
+        },
+      });
+    } else if (payload.op === "edit" && payload.anchor !== undefined) {
+      if (deletedThreads.has(payload.threadId)) continue;
+      if (entry === undefined) {
+        const createdAt = payload.createdAt ?? event.at;
+        const origin = payload.origin ?? event.number;
+        const opening: CommentReply = {
+          id: payload.commentId,
+          author: event.author,
+          body: payload.body,
+          createdAt,
+          editedAt: event.at,
+          pending: event.number === null,
+          ...(origin === null ? {} : { origin }),
+        };
+        threads.set(payload.threadId, {
+          origin,
+          localSeq: event.localSeq,
+          thread: {
+            id: payload.threadId,
+            creator: event.author,
+            anchor: payload.anchor,
+            status: "open",
+            createdAt,
+            replies: [{ reply: opening, origin, localSeq: event.localSeq }],
+          },
         });
       } else {
-        const opening = thread.replies[0];
+        const opening = entry.thread.replies[0]?.reply;
         if (
           opening !== undefined &&
           opening.id === payload.commentId &&
@@ -242,10 +275,10 @@ export function replayComments(events: readonly CommentEventRecord[]): CommentTh
         }
       }
     } else if (payload.op === "delete") {
-      const opening = thread?.replies[0];
+      const opening = entry?.thread.replies[0]?.reply;
       if (
         (opening !== undefined && opening.id === payload.commentId && canChangeComment(event.author, opening.author)) ||
-        (thread === undefined && event.erasesThread === true)
+        (entry === undefined && event.erasesThread === true)
       ) {
         threads.delete(payload.threadId);
         createIndex.delete(payload.threadId);
@@ -260,16 +293,17 @@ export function replayComments(events: readonly CommentEventRecord[]): CommentTh
     if (event === undefined) continue;
     const { payload } = event;
     if (deletedThreads.has(payload.threadId)) continue;
-    const thread = threads.get(payload.threadId);
-    if (thread === undefined) continue;
+    const entry = threads.get(payload.threadId);
+    if (entry === undefined) continue;
     const createdAtIndex = createIndex.get(payload.threadId);
     if (createdAtIndex !== undefined && i <= createdAtIndex) continue;
+    const { thread } = entry;
     switch (payload.op) {
       case "create":
         break;
       case "reply":
-        if (!deletedReplies.has(event.id) && !thread.replies.some((reply) => reply.id === event.id)) {
-          thread.replies.push(replyOf(event, payload.body));
+        if (!deletedReplies.has(event.id) && !thread.replies.some((item) => item.reply.id === event.id)) {
+          thread.replies.push({ reply: replyOf(event, payload.body), origin: event.number, localSeq: event.localSeq });
         }
         break;
       case "resolve":
@@ -280,28 +314,33 @@ export function replayComments(events: readonly CommentEventRecord[]): CommentTh
         break;
       case "edit": {
         if (deletedReplies.has(payload.commentId)) break;
-        const target = thread.replies.find((reply) => reply.id === payload.commentId);
+        const target = thread.replies.find((item) => item.reply.id === payload.commentId);
         if (target !== undefined) {
-          if (!canChangeComment(event.author, target.author)) break;
-          target.body = payload.body;
-          target.editedAt = event.at;
-          target.pending = event.number === null;
-        } else if (payload.anchor === undefined) {
-          const materialized: CommentReply = {
-            id: payload.commentId,
-            author: event.author,
-            body: payload.body,
-            createdAt: payload.createdAt,
-            editedAt: event.at,
-            pending: event.number === null,
-          };
-          insertReplyByCreatedAt(thread.replies, materialized);
+          if (!canChangeComment(event.author, target.reply.author)) break;
+          target.reply.body = payload.body;
+          target.reply.editedAt = event.at;
+          target.reply.pending = event.number === null;
+        } else if (payload.anchor === undefined && payload.createdAt !== undefined) {
+          const origin = payload.origin ?? event.number;
+          thread.replies.push({
+            origin,
+            localSeq: event.localSeq,
+            reply: {
+              id: payload.commentId,
+              author: event.author,
+              body: payload.body,
+              createdAt: payload.createdAt,
+              editedAt: event.at,
+              pending: event.number === null,
+              ...(origin === null ? {} : { origin }),
+            },
+          });
         }
         break;
       }
       case "delete": {
-        const index = thread.replies.findIndex((reply) => reply.id === payload.commentId);
-        const target = thread.replies[index];
+        const index = thread.replies.findIndex((item) => item.reply.id === payload.commentId);
+        const target = thread.replies[index]?.reply;
         if (target === undefined) {
           deletedReplies.add(payload.commentId);
           break;
@@ -314,21 +353,30 @@ export function replayComments(events: readonly CommentEventRecord[]): CommentTh
     }
   }
 
-  return [...threads.values()];
+  return [...threads.values()]
+    .sort((a, b) => compareRank(a.origin, a.localSeq, a.thread.id, b.origin, b.localSeq, b.thread.id))
+    .map(({ thread }) => {
+      const [opening, ...rest] = thread.replies;
+      rest.sort((a, b) => compareRank(a.origin, a.localSeq, a.reply.id, b.origin, b.localSeq, b.reply.id));
+      return {
+        ...thread,
+        replies: opening === undefined ? [] : [opening.reply, ...rest.map((item) => item.reply)],
+      };
+    });
 }
 
-// Places a reply materialized from a self-contained `edit` (whose original `reply` was erased) in its original
-// chronological slot among replies, keeping the opening comment first and avoiding a jump while the edit is pending.
-function insertReplyByCreatedAt(replies: CommentReply[], reply: CommentReply): void {
-  let at = replies.length;
-  for (let i = 1; i < replies.length; i++) {
-    const existing = replies[i];
-    if (existing !== undefined && reply.createdAt < existing.createdAt) {
-      at = i;
-      break;
-    }
-  }
-  replies.splice(at, 0, reply);
+function compareRank(
+  aOrigin: number | null,
+  aSeq: number,
+  aId: string,
+  bOrigin: number | null,
+  bSeq: number,
+  bId: string,
+): number {
+  if (aOrigin !== null && bOrigin !== null) return aOrigin - bOrigin || compareIds(aId, bId);
+  if (aOrigin !== null) return -1;
+  if (bOrigin !== null) return 1;
+  return aSeq - bSeq || compareIds(aId, bId);
 }
 
 function payloadToJson(payload: CommentEventPayload): object | undefined {
@@ -352,7 +400,8 @@ function payloadToJson(payload: CommentEventPayload): object | undefined {
       if (
         !isUuid(payload.commentId) ||
         body === undefined ||
-        !isTimestamp(payload.createdAt) ||
+        (payload.createdAt !== undefined && !isTimestamp(payload.createdAt)) ||
+        (payload.origin !== undefined && !isLogNumber(payload.origin)) ||
         (payload.anchor !== undefined && !isCommentAnchor(payload.anchor))
       ) {
         return undefined;
@@ -361,7 +410,8 @@ function payloadToJson(payload: CommentEventPayload): object | undefined {
         ...head,
         commentId: payload.commentId,
         body,
-        createdAt: payload.createdAt,
+        ...(payload.createdAt === undefined ? {} : { createdAt: payload.createdAt }),
+        ...(payload.origin === undefined ? {} : { origin: payload.origin }),
         ...(payload.anchor === undefined ? {} : { anchor: anchorOf(payload.anchor) }),
       };
     }
@@ -393,6 +443,8 @@ const isPlainText = (value: unknown, max: number): boolean =>
 const isTimestamp = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
+const isLogNumber = (value: unknown): value is number => isTimestamp(value) && value > 0;
+
 function replyOf(event: CommentEventRecord, body: string): CommentReply {
   return {
     id: event.id,
@@ -401,6 +453,7 @@ function replyOf(event: CommentEventRecord, body: string): CommentReply {
     createdAt: event.at,
     editedAt: null,
     pending: event.number === null,
+    ...(event.number === null ? {} : { origin: event.number }),
   };
 }
 

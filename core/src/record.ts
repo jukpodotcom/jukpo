@@ -14,11 +14,8 @@ export type RecordKind = "change" | "checkpoint" | "attachment" | "version" | "e
 export const treeDocument = "tree";
 export const nameDocument = "name";
 
-/** Maximum prior comment record IDs one `comment` record may erase in a single header. */
-export const maxCommentErases = 64;
-
 /** Prior comment records a signed `comment` record erases on the Server and every synced Device. */
-export type CommentErasure = "thread" | readonly string[];
+export type CommentErasure = "thread" | string;
 
 /** Cleartext record header bound into both the AEAD associated data and the author's Ed25519 signature. */
 export type RecordHeader = {
@@ -158,9 +155,7 @@ export function recordToWire(record: SealedRecord): WireRecord {
         ? {
             kind: record.kind,
             thread: record.thread,
-            ...(record.erases === undefined
-              ? {}
-              : { erases: record.erases === "thread" ? ("thread" as const) : [...record.erases] }),
+            ...(record.erases === undefined ? {} : { erases: record.erases }),
           }
         : { kind: record.kind };
   return {
@@ -362,20 +357,12 @@ function frameText(text: string): Uint8Array {
 function encodeCommentMeta(thread: string, erases: CommentErasure | undefined): Uint8Array {
   if (erases === undefined) return concat(frameText(thread), Uint8Array.of(0));
   if (erases === "thread") return concat(frameText(thread), Uint8Array.of(1));
-  return concat(frameText(thread), Uint8Array.of(2), uint16BE(erases.length), ...erases.map(frameText));
+  return concat(frameText(thread), Uint8Array.of(2), frameText(erases));
 }
 
 function parseCommentErasure(raw: unknown, selfId: string): CommentErasure | undefined {
   if (raw === "thread") return "thread";
-  if (!Array.isArray(raw) || raw.length === 0 || raw.length > maxCommentErases) return undefined;
-  const seen = new Set<string>();
-  const ids: string[] = [];
-  for (const item of raw) {
-    if (!isUuid(item) || item === selfId || seen.has(item)) return undefined;
-    seen.add(item);
-    ids.push(item);
-  }
-  return ids;
+  return isUuid(raw) && raw !== selfId ? raw : undefined;
 }
 
 function isValidCommentErasure(erases: CommentErasure, selfId: string): boolean {

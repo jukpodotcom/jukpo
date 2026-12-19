@@ -305,9 +305,9 @@ describe("record wire codecs and page items", () => {
 
   it("round-trips comment records with erases and detects tampering with thread or erases", async () => {
     const targetId = "00000000-0000-4000-8000-000000000088";
-    const listHeader: RecordHeader = { ...commentHeader, erases: [targetId] };
+    const commentEraseHeader: RecordHeader = { ...commentHeader, erases: targetId };
     const threadEraseHeader: RecordHeader = { ...commentHeader, erases: "thread" };
-    for (const candidate of [listHeader, threadEraseHeader]) {
+    for (const candidate of [commentEraseHeader, threadEraseHeader]) {
       const sealed = await sealRecord(candidate, content, key, alex.signing);
       const parsed = parseRecord(recordToWire(sealed));
       expect(parsed).toEqual(sealed);
@@ -315,13 +315,13 @@ describe("record wire codecs and page items", () => {
       expect(opened).toEqual({ ok: true, content, role: "reader" });
     }
 
-    const sealed = await sealRecord(listHeader, content, key, alex.signing);
+    const sealed = await sealRecord(commentEraseHeader, content, key, alex.signing);
     const tampered = { ...sealed, erases: "thread" as const, number: 42, at: 1_000 };
     expect(await openRecord(tampered, readerAs("reader"))).toEqual({ ok: false, reason: "bad-signature" });
     const wire = recordToWire(sealed);
     expect(parseRecord({ ...wire, erases: [] })).toBeUndefined();
-    expect(parseRecord({ ...wire, erases: [ids.comment] })).toBeUndefined();
-    expect(parseRecord({ ...wire, erases: [targetId, targetId] })).toBeUndefined();
+    expect(parseRecord({ ...wire, erases: [targetId] })).toBeUndefined();
+    expect(parseRecord({ ...wire, erases: ids.comment })).toBeUndefined();
     expect(parseRecord({ ...wire, erases: "other" })).toBeUndefined();
   });
 });

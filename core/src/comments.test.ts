@@ -180,9 +180,33 @@ describe("replayComments", () => {
         status: "open",
         createdAt: opened.at,
         replies: [
-          { id: opened.id, author: users.reader, body: "First", createdAt: opened.at, editedAt: null, pending: false },
-          { id: first.id, author: users.owner, body: "Filed", createdAt: first.at, editedAt: null, pending: false },
-          { id: second.id, author: users.editor, body: "Second", createdAt: second.at, editedAt: null, pending: false },
+          {
+            id: opened.id,
+            author: users.reader,
+            body: "First",
+            createdAt: opened.at,
+            editedAt: null,
+            pending: false,
+            origin: 3,
+          },
+          {
+            id: first.id,
+            author: users.owner,
+            body: "Filed",
+            createdAt: first.at,
+            editedAt: null,
+            pending: false,
+            origin: 4,
+          },
+          {
+            id: second.id,
+            author: users.editor,
+            body: "Second",
+            createdAt: second.at,
+            editedAt: null,
+            pending: false,
+            origin: 5,
+          },
           {
             id: pending.id,
             author: users.owner,
@@ -253,12 +277,19 @@ describe("replayComments", () => {
 
   describe("editing and deleting", () => {
     const remove = (commentId: string): CommentEventPayload => ({ op: "delete", threadId, commentId });
-    const edit = (commentId: string, body: string, createdAt = 1000, withAnchor = false): CommentEventPayload => ({
+    const edit = (
+      commentId: string,
+      body: string,
+      createdAt = 1000,
+      withAnchor = false,
+      origin?: number,
+    ): CommentEventPayload => ({
       op: "edit",
       threadId,
       commentId,
       body,
       createdAt,
+      ...(origin === undefined ? {} : { origin }),
       ...(withAnchor ? { anchor } : {}),
     });
 
@@ -316,8 +347,8 @@ describe("replayComments", () => {
       const replyId = "00000000-0000-4000-8000-000000000092";
       // Original create (at 10) and reply (at 20) were erased; only edits and a later reply (at > 20) remain.
       const third = event(3, users.editor, "editor", reply(threadId, "Third"));
-      const editedOpening = event(4, users.reader, "reader", edit(openingId, "Revised opening", 10, true));
-      const editedReply = event(5, users.owner, "owner", edit(replyId, "Revised reply", 20));
+      const editedOpening = event(4, users.reader, "reader", edit(openingId, "Revised opening", 10, true, 1));
+      const editedReply = event(5, users.owner, "owner", edit(replyId, "Revised reply", 20, false, 2));
       const [thread] = replayComments([third, editedOpening, editedReply]);
       expect(thread).toMatchObject({ id: threadId, creator: users.reader, anchor, createdAt: 10 });
       expect(thread?.replies.map((r) => [r.id, r.body, r.createdAt, r.editedAt])).toEqual([

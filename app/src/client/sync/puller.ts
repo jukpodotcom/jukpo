@@ -100,10 +100,17 @@ export async function pullSpace(
       }
 
       if (record.kind === "comment") {
-        // Ignore oversized comment records (N5) or records whose encrypted payload mismatches the signed thread header.
+        // Ignore oversized comment records (N5) or records whose encrypted payload mismatches the signed header.
         const decoded = decodeCommentPayload(opened.content);
-        const threadMatches = decoded === undefined || decoded.threadId === record.thread;
-        if (record.sealed.byteLength <= maxCommentRecordBytes && threadMatches) {
+        const headerMatches =
+          decoded === undefined ||
+          (decoded.threadId === record.thread &&
+            (decoded.op === "edit"
+              ? record.erases === decoded.commentId
+              : decoded.op === "delete"
+                ? record.erases === "thread" || record.erases === decoded.commentId
+                : record.erases === undefined));
+        if (record.sealed.byteLength <= maxCommentRecordBytes && headerMatches) {
           // Kept even when this App cannot read its payload, so a later version can replay it without pulling again.
           const kept = await store.comments.upsertConfirmed({
             spaceId,
