@@ -11,6 +11,7 @@
   let {
     value,
     sending = false,
+    mobile = false,
     onchange,
     onsend,
   }: {
@@ -18,6 +19,8 @@
     value: string;
     /** Whether a reply is in flight, which fixes the text. */
     sending?: boolean;
+    /** Uses 16px text (no iOS zoom) and a larger touch send target. */
+    mobile?: boolean;
     onchange: (body: string) => void;
     /** Sends the trimmed words; the caller clears or keeps them by what it does with `value`. */
     onsend: (body: string) => void;
@@ -32,6 +35,7 @@
 
 <form
   class="reply"
+  class:mobile
   onsubmit={(event) => {
     event.preventDefault();
     send();
@@ -113,5 +117,27 @@
   .send :global(svg) {
     width: 14px;
     height: 14px;
+  }
+
+  .mobile {
+    padding: 6px 6px 6px 12px;
+    border-radius: 12px;
+  }
+
+  .mobile textarea {
+    min-height: 0;
+    padding: 6px 0;
+    font-size: 16px;
+  }
+
+  .mobile .send {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+  }
+
+  .mobile .send :global(svg) {
+    width: 16px;
+    height: 16px;
   }
 </style>

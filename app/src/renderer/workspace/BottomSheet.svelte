@@ -21,7 +21,9 @@
       return;
     }
     if (event.key !== "Tab" || sheet === undefined) return;
-    const focusables = [...sheet.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled])")];
+    const focusables = [
+      ...sheet.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled]), textarea:not([disabled])"),
+    ];
     const first = focusables.at(0);
     const last = focusables.at(-1);
     if (first === undefined || last === undefined) return;

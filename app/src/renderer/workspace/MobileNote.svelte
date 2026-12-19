@@ -4,10 +4,11 @@
 -->
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import type { Bridge, FolderSummary, NoteSummary, SpaceSummary } from "../../bridge";
+  import type { Bridge, CommentsBridge, FolderSummary, NoteSummary, SpaceSummary } from "../../bridge";
   import type { OpenNotes } from "../open-notes";
   import { showsReadOnlyTag } from "../space-access";
   import { ancestorsOf, noteDisplayTitle } from "../tree";
+  import CommentSheet from "./CommentSheet.svelte";
   import Icon from "./Icon.svelte";
   import MobileBar from "./MobileBar.svelte";
   import NoteEditor from "./NoteEditor.svelte";
@@ -15,12 +16,16 @@
   let {
     notes,
     bridge,
+    commentsBridge,
     accountId,
     space,
     folders,
     spaceNotes,
     note,
     canEdit,
+    canComment = false,
+    commentsVersion = 0,
+    covered = false,
     back,
     notice,
     onpickicon,
@@ -31,12 +36,16 @@
   }: {
     notes: OpenNotes;
     bridge: Pick<Bridge, "attachments" | "index" | "web">;
+    commentsBridge?: CommentsBridge;
     accountId: string;
     space: SpaceSummary;
     folders: readonly FolderSummary[];
     spaceNotes: readonly NoteSummary[];
     note: NoteSummary;
     canEdit: boolean;
+    canComment?: boolean;
+    commentsVersion?: number;
+    covered?: boolean;
     back: { to: string; onclick: () => void };
     /** Why the Space can't be edited, shown under the bar (D4, M14, N13). */
     notice?: Snippet;
@@ -55,9 +64,26 @@
   ]);
 
   let editor = $state<NoteEditor>();
+  const pageComments = $derived(editor?.comments);
+  const openCount = $derived(pageComments?.threads.filter((thread) => thread.status === "open").length ?? 0);
+  const sheetOpen = $derived(
+    !covered && pageComments !== undefined && (pageComments.panelOpen || pageComments.focus.kind !== "idle"),
+  );
 </script>
 
 <MobileBar {back}>
+  {#if pageComments !== undefined}
+    <button
+      type="button"
+      class="comments-btn"
+      aria-label={openCount > 0 ? `Comments (${openCount} open)` : "Comments"}
+      aria-expanded={pageComments.panelOpen}
+      onclick={() => pageComments.togglePanel()}
+    >
+      <Icon name="comment" />
+      {#if openCount > 0}<span class="badge" aria-hidden="true">{openCount}</span>{/if}
+    </button>
+  {/if}
   <button type="button" aria-label="Find in page" onclick={() => editor?.openFind()}>
     <Icon name="search" />
   </button>
@@ -69,12 +95,16 @@
   layout="mobile"
   {notes}
   {bridge}
+  {commentsBridge}
   {accountId}
   spaceId={space.id}
   noteId={note.id}
   {spaceNotes}
   spaceFolders={folders}
   {canEdit}
+  {canComment}
+  {commentsVersion}
+  {covered}
   {ontitle}
   {onerror}
   onopen={(noteId) => onopennote(noteId)}
@@ -103,7 +133,33 @@
   {/snippet}
 </NoteEditor>
 
+{#if sheetOpen && pageComments !== undefined}
+  <CommentSheet
+    comments={pageComments}
+    detached={(threadId) => editor?.isDetached(threadId) ?? false}
+    draftDetached={editor?.isDraftDetached() ?? false}
+  />
+{/if}
+
 <style>
+  .comments-btn {
+    position: relative;
+  }
+
+  .badge {
+    position: absolute;
+    top: 6px;
+    right: 4px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 16px;
+    color: var(--bg);
+    background: var(--accent-text);
+    border-radius: 999px;
+  }
   .crumbs {
     display: flex;
     flex-wrap: wrap;

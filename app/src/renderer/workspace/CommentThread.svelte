@@ -8,6 +8,7 @@
   import { initialOf, type CommentReplySummary, type CommentStatus, type CommentThreadSummary } from "../../bridge";
   import { formatEdited } from "../format";
   import { tooltip } from "../tooltip.svelte";
+  import ActionSheet from "./ActionSheet.svelte";
   import CommentComposer from "./CommentComposer.svelte";
   import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
@@ -21,6 +22,7 @@
     error,
     draft,
     sending = false,
+    mobile = false,
     ondraft,
     onreply,
     onstatus,
@@ -40,6 +42,8 @@
     draft: string;
     /** Whether a reply is currently in flight for this thread. */
     sending?: boolean;
+    /** Touch layout: always shows reply action buttons and opens an ActionSheet instead of a ContextMenu. */
+    mobile?: boolean;
     ondraft: (body: string) => void;
     onreply: (body: string) => Promise<boolean>;
     onstatus: (status: CommentStatus) => void;
@@ -168,7 +172,7 @@
   <button
     type="button"
     class="tool"
-    class:hover-only={hoverOnly}
+    class:hover-only={hoverOnly && !mobile}
     class:open={menu?.commentId === reply.id}
     aria-label="More actions for {nameOf(reply)}"
     data-actions-for={reply.id}
@@ -198,6 +202,7 @@
         placeholder="Comment…"
         value={editing.text}
         sending={editing.saving}
+        {mobile}
         onchange={(text) => {
           if (editing !== undefined) editing = { ...editing, text };
         }}
@@ -210,7 +215,7 @@
   {/if}
 {/snippet}
 
-<div class="thread" class:resolved bind:this={root}>
+<div class="thread" class:resolved class:mobile bind:this={root}>
   {#if resolved}
     <div class="strip">
       <span class="strip-label"><Icon name="check" /> Resolved</span>
@@ -304,20 +309,24 @@
   {:else if canComment}
     <div class="footer">
       {#key thread.id}
-        <ReplyField value={draft} {sending} onchange={ondraft} onsend={onreply} />
+        <ReplyField value={draft} {sending} {mobile} onchange={ondraft} onsend={onreply} />
       {/key}
     </div>
   {/if}
 </div>
 
 {#if menu !== undefined}
-  <ContextMenu
-    label="Comment actions"
-    at={menu.at}
-    trigger={menu.trigger}
-    actions={actionsFor(menu.commentId)}
-    onclose={() => (menu = undefined)}
-  />
+  {#if mobile}
+    <ActionSheet label="Comment actions" actions={actionsFor(menu.commentId)} onclose={() => (menu = undefined)} />
+  {:else}
+    <ContextMenu
+      label="Comment actions"
+      at={menu.at}
+      trigger={menu.trigger}
+      actions={actionsFor(menu.commentId)}
+      onclose={() => (menu = undefined)}
+    />
+  {/if}
 {/if}
 
 <style>
@@ -661,5 +670,18 @@
 
   .problem {
     margin: 0;
+  }
+
+  .thread.mobile .tool {
+    min-width: 36px;
+    min-height: 36px;
+  }
+
+  .thread.mobile .strip-action,
+  .thread.mobile .more-replies,
+  .thread.mobile .confirm button {
+    min-height: 36px;
+    padding: 0 12px;
+    font-size: 13.5px;
   }
 </style>

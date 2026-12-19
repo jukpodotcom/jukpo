@@ -13,6 +13,7 @@
     placeholder,
     value,
     sending = false,
+    mobile = false,
     onchange,
     onsend,
     oncancel,
@@ -26,6 +27,8 @@
     value: string;
     /** Whether a send is in flight, which fixes the text. */
     sending?: boolean;
+    /** Uses 16px text (no iOS zoom) and touch-sized controls. */
+    mobile?: boolean;
     onchange: (body: string) => void;
     /** Sends the trimmed words; the caller clears or keeps them by what it does with `value`. */
     onsend: (body: string) => void;
@@ -53,6 +56,7 @@
 
 <form
   class="composer"
+  class:mobile
   onsubmit={(event) => {
     event.preventDefault();
     send();
@@ -103,5 +107,17 @@
     display: flex;
     justify-content: flex-end;
     gap: 6px;
+  }
+
+  .mobile textarea {
+    padding: 10px 12px;
+    font-size: 16px;
+  }
+
+  .mobile .buttons button {
+    min-height: 40px;
+    padding: 0 14px;
+    font-size: 14.5px;
+    border-radius: 10px;
   }
 </style>
