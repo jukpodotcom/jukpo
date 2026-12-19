@@ -1,6 +1,6 @@
 // Paginated Space record puller: verifies membership & records before persisting or advancing readTo.
 import type { RefusalCode } from "@jukpo/core";
-import { maxCommentRecordBytes } from "@jukpo/core/comments";
+import { decodeCommentPayload, erasureForCommentPayload, maxCommentRecordBytes } from "@jukpo/core/comments";
 import { nameDocument, openRecord, treeDocument } from "@jukpo/core/record";
 import type { AttachmentFile, ErasedNoteFallback, Store } from "../store";
 import type { SyncHttp } from "./http";
@@ -91,8 +91,22 @@ export async function pullSpace(
       const opened = await openRecord(record, keyState.reader);
       if (shouldStop?.()) return { ok: false, status: 0 };
       if (!opened.ok) {
-        // A signed Member (including a Reader) may post corrupt comment ciphertext; skip it so sync never stalls.
+        // A signed Member (including a Reader) may post corrupt comment ciphertext; apply any signed erasure header
+        // the Server already acted on, then skip the corrupt body so sync never stalls.
         if (record.kind === "comment" && opened.reason === "corrupt-ciphertext") {
+          if (record.erases !== undefined) {
+            const pruned = await store.comments.applyConfirmedErasure({
+              spaceId,
+              noteId: record.document,
+              threadId: record.thread,
+              erases: record.erases,
+              id: record.id,
+              recordNumber: record.number,
+              author: record.author,
+              at: record.at,
+            });
+            if (pruned) onCommentsUpdated?.(record.document);
+          }
           applied++;
           continue;
         }
@@ -100,12 +114,24 @@ export async function pullSpace(
       }
 
       if (record.kind === "comment") {
-        // Ignore oversized comment records (N5) so a misbehaving Member or Server cannot bloat every Device.
-        if (record.sealed.byteLength <= maxCommentRecordBytes) {
+        // Ignore oversized comment records (N5) or records whose encrypted payload mismatches the signed header,
+        // while still applying any authenticated erasure directive the Server already acted on.
+        const decoded = decodeCommentPayload(opened.content);
+        const headerMatches =
+          decoded === undefined ||
+          (decoded.threadId === record.thread &&
+            record.erases === erasureForCommentPayload(decoded) &&
+            (decoded.op !== "create" || record.id === decoded.threadId) &&
+            (decoded.op !== "edit" || (decoded.anchor !== undefined) === (decoded.commentId === decoded.threadId)));
+        if (record.sealed.byteLength <= maxCommentRecordBytes && headerMatches) {
           // Kept even when this App cannot read its payload, so a later version can replay it without pulling again.
           const kept = await store.comments.upsertConfirmed({
             spaceId,
             noteId: record.document,
+            threadId: record.thread,
+            ...(record.erases === undefined ? {} : { erases: record.erases }),
+            ...(record.origin === undefined ? {} : { origin: record.origin }),
+            ...(record.createdAt === undefined ? {} : { createdAt: record.createdAt }),
             id: record.id,
             recordNumber: record.number,
             author: record.author,
@@ -114,6 +140,18 @@ export async function pullSpace(
             payload: opened.content,
           });
           if (kept) onCommentsUpdated?.(record.document);
+        } else if (record.erases !== undefined) {
+          const pruned = await store.comments.applyConfirmedErasure({
+            spaceId,
+            noteId: record.document,
+            threadId: record.thread,
+            erases: record.erases,
+            id: record.id,
+            recordNumber: record.number,
+            author: record.author,
+            at: record.at,
+          });
+          if (pruned) onCommentsUpdated?.(record.document);
         }
       } else if (record.document === nameDocument) {
         await store.spaces.applyRemoteNameUpdate(spaceId, opened.content, record.at);

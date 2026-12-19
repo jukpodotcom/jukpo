@@ -200,4 +200,57 @@ export const migrations: readonly Migration[] = [
         check (kind in ('change', 'checkpoint', 'attachment', 'comment'));
     `,
   },
+  {
+    name: "0008_comment_erasure",
+    sql: `
+      alter table records add column thread uuid;
+      alter table records add column erases text;
+      alter table records add column origin bigint;
+      alter table records add column created_at timestamptz;
+      delete from records where kind = 'comment' and thread is null;
+      alter table records add constraint records_comment_thread_check
+        check ((kind = 'comment') = (thread is not null));
+      alter table records add constraint records_comment_erases_check
+        check (kind = 'comment' or erases is null);
+      alter table records add constraint records_comment_origin_check
+        check ((origin is null) = (created_at is null) and (origin is null or kind = 'comment'));
+      create index records_comment_thread_idx
+        on records (space_id, document, thread, number) where kind = 'comment';
+
+      create table comment_threads (
+        space_id uuid not null references spaces (id) on delete cascade,
+        document text not null,
+        thread_id uuid not null,
+        creator_id uuid not null,
+        deleted boolean not null default false,
+        primary key (space_id, thread_id)
+      );
+      create index comment_threads_space_doc_idx on comment_threads (space_id, document);
+
+      create table comment_authors (
+        space_id uuid not null references spaces (id) on delete cascade,
+        document text not null,
+        thread_id uuid not null,
+        comment_id uuid not null,
+        author_id uuid not null,
+        origin bigint not null check (origin > 0),
+        created_at timestamptz not null,
+        deleted boolean not null default false,
+        primary key (space_id, comment_id)
+      );
+      create index comment_authors_space_doc_idx on comment_authors (space_id, document);
+
+      -- Global uniqueness on id preserves N14 across all filing paths and erased comment records.
+      create table record_ids (
+        id uuid primary key,
+        space_id uuid not null references spaces (id) on delete cascade,
+        document text not null,
+        number bigint not null check (number > 0),
+        kind text not null
+      );
+      create index record_ids_space_doc_idx on record_ids (space_id, document);
+      insert into record_ids (id, space_id, document, number, kind)
+      select id, space_id, document, number, kind from records;
+    `,
+  },
 ];

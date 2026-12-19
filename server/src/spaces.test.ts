@@ -108,6 +108,8 @@ async function makeRecord(
   options: {
     kind?: "change" | "checkpoint" | "comment";
     document?: string;
+    thread?: string;
+    erases?: "thread" | string;
     id?: string;
     key?: number;
     author?: string;
@@ -115,15 +117,24 @@ async function makeRecord(
     payload?: Uint8Array;
   } = {},
 ): Promise<WireRecord> {
-  const header: RecordHeader = {
+  const kind = options.kind ?? "change";
+  const base = {
     space,
-    kind: options.kind ?? "change",
     document: options.document ?? randomUUID(),
     id: options.id ?? randomUUID(),
     key: options.key ?? 1,
     author: options.author ?? user.id,
     read: options.read ?? 0,
   };
+  const header: RecordHeader =
+    kind === "comment"
+      ? {
+          ...base,
+          kind,
+          thread: options.thread ?? base.id,
+          ...(options.erases === undefined ? {} : { erases: options.erases }),
+        }
+      : { ...base, kind };
   const sealed = await sealRecord(header, options.payload ?? new Uint8Array([1, 2, 3]), key, user.keys.signing);
   return recordToWire(sealed);
 }
@@ -1141,6 +1152,209 @@ describe("comment records (N5, N8, N10, N17)", () => {
 
     const late = await makeRecord(alex, space, key, { kind: "comment", document: noteId, read: 6 });
     expect(await postRecords(server, alex, space, [late])).toMatchObject({ status: 410, error: "erased" });
+  });
+
+  test("erases superseded comment records by author and whole threads only by their creator", async ({
+    server,
+    sql,
+  }) => {
+    const alex = await setupUser(server, "alex");
+    const sam = await joinUser(server, alex, "sam");
+    const { space, key } = await createSpace(server, alex);
+    await sql`insert into members (space_id, user_id, role) values (${space}, ${sam.id}, 'reader')`;
+
+    const noteId = randomUUID();
+    const otherNoteId = randomUUID();
+    const threadId = randomUUID();
+    const samCreateId = threadId;
+    const alexReplyId = randomUUID();
+    const samEditId = randomUUID();
+    const samDeleteId = randomUUID();
+
+    // A non-opening record (`id !== thread`) cannot establish a new thread or claim creator ownership.
+    const strayReply = await makeRecord(alex, space, key, {
+      kind: "comment",
+      document: noteId,
+      thread: threadId,
+      id: randomUUID(),
+      read: 1,
+    });
+    expect(await postRecords(server, alex, space, [strayReply])).toMatchObject({ status: 400, error: "bad-request" });
+
+    // Sam (Reader) creates a thread; Alex (Owner) replies.
+    const samCreate = await makeRecord(sam, space, key, {
+      kind: "comment",
+      document: noteId,
+      thread: threadId,
+      id: samCreateId,
+      read: 1,
+    });
+    expect(await postRecords(server, sam, space, [samCreate])).toMatchObject({ status: 200, numbers: [2] });
+
+    const alexReply = await makeRecord(alex, space, key, {
+      kind: "comment",
+      document: noteId,
+      thread: threadId,
+      id: alexReplyId,
+      read: 2,
+    });
+    expect(await postRecords(server, alex, space, [alexReply])).toMatchObject({ status: 200, numbers: [3] });
+
+    // Cross-Page thread reuse is refused.
+    const wrongPage = await makeRecord(sam, space, key, {
+      kind: "comment",
+      document: otherNoteId,
+      thread: threadId,
+      read: 3,
+    });
+    expect(await postRecords(server, sam, space, [wrongPage])).toMatchObject({ status: 400, error: "bad-request" });
+
+    // Sam cannot target Alex's reply ID in `erases`.
+    const forgedTarget = await makeRecord(sam, space, key, {
+      kind: "comment",
+      document: noteId,
+      thread: threadId,
+      erases: alexReplyId,
+      read: 3,
+    });
+    expect(await postRecords(server, sam, space, [forgedTarget])).toMatchObject({ status: 400, error: "bad-request" });
+
+    // Sam edits their opening comment twice: each edit erases the prior record for that comment slot,
+    // and retrying the erased record ID returns its original number without resurrecting it (N16).
+    const samEdit = await makeRecord(sam, space, key, {
+      kind: "comment",
+      document: noteId,
+      thread: threadId,
+      id: samEditId,
+      erases: samCreateId,
+      read: 3,
+    });
+    expect(await postRecords(server, sam, space, [samEdit])).toMatchObject({ status: 200, numbers: [4] });
+    expect(await postRecords(server, sam, space, [samCreate, samEdit])).toMatchObject({ status: 200, numbers: [2, 4] });
+    const afterEdit = await sql<{ id: string }[]>`
+      select id from records where space_id = ${space} and kind = 'comment' order by number`;
+    expect(afterEdit.map((row) => row.id)).toEqual([alexReplyId, samEditId]);
+    // Pulled edited comment carries Server-authoritative `origin` (2) and `createdAt` matching samCreate.
+    const pulledPage = await server.request(`/spaces/${space}/records?after=0`, { token: alex.token });
+    expect(pulledPage.status).toBe(200);
+    const pulledBody: PageAnswer = await pulledPage.json();
+    const pulledEdit = pulledBody.items.find((item) => item.type === "record" && item.record.id === samEditId);
+    expect(pulledEdit?.type === "record" ? pulledEdit.record.origin : undefined).toBe(2);
+    expect(pulledEdit?.type === "record" ? typeof pulledEdit.record.createdAt : undefined).toBe("number");
+
+    // Alex (not the thread creator) cannot erase the thread, even though Alex's reply now has the lowest number.
+    const forgedErase = await makeRecord(alex, space, key, {
+      kind: "comment",
+      document: noteId,
+      thread: threadId,
+      erases: "thread",
+      read: 4,
+    });
+    expect(await postRecords(server, alex, space, [forgedErase])).toMatchObject({ status: 400, error: "bad-request" });
+
+    // Alex deletes their reply with `erases: "delete:<replyId>"`; a late offline edit of that reply is dropped.
+    const alexReplyDeleteId = randomUUID();
+    const alexReplyDelete = await makeRecord(alex, space, key, {
+      kind: "comment",
+      document: noteId,
+      thread: threadId,
+      id: alexReplyDeleteId,
+      erases: `delete:${alexReplyId}`,
+      read: 4,
+    });
+    expect(await postRecords(server, alex, space, [alexReplyDelete])).toMatchObject({ status: 200, numbers: [5] });
+    const staleReplyEdit = await makeRecord(alex, space, key, {
+      kind: "comment",
+      document: noteId,
+      thread: threadId,
+      erases: alexReplyId,
+      read: 4,
+    });
+    expect(await postRecords(server, alex, space, [staleReplyEdit])).toMatchObject({ status: 200, numbers: [6] });
+    const afterReplyDelete = await sql<{ id: string; erases: string | null }[]>`
+      select id, erases from records where space_id = ${space} and kind = 'comment' order by number`;
+    expect(afterReplyDelete.map((row) => row.id)).toEqual([samEditId, alexReplyDeleteId]);
+
+    // Sam (the thread creator) deletes the thread: every prior record (including Alex's reply) is physically erased.
+    const samDelete = await makeRecord(sam, space, key, {
+      kind: "comment",
+      document: noteId,
+      thread: threadId,
+      id: samDeleteId,
+      erases: "thread",
+      read: 6,
+    });
+    expect(await postRecords(server, sam, space, [samDelete])).toMatchObject({ status: 200, numbers: [7] });
+    // A late offline reply arriving after thread deletion is numbered idempotently but never stored in `records`.
+    const lateReply = await makeRecord(alex, space, key, {
+      kind: "comment",
+      document: noteId,
+      thread: threadId,
+      read: 6,
+    });
+    expect(await postRecords(server, alex, space, [lateReply])).toMatchObject({ status: 200, numbers: [8] });
+    expect(await postRecords(server, alex, space, [lateReply])).toMatchObject({ status: 200, numbers: [8] });
+    const afterDelete = await sql<{ id: string; erases: string | null }[]>`
+      select id, erases from records where space_id = ${space} and kind = 'comment' order by number`;
+    expect(afterDelete).toEqual([{ id: samDeleteId, erases: "thread" }]);
+
+    // N14: reusing an erased comment record ID on POST /spaces/:id/erase is refused with 400.
+    const reusedTree = await makeRecord(alex, space, key, { document: treeDocument, id: samCreateId, read: 8 });
+    const reusedErase = await server.request(`/spaces/${space}/erase`, {
+      method: "POST",
+      token: alex.token,
+      body: { read: 8, tree: reusedTree, notes: [noteId], attachments: [] },
+    });
+    expect(reusedErase.status).toBe(400);
+
+    // Erasing the Page cleans up `comment_threads`, `comment_authors`, and `record_ids` for that Page too.
+    const tree = await makeRecord(alex, space, key, { document: treeDocument, read: 8 });
+    const erased = await server.request(`/spaces/${space}/erase`, {
+      method: "POST",
+      token: alex.token,
+      body: { read: 8, tree, notes: [noteId], attachments: [] },
+    });
+    expect(erased.status).toBe(200);
+    const remainingThreads = await sql<{ thread_id: string }[]>`
+      select thread_id from comment_threads where space_id = ${space} and document = ${noteId}`;
+    const remainingAuthors = await sql<{ comment_id: string }[]>`
+      select comment_id from comment_authors where space_id = ${space} and document = ${noteId}`;
+    const remainingIds = await sql<{ id: string }[]>`
+      select id from record_ids where space_id = ${space} and document = ${noteId}`;
+    expect(remainingThreads).toEqual([]);
+    expect(remainingAuthors).toEqual([]);
+    expect(remainingIds).toEqual([]);
+    // N16: retrying a `change` record after a `checkpoint` pruned it from `records` still returns its original number.
+    const note2 = randomUUID();
+    const change = await makeRecord(alex, space, key, { document: note2, read: 9 });
+    expect(await postRecords(server, alex, space, [change])).toMatchObject({ status: 200, numbers: [10] });
+    const checkpoint = await makeRecord(alex, space, key, { kind: "checkpoint", document: note2, read: 10 });
+    expect(await postRecords(server, alex, space, [checkpoint])).toMatchObject({ status: 200, numbers: [11] });
+    expect(await postRecords(server, alex, space, [change])).toMatchObject({ status: 200, numbers: [10] });
+
+    // Filing an opening edit before the original `create` reserves the slot so a late original is never stored.
+    const offlineThread = randomUUID();
+    const offlineEditId = randomUUID();
+    const offlineEdit = await makeRecord(alex, space, key, {
+      kind: "comment",
+      document: note2,
+      thread: offlineThread,
+      id: offlineEditId,
+      erases: offlineThread,
+      read: 11,
+    });
+    expect(await postRecords(server, alex, space, [offlineEdit])).toMatchObject({ status: 200, numbers: [12] });
+    const lateOriginal = await makeRecord(alex, space, key, {
+      kind: "comment",
+      document: note2,
+      thread: offlineThread,
+      id: offlineThread,
+      read: 11,
+    });
+    expect(await postRecords(server, alex, space, [lateOriginal])).toMatchObject({ status: 200, numbers: [13] });
+    const offlineThreadRows = await sql<{ id: string }[]>`
+      select id from records where space_id = ${space} and kind = 'comment' and thread = ${offlineThread}`;
+    expect(offlineThreadRows.map((row) => row.id)).toEqual([offlineEditId]);
   });
 
   test("refuses comments in a Personal Space's first records", async ({ server }) => {

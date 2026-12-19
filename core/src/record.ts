@@ -14,6 +14,44 @@ export type RecordKind = "change" | "checkpoint" | "attachment" | "version" | "e
 export const treeDocument = "tree";
 export const nameDocument = "name";
 
+/**
+ * Prior comment records a signed `comment` record erases on the Server and every synced Device:
+ * `"thread"` erases an entire thread, `"<uuid>"` edits a slot, and `"delete:<uuid>"` permanently deletes a reply slot.
+ */
+export type CommentErasure = "thread" | string;
+
+/** Structured view of a `CommentErasure` directive; callers should use this instead of parsing wire strings. */
+export type ParsedCommentErasure =
+  { kind: "thread" } | { kind: "edit"; commentId: string } | { kind: "delete"; commentId: string };
+
+const deleteErasurePrefix = "delete:";
+
+/** Builds the `erases` directive for deleting an entire thread. */
+export function threadErasure(): CommentErasure {
+  return "thread";
+}
+
+/** Builds the `erases` directive for editing one comment slot. */
+export function editErasure(commentId: string): CommentErasure {
+  return commentId;
+}
+
+/** Builds the `erases` directive for permanently deleting one reply slot. */
+export function deleteReplyErasure(commentId: string): CommentErasure {
+  return `${deleteErasurePrefix}${commentId}`;
+}
+
+/** Parses a `CommentErasure` wire string into its structured form, or undefined when absent or malformed. */
+export function parseCommentErasureDirective(erases: CommentErasure | undefined): ParsedCommentErasure | undefined {
+  if (erases === undefined) return undefined;
+  if (erases === "thread") return { kind: "thread" };
+  if (erases.startsWith(deleteErasurePrefix)) {
+    const commentId = erases.slice(deleteErasurePrefix.length);
+    return isUuid(commentId) ? { kind: "delete", commentId } : undefined;
+  }
+  return isUuid(erases) ? { kind: "edit", commentId: erases } : undefined;
+}
+
 /** Cleartext record header bound into both the AEAD associated data and the author's Ed25519 signature. */
 export type RecordHeader = {
   space: string;
@@ -22,13 +60,23 @@ export type RecordHeader = {
   key: number;
   author: string;
   read: number;
-} & ({ kind: Exclude<RecordKind, "version"> } | { kind: "version"; saved: number });
+} & (
+  | { kind: Exclude<RecordKind, "version" | "comment"> }
+  | { kind: "version"; saved: number }
+  | { kind: "comment"; thread: string; erases?: CommentErasure }
+);
 
 /** Record sent to the Server: header, AEAD-sealed payload, and author's Ed25519 signature. */
 export type SealedRecord = RecordHeader & { sealed: Uint8Array; signature: Uint8Array };
 
 /** Record returned by the Server with its gapless log number and filing timestamp (ms since epoch). */
-export type NumberedRecord = SealedRecord & { number: number; at: number };
+export type NumberedRecord = SealedRecord & {
+  number: number;
+  at: number;
+  /** First filed log number and timestamp of an edited comment slot, supplied by the Server (N19). */
+  origin?: number;
+  createdAt?: number;
+};
 
 /** Non-attachment record carried inline inside a paginated Space log response. */
 export type PageRecord = Exclude<NumberedRecord, { kind: "attachment" }>;
@@ -74,7 +122,7 @@ export type OpenedRecord =
   { ok: true; content: Uint8Array; role: SpaceRole } | { ok: false; reason: OpenRecordFailure };
 
 export type WireRecord = RecordHeader & { sealed: string; signature: string };
-export type NumberedWireRecord = WireRecord & { number: number; at: number };
+export type NumberedWireRecord = WireRecord & { number: number; at: number; origin?: number; createdAt?: number };
 export type WireAttachmentStub = Omit<AttachmentStub, "signature"> & { signature: string };
 export type WirePageItem =
   | { type: "record"; record: Exclude<NumberedWireRecord, { kind: "attachment" }> }
@@ -86,8 +134,13 @@ const recordPrefix = concat(encodeUtf8("jukpo record\0"), Uint8Array.of(format))
 
 const baseRecordKeys = ["space", "kind", "document", "id", "key", "author", "read", "sealed", "signature"] as const;
 const versionRecordKeys = [...baseRecordKeys, "saved"] as const;
+const commentRecordKeys = [...baseRecordKeys, "thread"] as const;
+const commentEraseRecordKeys = [...commentRecordKeys, "erases"] as const;
 const numberedBaseRecordKeys = [...baseRecordKeys, "number", "at"] as const;
 const numberedVersionRecordKeys = [...versionRecordKeys, "number", "at"] as const;
+const numberedCommentRecordKeys = [...commentRecordKeys, "number", "at"] as const;
+const numberedCommentEraseRecordKeys = [...commentEraseRecordKeys, "number", "at"] as const;
+const numberedCommentEraseOriginRecordKeys = [...numberedCommentEraseRecordKeys, "origin", "createdAt"] as const;
 const attachmentStubKeys = ["space", "document", "id", "key", "author", "read", "number", "at", "signature"] as const;
 
 /** Encrypts `content` under `key` and signs header and ciphertext with `signer`; throws RangeError on a bad header. */
@@ -137,10 +190,19 @@ export async function openRecord(record: NumberedRecord, reader: RecordReader): 
 /** Serializes a sealed record to its JSON wire representation synchronously. */
 export function recordToWire(record: SealedRecord): WireRecord {
   const { space, document, id, key, author, read } = record;
-  const kind = record.kind === "version" ? { kind: record.kind, saved: record.saved } : { kind: record.kind };
+  const extra =
+    record.kind === "version"
+      ? { kind: record.kind, saved: record.saved }
+      : record.kind === "comment"
+        ? {
+            kind: record.kind,
+            thread: record.thread,
+            ...(record.erases === undefined ? {} : { erases: record.erases }),
+          }
+        : { kind: record.kind };
   return {
     space,
-    ...kind,
+    ...extra,
     document,
     id,
     key,
@@ -155,7 +217,13 @@ export function recordToWire(record: SealedRecord): WireRecord {
 export function numberedToWire(record: PageRecord): Exclude<NumberedWireRecord, { kind: "attachment" }>;
 export function numberedToWire(record: NumberedRecord): NumberedWireRecord;
 export function numberedToWire(record: NumberedRecord): NumberedWireRecord {
-  return { ...recordToWire(record), number: record.number, at: record.at };
+  return {
+    ...recordToWire(record),
+    number: record.number,
+    at: record.at,
+    ...(record.origin === undefined ? {} : { origin: record.origin }),
+    ...(record.createdAt === undefined ? {} : { createdAt: record.createdAt }),
+  };
 }
 
 /** Serializes a page item (inline record or attachment stub) to JSON synchronously. */
@@ -172,17 +240,43 @@ export function pageItemToWire(item: PageItem): WirePageItem {
 
 /** Parses and validates a wire record synchronously; returns undefined on unknown keys or invalid fields. */
 export function parseRecord(json: unknown): SealedRecord | undefined {
-  if (!hasExactKeys(json, baseRecordKeys) && !hasExactKeys(json, versionRecordKeys)) return undefined;
+  if (
+    !hasExactKeys(json, baseRecordKeys) &&
+    !hasExactKeys(json, versionRecordKeys) &&
+    !hasExactKeys(json, commentRecordKeys) &&
+    !hasExactKeys(json, commentEraseRecordKeys)
+  ) {
+    return undefined;
+  }
   return parseSealedFields(json);
 }
 
 /** Parses and validates a numbered wire record synchronously; returns undefined on unknown keys or invalid fields. */
 export function parseNumberedRecord(json: unknown): NumberedRecord | undefined {
-  if (!hasExactKeys(json, numberedBaseRecordKeys) && !hasExactKeys(json, numberedVersionRecordKeys)) return undefined;
+  if (
+    !hasExactKeys(json, numberedBaseRecordKeys) &&
+    !hasExactKeys(json, numberedVersionRecordKeys) &&
+    !hasExactKeys(json, numberedCommentRecordKeys) &&
+    !hasExactKeys(json, numberedCommentEraseRecordKeys) &&
+    !hasExactKeys(json, numberedCommentEraseOriginRecordKeys)
+  ) {
+    return undefined;
+  }
   const record = parseSealedFields(json);
   const number: unknown = Reflect.get(json, "number");
   const at: unknown = Reflect.get(json, "at");
   if (record === undefined || !isPositiveCount(number) || !isCount(at)) return undefined;
+  const hasOrigin = Object.hasOwn(json, "origin");
+  const hasCreatedAt = Object.hasOwn(json, "createdAt");
+  if (hasOrigin !== hasCreatedAt) return undefined;
+  if (hasOrigin) {
+    const parsedErasure = record.kind === "comment" ? parseCommentErasureDirective(record.erases) : undefined;
+    if (parsedErasure?.kind !== "edit") return undefined;
+    const origin: unknown = Reflect.get(json, "origin");
+    const createdAt: unknown = Reflect.get(json, "createdAt");
+    if (!isPositiveCount(origin) || !isCount(createdAt) || origin > number) return undefined;
+    return { ...record, number, at, origin, createdAt };
+  }
   return { ...record, number, at };
 }
 
@@ -258,16 +352,19 @@ function parseSealedFields(json: object): SealedRecord | undefined {
   let header: RecordHeader;
   if (kind === "version") {
     const saved: unknown = Reflect.get(json, "saved");
-    if (typeof saved !== "number") return undefined;
+    if (typeof saved !== "number" || Object.hasOwn(json, "thread") || Object.hasOwn(json, "erases")) return undefined;
     header = { space, kind, document, id, key, author, read, saved };
-  } else if (
-    kind === "change" ||
-    kind === "checkpoint" ||
-    kind === "attachment" ||
-    kind === "erase" ||
-    kind === "comment"
-  ) {
-    if (Object.hasOwn(json, "saved")) return undefined;
+  } else if (kind === "comment") {
+    const thread: unknown = Reflect.get(json, "thread");
+    if (typeof thread !== "string" || Object.hasOwn(json, "saved")) return undefined;
+    const rawErases: unknown = Object.hasOwn(json, "erases") ? Reflect.get(json, "erases") : undefined;
+    if (Object.hasOwn(json, "erases") && typeof rawErases !== "string") return undefined;
+    const erases = typeof rawErases === "string" ? rawErases : undefined;
+    header = { space, kind, document, id, key, author, read, thread, ...(erases === undefined ? {} : { erases }) };
+  } else if (kind === "change" || kind === "checkpoint" || kind === "attachment" || kind === "erase") {
+    if (Object.hasOwn(json, "saved") || Object.hasOwn(json, "thread") || Object.hasOwn(json, "erases")) {
+      return undefined;
+    }
     header = { space, kind, document, id, key, author, read };
   } else {
     return undefined;
@@ -285,8 +382,16 @@ function isValidHeader(header: RecordHeader): boolean {
       return header.document === treeDocument || header.document === nameDocument || isUuid(header.document);
     case "attachment":
     case "erase":
-    case "comment":
       return isUuid(header.document);
+    case "comment": {
+      if (!isUuid(header.document) || !isUuid(header.thread)) return false;
+      if (header.erases === undefined) return true;
+      const parsed = parseCommentErasureDirective(header.erases);
+      if (parsed === undefined) return false;
+      if (parsed.kind === "thread") return true;
+      // Cannot erase self, and deleting the opening comment must use "thread", never a reply-delete directive.
+      return parsed.commentId !== header.id && !(parsed.kind === "delete" && parsed.commentId === header.thread);
+    }
     case "version":
       return isUuid(header.document) && isCount(header.saved);
   }
@@ -294,17 +399,32 @@ function isValidHeader(header: RecordHeader): boolean {
 
 function encodeHeader(header: RecordHeader): Uint8Array | undefined {
   if (!isValidHeader(header)) return undefined;
-  const framedTexts = [header.space, header.kind, header.document, header.id, header.author].map((text) => {
-    const bytes = encodeUtf8(text);
-    return concat(uint16BE(bytes.length), bytes);
-  });
+  const framedTexts = [header.space, header.kind, header.document, header.id, header.author].map(frameText);
   return concat(
     recordPrefix,
     uint32BE(header.key),
     uint64BE(header.read),
     ...framedTexts,
-    header.kind === "version" ? uint64BE(header.saved) : new Uint8Array(),
+    header.kind === "version"
+      ? uint64BE(header.saved)
+      : header.kind === "comment"
+        ? encodeCommentMeta(header.thread, header.erases)
+        : new Uint8Array(),
   );
+}
+
+function frameText(text: string): Uint8Array {
+  const bytes = encodeUtf8(text);
+  return concat(uint16BE(bytes.length), bytes);
+}
+
+function encodeCommentMeta(thread: string, erases: CommentErasure | undefined): Uint8Array {
+  if (erases === undefined) return concat(frameText(thread), Uint8Array.of(0));
+  if (erases === "thread") return concat(frameText(thread), Uint8Array.of(1));
+  if (erases.startsWith(deleteErasurePrefix)) {
+    return concat(frameText(thread), Uint8Array.of(3), frameText(erases.slice(deleteErasurePrefix.length)));
+  }
+  return concat(frameText(thread), Uint8Array.of(2), frameText(erases));
 }
 
 async function verifySignature(

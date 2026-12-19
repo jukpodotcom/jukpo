@@ -380,6 +380,9 @@ async function deleteSpace(tx: ISql, space: string): Promise<void> {
 /** Drops a Space's records and log for good, keeping its row and latest number so its ID never names another (D3). */
 async function dropContent(tx: ISql, space: string): Promise<void> {
   await tx`delete from records where space_id = ${space}`;
+  await tx`delete from record_ids where space_id = ${space}`;
+  await tx`delete from comment_threads where space_id = ${space}`;
+  await tx`delete from comment_authors where space_id = ${space}`;
   await tx`delete from erased_notes where space_id = ${space}`;
   await tx`delete from membership where space_id = ${space}`;
   await tx`delete from log_members where space_id = ${space}`;

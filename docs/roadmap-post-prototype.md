@@ -186,7 +186,18 @@ Add multi-user sharing, cryptographic key rotation, offline lease protection, in
 
 ### Decisions to lock in
 
-- **Inline Page comments and Reader permissions (S4.6, S5.2).** Readers must comment without Editor rights on the Page, so comments never touch `NoteDoc`, `Y.XmlFragment("body")`, or Markdown export, and an exported `.md` stays pure Obsidian Markdown. Each comment event (`create`, `reply`, `resolve`, `reopen`, `edit`, `delete`) is a signed, encrypted `comment` record in the Space log whose document is the Page ID, and any Member may post batches of them (`N5`). A thread anchors to its span with Yjs relative positions plus the quoted text and some context. Every Device replays a Page's events in log order into the same threads, judging each author by their role at the record's number, so only the thread's creator, the Owner, and Editors can resolve or reopen it, and only a comment's author can edit or delete it, even if someone forges the event. Edit and delete only hide text from the replayed threads: the earlier records stay in the Space log, readable by its Members, until the Page is erased. In S5.2, export comments only when the User asks, as Obsidian-compatible highlights and footnotes (`==text==[^c1]`) with indented reply bullets and a hidden `<!-- jukpo-comment ... -->` metadata tag.
+- **Inline Page comments and Reader permissions (S4.6, S4.7, S5.2).** Readers must comment without Editor rights on the
+  Page, so comments never touch `NoteDoc`, `Y.XmlFragment("body")`, or Markdown export, and an exported `.md` stays pure
+  Obsidian Markdown. Each comment event (`create`, `reply`, `resolve`, `reopen`, `edit`, `delete`) is a signed,
+  encrypted `comment` record in the Space log whose document is the Page ID, and any Member may post batches of them
+  (`N5`). A thread anchors to its span with Yjs relative positions plus the quoted text and some context. Every Device
+  replays a Page's events in log order into the same threads, judging each author by their role at the record's number,
+  so only the thread's creator, the Owner, and Editors can resolve or reopen it, and only a comment's author can edit or
+  delete it, even if someone forges the event. Signed `erases` headers (`N19`) let comment edits and reply deletes
+  physically erase superseded records authored by the sender on the Server and every synced Device, and let a thread's
+  creator physically erase the whole thread while leaving only a content-free delete tombstone. In S5.2, export comments
+  only when the User asks, as Obsidian-compatible highlights and footnotes (`==text==[^c1]`) with indented reply bullets
+  and a hidden `<!-- jukpo-comment ... -->` metadata tag.
 
 ### Issues
 
@@ -231,6 +242,14 @@ Add multi-user sharing, cryptographic key rotation, offline lease protection, in
   - Scope. Adapt comment creation, thread sheets, reply, and resolve controls for Mobile viewports.
   - Depends on. S3.3b, S4.4b, S4.6.1, S4.6a.
   - Done when. Mobile viewport comment end-to-end tests pass.
+- **S4.7. `core/`, `server/`, and `app/` real server-side comment erasure (`N19`).**
+  - Scope. Bind `thread` and optional `erases` into signed `comment` record headers, make opening `edit` payloads
+    self-contained (`anchor`), stamp Server-authoritative `origin` and `createdAt` on edited comments, physically erase
+    superseded records by author and whole threads by creator on the Server, and prune superseded local `comment_events`
+    rows on every Device.
+  - Depends on. S4.6.1.
+  - Done when. Codec/replay unit tests, Server contract tests, and real-Server sync tests prove neither Postgres, synced
+    Devices, nor newly invited Members retain erased comment wording.
 
 ## Slice 5. Version history, Markdown I/O, backups, polish, and packaging
 
