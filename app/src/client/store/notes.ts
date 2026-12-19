@@ -19,6 +19,7 @@ import { enqueueChangeTx } from "./outbox";
 import type { ErasedNoteFallback } from "./refused-edits";
 import { forgetPageTx, indexPageTx } from "./search";
 import { boolCol, nullableBytesCol, nullableNumberCol, nullableStringCol, numberCol, stringCol } from "./schema";
+import { dropNoteVersionsTx } from "./versions";
 import {
   applyRemoteTreeUpdateTx,
   applyTreeEditTx,
@@ -511,6 +512,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
         await dropNotePropertiesTx(tx, spaceId, noteId);
         await dropNoteTagsTx(tx, spaceId, noteId);
         await dropNoteCommentsTx(tx, spaceId, noteId);
+        await dropNoteVersionsTx(tx, spaceId, noteId);
         await forgetPageTx(tx, spaceId, noteId);
       });
     },

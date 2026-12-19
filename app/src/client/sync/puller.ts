@@ -17,6 +17,8 @@ export type PullOptions = {
   onNoteUpdated?: (noteId: string, update: Uint8Array) => void;
   /** Called with each Page whose comment threads a pulled comment event may have changed. */
   onCommentsUpdated?: (noteId: string) => void;
+  /** Called with each Page whose Versions a pulled `version` record may have changed. */
+  onVersionsUpdated?: (noteId: string) => void;
   /** Called with Attachment files whose metadata rows were removed after remote Page erasures. */
   onAttachmentsRemoved?: (files: readonly AttachmentFile[]) => Promise<void> | void;
   /** Pre-revert Page states for other local Accounts' pending edits, preserved if a tree erasure lands during pull. */
@@ -28,7 +30,14 @@ export async function pullSpace(
   http: Pick<SyncHttp, "getRecords">,
   account: SyncAccountContext,
   spaceId: string,
-  { shouldStop, onNoteUpdated, onCommentsUpdated, onAttachmentsRemoved, erasedFallbacks }: PullOptions = {},
+  {
+    shouldStop,
+    onNoteUpdated,
+    onCommentsUpdated,
+    onVersionsUpdated,
+    onAttachmentsRemoved,
+    erasedFallbacks,
+  }: PullOptions = {},
 ): Promise<PullResult> {
   if (shouldStop?.()) return { ok: false, status: 0 };
   const existingSpace = await store.spaces.get(spaceId);
@@ -153,6 +162,18 @@ export async function pullSpace(
           });
           if (pruned) onCommentsUpdated?.(record.document);
         }
+      } else if (record.kind === "version") {
+        const kept = await store.versions.upsertConfirmed({
+          spaceId,
+          noteId: record.document,
+          id: record.id,
+          recordNumber: record.number,
+          savedAt: record.saved,
+          filedAt: record.at,
+          author: record.author,
+          payload: opened.content,
+        });
+        if (kept) onVersionsUpdated?.(record.document);
       } else if (record.document === nameDocument) {
         await store.spaces.applyRemoteNameUpdate(spaceId, opened.content, record.at);
       } else if (record.document === treeDocument) {

@@ -13,6 +13,7 @@ import { initializeStoreSchema } from "./schema";
 import { createSearchStore, type SearchStore } from "./search";
 import { createSpaceMembersStore, type SpaceMembersStore } from "./space-members";
 import { createSpacesStore, type SpacesStore } from "./spaces";
+import { createVersionsStore, type VersionsStore } from "./versions";
 
 export type Store = {
   accounts: AccountsStore;
@@ -26,6 +27,7 @@ export type Store = {
   refusedEdits: RefusedEditsStore;
   attachments: AttachmentsStore;
   comments: CommentsStore;
+  versions: VersionsStore;
   search: SearchStore;
   close(): Promise<void>;
 };
@@ -44,6 +46,7 @@ export async function openStore(driver: SqlDriver): Promise<Store> {
     refusedEdits: createRefusedEditsStore(driver),
     attachments: createAttachmentsStore(driver),
     comments: createCommentsStore(driver),
+    versions: createVersionsStore(driver),
     search: createSearchStore(driver),
     close: () => driver.close(),
   };
@@ -71,6 +74,7 @@ export { MAX_OUTBOX_COALESCE_BYTES, type OutboxItem, type OutboxKind, type Outbo
 export type { ErasedNoteFallback, RefusedEditsStore } from "./refused-edits";
 export { STORE_SCHEMA_VERSION } from "./schema";
 export type { SearchStore } from "./search";
+export type { ConfirmedVersion, PendingVersion, StoredVersion, VersionsStore } from "./versions";
 export type { RosterUser, SpaceMembersStore, StoredSpaceMember } from "./space-members";
 export type {
   AccountSpaceSummary,

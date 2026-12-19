@@ -126,7 +126,7 @@ async function createDevice(user: ServerUser, fetch: HttpClient, options: Device
     accountId: entry.accountId,
     spaceId,
     stop: async () => {
-      workspace.stopAll();
+      await workspace.close();
       await store.close();
     },
   };

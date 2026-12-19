@@ -66,6 +66,9 @@ export async function createAppClient({
     onCommentsUpdated: (_accountId, spaceId, noteId) => {
       emit({ kind: "comments-changed", spaceId, noteId });
     },
+    onVersionsUpdated: (_accountId, spaceId, noteId) => {
+      emit({ kind: "versions-changed", spaceId, noteId });
+    },
     onConnectionChange: () => {
       emit({ kind: "catalog-changed" });
     },
@@ -122,7 +125,7 @@ export async function createAppClient({
     workspace: workspace.bridge,
     attachments: workspace.attachments,
     async close() {
-      workspace.stopAll();
+      await workspace.close();
       await store.close();
     },
   };

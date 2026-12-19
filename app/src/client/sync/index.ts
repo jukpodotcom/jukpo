@@ -46,6 +46,8 @@ export type SyncEngineOptions = {
   onNoteUpdated?: (accountId: string, spaceId: string, noteId: string, update: Uint8Array) => void;
   /** Called when a Page's comment threads may have changed, from a pull or a sent comment the Server filed. */
   onCommentsUpdated?: (accountId: string, spaceId: string, noteId: string) => void;
+  /** Called when a Page's Versions may have changed, from a pull or a sent Version the Server filed. */
+  onVersionsUpdated?: (accountId: string, spaceId: string, noteId: string) => void;
   onConnectionChange?: (accountId: string, state: ConnectionState) => void;
   /** Shared coordinator for Server name, Display name, and role across sync and admin calls. */
   metadata?: ServerMetadata;
@@ -104,6 +106,7 @@ export function createSyncEngine({
   onSpaceUpdated,
   onNoteUpdated,
   onCommentsUpdated,
+  onVersionsUpdated,
   onConnectionChange,
   metadata = createServerMetadata({ store }),
   onError,
@@ -163,6 +166,10 @@ export function createSyncEngine({
     onCommentsUpdated: (accountId: string, spaceId: string, noteId: string) => {
       const current = accounts.get(accountId);
       if (current && !current.stopped) onCommentsUpdated?.(accountId, spaceId, noteId);
+    },
+    onVersionsUpdated: (accountId: string, spaceId: string, noteId: string) => {
+      const current = accounts.get(accountId);
+      if (current && !current.stopped) onVersionsUpdated?.(accountId, spaceId, noteId);
     },
     onAttachmentsRemoved: removeAttachmentFiles,
     onError: (accountId: string, _spaceId: string, error: unknown) => {
@@ -252,6 +259,9 @@ export function createSyncEngine({
     onCommentsUpdated: (noteId: string) => {
       if (!entry.stopped) onCommentsUpdated?.(entry.context.accountId, spaceId, noteId);
     },
+    onVersionsUpdated: (noteId: string) => {
+      if (!entry.stopped) onVersionsUpdated?.(entry.context.accountId, spaceId, noteId);
+    },
     onAttachmentsRemoved: removeAttachmentFiles,
   });
 
@@ -340,11 +350,12 @@ export function createSyncEngine({
       if (entry.stopped) return;
       const hold = await store.spaces.getForAccount(account.accountId, spaceId);
       if (hold === undefined || hold.access !== "live") continue;
-      // Refused edits wait for the User, while comments still go out (N13).
+      // Refused edits wait for the User, while comments still go out (N13); Versions wait for a writable role.
       const editable = hold.refusal === null;
       if (
         (editable && (await store.outbox.countPending(account.accountId, spaceId)) > 0) ||
-        (await store.comments.countPending(account.accountId, spaceId)) > 0
+        (await store.comments.countPending(account.accountId, spaceId)) > 0 ||
+        (editable && hold.role !== "reader" && (await store.versions.hasPending(account.accountId, spaceId)))
       ) {
         await pusher.flush(account, spaceId);
       }
@@ -573,7 +584,7 @@ export function createSyncEngine({
     }
   }
 
-  /** Wakes other followed live Accounts holding `spaceId` once their pending edits or comments are unblocked. */
+  /** Wakes other followed live Accounts holding `spaceId` once their pending edits, comments, or Versions unblock. */
   async function schedulePendingPushers(spaceId: string, excludeAccountId?: string): Promise<void> {
     const { holders } = await store.spaces.listHolders(spaceId);
     for (const holder of holders) {
@@ -582,7 +593,8 @@ export function createSyncEngine({
       if (candidate === undefined || candidate.stopped) continue;
       const pending =
         (await store.outbox.countPending(holder.accountId, spaceId)) > 0 ||
-        (await store.comments.countPending(holder.accountId, spaceId)) > 0;
+        (await store.comments.countPending(holder.accountId, spaceId)) > 0 ||
+        (await store.versions.hasPending(holder.accountId, spaceId));
       if (pending) pusher.schedule(candidate.context, spaceId);
     }
   }

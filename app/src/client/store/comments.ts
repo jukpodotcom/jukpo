@@ -16,6 +16,7 @@ import {
 } from "@jukpo/core/record";
 import type { CommentAuthor, CommentReplySummary, CommentThreadSummary } from "../../bridge";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
+import { formerMember, namedAuthor } from "./known-users";
 import { boolCol, bytesCol, nullableNumberCol, nullableStringCol, numberCol, roleCol, stringCol } from "./schema";
 import type { LocalSpaceRole } from "./spaces";
 
@@ -202,8 +203,6 @@ export async function dropOrphanedPendingCommentsTx(tx: SqlConnection, spaceId: 
     [spaceId, treeDocument],
   );
 }
-
-const formerMember = "Former member";
 
 export function createCommentsStore(driver: SqlDriver): CommentsStore {
   return {
@@ -584,7 +583,7 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
       const events: CommentEventRecord[] = [];
       for (const row of rows) {
         const author = stringCol(row, "author");
-        if (!authors.has(author)) authors.set(author, authorOf(author, row));
+        if (!authors.has(author)) authors.set(author, namedAuthor(author, row));
         const payload = decodeCommentPayload(bytesCol(row, "payload"));
         if (payload === undefined) continue;
         const erasesThread =
@@ -604,8 +603,7 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
           payload,
         });
       }
-      const named = (userId: string): CommentAuthor =>
-        authors.get(userId) ?? { userId, username: null, displayName: formerMember };
+      const named = (userId: string): CommentAuthor => authors.get(userId) ?? formerMember(userId);
       return replayComments(events).map((thread) => ({
         id: thread.id,
         creator: named(thread.creator),
@@ -776,10 +774,4 @@ function toPendingComment(row: SqlRow): PendingCommentEvent {
     readTo: numberCol(row, "read_to"),
     payload,
   };
-}
-
-function authorOf(userId: string, row: SqlRow): CommentAuthor {
-  const username = nullableStringCol(row, "username");
-  const displayName = nullableStringCol(row, "display_name") ?? username ?? formerMember;
-  return { userId, username, displayName };
 }

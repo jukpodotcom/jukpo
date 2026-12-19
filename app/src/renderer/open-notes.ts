@@ -1,7 +1,7 @@
 // Ref-counted cache sharing one live NoteDoc per open Note and Account: saves local edits in order, retries saves
-// that fail for a passing reason until they land, and merges remote updates in.
+// that fail for a passing reason until they land, merges remote updates in, and saves a Version as a Page closes.
 import { mergeDocumentUpdates, NoteDoc } from "@jukpo/core/note-doc";
-import { spaceRefusalMessages, type NotesBridge } from "../bridge";
+import { spaceRefusalMessages, type NotesBridge, type VersionsBridge } from "../bridge";
 
 /** One holder's claim on a shared NoteDoc; call `release` once when the holder closes. */
 export type OpenNote = {
@@ -65,6 +65,7 @@ const permanentSaveRefusals = [
 
 export function createOpenNotes(
   notes: Pick<NotesBridge, "load" | "saveUpdate">,
+  versions: Pick<VersionsBridge, "flush">,
   onSaveError: (error: unknown) => void,
 ): OpenNotes {
   const entries = new Map<string, Entry>();
@@ -167,6 +168,12 @@ export function createOpenNotes(
     }
   }
 
+  /** Saves the closed Page's Version once the edits already sent for it land, so the Version holds them. */
+  async function flushVersion(ref: NoteRef): Promise<void> {
+    await queues.get(keyOf(ref))?.running;
+    await versions.flush(ref.accountId, ref.spaceId, ref.noteId).catch(() => undefined);
+  }
+
   function evict(entry: Entry): void {
     if (entry.state.kind === "ready") {
       entry.state.stopSaving();
@@ -223,7 +230,9 @@ export function createOpenNotes(
           if (released) return;
           released = true;
           entry.holders--;
-          if (entry.holders === 0) evict(entry);
+          if (entry.holders > 0) return;
+          evict(entry);
+          void flushVersion(entry);
         },
       };
     },

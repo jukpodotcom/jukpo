@@ -86,7 +86,7 @@
     openNotes.evictSpace(accountId, spaceId),
   );
   // svelte-ignore state_referenced_locally
-  const openNotes = createOpenNotes(bridge.notes, (error) => workspace.reportError(error));
+  const openNotes = createOpenNotes(bridge.notes, bridge.versions, (error) => workspace.reportError(error));
   // svelte-ignore state_referenced_locally
   const spaceSearch = createSpaceSearch(bridge.index, openNotes);
   const noteSort = createNoteSortPreference();

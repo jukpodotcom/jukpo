@@ -1,6 +1,6 @@
 import { emptyNoteState, mergeDocumentUpdates, NoteDoc } from "@jukpo/core/note-doc";
 import { describe, expect, it, vi } from "vitest";
-import { spaceRefusalMessages, type NoteSnapshot } from "../bridge";
+import { spaceRefusalMessages, type NoteSnapshot, type VersionsBridge } from "../bridge";
 import { createOpenNotes } from "./open-notes";
 
 type Save = { noteId: string; update: Uint8Array; done: PromiseWithResolvers<void>; stored: Promise<void> };
@@ -23,8 +23,10 @@ function fakeNotesBridge(notes: Record<string, Uint8Array> = { n1: emptyNoteStat
     saves.push({ noteId, update, done, stored });
     return stored;
   });
+  const flush = vi.fn<VersionsBridge["flush"]>(async () => {});
   return {
     notes: { load, saveUpdate },
+    versions: { flush },
     saves,
     stateOf: (noteId: string) => new NoteDoc(states.get(noteId) ?? emptyNoteState),
     holdLoads(): () => void {
@@ -49,7 +51,7 @@ const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "tex
 describe("createOpenNotes", () => {
   it("shares one NoteDoc between concurrent holders of the same Note and loads it once", async () => {
     const fake = fakeNotesBridge({ n1: emptyNoteState, n2: emptyNoteState });
-    const notes = createOpenNotes(fake.notes, () => {});
+    const notes = createOpenNotes(fake.notes, fake.versions, () => {});
 
     const [first, second, other] = await Promise.all([
       notes.acquire("a1", "s1", "n1"),
@@ -66,7 +68,7 @@ describe("createOpenNotes", () => {
 
   it("saves local edits in order, coalescing edits made while a save is in flight", async () => {
     const fake = fakeNotesBridge();
-    const notes = createOpenNotes(fake.notes, () => {});
+    const notes = createOpenNotes(fake.notes, fake.versions, () => {});
     const handle = await notes.acquire("a1", "s1", "n1");
     if (handle === undefined) throw new Error("Expected the Note to open");
 
@@ -88,9 +90,27 @@ describe("createOpenNotes", () => {
     expect(stored.blocks).toEqual([paragraph("Steps")]);
   });
 
+  it("saves a Version once the last holder closes the Page and its sent edits land", async () => {
+    const fake = fakeNotesBridge();
+    const notes = createOpenNotes(fake.notes, fake.versions, () => {});
+    const [first, second] = await Promise.all([notes.acquire("a1", "s1", "n1"), notes.acquire("a1", "s1", "n1")]);
+    if (first === undefined || second === undefined) throw new Error("Expected the Note to open");
+
+    first.doc.title = "Plan";
+    first.release();
+    second.release();
+    second.release();
+    await Promise.resolve();
+    expect(fake.versions.flush).not.toHaveBeenCalled();
+
+    fake.saves[0]?.done.resolve();
+    await vi.waitFor(() => expect(fake.versions.flush).toHaveBeenCalledTimes(1));
+    expect(fake.versions.flush).toHaveBeenCalledWith("a1", "s1", "n1");
+  });
+
   it("buffers remote updates that arrive while the Note loads", async () => {
     const fake = fakeNotesBridge();
-    const notes = createOpenNotes(fake.notes, () => {});
+    const notes = createOpenNotes(fake.notes, fake.versions, () => {});
     const release = fake.holdLoads();
 
     const pending = notes.acquire("a1", "s1", "n1");
@@ -109,7 +129,7 @@ describe("createOpenNotes", () => {
 
   it("merges remote updates into an open Note without saving them back", async () => {
     const fake = fakeNotesBridge();
-    const notes = createOpenNotes(fake.notes, () => {});
+    const notes = createOpenNotes(fake.notes, fake.versions, () => {});
     const handle = await notes.acquire("a1", "s1", "n1");
 
     notes.applyRemoteUpdate(
@@ -130,7 +150,7 @@ describe("createOpenNotes", () => {
 
   it("closes the NoteDoc on the last release and reopens it only after pending edits are saved", async () => {
     const fake = fakeNotesBridge();
-    const notes = createOpenNotes(fake.notes, () => {});
+    const notes = createOpenNotes(fake.notes, fake.versions, () => {});
     const first = await notes.acquire("a1", "s1", "n1");
     const second = await notes.acquire("a1", "s1", "n1");
     if (first === undefined || second === undefined) throw new Error("Expected the Note to open");
@@ -158,7 +178,7 @@ describe("createOpenNotes", () => {
   it("reports a failed save and resends its edits with the next one", async () => {
     const fake = fakeNotesBridge();
     const errors: unknown[] = [];
-    const notes = createOpenNotes(fake.notes, (error) => errors.push(error));
+    const notes = createOpenNotes(fake.notes, fake.versions, (error) => errors.push(error));
     const handle = await notes.acquire("a1", "s1", "n1");
     if (handle === undefined) throw new Error("Expected the Note to open");
 
@@ -180,7 +200,7 @@ describe("createOpenNotes", () => {
     try {
       const fake = fakeNotesBridge();
       const errors: unknown[] = [];
-      const notes = createOpenNotes(fake.notes, (error) => errors.push(error));
+      const notes = createOpenNotes(fake.notes, fake.versions, (error) => errors.push(error));
       const handle = await notes.acquire("a1", "s1", "n1");
       if (handle === undefined) throw new Error("Expected the Note to open");
 
@@ -203,7 +223,7 @@ describe("createOpenNotes", () => {
   it("gives each failed save one fresh attempt on flushAll and still resolves when it fails again", async () => {
     const fake = fakeNotesBridge();
     const errors: unknown[] = [];
-    const notes = createOpenNotes(fake.notes, (error) => errors.push(error));
+    const notes = createOpenNotes(fake.notes, fake.versions, (error) => errors.push(error));
     const handle = await notes.acquire("a1", "s1", "n1");
     if (handle === undefined) throw new Error("Expected the Note to open");
 
@@ -225,7 +245,7 @@ describe("createOpenNotes", () => {
   it("shows unsaved edits when the Page reopens after a failed save, so the next edit won't repeat them", async () => {
     const fake = fakeNotesBridge();
     const errors: unknown[] = [];
-    const notes = createOpenNotes(fake.notes, (error) => errors.push(error));
+    const notes = createOpenNotes(fake.notes, fake.versions, (error) => errors.push(error));
     const first = await notes.acquire("a1", "s1", "n1");
     if (first === undefined) throw new Error("Expected the Note to open");
 
@@ -252,7 +272,7 @@ describe("createOpenNotes", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       const fake = fakeNotesBridge();
-      const notes = createOpenNotes(fake.notes, () => {});
+      const notes = createOpenNotes(fake.notes, fake.versions, () => {});
       const handle = await notes.acquire("a1", "s1", "n1");
       if (handle === undefined) throw new Error("Expected the Note to open");
 
@@ -285,7 +305,7 @@ describe("createOpenNotes", () => {
     try {
       const fake = fakeNotesBridge();
       const errors: unknown[] = [];
-      const notes = createOpenNotes(fake.notes, (error) => errors.push(error));
+      const notes = createOpenNotes(fake.notes, fake.versions, (error) => errors.push(error));
       const handle = await notes.acquire("a1", "s1", "n1");
       if (handle === undefined) throw new Error("Expected the Note to open");
 
@@ -309,7 +329,7 @@ describe("createOpenNotes", () => {
     try {
       const fake = fakeNotesBridge();
       const errors: unknown[] = [];
-      const notes = createOpenNotes(fake.notes, (error) => errors.push(error));
+      const notes = createOpenNotes(fake.notes, fake.versions, (error) => errors.push(error));
       const handle = await notes.acquire("a1", "s1", "n1");
       if (handle === undefined) throw new Error("Expected the Note to open");
 
@@ -339,7 +359,7 @@ describe("createOpenNotes", () => {
     try {
       const fake = fakeNotesBridge();
       const errors: unknown[] = [];
-      const notes = createOpenNotes(fake.notes, (error) => errors.push(error));
+      const notes = createOpenNotes(fake.notes, fake.versions, (error) => errors.push(error));
       const handle = await notes.acquire("a1", "s1", "n1");
       if (handle === undefined) throw new Error("Expected the Note to open");
 
@@ -369,7 +389,7 @@ describe("createOpenNotes", () => {
   it("keeps edits a retry stores while the Note reopens", async () => {
     const fake = fakeNotesBridge();
     const errors: unknown[] = [];
-    const notes = createOpenNotes(fake.notes, (error) => errors.push(error));
+    const notes = createOpenNotes(fake.notes, fake.versions, (error) => errors.push(error));
     const first = await notes.acquire("a1", "s1", "n1");
     if (first === undefined) throw new Error("Expected the Note to open");
 
@@ -394,7 +414,7 @@ describe("createOpenNotes", () => {
 
   it("keeps each Account's NoteDoc apart, so a reader never saves an owner's edits", async () => {
     const fake = fakeNotesBridge();
-    const notes = createOpenNotes(fake.notes, () => {});
+    const notes = createOpenNotes(fake.notes, fake.versions, () => {});
     const reader = await notes.acquire("reader", "s1", "n1");
     const owner = await notes.acquire("owner", "s1", "n1");
     if (reader === undefined || owner === undefined) throw new Error("Expected the Note to open");
@@ -425,7 +445,7 @@ describe("createOpenNotes", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       const fake = fakeNotesBridge({ n1: emptyNoteState, n2: emptyNoteState });
-      const notes = createOpenNotes(fake.notes, () => {});
+      const notes = createOpenNotes(fake.notes, fake.versions, () => {});
       const reverted = await notes.acquire("a1", "s1", "n1");
       const other = await notes.acquire("a1", "s2", "n2");
       if (reverted === undefined || other === undefined) throw new Error("Expected the Notes to open");
@@ -457,7 +477,7 @@ describe("createOpenNotes", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       const fake = fakeNotesBridge({ n1: emptyNoteState, n2: emptyNoteState });
-      const notes = createOpenNotes(fake.notes, () => {});
+      const notes = createOpenNotes(fake.notes, fake.versions, () => {});
       const alice = await notes.acquire("alice", "s1", "n1");
       const bob = await notes.acquire("bob", "s1", "n2");
       if (alice === undefined || bob === undefined) throw new Error("Expected both handles");
@@ -492,7 +512,7 @@ describe("createOpenNotes", () => {
 
   it("flushes pending edits on dispose and refuses later acquires", async () => {
     const fake = fakeNotesBridge();
-    const notes = createOpenNotes(fake.notes, () => {});
+    const notes = createOpenNotes(fake.notes, fake.versions, () => {});
     const handle = await notes.acquire("a1", "s1", "n1");
     if (handle === undefined) throw new Error("Expected the Note to open");
     handle.doc.title = "Last words";

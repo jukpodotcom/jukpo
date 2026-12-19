@@ -1,5 +1,6 @@
-// Debounced (250 ms) pusher: drains pending CRDT edits without stranding concurrent updates, then pending comments,
-// re-sealing both under a rotated key (N12). Sets aside edits the Server refuses (N13), and triggers checkpoints.
+// Debounced (250 ms) pusher: drains pending CRDT edits without stranding concurrent updates, then pending Versions and
+// comments, re-sealing each under a rotated key (N12). Sets aside edits the Server refuses (N13), and triggers
+// checkpoints.
 import type { RefusalCode } from "@jukpo/core";
 import { roleIn } from "@jukpo/core/membership";
 import { recordToWire, sealRecord, type WireRecord } from "@jukpo/core/record";
@@ -13,10 +14,10 @@ export const PUSH_DEBOUNCE_MS = 250;
 
 /** Rotations a push follows before giving up for this run; each re-seals the outbox under the newest key (N12). */
 const maxKeyRetries = 3;
-/** Wire budget per comment-only POST batch so large offline comment queues stay well under the Server's 16 MB cap. */
-const maxCommentBatchBytes = 4 * 1024 * 1024;
-const maxCommentBatchCount = 100;
-const commentHeaderWireBytes = 512;
+/** Wire budget per comment or Version POST batch, so large offline queues stay well under the Server's 16 MB cap. */
+const maxBatchBytes = 4 * 1024 * 1024;
+const maxBatchCount = 100;
+const headerWireBytes = 512;
 
 export type PushResult =
   | { ok: true; pushed: number; checkpointsSent: number }
@@ -38,6 +39,7 @@ type PusherCallbacks = {
   onRefused?: (accountId: string, spaceId: string, refusal: "read-only" | "not-a-member") => Promise<void> | void;
   onNoteUpdated?: (accountId: string, spaceId: string, noteId: string, update: Uint8Array) => void;
   onCommentsUpdated?: (accountId: string, spaceId: string, noteId: string) => void;
+  onVersionsUpdated?: (accountId: string, spaceId: string, noteId: string) => void;
   onAttachmentsRemoved?: (files: readonly AttachmentFile[]) => Promise<void> | void;
   onError?: (accountId: string, spaceId: string, error: unknown) => void;
 };
@@ -162,8 +164,9 @@ export function createOutboxPusher(store: Store, http: SyncHttp, callbacks: Push
 }
 
 /**
- * Sends the Account's pending edits, then its pending comments. Edits the Server refused, or a Space it holds, wait
- * for the User or Undo; comments go out even after a `read-only` refusal, which is still reported once they have.
+ * Sends the Account's pending edits, then its pending Versions and comments. Edits the Server refused, or a Space it
+ * holds, wait for the User or Undo, and Versions with them; comments go out even after a `read-only` refusal, which is
+ * still reported once they have.
  */
 async function drainSpace(
   store: Store,
@@ -174,10 +177,11 @@ async function drainSpace(
 ): Promise<PushResult> {
   const hold = await store.spaces.getForAccount(account.accountId, spaceId);
   if (hold === undefined || hold.access !== "live") return { ok: true, pushed: 0, checkpointsSent: 0 };
-  const { onNoteUpdated, onCommentsUpdated, onAttachmentsRemoved } = callbacks;
+  const { onNoteUpdated, onCommentsUpdated, onVersionsUpdated, onAttachmentsRemoved } = callbacks;
   const pullOptions: PullOptions = {
     onNoteUpdated: (noteId, update) => onNoteUpdated?.(account.accountId, spaceId, noteId, update),
     onCommentsUpdated: (noteId) => onCommentsUpdated?.(account.accountId, spaceId, noteId),
+    onVersionsUpdated: (noteId) => onVersionsUpdated?.(account.accountId, spaceId, noteId),
     ...(onAttachmentsRemoved ? { onAttachmentsRemoved } : {}),
   };
   const edits =
@@ -185,6 +189,10 @@ async function drainSpace(
       ? await drainOutbox(store, http, account, spaceId, callbacks, pullOptions)
       : { ok: true as const, pushed: 0, checkpointsSent: 0 };
   if (!edits.ok && edits.refusal !== "read-only" && edits.waiting === undefined) return edits;
+  const versions = edits.ok
+    ? await drainVersions(store, http, account, spaceId, callbacks, pullOptions)
+    : { ok: true as const, pushed: 0, checkpointsSent: 0 };
+  if (!versions.ok) return versions;
   const comments = await drainComments(store, http, account, spaceId, callbacks, pullOptions);
   if (!comments.ok && comments.waiting === undefined) return comments;
   if (!edits.ok && edits.waiting === "edits") return edits;
@@ -194,7 +202,8 @@ async function drainSpace(
       : comments;
   }
   if (!edits.ok) return edits;
-  return { ok: true, pushed: edits.pushed + comments.pushed, checkpointsSent: edits.checkpointsSent };
+  const pushed = edits.pushed + versions.pushed + comments.pushed;
+  return { ok: true, pushed, checkpointsSent: edits.checkpointsSent };
 }
 
 async function drainOutbox(
@@ -314,7 +323,7 @@ async function drainComments(
       return { ok: true, pushed, checkpointsSent: 0 };
     }
 
-    const batch = takeCommentBatch(sendable);
+    const batch = takeBatch(sendable);
     const spaceBefore = await store.spaces.get(spaceId);
     const keyState = await loadSpaceKeys(store, account, spaceId);
     if (!keyState) return { ok: false, status: 409 };
@@ -382,12 +391,100 @@ async function drainComments(
   }
 }
 
-function takeCommentBatch<T extends { payload: Uint8Array }>(items: readonly T[]): T[] {
+/**
+ * Sends the Account's pending Versions once its edits are all sent, so each follows the edits it saw (N9). A Reader's
+ * Versions wait unsent, without holding up their comments, until they may write again (N5, N13).
+ */
+async function drainVersions(
+  store: Store,
+  http: SyncHttp,
+  account: SyncAccountContext,
+  spaceId: string,
+  callbacks: PusherCallbacks,
+  pullOptions: PullOptions,
+): Promise<PushResult> {
+  const { pullSpace: pull, onSpaceUpdated, onPushed, onVersionsUpdated, onRefused } = callbacks;
+  const { accountId } = account;
+  let pushed = 0;
+  let keyRetries = 0;
+  let retriedErased = false;
+
+  for (;;) {
+    const hold = await store.spaces.getForAccount(accountId, spaceId);
+    if (hold === undefined || hold.access !== "live" || hold.refusal !== null || hold.role === "reader") {
+      return { ok: true, pushed, checkpointsSent: 0 };
+    }
+    const batch = takeBatch(await store.versions.nextSendable(accountId, spaceId));
+    if (batch.length === 0) return { ok: true, pushed, checkpointsSent: 0 };
+
+    const keyState = await loadSpaceKeys(store, account, spaceId);
+    if (!keyState) return { ok: false, status: 409 };
+    const wireRecords: WireRecord[] = [];
+    for (const item of batch) {
+      const header = {
+        space: spaceId,
+        kind: "version" as const,
+        document: item.noteId,
+        id: item.id,
+        key: keyState.membership.key,
+        author: account.userId,
+        read: item.readTo,
+        saved: item.savedAt,
+      };
+      wireRecords.push(recordToWire(await sealRecord(header, item.payload, keyState.currentKey, account.keys.signing)));
+    }
+
+    const res = await http.postRecords(account.serverOrigin, account.token, spaceId, wireRecords);
+    if (!res.ok) {
+      if (res.refusal === "old-key" && keyRetries < maxKeyRetries) {
+        keyRetries++;
+        const pulled = await pull(account, spaceId, pullOptions);
+        if (!pulled.ok) return pulled;
+        if (pulled.applied > 0) onSpaceUpdated?.(accountId, spaceId);
+        continue;
+      }
+      if (res.refusal === "erased" && !retriedErased) {
+        retriedErased = true;
+        const pulled = await pull(account, spaceId, pullOptions);
+        if (pulled.ok) {
+          if (pulled.applied > 0) onSpaceUpdated?.(accountId, spaceId);
+          // Pulling the erasure drops the erased Pages' Versions, unsent ones included.
+          const remaining = new Set((await store.versions.nextSendable(accountId, spaceId)).map((item) => item.id));
+          if (batch.some((item) => !remaining.has(item.id))) continue;
+        }
+        return { ok: false, status: res.status, refusal: "erased" };
+      }
+      if (res.refusal === "read-only") {
+        // The pull records the new role, so these Versions wait without being offered again.
+        const pulled = await pull(account, spaceId, pullOptions);
+        if (pulled.ok && pulled.applied > 0) onSpaceUpdated?.(accountId, spaceId);
+        return { ok: true, pushed, checkpointsSent: 0 };
+      }
+      if (res.refusal === "not-a-member") await onRefused?.(accountId, spaceId, res.refusal);
+      return { ok: false, status: res.status, ...(res.refusal ? { refusal: res.refusal } : {}) };
+    }
+
+    keyRetries = 0;
+    retriedErased = false;
+    if (res.data.numbers.length !== batch.length) return { ok: false, status: 502 };
+    const filed = batch.flatMap((item, index) => {
+      const recordNumber = res.data.numbers[index];
+      return recordNumber === undefined ? [] : [{ id: item.id, recordNumber }];
+    });
+    for (const noteId of await store.versions.acknowledgePending(spaceId, filed)) {
+      onVersionsUpdated?.(accountId, spaceId, noteId);
+    }
+    onPushed?.(accountId, spaceId);
+    pushed += batch.length;
+  }
+}
+
+function takeBatch<T extends { payload: Uint8Array }>(items: readonly T[]): T[] {
   const batch: T[] = [];
   let wireBytes = 0;
   for (const item of items) {
-    const estimate = Math.ceil((item.payload.byteLength * 4) / 3) + commentHeaderWireBytes;
-    if (batch.length > 0 && (batch.length >= maxCommentBatchCount || wireBytes + estimate > maxCommentBatchBytes)) {
+    const estimate = Math.ceil((item.payload.byteLength * 4) / 3) + headerWireBytes;
+    if (batch.length > 0 && (batch.length >= maxBatchCount || wireBytes + estimate > maxBatchBytes)) {
       break;
     }
     batch.push(item);

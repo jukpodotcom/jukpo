@@ -302,6 +302,28 @@ function registerBridge(bridge: IpcBridge, window: BrowserWindow): void {
           parse(commentId, isUuid),
         ),
     },
+    versions: {
+      list: (accountId, spaceId, noteId) =>
+        bridge.versions.list(parse(accountId, isNonEmptyString), parse(spaceId, isUuid), parse(noteId, isUuid)),
+      read: (accountId, spaceId, noteId, versionId) =>
+        bridge.versions.read(
+          parse(accountId, isNonEmptyString),
+          parse(spaceId, isUuid),
+          parse(noteId, isUuid),
+          parse(versionId, isUuid),
+        ),
+      save: (accountId, spaceId, noteId) =>
+        bridge.versions.save(parse(accountId, isNonEmptyString), parse(spaceId, isUuid), parse(noteId, isUuid)),
+      flush: (accountId, spaceId, noteId) =>
+        bridge.versions.flush(parse(accountId, isNonEmptyString), parse(spaceId, isUuid), parse(noteId, isUuid)),
+      restore: (accountId, spaceId, noteId, versionId) =>
+        bridge.versions.restore(
+          parse(accountId, isNonEmptyString),
+          parse(spaceId, isUuid),
+          parse(noteId, isUuid),
+          parse(versionId, isUuid),
+        ),
+    },
     attachments: {
       add: (accountId, spaceId, noteId, file) =>
         bridge.attachments.add(

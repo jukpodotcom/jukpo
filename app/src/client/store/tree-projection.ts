@@ -17,6 +17,7 @@ import { enqueueChangeTx } from "./outbox";
 import { reindexTaskLinksTx } from "./note-tasks";
 import { keepErasedEditsTx, type ErasedNoteFallback } from "./refused-edits";
 import { forgetPageTx, indexBlankPageTx, reindexLinksToPagesTx } from "./search";
+import { dropNoteVersionsTx } from "./versions";
 import {
   boolCol,
   bytesCol,
@@ -328,6 +329,7 @@ export async function projectTreeViewTx(
     await dropNoteTagsTx(tx, spaceId, erasedId);
     await tx.execute(`delete from note_tasks where space_id = ? and note_id = ?`, [spaceId, erasedId]);
     await dropNoteCommentsTx(tx, spaceId, erasedId);
+    await dropNoteVersionsTx(tx, spaceId, erasedId);
     await forgetPageTx(tx, spaceId, erasedId);
   }
   await reindexTaskLinksTx(tx, spaceId, newlyErased);

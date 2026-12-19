@@ -1,0 +1,228 @@
+import { randomUUID } from "node:crypto";
+import { treeDocument } from "@jukpo/core/record";
+import { SpaceTree } from "@jukpo/core/space-tree";
+import { encodeVersionPayload, type VersionSnapshot } from "@jukpo/core/versions";
+import { describe, expect, it } from "vitest";
+import { openStore, type Store } from "../client/store";
+import { createDesktopSqlDriver } from "./sql-driver";
+
+const origin = "https://notes.example";
+const hour = 60 * 60 * 1000;
+const day = 24 * hour;
+
+type Account = { id: string; userId: string };
+
+async function addAccount(store: Store, username: string, displayName = username): Promise<Account> {
+  const userId = randomUUID();
+  const account = await store.accounts.upsert({
+    id: randomUUID(),
+    serverOrigin: origin,
+    serverName: "The House",
+    userId,
+    username,
+    displayName,
+    role: "user",
+  });
+  return { id: account.id, userId };
+}
+
+/** A Space Alex owns with one filed Page, and Sam's Account holding it as an Editor on the same Device. */
+async function seed(store: Store) {
+  const alex = await addAccount(store, "alex", "Alex A");
+  const sam = await addAccount(store, "sam");
+  const spaceId = randomUUID();
+  await store.spaces.create({ id: spaceId, accountId: alex.id, serverOrigin: origin, name: "Team" });
+  await store.spaces.attachAccount(sam.id, spaceId, "editor");
+  const note = await store.notes.create(alex.id, spaceId, { title: "Plan" });
+  const initialOutbox = await store.outbox.listPending(alex.id, spaceId);
+  await store.outbox.acknowledge(initialOutbox.map((item) => item.id));
+  return { alex, sam, spaceId, noteId: note.id };
+}
+
+function payloadOf(title: string): Uint8Array {
+  const snapshot: VersionSnapshot = { title, blocks: [], properties: [] };
+  const payload = encodeVersionPayload(snapshot);
+  if (payload === undefined) throw new Error("Expected a payload");
+  return payload;
+}
+
+async function withStore(run: (store: Store) => Promise<void>): Promise<void> {
+  const store = await openStore(createDesktopSqlDriver(":memory:"));
+  try {
+    await run(store);
+  } finally {
+    await store.close();
+  }
+}
+
+const titles = async (store: Store, spaceId: string, noteId: string) =>
+  (await store.versions.list(spaceId, noteId)).map((version) => version.snapshot.title);
+
+describe("versions store", () => {
+  it("keeps a Version by the Account's User, skips one repeating the newest, and refuses missing Pages", async () => {
+    await withStore(async (store) => {
+      const { alex, sam, spaceId, noteId } = await seed(store);
+      const now = Date.now();
+      const first = await store.versions.recordLocal(alex.id, spaceId, noteId, now - 2 * hour, payloadOf("One"));
+      expect(first).toMatchObject({
+        noteId,
+        savedAt: now - 2 * hour,
+        pending: true,
+        author: { userId: alex.userId, username: "alex", displayName: "Alex A" },
+        snapshot: { title: "One" },
+      });
+      expect(await store.versions.recordLocal(sam.id, spaceId, noteId, now - hour, payloadOf("One"))).toBeNull();
+      const second = await store.versions.recordLocal(sam.id, spaceId, noteId, now, payloadOf("Two"));
+      expect(second?.author.userId).toBe(sam.userId);
+      expect(await titles(store, spaceId, noteId)).toEqual(["Two", "One"]);
+      expect((await store.versions.get(spaceId, noteId, first?.id ?? ""))?.snapshot.title).toBe("One");
+
+      await expect(store.versions.recordLocal(alex.id, spaceId, randomUUID(), now, payloadOf("X"))).rejects.toThrow(
+        "no longer exists",
+      );
+    });
+  });
+
+  it("thins the Page's Versions as each one is kept, filed ones at the time the Server filed them", async () => {
+    await withStore(async (store) => {
+      const { alex, spaceId, noteId } = await seed(store);
+      const now = Date.now();
+      const dayStart = Math.floor((now - 3 * day) / day) * day;
+      await store.versions.recordLocal(alex.id, spaceId, noteId, dayStart + hour, payloadOf("Morning"));
+      await store.versions.upsertConfirmed({
+        spaceId,
+        noteId,
+        id: randomUUID(),
+        recordNumber: 9,
+        savedAt: dayStart + 12 * hour,
+        filedAt: now,
+        author: alex.userId,
+        payload: payloadOf("Noon"),
+      });
+      expect(await titles(store, spaceId, noteId)).toEqual(["Noon"]);
+      await store.versions.recordLocal(alex.id, spaceId, noteId, now, payloadOf("Now"));
+      expect(await titles(store, spaceId, noteId)).toEqual(["Now", "Noon"]);
+    });
+  });
+
+  it("sends pending Versions oldest first once their Page is filed, and files each once", async () => {
+    await withStore(async (store) => {
+      const { alex, sam, spaceId, noteId } = await seed(store);
+      const draft = await store.notes.create(alex.id, spaceId, { title: "Draft" });
+      const now = Date.now();
+      const older = await store.versions.recordLocal(alex.id, spaceId, noteId, now - hour, payloadOf("Older"));
+      const newer = await store.versions.recordLocal(alex.id, spaceId, noteId, now, payloadOf("Newer"));
+      await store.versions.recordLocal(alex.id, spaceId, draft.id, now, payloadOf("Draft"));
+      await store.versions.recordLocal(sam.id, spaceId, noteId, now + 1, payloadOf("Sam's"));
+      const sendable = await store.versions.nextSendable(alex.id, spaceId);
+      expect(sendable.map((version) => version.id)).toEqual([older?.id, newer?.id]);
+      expect(sendable[0]?.readTo).toBe(0);
+
+      // A pull files the newer one first, holding the Server's copy.
+      await store.versions.upsertConfirmed({
+        spaceId,
+        noteId,
+        id: newer?.id ?? "",
+        recordNumber: 7,
+        savedAt: now,
+        filedAt: now,
+        author: alex.userId,
+        payload: payloadOf("Newer"),
+      });
+      const filed = [
+        { id: older?.id ?? "", recordNumber: 6 },
+        { id: newer?.id ?? "", recordNumber: 7 },
+      ];
+      expect(await store.versions.acknowledgePending(spaceId, filed)).toEqual([noteId]);
+      expect(await store.versions.acknowledgePending(spaceId, filed)).toEqual([]);
+      expect((await store.versions.nextSendable(alex.id, spaceId)).map((version) => version.noteId)).toEqual([]);
+      // The Draft's Version still waits for its Page to be filed.
+      expect(await store.versions.hasPending(alex.id, spaceId)).toBe(true);
+      expect(await store.versions.hasPending(sam.id, spaceId)).toBe(true);
+      const listed = await store.versions.list(spaceId, noteId);
+      expect(listed.map(({ snapshot, pending }) => [snapshot.title, pending])).toEqual([
+        ["Sam's", true],
+        ["Newer", false],
+        ["Older", false],
+      ]);
+    });
+  });
+
+  it("keeps unsent Versions through a revert (N13) and drops only the detached Account's", async () => {
+    await withStore(async (store) => {
+      const { alex, sam, spaceId, noteId } = await seed(store);
+      const now = Date.now();
+      await store.versions.upsertConfirmed({
+        spaceId,
+        noteId,
+        id: randomUUID(),
+        recordNumber: 4,
+        savedAt: now - hour,
+        filedAt: now,
+        author: alex.userId,
+        payload: payloadOf("Filed"),
+      });
+      await store.versions.recordLocal(alex.id, spaceId, noteId, now - 2, payloadOf("Alex unsent"));
+      await store.versions.recordLocal(sam.id, spaceId, noteId, now - 1, payloadOf("Sam unsent"));
+
+      await store.refusedEdits.revert(alex.id, spaceId);
+      expect(await titles(store, spaceId, noteId)).toEqual(["Sam unsent", "Alex unsent"]);
+      // The reset Space copy no longer holds the Page until a pull brings it back.
+      expect(await store.versions.nextSendable(alex.id, spaceId)).toEqual([]);
+
+      await store.spaces.detachAccount(sam.id, spaceId);
+      expect(await titles(store, spaceId, noteId)).toEqual(["Alex unsent"]);
+    });
+  });
+
+  it("drops a Page's Versions when a pulled tree erases it, and skips Versions filed for it afterwards", async () => {
+    await withStore(async (store) => {
+      const { alex, spaceId, noteId } = await seed(store);
+      await store.versions.recordLocal(alex.id, spaceId, noteId, Date.now(), payloadOf("Gone soon"));
+      const stored = await store.spaces.readDocumentState(spaceId, treeDocument);
+      const note = await store.notes.get(spaceId, noteId);
+      if (stored === undefined || note?.state === undefined) throw new Error("Expected the Space and its Page");
+      const states = (id: string) => (id === noteId ? note.state : undefined);
+      const tree = new SpaceTree(stored.state, 77);
+      tree.edit({ type: "delete", item: { kind: "note", id: noteId }, at: 10 }, states);
+      tree.edit({ type: "erase", item: { kind: "note", id: noteId } }, states);
+      const erased = tree.state;
+      tree.destroy();
+
+      await store.notes.applyRemoteTreeUpdate(spaceId, erased, 20, alex.userId);
+      expect(await store.versions.list(spaceId, noteId)).toEqual([]);
+      const late = {
+        spaceId,
+        noteId,
+        id: randomUUID(),
+        recordNumber: 30,
+        savedAt: 1,
+        filedAt: 2,
+        author: alex.userId,
+        payload: payloadOf("Late"),
+      };
+      expect(await store.versions.upsertConfirmed(late)).toBe(false);
+      expect(await store.versions.list(spaceId, noteId)).toEqual([]);
+    });
+  });
+
+  it("keeps a filed Version it cannot read without listing it", async () => {
+    await withStore(async (store) => {
+      const { alex, spaceId, noteId } = await seed(store);
+      const unreadable = new TextEncoder().encode(JSON.stringify({ v: 2, title: "Later" }));
+      const version = {
+        spaceId,
+        noteId,
+        id: randomUUID(),
+        recordNumber: 5,
+        savedAt: Date.now(),
+        filedAt: Date.now(),
+        author: alex.userId,
+        payload: unreadable,
+      };
+      expect(await store.versions.upsertConfirmed(version)).toBe(true);
+      expect(await store.versions.list(spaceId, noteId)).toEqual([]);
+      expect(await store.versions.get(spaceId, noteId, version.id)).toBeUndefined();
+    });
+  });
+});

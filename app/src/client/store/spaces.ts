@@ -20,6 +20,7 @@ import {
   roleCol,
   stringCol,
 } from "./schema";
+import { dropAccountVersionsTx } from "./versions";
 
 export type LocalSpaceRole = SpaceRole;
 
@@ -384,6 +385,7 @@ export async function detachAccountTx(tx: SqlConnection, accountId: string, spac
   await tx.execute(`delete from attachments where account_id = ? and space_id = ?`, [accountId, spaceId]);
   await tx.execute(`delete from outbox where account_id = ? and space_id = ?`, [accountId, spaceId]);
   await dropAccountCommentsTx(tx, spaceId, accountId);
+  await dropAccountVersionsTx(tx, spaceId, accountId);
   await tx.execute(`delete from refused_notes where account_id = ? and space_id = ?`, [accountId, spaceId]);
   await tx.execute(`delete from reverted_space_changes where account_id = ? and space_id = ?`, [accountId, spaceId]);
   await tx.execute(`delete from account_spaces where account_id = ? and space_id = ?`, [accountId, spaceId]);
