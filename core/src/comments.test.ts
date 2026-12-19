@@ -39,8 +39,8 @@ describe("comment payload codec", () => {
     { op: "reply", threadId, body: "Agreed" },
     { op: "resolve", threadId },
     { op: "reopen", threadId },
-    { op: "edit", threadId, commentId: otherThread, body: "Fixed", createdAt: 100 },
-    { op: "edit", threadId, commentId: otherThread, body: "Fixed opening", createdAt: 100, anchor },
+    { op: "edit", threadId, commentId: otherThread, body: "Fixed" },
+    { op: "edit", threadId, commentId: threadId, body: "Fixed opening", anchor },
     { op: "delete", threadId, commentId: otherThread },
   ])("round-trips $op payloads", (payload) => {
     expect(decodeCommentPayload(encodeCommentPayload(payload))).toEqual(payload);
@@ -62,8 +62,7 @@ describe("comment payload codec", () => {
     ["an empty relative position", { op: "create", threadId, anchor: { ...anchor, fromRel: "" }, body: "x" }],
     ["a lone surrogate", { op: "reply", threadId, body: "\ud800" }],
     ["a non-UUID comment to delete", { op: "delete", threadId, commentId: "event-1" }],
-    ["a blank edit", { op: "edit", threadId, commentId: otherThread, body: " ", createdAt: 100 }],
-    ["a negative edit createdAt", { op: "edit", threadId, commentId: otherThread, body: "x", createdAt: -1 }],
+    ["a blank edit", { op: "edit", threadId, commentId: otherThread, body: " " }],
   ])("refuses to encode %s", (_, payload) => {
     expect(() => encodeCommentPayload(payload)).toThrow(RangeError);
   });
@@ -180,33 +179,9 @@ describe("replayComments", () => {
         status: "open",
         createdAt: opened.at,
         replies: [
-          {
-            id: opened.id,
-            author: users.reader,
-            body: "First",
-            createdAt: opened.at,
-            editedAt: null,
-            pending: false,
-            origin: 3,
-          },
-          {
-            id: first.id,
-            author: users.owner,
-            body: "Filed",
-            createdAt: first.at,
-            editedAt: null,
-            pending: false,
-            origin: 4,
-          },
-          {
-            id: second.id,
-            author: users.editor,
-            body: "Second",
-            createdAt: second.at,
-            editedAt: null,
-            pending: false,
-            origin: 5,
-          },
+          { id: opened.id, author: users.reader, body: "First", createdAt: opened.at, editedAt: null, pending: false },
+          { id: first.id, author: users.owner, body: "Filed", createdAt: first.at, editedAt: null, pending: false },
+          { id: second.id, author: users.editor, body: "Second", createdAt: second.at, editedAt: null, pending: false },
           {
             id: pending.id,
             author: users.owner,
@@ -277,19 +252,11 @@ describe("replayComments", () => {
 
   describe("editing and deleting", () => {
     const remove = (commentId: string): CommentEventPayload => ({ op: "delete", threadId, commentId });
-    const edit = (
-      commentId: string,
-      body: string,
-      createdAt = 1000,
-      withAnchor = false,
-      origin?: number,
-    ): CommentEventPayload => ({
+    const edit = (commentId: string, body: string, withAnchor = false): CommentEventPayload => ({
       op: "edit",
       threadId,
       commentId,
       body,
-      createdAt,
-      ...(origin === undefined ? {} : { origin }),
       ...(withAnchor ? { anchor } : {}),
     });
 
@@ -343,25 +310,34 @@ describe("replayComments", () => {
     });
 
     it("replays identically when earlier create and reply records were erased by self-contained edits", () => {
-      const openingId = "00000000-0000-4000-8000-000000000091";
       const replyId = "00000000-0000-4000-8000-000000000092";
-      // Original create (at 10) and reply (at 20) were erased; only edits and a later reply (at > 20) remain.
+      // Original create (#1 at 10) and reply (#2 at 20) were erased; only edits and a later reply remain.
       const third = event(3, users.editor, "editor", reply(threadId, "Third"));
-      const editedOpening = event(4, users.reader, "reader", edit(openingId, "Revised opening", 10, true, 1));
-      const editedReply = event(5, users.owner, "owner", edit(replyId, "Revised reply", 20, false, 2));
-      const [thread] = replayComments([third, editedOpening, editedReply]);
+      const editedOpening: CommentEventRecord = {
+        ...event(4, users.reader, "reader", edit(threadId, "Revised opening", true)),
+        origin: 1,
+        createdAt: 10,
+      };
+      const editedReply: CommentEventRecord = {
+        ...event(5, users.owner, "owner", edit(replyId, "Revised reply")),
+        origin: 2,
+        createdAt: 20,
+      };
+      // A forged anchored edit targeting a fresh slot (commentId !== threadId) cannot hijack the thread.
+      const forgedSlot = "00000000-0000-4000-8000-000000000095";
+      const forged = event(2, users.other, "reader", edit(forgedSlot, "Hijacked", true));
+      const [thread] = replayComments([forged, third, editedOpening, editedReply]);
       expect(thread).toMatchObject({ id: threadId, creator: users.reader, anchor, createdAt: 10 });
       expect(thread?.replies.map((r) => [r.id, r.body, r.createdAt, r.editedAt])).toEqual([
-        [openingId, "Revised opening", 10, editedOpening.at],
+        [threadId, "Revised opening", 10, editedOpening.at],
         [replyId, "Revised reply", 20, editedReply.at],
         [third.id, "Third", third.at, null],
       ]);
     });
 
     it("blocks re-creating a thread whose earlier records were erased by a thread-delete tombstone", () => {
-      const openingId = "00000000-0000-4000-8000-000000000093";
       const tombstone: CommentEventRecord = {
-        ...event(3, users.reader, "reader", remove(openingId)),
+        ...event(3, users.reader, "reader", remove(threadId)),
         erasesThread: true,
       };
       const recreated = event(4, users.owner, "owner", create(threadId, "Hijacked"));

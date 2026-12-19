@@ -35,7 +35,13 @@ export type RecordHeader = {
 export type SealedRecord = RecordHeader & { sealed: Uint8Array; signature: Uint8Array };
 
 /** Record returned by the Server with its gapless log number and filing timestamp (ms since epoch). */
-export type NumberedRecord = SealedRecord & { number: number; at: number };
+export type NumberedRecord = SealedRecord & {
+  number: number;
+  at: number;
+  /** First filed log number and timestamp of an edited comment slot, supplied by the Server (N19). */
+  origin?: number;
+  createdAt?: number;
+};
 
 /** Non-attachment record carried inline inside a paginated Space log response. */
 export type PageRecord = Exclude<NumberedRecord, { kind: "attachment" }>;
@@ -81,7 +87,7 @@ export type OpenedRecord =
   { ok: true; content: Uint8Array; role: SpaceRole } | { ok: false; reason: OpenRecordFailure };
 
 export type WireRecord = RecordHeader & { sealed: string; signature: string };
-export type NumberedWireRecord = WireRecord & { number: number; at: number };
+export type NumberedWireRecord = WireRecord & { number: number; at: number; origin?: number; createdAt?: number };
 export type WireAttachmentStub = Omit<AttachmentStub, "signature"> & { signature: string };
 export type WirePageItem =
   | { type: "record"; record: Exclude<NumberedWireRecord, { kind: "attachment" }> }
@@ -99,6 +105,7 @@ const numberedBaseRecordKeys = [...baseRecordKeys, "number", "at"] as const;
 const numberedVersionRecordKeys = [...versionRecordKeys, "number", "at"] as const;
 const numberedCommentRecordKeys = [...commentRecordKeys, "number", "at"] as const;
 const numberedCommentEraseRecordKeys = [...commentEraseRecordKeys, "number", "at"] as const;
+const numberedCommentEraseOriginRecordKeys = [...numberedCommentEraseRecordKeys, "origin", "createdAt"] as const;
 const attachmentStubKeys = ["space", "document", "id", "key", "author", "read", "number", "at", "signature"] as const;
 
 /** Encrypts `content` under `key` and signs header and ciphertext with `signer`; throws RangeError on a bad header. */
@@ -175,7 +182,13 @@ export function recordToWire(record: SealedRecord): WireRecord {
 export function numberedToWire(record: PageRecord): Exclude<NumberedWireRecord, { kind: "attachment" }>;
 export function numberedToWire(record: NumberedRecord): NumberedWireRecord;
 export function numberedToWire(record: NumberedRecord): NumberedWireRecord {
-  return { ...recordToWire(record), number: record.number, at: record.at };
+  return {
+    ...recordToWire(record),
+    number: record.number,
+    at: record.at,
+    ...(record.origin === undefined ? {} : { origin: record.origin }),
+    ...(record.createdAt === undefined ? {} : { createdAt: record.createdAt }),
+  };
 }
 
 /** Serializes a page item (inline record or attachment stub) to JSON synchronously. */
@@ -209,7 +222,8 @@ export function parseNumberedRecord(json: unknown): NumberedRecord | undefined {
     !hasExactKeys(json, numberedBaseRecordKeys) &&
     !hasExactKeys(json, numberedVersionRecordKeys) &&
     !hasExactKeys(json, numberedCommentRecordKeys) &&
-    !hasExactKeys(json, numberedCommentEraseRecordKeys)
+    !hasExactKeys(json, numberedCommentEraseRecordKeys) &&
+    !hasExactKeys(json, numberedCommentEraseOriginRecordKeys)
   ) {
     return undefined;
   }
@@ -217,6 +231,16 @@ export function parseNumberedRecord(json: unknown): NumberedRecord | undefined {
   const number: unknown = Reflect.get(json, "number");
   const at: unknown = Reflect.get(json, "at");
   if (record === undefined || !isPositiveCount(number) || !isCount(at)) return undefined;
+  const hasOrigin = Object.hasOwn(json, "origin");
+  const hasCreatedAt = Object.hasOwn(json, "createdAt");
+  if (hasOrigin !== hasCreatedAt) return undefined;
+  if (hasOrigin) {
+    if (record.kind !== "comment" || record.erases === undefined || record.erases === "thread") return undefined;
+    const origin: unknown = Reflect.get(json, "origin");
+    const createdAt: unknown = Reflect.get(json, "createdAt");
+    if (!isPositiveCount(origin) || !isCount(createdAt) || origin > number || createdAt > at) return undefined;
+    return { ...record, number, at, origin, createdAt };
+  }
   return { ...record, number, at };
 }
 

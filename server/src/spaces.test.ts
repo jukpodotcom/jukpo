@@ -1224,6 +1224,13 @@ describe("comment records (N5, N8, N10, N17)", () => {
     const afterEdit = await sql<{ id: string }[]>`
       select id from records where space_id = ${space} and kind = 'comment' order by number`;
     expect(afterEdit.map((row) => row.id)).toEqual([alexReplyId, samEditId]);
+    // Pulled edited comment carries Server-authoritative `origin` (2) and `createdAt` matching samCreate.
+    const pulledPage = await server.request(`/spaces/${space}/records?after=0`, { token: alex.token });
+    expect(pulledPage.status).toBe(200);
+    const pulledBody: PageAnswer = await pulledPage.json();
+    const pulledEdit = pulledBody.items.find((item) => item.type === "record" && item.record.id === samEditId);
+    expect(pulledEdit?.type === "record" ? pulledEdit.record.origin : undefined).toBe(2);
+    expect(pulledEdit?.type === "record" ? typeof pulledEdit.record.createdAt : undefined).toBe("number");
 
     // Alex (not the thread creator) cannot erase the thread, even though Alex's reply now has the lowest number.
     const forgedErase = await makeRecord(alex, space, key, {

@@ -70,6 +70,8 @@ type RecordRow = {
   at: Date;
   thread: string | null;
   erases: string | null;
+  origin: string | null;
+  created_at: Date | null;
 };
 
 type EntryRow = {
@@ -262,7 +264,7 @@ export function spaceRoutes(sql: Sql, volume: AttachmentVolume, now: () => Date)
       if (!log) return "not-a-member" as const;
       const entries = await entriesAfter(tx, space, after);
       const records = await tx<RecordRow[]>`
-        select number, id, kind, document, key, author, read, sealed, signature, at, thread, erases
+        select number, id, kind, document, key, author, read, sealed, signature, at, thread, erases, origin, created_at
         from (
           select *,
             sum(octet_length(sealed)) over (order by number) as total,
@@ -474,6 +476,8 @@ async function numberRecords(
     at: Date;
     thread: string | null;
     erases: string | null;
+    origin: number | null;
+    created_at: Date | null;
   }[] = [];
   const freshComments: { number: number; record: Extract<StoredRecord, { kind: "comment" }> }[] = [];
   const numbers: number[] = [];
@@ -497,6 +501,8 @@ async function numberRecords(
         at,
         thread: record.kind === "comment" ? record.thread : null,
         erases: record.kind === "comment" ? (record.erases ?? null) : null,
+        origin: null,
+        created_at: null,
       });
       if (record.kind === "comment") freshComments.push({ number, record });
     }
@@ -517,11 +523,19 @@ async function numberRecords(
 
   const newThreads: { space_id: string; document: string; thread_id: string; creator_id: string; deleted: boolean }[] =
     [];
-  const newAuthors: { space_id: string; document: string; thread_id: string; comment_id: string; author_id: string }[] =
-    [];
+  const newAuthors: {
+    space_id: string;
+    document: string;
+    thread_id: string;
+    comment_id: string;
+    author_id: string;
+    origin: number;
+    created_at: Date;
+  }[] = [];
   const droppedLateIds = new Set<string>();
   const droppedLateRows: { space_id: string; document: string; id: string; number: number }[] = [];
   const threadsMarkedDeleted = new Set<string>();
+  const originByRecordId = new Map<string, { origin: number; createdAt: Date }>();
 
   if (freshComments.length > 0) {
     const threadIds = [...new Set(freshComments.map(({ record }) => record.thread))];
@@ -546,14 +560,29 @@ async function numberRecords(
     const existingAuthors =
       slotIds.length === 0
         ? []
-        : await tx<{ comment_id: string; document: string; thread_id: string; author_id: string }[]>`
-            select comment_id, document, thread_id, author_id
+        : await tx<
+            {
+              comment_id: string;
+              document: string;
+              thread_id: string;
+              author_id: string;
+              origin: string;
+              created_at: Date;
+            }[]
+          >`
+            select comment_id, document, thread_id, author_id, origin, created_at
             from comment_authors
             where space_id = ${space} and comment_id = any(${slotIds}::uuid[])`;
     const authorMeta = new Map(
       existingAuthors.map((row) => [
         row.comment_id,
-        { document: row.document, threadId: row.thread_id, authorId: row.author_id },
+        {
+          document: row.document,
+          threadId: row.thread_id,
+          authorId: row.author_id,
+          origin: Number(row.origin),
+          createdAt: row.created_at,
+        },
       ]),
     );
 
@@ -590,17 +619,39 @@ async function numberRecords(
           if (owner.authorId !== sender || owner.threadId !== record.thread || owner.document !== record.document) {
             return "bad-request";
           }
+          if (record.erases !== undefined) {
+            originByRecordId.set(record.id, { origin: owner.origin, createdAt: owner.createdAt });
+          }
         } else {
-          authorMeta.set(slotId, { document: record.document, threadId: record.thread, authorId: sender });
+          authorMeta.set(slotId, {
+            document: record.document,
+            threadId: record.thread,
+            authorId: sender,
+            origin: number,
+            createdAt: at,
+          });
           newAuthors.push({
             space_id: space,
             document: record.document,
             thread_id: record.thread,
             comment_id: slotId,
             author_id: sender,
+            origin: number,
+            created_at: at,
           });
+          if (record.erases !== undefined) {
+            originByRecordId.set(record.id, { origin: number, createdAt: at });
+          }
         }
       }
+    }
+  }
+
+  for (const row of fresh) {
+    const meta = originByRecordId.get(row.id);
+    if (meta !== undefined) {
+      row.origin = meta.origin;
+      row.created_at = meta.createdAt;
     }
   }
 
@@ -619,6 +670,8 @@ async function numberRecords(
     "at",
     "thread",
     "erases",
+    "origin",
+    "created_at",
   ] as const;
   for (let start = 0; start < toInsert.length; start += recordsPerInsert) {
     await tx`insert into records ${tx(toInsert.slice(start, start + recordsPerInsert), columns)}`;
@@ -636,7 +689,8 @@ async function numberRecords(
   }
   if (newAuthors.length > 0) {
     await tx`
-      insert into comment_authors ${tx(newAuthors, ["space_id", "document", "thread_id", "comment_id", "author_id"])}
+      insert into comment_authors
+      ${tx(newAuthors, ["space_id", "document", "thread_id", "comment_id", "author_id", "origin", "created_at"])}
       on conflict do nothing`;
   }
   if (droppedLateRows.length > 0) {
@@ -912,6 +966,8 @@ function pageItemFrom(row: RecordRow, space: string): PageItem {
   if (row.kind === "comment") {
     if (row.thread === null) throw new Error(`Comment record ${row.number} of Space ${space} is missing thread`);
     const erases: CommentErasure | undefined = row.erases ?? undefined;
+    const origin = row.origin === null ? undefined : Number(row.origin);
+    const createdAt = row.created_at === null ? undefined : row.created_at.getTime();
     return {
       type: "record",
       record: {
@@ -919,6 +975,7 @@ function pageItemFrom(row: RecordRow, space: string): PageItem {
         kind: "comment",
         thread: row.thread,
         ...(erases === undefined ? {} : { erases }),
+        ...(origin === undefined || createdAt === undefined ? {} : { origin, createdAt }),
         sealed: row.sealed,
         signature: row.signature,
       },

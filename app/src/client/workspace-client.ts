@@ -827,15 +827,13 @@ export function createWorkspaceClient({
       },
 
       async edit(accountId, spaceId, noteId, threadId, commentId, body): Promise<void> {
-        const { thread, comment } = await requireOwnComment(accountId, spaceId, noteId, threadId, commentId);
-        const isOpening = thread.replies[0]?.id === commentId;
+        const { thread } = await requireOwnComment(accountId, spaceId, noteId, threadId, commentId);
+        const isOpening = commentId === threadId;
         await writeComment(accountId, spaceId, noteId, {
           op: "edit",
           threadId,
           commentId,
           body: commentBody(body),
-          createdAt: comment.createdAt,
-          ...(comment.origin === undefined ? {} : { origin: comment.origin }),
           ...(isOpening ? { anchor: thread.anchor } : {}),
         });
       },

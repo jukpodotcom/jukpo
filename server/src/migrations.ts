@@ -205,11 +205,15 @@ export const migrations: readonly Migration[] = [
     sql: `
       alter table records add column thread uuid;
       alter table records add column erases text;
+      alter table records add column origin bigint;
+      alter table records add column created_at timestamptz;
       delete from records where kind = 'comment' and thread is null;
       alter table records add constraint records_comment_thread_check
         check ((kind = 'comment') = (thread is not null));
       alter table records add constraint records_comment_erases_check
         check (kind = 'comment' or erases is null);
+      alter table records add constraint records_comment_origin_check
+        check ((origin is null) = (created_at is null) and (origin is null or kind = 'comment'));
       create index records_comment_thread_idx
         on records (space_id, document, thread, number) where kind = 'comment';
 
@@ -229,16 +233,18 @@ export const migrations: readonly Migration[] = [
         thread_id uuid not null,
         comment_id uuid not null,
         author_id uuid not null,
+        origin bigint not null check (origin > 0),
+        created_at timestamptz not null,
         primary key (space_id, comment_id)
       );
       create index comment_authors_space_doc_idx on comment_authors (space_id, document);
 
+      -- Global uniqueness on id preserves N14 across erased comment records.
       create table erased_records (
+        id uuid primary key,
         space_id uuid not null references spaces (id) on delete cascade,
         document text not null,
-        id uuid not null unique,
-        number bigint not null check (number > 0),
-        primary key (space_id, id)
+        number bigint not null check (number > 0)
       );
       create index erased_records_space_doc_idx on erased_records (space_id, document);
     `,

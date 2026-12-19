@@ -105,11 +105,16 @@ export async function pullSpace(
         const headerMatches =
           decoded === undefined ||
           (decoded.threadId === record.thread &&
-            (decoded.op === "edit"
-              ? record.erases === decoded.commentId
-              : decoded.op === "delete"
-                ? record.erases === "thread" || record.erases === decoded.commentId
-                : record.erases === undefined));
+            (decoded.op === "create"
+              ? record.id === decoded.threadId && record.erases === undefined
+              : decoded.op === "edit"
+                ? record.erases === decoded.commentId &&
+                  (decoded.anchor !== undefined) === (decoded.commentId === decoded.threadId)
+                : decoded.op === "delete"
+                  ? decoded.commentId === decoded.threadId
+                    ? record.erases === "thread"
+                    : record.erases === decoded.commentId
+                  : record.erases === undefined));
         if (record.sealed.byteLength <= maxCommentRecordBytes && headerMatches) {
           // Kept even when this App cannot read its payload, so a later version can replay it without pulling again.
           const kept = await store.comments.upsertConfirmed({
@@ -117,6 +122,8 @@ export async function pullSpace(
             noteId: record.document,
             threadId: record.thread,
             ...(record.erases === undefined ? {} : { erases: record.erases }),
+            ...(record.origin === undefined ? {} : { origin: record.origin }),
+            ...(record.createdAt === undefined ? {} : { createdAt: record.createdAt }),
             id: record.id,
             recordNumber: record.number,
             author: record.author,

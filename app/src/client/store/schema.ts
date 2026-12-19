@@ -1,4 +1,5 @@
 // Versioned SQLite schema migrations and typed row decoders shared by all client store domain modules.
+import { decodeCommentPayload } from "@jukpo/core/comments";
 import { applyEntry, readEntry, type Membership } from "@jukpo/core/membership";
 import { NoteDoc } from "@jukpo/core/note-doc";
 import { treeDocument } from "@jukpo/core/record";
@@ -389,11 +390,34 @@ export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
     }
     if (version < 12) {
       const columns = await tx.query(`pragma table_info(comment_events)`);
-      if (!columns.some((col) => stringCol(col, "name") === "thread_id")) {
-        await tx.execute(`alter table comment_events add column thread_id text`);
+      for (const [name, type] of [
+        ["thread_id", "text"],
+        ["erases", "text"],
+        ["origin", "integer"],
+        ["created_at", "integer"],
+      ] as const) {
+        if (!columns.some((col) => stringCol(col, "name") === name)) {
+          await tx.execute(`alter table comment_events add column ${name} ${type}`);
+        }
       }
-      if (!columns.some((col) => stringCol(col, "name") === "erases")) {
-        await tx.execute(`alter table comment_events add column erases text`);
+      // Drop pre-v3 confirmed rows so upgraded Devices agree with Postgres 0008, and backfill pending rows.
+      await tx.execute(`delete from comment_events where record_number is not null and thread_id is null`);
+      const legacyPending = await tx.query(
+        `select space_id, id, payload from comment_events where record_number is null and thread_id is null`,
+      );
+      for (const row of legacyPending) {
+        const spaceId = stringCol(row, "space_id");
+        const id = stringCol(row, "id");
+        const decoded = decodeCommentPayload(bytesCol(row, "payload"));
+        if (decoded === undefined || decoded.op === "edit" || decoded.op === "delete") {
+          await tx.execute(`delete from comment_events where space_id = ? and id = ?`, [spaceId, id]);
+        } else {
+          await tx.execute(`update comment_events set thread_id = ? where space_id = ? and id = ?`, [
+            decoded.threadId,
+            spaceId,
+            id,
+          ]);
+        }
       }
       await tx.execute(
         `create index if not exists comment_events_space_note_thread_idx

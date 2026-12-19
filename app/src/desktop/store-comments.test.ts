@@ -94,6 +94,62 @@ describe("comments store", () => {
     }
   });
 
+  it("migrates v11 to v12 by dropping pre-v3 confirmed comments and backfilling pending creates", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "jukpo-comments-v12-"));
+    dirs.push(dir);
+    const file = path.join(dir, "jukpo.sqlite");
+    const first = await openStore(createDesktopSqlDriver(file));
+    const { alex, spaceId, noteId } = await seed(first);
+    await first.close();
+
+    const v11 = createDesktopSqlDriver(file);
+    const legacyConfirmedThread = randomUUID();
+    const pendingThread = randomUUID();
+    const pendingEditId = randomUUID();
+    await v11.execute(
+      `insert into comment_events (space_id, note_id, id, account_id, record_number, local_seq, read_to, author,
+                                   author_role, at, payload, thread_id, erases)
+       values (?, ?, ?, null, 5, 0, 0, ?, 'owner', 100, ?, null, null)`,
+      [spaceId, noteId, legacyConfirmedThread, alex.userId, create(legacyConfirmedThread, "Legacy confirmed")],
+    );
+    await v11.execute(
+      `insert into comment_events (space_id, note_id, id, account_id, record_number, local_seq, read_to, author,
+                                   author_role, at, payload, thread_id, erases)
+       values (?, ?, ?, ?, null, 1, 0, ?, 'owner', 200, ?, null, null)`,
+      [spaceId, noteId, pendingThread, alex.id, alex.userId, create(pendingThread, "Pending create")],
+    );
+    await v11.execute(
+      `insert into comment_events (space_id, note_id, id, account_id, record_number, local_seq, read_to, author,
+                                   author_role, at, payload, thread_id, erases)
+       values (?, ?, ?, ?, null, 2, 0, ?, 'owner', 300, ?, null, null)`,
+      [
+        spaceId,
+        noteId,
+        pendingEditId,
+        alex.id,
+        alex.userId,
+        encodeCommentPayload({
+          op: "edit",
+          threadId: legacyConfirmedThread,
+          commentId: legacyConfirmedThread,
+          body: "Old edit",
+        }),
+      ],
+    );
+    await v11.execute("pragma user_version = 11");
+    await v11.close();
+
+    const upgraded = await openStore(createDesktopSqlDriver(file));
+    try {
+      const threads = await upgraded.comments.listThreads(spaceId, noteId);
+      expect(threads.map((thread) => thread.id)).toEqual([pendingThread]);
+      const { sendable } = await upgraded.comments.nextSendable(alex.id, spaceId);
+      expect(sendable.map((item) => [item.id, item.threadId])).toEqual([[pendingThread, pendingThread]]);
+    } finally {
+      await upgraded.close();
+    }
+  });
+
   it("queues a comment by the Account's User in their role, and refuses one on a missing or erased Page", async () => {
     await withStore(async (store) => {
       const { sam, spaceId, noteId } = await seed(store);
@@ -159,7 +215,6 @@ describe("comments store", () => {
           createdAt: 5_000,
           editedAt: null,
           pending: false,
-          origin: 9,
         },
       ]);
 
@@ -266,6 +321,67 @@ describe("comments store", () => {
       const late = { spaceId, noteId, threadId, id: randomUUID(), recordNumber: 30, author: alex.userId, at: 1 };
       const payload = reply(threadId, "Late");
       expect(await store.comments.upsertConfirmed({ ...late, authorRole: "owner", payload })).toBe(false);
+    });
+  });
+
+  it("drops a retried erased edit and a late reply to a deleted thread on acknowledgePending", async () => {
+    await withStore(async (store) => {
+      const { alex, spaceId, noteId } = await seed(store);
+      const threadId = randomUUID();
+      await store.comments.upsertConfirmed({
+        spaceId,
+        noteId,
+        threadId,
+        id: threadId,
+        recordNumber: 2,
+        author: alex.userId,
+        authorRole: "owner",
+        at: 100,
+        payload: create(threadId, "Opening"),
+      });
+      // Local edit queued on phone (will be retried as #3 after laptop already filed #4).
+      const oldEditId = await store.comments.recordLocal(
+        alex.id,
+        spaceId,
+        noteId,
+        encodeCommentPayload({ op: "edit", threadId, commentId: threadId, body: "Phone v1", anchor }),
+        200,
+      );
+      await store.comments.upsertConfirmed({
+        spaceId,
+        noteId,
+        threadId,
+        erases: threadId,
+        origin: 2,
+        createdAt: 100,
+        id: randomUUID(),
+        recordNumber: 4,
+        author: alex.userId,
+        authorRole: "owner",
+        at: 300,
+        payload: encodeCommentPayload({ op: "edit", threadId, commentId: threadId, body: "Laptop v2", anchor }),
+      });
+      // Retrying oldEditId returns #3 from erased_records; acknowledgePending must drop it instead of keeping #3.
+      await store.comments.acknowledgePending(spaceId, [{ id: oldEditId, recordNumber: 3 }], "owner");
+      const [thread] = await store.comments.listThreads(spaceId, noteId);
+      expect(thread?.replies[0]?.body).toBe("Laptop v2");
+
+      // Late reply to a deleted thread is also dropped when acknowledged after the tombstone landed.
+      const lateReplyId = await store.comments.recordLocal(alex.id, spaceId, noteId, reply(threadId, "Late"), 400);
+      await store.comments.upsertConfirmed({
+        spaceId,
+        noteId,
+        threadId,
+        erases: "thread",
+        id: randomUUID(),
+        recordNumber: 5,
+        author: alex.userId,
+        authorRole: "owner",
+        at: 500,
+        payload: encodeCommentPayload({ op: "delete", threadId, commentId: threadId }),
+      });
+      await store.comments.acknowledgePending(spaceId, [{ id: lateReplyId, recordNumber: 6 }], "owner");
+      expect(await store.comments.listThreads(spaceId, noteId)).toEqual([]);
     });
   });
 

@@ -790,7 +790,6 @@ describe("Page comments against a real Server", () => {
           threadId: t1.id,
           commentId: openingId,
           body: "Hijacked",
-          createdAt: 1,
           anchor,
         }),
         samKeys.currentKey,
@@ -819,7 +818,6 @@ describe("Page comments against a real Server", () => {
           threadId: t1.id,
           commentId: openingId,
           body: "Hijacked silently",
-          createdAt: 1,
           anchor,
         }),
         samKeys.currentKey,
@@ -831,6 +829,37 @@ describe("Page comments against a real Server", () => {
         body: { records: [recordToWire(forgedWithoutErase)] },
       });
       expect(opaqueRes.status).toBe(200);
+
+      // B1 attack: Sam claims a fresh slot with an anchored edit targeting thread t1; pullers must drop it.
+      const freshSlot = randomUUID();
+      const forgedFreshSlot = await sealRecord(
+        {
+          space: spaceId,
+          kind: "comment",
+          document: note.id,
+          thread: t1.id,
+          erases: freshSlot,
+          id: randomUUID(),
+          key: samKeys.membership.key,
+          author: sam.id,
+          read: samSpace.readTo,
+        },
+        encodeCommentPayload({
+          op: "edit",
+          threadId: t1.id,
+          commentId: freshSlot,
+          body: "Fresh-slot hijack",
+          anchor,
+        }),
+        samKeys.currentKey,
+        sam.keys.signing,
+      );
+      const freshSlotRes = await server.request(`/spaces/${spaceId}/records`, {
+        method: "POST",
+        token: sam.token,
+        body: { records: [recordToWire(forgedFreshSlot)] },
+      });
+      expect(freshSlotRes.status).toBe(200);
 
       // Sequential offline edits to opening comment + concurrent edit on alexTablet (offline) survive pull and win.
       await waitForThread(alexTablet, "alex", spaceId, note.id, t1.id, filedReplies(3));
