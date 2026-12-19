@@ -125,6 +125,7 @@ export async function dropAccountVersionsTx(tx: SqlConnection, spaceId: string, 
 
 const selectVersionSummaries = `
   select v.id, v.note_id, v.saved_at, v.author, v.title, v.record_number,
+         case when v.title is null then v.payload end as payload,
          coalesce(ku.username, a.username, m.username) as username,
          coalesce(nullif(trim(ku.display_name), ''), nullif(trim(a.display_name), '')) as display_name
   from note_versions v
@@ -244,11 +245,30 @@ export function createVersionsStore(driver: SqlDriver): VersionsStore {
 
     async list(spaceId, noteId) {
       const rows = await driver.query(
-        `${selectVersionSummaries} where v.space_id = ? and v.note_id = ? and v.title is not null
-         order by v.saved_at desc, v.id desc`,
+        `${selectVersionSummaries} where v.space_id = ? and v.note_id = ? order by v.saved_at desc, v.id desc`,
         [spaceId, noteId],
       );
-      return rows.flatMap((row) => toStoredVersionSummary(row) ?? []);
+      const summaries: StoredVersionSummary[] = [];
+      for (const row of rows) {
+        const cached = nullableStringCol(row, "title");
+        if (cached !== null) {
+          summaries.push(toStoredVersionSummary(row, cached));
+          continue;
+        }
+        // Only rows saved by a newer App (title is null) fetch their payload; backfill once this App can read them.
+        const raw = row.payload;
+        if (!(raw instanceof Uint8Array)) continue;
+        const decoded = decodeVersionPayload(raw);
+        if (decoded === undefined) continue;
+        const id = stringCol(row, "id");
+        await driver.execute(`update note_versions set title = ? where space_id = ? and id = ?`, [
+          decoded.title,
+          spaceId,
+          id,
+        ]);
+        summaries.push(toStoredVersionSummary(row, decoded.title));
+      }
+      return summaries;
     },
 
     async get(spaceId, noteId, versionId) {
@@ -297,10 +317,8 @@ async function thinPendingTx(
   }
 }
 
-/** Summary metadata for a readable Version row, or undefined when `title` is null (unreadable payload). */
-function toStoredVersionSummary(row: SqlRow): StoredVersionSummary | undefined {
-  const title = nullableStringCol(row, "title");
-  if (title === null) return undefined;
+/** Summary metadata for one readable Version row. */
+function toStoredVersionSummary(row: SqlRow, title: string): StoredVersionSummary {
   const author = stringCol(row, "author");
   return {
     id: stringCol(row, "id"),
