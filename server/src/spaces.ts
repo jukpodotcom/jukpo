@@ -23,6 +23,7 @@ import {
   parseRecord,
   treeDocument,
   type AttachmentStub,
+  type CommentErasure,
   type PageItem,
   type SealedRecord,
 } from "@jukpo/core/record";
@@ -44,7 +45,9 @@ const headerBytes = 370;
 
 type WriteRefusal = "not-a-member" | "read-only";
 type StoredKind = "change" | "checkpoint" | "comment";
-type StoredRecord = SealedRecord & { kind: StoredKind };
+type StoredRecord =
+  | (Omit<Extract<SealedRecord, { kind: "comment" }>, "kind" | "thread" | "erases"> & { kind: "change" | "checkpoint" })
+  | Extract<SealedRecord, { kind: "comment" }>;
 
 /** An Attachment record as filed in the Space log; its sealed bytes live on the attachment volume. */
 export type AttachmentFiling = AttachmentHeader & { signature: Uint8Array };
@@ -65,6 +68,8 @@ type RecordRow = {
   sealed: Uint8Array;
   signature: Uint8Array;
   at: Date;
+  thread: string | null;
+  erases: string | null;
 };
 
 type EntryRow = {
@@ -257,7 +262,7 @@ export function spaceRoutes(sql: Sql, volume: AttachmentVolume, now: () => Date)
       if (!log) return "not-a-member" as const;
       const entries = await entriesAfter(tx, space, after);
       const records = await tx<RecordRow[]>`
-        select number, id, kind, document, key, author, read, sealed, signature, at
+        select number, id, kind, document, key, author, read, sealed, signature, at, thread, erases
         from (
           select *,
             sum(octet_length(sealed)) over (order by number) as total,
@@ -296,7 +301,11 @@ async function parseSignedRecords(raw: unknown, space: string, sender: SignedIn)
       return undefined;
     }
     if (!(await isSignedBy(record, sender.signingKey))) return undefined;
-    records.push({ ...record, kind: record.kind });
+    if (record.kind === "comment") {
+      records.push(record);
+    } else {
+      records.push({ ...record, kind: record.kind });
+    }
   }
   return records;
 }
@@ -396,6 +405,7 @@ async function eraseFromSpace(
     const tombstones = notes.map((noteId) => ({ space_id: space, note_id: noteId, erased_at: at }));
     await tx`insert into erased_notes ${tx(tombstones, ["space_id", "note_id", "erased_at"])} on conflict do nothing`;
     await tx`delete from records where space_id = ${space} and document = any(${[...notes]}::text[])`;
+    await tx`delete from comment_threads where space_id = ${space} and document = any(${[...notes]}::text[])`;
   }
 
   let removedAttachments: string[] = [];
@@ -450,7 +460,10 @@ async function numberRecords(
     sealed: Uint8Array;
     signature: Uint8Array;
     at: Date;
+    thread: string | null;
+    erases: string | null;
   }[] = [];
+  const freshComments: { number: number; record: Extract<StoredRecord, { kind: "comment" }> }[] = [];
   const numbers: number[] = [];
 
   for (const record of records) {
@@ -470,7 +483,10 @@ async function numberRecords(
         sealed: record.sealed,
         signature: record.signature,
         at,
+        thread: record.kind === "comment" ? record.thread : null,
+        erases: record.kind === "comment" ? serializeErasure(record.erases) : null,
       });
+      if (record.kind === "comment") freshComments.push({ number, record });
     }
     numbers.push(number);
   }
@@ -487,6 +503,28 @@ async function numberRecords(
     if (tombstone) return "erased";
   }
 
+  const newThreads: { space_id: string; document: string; thread_id: string; creator_id: string }[] = [];
+  if (freshComments.length > 0) {
+    const threadIds = [...new Set(freshComments.map(({ record }) => record.thread))];
+    const existingRows = await tx<{ thread_id: string; document: string; creator_id: string }[]>`
+      select thread_id, document, creator_id
+      from comment_threads
+      where space_id = ${space} and thread_id = any(${threadIds}::uuid[])`;
+    const threadMeta = new Map(
+      existingRows.map((row) => [row.thread_id, { document: row.document, creatorId: row.creator_id }]),
+    );
+    for (const { record } of freshComments) {
+      const existing = threadMeta.get(record.thread);
+      if (existing !== undefined) {
+        if (existing.document !== record.document) return "bad-request";
+        if (record.erases === "thread" && existing.creatorId !== sender) return "bad-request";
+      } else {
+        threadMeta.set(record.thread, { document: record.document, creatorId: sender });
+        newThreads.push({ space_id: space, document: record.document, thread_id: record.thread, creator_id: sender });
+      }
+    }
+  }
+
   const columns = [
     "space_id",
     "number",
@@ -499,9 +537,17 @@ async function numberRecords(
     "sealed",
     "signature",
     "at",
+    "thread",
+    "erases",
   ] as const;
   for (let start = 0; start < fresh.length; start += recordsPerInsert) {
     await tx`insert into records ${tx(fresh.slice(start, start + recordsPerInsert), columns)}`;
+  }
+
+  if (newThreads.length > 0) {
+    await tx`
+      insert into comment_threads ${tx(newThreads, ["space_id", "document", "thread_id", "creator_id"])}
+      on conflict do nothing`;
   }
 
   for (const record of fresh) {
@@ -512,6 +558,29 @@ async function numberRecords(
         and document = ${record.document}
         and kind in ('change', 'checkpoint')
         and number <= ${record.read}`;
+  }
+
+  for (const { number, record } of freshComments) {
+    if (record.erases === undefined) continue;
+    if (record.erases === "thread") {
+      await tx`
+        delete from records
+        where space_id = ${space}
+          and kind = 'comment'
+          and document = ${record.document}
+          and thread = ${record.thread}
+          and number < ${number}`;
+    } else {
+      await tx`
+        delete from records
+        where space_id = ${space}
+          and kind = 'comment'
+          and document = ${record.document}
+          and thread = ${record.thread}
+          and author = ${sender}
+          and id = any(${[...record.erases]}::uuid[])
+          and number < ${number}`;
+    }
   }
 
   if (fresh.length > 0) {
@@ -733,7 +802,37 @@ function pageItemFrom(row: RecordRow, space: string): PageItem {
     at: row.at.getTime(),
   };
   if (row.kind === "attachment") return { type: "attachment-stub", stub: { ...header, signature: row.signature } };
+  if (row.kind === "comment") {
+    if (row.thread === null) throw new Error(`Comment record ${row.number} of Space ${space} is missing thread`);
+    const erases = deserializeErasure(row.erases);
+    return {
+      type: "record",
+      record: {
+        ...header,
+        kind: "comment",
+        thread: row.thread,
+        ...(erases === undefined ? {} : { erases }),
+        sealed: row.sealed,
+        signature: row.signature,
+      },
+    };
+  }
   return { type: "record", record: { ...header, kind: row.kind, sealed: row.sealed, signature: row.signature } };
+}
+
+function serializeErasure(erases: CommentErasure | undefined): string | null {
+  if (erases === undefined) return null;
+  return erases === "thread" ? "thread" : JSON.stringify(erases);
+}
+
+function deserializeErasure(raw: string | null): CommentErasure | undefined {
+  if (raw === null) return undefined;
+  if (raw === "thread") return "thread";
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed) || !parsed.every((item): item is string => typeof item === "string")) {
+    throw new Error("Malformed comment erases column");
+  }
+  return parsed;
 }
 
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {

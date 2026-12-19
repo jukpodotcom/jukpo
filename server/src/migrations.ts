@@ -200,4 +200,26 @@ export const migrations: readonly Migration[] = [
         check (kind in ('change', 'checkpoint', 'attachment', 'comment'));
     `,
   },
+  {
+    name: "0008_comment_erasure",
+    sql: `
+      alter table records add column thread uuid;
+      alter table records add column erases text;
+      alter table records add constraint records_comment_thread_check
+        check ((kind = 'comment') = (thread is not null));
+      alter table records add constraint records_comment_erases_check
+        check (kind = 'comment' or erases is null);
+      create index records_comment_thread_idx
+        on records (space_id, document, thread, number) where kind = 'comment';
+
+      create table comment_threads (
+        space_id uuid not null references spaces (id) on delete cascade,
+        document text not null,
+        thread_id uuid not null,
+        creator_id uuid not null,
+        primary key (space_id, thread_id)
+      );
+      create index comment_threads_space_doc_idx on comment_threads (space_id, document);
+    `,
+  },
 ];
