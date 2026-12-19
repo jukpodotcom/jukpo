@@ -382,12 +382,14 @@ function isValidHeader(header: RecordHeader): boolean {
     case "attachment":
     case "erase":
       return isUuid(header.document);
-    case "comment":
-      return (
-        isUuid(header.document) &&
-        isUuid(header.thread) &&
-        (header.erases === undefined || isValidCommentErasure(header.erases, header.id))
-      );
+    case "comment": {
+      if (!isUuid(header.document) || !isUuid(header.thread)) return false;
+      if (header.erases === undefined) return true;
+      if (!isValidCommentErasure(header.erases, header.id)) return false;
+      const parsed = parseCommentErasureDirective(header.erases);
+      // Deleting the opening comment must erase the whole thread, never use a reply-delete directive.
+      return parsed !== undefined && !(parsed.kind === "delete" && parsed.commentId === header.thread);
+    }
     case "version":
       return isUuid(header.document) && isCount(header.saved);
   }

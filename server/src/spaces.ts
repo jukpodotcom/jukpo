@@ -606,31 +606,32 @@ async function numberRecords(
     );
 
     for (const { number, record } of freshComments) {
+      const parsed = parseCommentErasureDirective(record.erases);
       const existing = threadMeta.get(record.thread);
       if (existing !== undefined) {
         if (existing.document !== record.document) return "bad-request";
-        if (record.erases === "thread" && existing.creatorId !== sender) return "bad-request";
+        if (parsed?.kind === "thread" && existing.creatorId !== sender) return "bad-request";
         if (existing.deleted) {
           droppedLateIds.add(record.id);
           continue;
         }
-        if (record.erases === "thread") {
+        if (parsed?.kind === "thread") {
           existing.deleted = true;
           threadsMarkedDeleted.add(record.thread);
         }
       } else {
-        const deleted = record.erases === "thread";
-        threadMeta.set(record.thread, { document: record.document, creatorId: sender, deleted });
+        // Only an opening `create` (`id === thread`, no `erases`) may establish a thread and its creator (N19).
+        if (record.id !== record.thread || parsed !== undefined) return "bad-request";
+        threadMeta.set(record.thread, { document: record.document, creatorId: sender, deleted: false });
         newThreads.push({
           space_id: space,
           document: record.document,
           thread_id: record.thread,
           creator_id: sender,
-          deleted,
+          deleted: false,
         });
       }
 
-      const parsed = parseCommentErasureDirective(record.erases);
       if (parsed?.kind !== "thread") {
         const slotId = parsed === undefined ? record.id : parsed.commentId;
         const isSlotDelete = parsed?.kind === "delete";

@@ -398,27 +398,104 @@ describe("comments store", () => {
       const [thread] = await store.comments.listThreads(spaceId, noteId);
       expect(thread?.replies[0]?.body).toBe("Laptop v2");
 
-      // applyConfirmedErasure prunes superseded rows even when the replacement payload could not be stored.
+      // applyConfirmedErasure prunes superseded rows even when the replacement payload could not be stored,
+      // and persists a tombstone for reply deletes so a pending offline edit cannot resurrect the reply on ack.
+      const replyId = randomUUID();
+      await store.comments.upsertConfirmed({
+        spaceId,
+        noteId,
+        threadId,
+        id: replyId,
+        recordNumber: 5,
+        author: alex.userId,
+        authorRole: "owner",
+        at: 350,
+        payload: reply(threadId, "Reply before corrupt delete"),
+      });
+      const pendingReplyEdit = await store.comments.recordLocal(
+        alex.id,
+        spaceId,
+        noteId,
+        encodeCommentPayload({ op: "edit", threadId, commentId: replyId, body: "Offline edit after delete" }),
+        360,
+      );
+      const prunedReply = await store.comments.applyConfirmedErasure({
+        spaceId,
+        noteId,
+        threadId,
+        erases: `delete:${replyId}`,
+        id: randomUUID(),
+        recordNumber: 6,
+        author: alex.userId,
+        at: 370,
+      });
+      expect(prunedReply).toBe(true);
+      await store.comments.acknowledgePending(spaceId, [{ id: pendingReplyEdit, recordNumber: 7 }], "owner");
+      expect((await store.comments.listThreads(spaceId, noteId))[0]?.replies.map((r) => r.id)).toEqual([threadId]);
+
       const pruned = await store.comments.applyConfirmedErasure({
         spaceId,
         noteId,
         threadId,
         erases: threadId,
         id: randomUUID(),
-        recordNumber: 5,
+        recordNumber: 8,
         author: alex.userId,
+        at: 380,
       });
       expect(pruned).toBe(true);
       expect(await store.comments.listThreads(spaceId, noteId)).toEqual([]);
 
-      // Concurrent thread deletes: optimistic ack at #8 is replaced when the real Server tombstone #7 is pulled.
+      // Concurrent local edit cannot undo an already-queued reply delete.
+      const tGuard = randomUUID();
+      await store.comments.upsertConfirmed({
+        spaceId,
+        noteId,
+        threadId: tGuard,
+        id: tGuard,
+        recordNumber: 9,
+        author: alex.userId,
+        authorRole: "owner",
+        at: 390,
+        payload: create(tGuard, "Guard thread"),
+      });
+      const guardReply = randomUUID();
+      await store.comments.upsertConfirmed({
+        spaceId,
+        noteId,
+        threadId: tGuard,
+        id: guardReply,
+        recordNumber: 10,
+        author: alex.userId,
+        authorRole: "owner",
+        at: 395,
+        payload: reply(tGuard, "Guard reply"),
+      });
+      await store.comments.recordLocal(
+        alex.id,
+        spaceId,
+        noteId,
+        encodeCommentPayload({ op: "delete", threadId: tGuard, commentId: guardReply }),
+        396,
+      );
+      await expect(
+        store.comments.recordLocal(
+          alex.id,
+          spaceId,
+          noteId,
+          encodeCommentPayload({ op: "edit", threadId: tGuard, commentId: guardReply, body: "Resurrect?" }),
+          397,
+        ),
+      ).rejects.toThrow(/already been deleted/i);
+
+      // Concurrent thread deletes: optimistic ack at #13 is replaced when the real Server tombstone #12 is pulled.
       const t2 = randomUUID();
       await store.comments.upsertConfirmed({
         spaceId,
         noteId,
         threadId: t2,
         id: t2,
-        recordNumber: 6,
+        recordNumber: 11,
         author: alex.userId,
         authorRole: "owner",
         at: 400,
@@ -431,7 +508,7 @@ describe("comments store", () => {
         encodeCommentPayload({ op: "delete", threadId: t2, commentId: t2 }),
         450,
       );
-      await store.comments.acknowledgePending(spaceId, [{ id: localDeleteId, recordNumber: 8 }], "owner");
+      await store.comments.acknowledgePending(spaceId, [{ id: localDeleteId, recordNumber: 13 }], "owner");
       const serverDeleteId = randomUUID();
       const kept = await store.comments.upsertConfirmed({
         spaceId,
@@ -439,14 +516,14 @@ describe("comments store", () => {
         threadId: t2,
         erases: "thread",
         id: serverDeleteId,
-        recordNumber: 7,
+        recordNumber: 12,
         author: alex.userId,
         authorRole: "owner",
         at: 440,
         payload: encodeCommentPayload({ op: "delete", threadId: t2, commentId: t2 }),
       });
       expect(kept).toBe(true);
-      expect(await store.comments.listThreads(spaceId, noteId)).toEqual([]);
+      expect((await store.comments.listThreads(spaceId, noteId)).map((t) => t.id)).toEqual([tGuard]);
     });
   });
 

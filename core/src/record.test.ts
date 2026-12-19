@@ -338,6 +338,7 @@ describe("record wire codecs and page items", () => {
     expect(parseRecord({ ...wire, erases: [targetId] })).toBeUndefined();
     expect(parseRecord({ ...wire, erases: ids.comment })).toBeUndefined();
     expect(parseRecord({ ...wire, erases: `delete:${ids.comment}` })).toBeUndefined();
+    expect(parseRecord({ ...wire, erases: `delete:${commentHeader.thread}` })).toBeUndefined();
     expect(parseRecord({ ...wire, erases: "other" })).toBeUndefined();
   });
 });

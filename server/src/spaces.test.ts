@@ -131,7 +131,7 @@ async function makeRecord(
       ? {
           ...base,
           kind,
-          thread: options.thread ?? randomUUID(),
+          thread: options.thread ?? base.id,
           ...(options.erases === undefined ? {} : { erases: options.erases }),
         }
       : { ...base, kind };
@@ -1166,10 +1166,20 @@ describe("comment records (N5, N8, N10, N17)", () => {
     const noteId = randomUUID();
     const otherNoteId = randomUUID();
     const threadId = randomUUID();
-    const samCreateId = randomUUID();
+    const samCreateId = threadId;
     const alexReplyId = randomUUID();
     const samEditId = randomUUID();
     const samDeleteId = randomUUID();
+
+    // A non-opening record (`id !== thread`) cannot establish a new thread or claim creator ownership.
+    const strayReply = await makeRecord(alex, space, key, {
+      kind: "comment",
+      document: noteId,
+      thread: threadId,
+      id: randomUUID(),
+      read: 1,
+    });
+    expect(await postRecords(server, alex, space, [strayReply])).toMatchObject({ status: 400, error: "bad-request" });
 
     // Sam (Reader) creates a thread; Alex (Owner) replies.
     const samCreate = await makeRecord(sam, space, key, {

@@ -103,6 +103,7 @@ export async function pullSpace(
               id: record.id,
               recordNumber: record.number,
               author: record.author,
+              at: record.at,
             });
             if (pruned) onCommentsUpdated?.(record.document);
           }
@@ -148,6 +149,7 @@ export async function pullSpace(
             id: record.id,
             recordNumber: record.number,
             author: record.author,
+            at: record.at,
           });
           if (pruned) onCommentsUpdated?.(record.document);
         }
