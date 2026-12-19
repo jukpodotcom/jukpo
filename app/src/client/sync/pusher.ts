@@ -325,6 +325,8 @@ async function drainComments(
         space: spaceId,
         kind: "comment" as const,
         document: item.noteId,
+        thread: item.threadId,
+        ...(item.erases === undefined ? {} : { erases: item.erases }),
         id: item.id,
         key: keyState.membership.key,
         author: account.userId,

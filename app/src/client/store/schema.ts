@@ -12,7 +12,7 @@ import { createSearchIndexTx } from "./search";
 import type { SpaceRefusal } from "../../bridge";
 import type { LocalSpaceRole } from "./spaces";
 
-export const STORE_SCHEMA_VERSION = 11;
+export const STORE_SCHEMA_VERSION = 12;
 
 const v1Statements: readonly string[] = [
   `create table if not exists accounts (
@@ -318,6 +318,10 @@ const v11Statements: readonly string[] = [
    on comment_events (account_id, space_id, local_seq) where record_number is null`,
 ];
 
+// Schema v12 adds `thread_id`, `erases`, and their index conditionally in `initializeStoreSchema` below so
+// re-running earlier migrations stays idempotent.
+const v12Statements: readonly string[] = [];
+
 const migrations: readonly (readonly string[])[] = [
   v1Statements,
   v2Statements,
@@ -330,6 +334,7 @@ const migrations: readonly (readonly string[])[] = [
   v9Statements,
   v10Statements,
   v11Statements,
+  v12Statements,
 ];
 
 export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
@@ -381,6 +386,19 @@ export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
         await tx.execute(`alter table notes add column unfiled_by text references accounts (id) on delete set null`);
       }
       await backfillUnfiledNotesTx(tx);
+    }
+    if (version < 12) {
+      const columns = await tx.query(`pragma table_info(comment_events)`);
+      if (!columns.some((col) => stringCol(col, "name") === "thread_id")) {
+        await tx.execute(`alter table comment_events add column thread_id text`);
+      }
+      if (!columns.some((col) => stringCol(col, "name") === "erases")) {
+        await tx.execute(`alter table comment_events add column erases text`);
+      }
+      await tx.execute(
+        `create index if not exists comment_events_space_note_thread_idx
+         on comment_events (space_id, note_id, thread_id)`,
+      );
     }
     await tx.execute(`pragma user_version = ${STORE_SCHEMA_VERSION}`);
   });

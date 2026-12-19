@@ -83,7 +83,7 @@ describe("comments store", () => {
 
     const upgraded = await openStore(createDesktopSqlDriver(file));
     try {
-      expect(STORE_SCHEMA_VERSION).toBe(11);
+      expect(STORE_SCHEMA_VERSION).toBe(12);
       expect((await upgraded.notes.get(spaceId, noteId))?.title).toBe("Plan");
       expect((await upgraded.notes.get(spaceId, noteId))?.unfiledBy).toBeNull();
       expect((await upgraded.notes.get(spaceId, localDraft.id))?.unfiledBy).toBe(alex.id);
@@ -137,7 +137,15 @@ describe("comments store", () => {
       const payload = create(threadId, "Hello");
       const id = await store.comments.recordLocal(sam.id, spaceId, noteId, payload, 100);
 
-      const pulled = { spaceId, noteId, id, recordNumber: 9, author: sam.userId, authorRole: "reader" as const };
+      const pulled = {
+        spaceId,
+        noteId,
+        threadId,
+        id,
+        recordNumber: 9,
+        author: sam.userId,
+        authorRole: "reader" as const,
+      };
       expect(await store.comments.upsertConfirmed({ ...pulled, at: 5_000, payload })).toBe(true);
       expect(await store.comments.upsertConfirmed({ ...pulled, at: 5_000, payload })).toBe(true);
       expect(await store.comments.acknowledgePending(spaceId, [{ id, recordNumber: 9 }])).toEqual([]);
@@ -173,6 +181,7 @@ describe("comments store", () => {
         store.comments.upsertConfirmed({
           spaceId,
           noteId,
+          threadId,
           id: randomUUID(),
           recordNumber: number,
           author,
@@ -208,6 +217,7 @@ describe("comments store", () => {
       await store.comments.upsertConfirmed({
         spaceId,
         noteId,
+        threadId: filedThread,
         id: randomUUID(),
         recordNumber: 4,
         author: alex.userId,
@@ -252,7 +262,7 @@ describe("comments store", () => {
       expect((await store.notes.get(spaceId, noteId))?.erased).toBe(true);
       expect(await store.comments.countPending(sam.id, spaceId)).toBe(0);
       expect(await store.comments.listThreads(spaceId, noteId)).toEqual([]);
-      const late = { spaceId, noteId, id: randomUUID(), recordNumber: 30, author: alex.userId, at: 1 };
+      const late = { spaceId, noteId, threadId, id: randomUUID(), recordNumber: 30, author: alex.userId, at: 1 };
       const payload = reply(threadId, "Late");
       expect(await store.comments.upsertConfirmed({ ...late, authorRole: "owner", payload })).toBe(false);
     });

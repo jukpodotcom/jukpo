@@ -258,13 +258,14 @@ export function createWorkspaceClient({
     noteId: string,
     threadId: string,
     commentId: string,
-  ): Promise<void> {
+  ): Promise<{ thread: StoredCommentThread; comment: StoredCommentThread["replies"][number] }> {
     const { userId } = await requireCommentable(accountId, spaceId, noteId);
     const thread = await requireThread(spaceId, noteId, threadId);
     requireSignedIn(accountId);
     const comment = thread.replies.find((reply) => reply.id === commentId);
     if (comment === undefined) throw new Error("That comment no longer exists.");
     if (!canChangeComment(userId, comment.author.userId)) throw new Error(spaceRefusalMessages.noPermission);
+    return { thread, comment };
   }
 
   /** Queues the Account's comment event on the Page and sends it soon. */
@@ -821,8 +822,16 @@ export function createWorkspaceClient({
       },
 
       async edit(accountId, spaceId, noteId, threadId, commentId, body): Promise<void> {
-        await requireOwnComment(accountId, spaceId, noteId, threadId, commentId);
-        await writeComment(accountId, spaceId, noteId, { op: "edit", threadId, commentId, body: commentBody(body) });
+        const { thread, comment } = await requireOwnComment(accountId, spaceId, noteId, threadId, commentId);
+        const isOpening = thread.replies[0]?.id === commentId;
+        await writeComment(accountId, spaceId, noteId, {
+          op: "edit",
+          threadId,
+          commentId,
+          body: commentBody(body),
+          createdAt: comment.createdAt,
+          ...(isOpening ? { anchor: thread.anchor } : {}),
+        });
       },
 
       async delete(accountId, spaceId, noteId, threadId, commentId): Promise<void> {
