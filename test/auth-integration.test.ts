@@ -78,7 +78,7 @@ describe("auth-client against real server", () => {
 
       const invite = await client.accounts.createInvite(origin, "ada");
       expect(invite.token.length).toBeGreaterThan(10);
-      expect(invite.expiresAt).toBeGreaterThan(Date.now());
+      expect(invite.expiresAt).toBeGreaterThan(server.now().getTime());
 
       expect(await client.servers.lookUpInvite(origin, invite.token)).toEqual({
         kind: "open",
