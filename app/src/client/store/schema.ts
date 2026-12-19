@@ -1,5 +1,5 @@
 // Versioned SQLite schema migrations and typed row decoders shared by all client store domain modules.
-import { decodeCommentPayload } from "@jukpo/core/comments";
+import { decodeCommentPayload, encodeCommentPayload, type CommentEventPayload } from "@jukpo/core/comments";
 import { applyEntry, readEntry, type Membership } from "@jukpo/core/membership";
 import { NoteDoc } from "@jukpo/core/note-doc";
 import { treeDocument } from "@jukpo/core/record";
@@ -400,33 +400,9 @@ export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
           await tx.execute(`alter table comment_events add column ${name} ${type}`);
         }
       }
-      // Drop pre-v3 confirmed rows so upgraded Devices agree with Postgres 0008, and backfill pending rows.
+      // Drop pre-v3 confirmed rows so upgraded Devices agree with Postgres 0008, and fold/backfill pending rows.
       await tx.execute(`delete from comment_events where record_number is not null and thread_id is null`);
-      const legacyPending = await tx.query(
-        `select space_id, id, payload from comment_events where record_number is null and thread_id is null`,
-      );
-      for (const row of legacyPending) {
-        const spaceId = stringCol(row, "space_id");
-        const id = stringCol(row, "id");
-        const decoded = decodeCommentPayload(bytesCol(row, "payload"));
-        if (decoded === undefined || decoded.op === "edit" || decoded.op === "delete") {
-          await tx.execute(`delete from comment_events where space_id = ? and id = ?`, [spaceId, id]);
-        } else if (decoded.op === "create" && id !== decoded.threadId) {
-          await tx.execute(`delete from comment_events where space_id = ? and id = ?`, [spaceId, decoded.threadId]);
-          await tx.execute(`update comment_events set id = ?, thread_id = ? where space_id = ? and id = ?`, [
-            decoded.threadId,
-            decoded.threadId,
-            spaceId,
-            id,
-          ]);
-        } else {
-          await tx.execute(`update comment_events set thread_id = ? where space_id = ? and id = ?`, [
-            decoded.threadId,
-            spaceId,
-            id,
-          ]);
-        }
-      }
+      await migratePendingCommentsToV12Tx(tx);
       await tx.execute(
         `create index if not exists comment_events_space_note_thread_idx
          on comment_events (space_id, note_id, thread_id)`,
@@ -434,6 +410,126 @@ export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
     }
     await tx.execute(`pragma user_version = ${STORE_SCHEMA_VERSION}`);
   });
+}
+
+// Folds legacy v11 pending edits/deletes into their target pending rows so deleted or edited-away offline text is
+// never published on upgrade, drops orphaned replies to dropped pre-v3 threads, and aligns pending `create` IDs.
+async function migratePendingCommentsToV12Tx(tx: SqlConnection): Promise<void> {
+  const rows = await tx.query(
+    `select space_id, note_id, id, account_id, payload
+     from comment_events
+     where record_number is null and thread_id is null
+     order by local_seq asc`,
+  );
+  type PendingRow = {
+    spaceId: string;
+    noteId: string;
+    id: string;
+    accountId: string | null;
+    decoded: CommentEventPayload;
+    dirty: boolean;
+  };
+  const pendingById = new Map<string, PendingRow>();
+  const survivingThreads = new Set<string>();
+  const keyOf = (spaceId: string, id: string): string => `${spaceId}\0${id}`;
+  const threadKeyOf = (spaceId: string, noteId: string, threadId: string): string =>
+    `${spaceId}\0${noteId}\0${threadId}`;
+
+  for (const row of rows) {
+    const spaceId = stringCol(row, "space_id");
+    const noteId = stringCol(row, "note_id");
+    const id = stringCol(row, "id");
+    const accountId = nullableStringCol(row, "account_id");
+    const decoded = decodeCommentPayload(bytesCol(row, "payload"));
+    if (decoded === undefined) {
+      await tx.execute(`delete from comment_events where space_id = ? and id = ?`, [spaceId, id]);
+      continue;
+    }
+    if (decoded.op === "edit") {
+      const target = pendingById.get(keyOf(spaceId, decoded.commentId));
+      if (
+        target !== undefined &&
+        target.accountId === accountId &&
+        (target.decoded.op === "create" || target.decoded.op === "reply")
+      ) {
+        target.decoded = { ...target.decoded, body: decoded.body };
+        target.dirty = true;
+      }
+      await tx.execute(`delete from comment_events where space_id = ? and id = ?`, [spaceId, id]);
+      continue;
+    }
+    if (decoded.op === "delete") {
+      const target = pendingById.get(keyOf(spaceId, decoded.commentId));
+      if (target !== undefined && target.accountId === accountId) {
+        if (target.decoded.op === "create") {
+          const tKey = threadKeyOf(spaceId, noteId, target.decoded.threadId);
+          survivingThreads.delete(tKey);
+          for (const [k, entry] of [...pendingById.entries()]) {
+            if (
+              entry.spaceId === spaceId &&
+              entry.noteId === noteId &&
+              entry.decoded.threadId === target.decoded.threadId &&
+              entry.accountId === accountId
+            ) {
+              pendingById.delete(k);
+              await tx.execute(`delete from comment_events where space_id = ? and id = ?`, [spaceId, entry.id]);
+            }
+          }
+        } else if (target.decoded.op === "reply") {
+          pendingById.delete(keyOf(spaceId, target.id));
+          await tx.execute(`delete from comment_events where space_id = ? and id = ?`, [spaceId, target.id]);
+        }
+      }
+      await tx.execute(`delete from comment_events where space_id = ? and id = ?`, [spaceId, id]);
+      continue;
+    }
+    pendingById.set(keyOf(spaceId, id), { spaceId, noteId, id, accountId, decoded, dirty: false });
+    if (decoded.op === "create") survivingThreads.add(threadKeyOf(spaceId, noteId, decoded.threadId));
+  }
+
+  for (const entry of pendingById.values()) {
+    const tKey = threadKeyOf(entry.spaceId, entry.noteId, entry.decoded.threadId);
+    if (entry.decoded.op !== "create" && !survivingThreads.has(tKey)) {
+      await tx.execute(`delete from comment_events where space_id = ? and id = ?`, [entry.spaceId, entry.id]);
+      continue;
+    }
+    const nextPayload = entry.dirty ? encodeCommentPayload(entry.decoded) : undefined;
+    if (entry.decoded.op === "create" && entry.id !== entry.decoded.threadId) {
+      await tx.execute(`delete from comment_events where space_id = ? and id = ?`, [
+        entry.spaceId,
+        entry.decoded.threadId,
+      ]);
+      if (nextPayload !== undefined) {
+        await tx.execute(`update comment_events set id = ?, thread_id = ?, payload = ? where space_id = ? and id = ?`, [
+          entry.decoded.threadId,
+          entry.decoded.threadId,
+          nextPayload,
+          entry.spaceId,
+          entry.id,
+        ]);
+      } else {
+        await tx.execute(`update comment_events set id = ?, thread_id = ? where space_id = ? and id = ?`, [
+          entry.decoded.threadId,
+          entry.decoded.threadId,
+          entry.spaceId,
+          entry.id,
+        ]);
+      }
+    } else if (nextPayload !== undefined) {
+      await tx.execute(`update comment_events set thread_id = ?, payload = ? where space_id = ? and id = ?`, [
+        entry.decoded.threadId,
+        nextPayload,
+        entry.spaceId,
+        entry.id,
+      ]);
+    } else {
+      await tx.execute(`update comment_events set thread_id = ? where space_id = ? and id = ?`, [
+        entry.decoded.threadId,
+        entry.spaceId,
+        entry.id,
+      ]);
+    }
+  }
 }
 
 // Replaces the `unsaved_reason`, `owner_gone`, and `removed_at` columns with one `access` state, since a Space the User

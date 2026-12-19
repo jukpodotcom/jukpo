@@ -143,20 +143,21 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **N19** Every `comment` record binds an opaque thread UUID (`thread`) and an optional `erases` directive (`"thread"`,
   a comment UUID for edits, or `"delete:<uuid>"` for reply deletes) into its signed header and AEAD associated data; a
   thread's opening `create` record uses `id === thread`. Under the Space row lock, the Server records each thread's
-  `(document, creator_id, deleted)` in `comment_threads` and each comment slot's `(document, thread_id, author_id,
-origin, created_at, deleted)` in `comment_authors`, refusing cross-Page reuse, non-author edits/deletes, and
-  non-creator `erases: "thread"` with `bad-request`. On a slot edit (`erases: "<uuid>"`), the Server stamps the slot's
-  original `origin` and `created_at` on the record and physically deletes prior `comment` records for that slot authored
-  by the sender; if the slot is already marked `deleted`, the late edit is numbered in `record_ids` without storing its
-  ciphertext. On a reply delete (`erases: "delete:<uuid>"`), the Server marks the slot `deleted = true` and physically
-  deletes prior records for that slot. On a thread delete (`erases: "thread"`), the Server marks
-  `comment_threads.deleted = true` and physically deletes every prior `comment` record in that thread, leaving only the
-  content-free delete tombstone; late offline records for a deleted thread are numbered idempotently in `record_ids`
-  without storing their ciphertext. Global ID reservation in `record_ids` enforces `N14` across all filing paths and
-  lets `N16` retries of erased comments return their original log numbers without resurrecting erased wording, and
-  `POST /spaces/{id}/erase` (`N8`) clears `comment_threads`, `comment_authors`, and `record_ids` for erased Pages. Once
-  a thread's original `create` is erased, Devices rely on the Server for creator checks on `erases: "thread"`
-  tombstones, just as they rely on the Server for record numbering (`N6`) and erasure enforcement.
+  `(document, creator_id, deleted)` in `comment_threads` and each comment slot's
+  `(document, thread_id, author_id, origin, created_at, deleted)` in `comment_authors`, refusing cross-Page reuse,
+  non-author edits/deletes, and non-creator `erases: "thread"` with `bad-request`. On a slot edit (`erases: "<uuid>"`),
+  the Server stamps the slot's original `origin` and `created_at` on the record and physically deletes prior `comment`
+  records for that slot authored by the sender; if the slot is already marked `deleted`, the late edit is numbered in
+  `record_ids` without storing its ciphertext. On a reply delete (`erases: "delete:<uuid>"`), the Server marks the slot
+  `deleted = true` and physically deletes prior records for that slot. On a thread delete (`erases: "thread"`), the
+  Server marks `comment_threads.deleted = true` and physically deletes every prior `comment` record in that thread,
+  leaving only the content-free delete tombstone; late offline records for a deleted thread are numbered idempotently in
+  `record_ids` without storing their ciphertext. Global ID reservation in `record_ids` enforces `N14` across all filing
+  paths and lets `N16` retries of erased comments and checkpoint-compacted records return their original log numbers
+  without resurrecting erased wording; `POST /spaces/{id}/erase` (`N8`) clears `comment_threads`, `comment_authors`, and
+  `record_ids` for erased Pages so subsequent retries hit `N10` (`erased`). Once a thread's original `create` is erased,
+  Devices rely on the Server for creator checks on `erases: "thread"` tombstones, just as they rely on the Server for
+  record numbering (`N6`) and erasure enforcement.
 
 ## Deleted Spaces
 

@@ -104,38 +104,67 @@ describe("comments store", () => {
 
     const v11 = createDesktopSqlDriver(file);
     const legacyConfirmedThread = randomUUID();
-    const pendingThread = randomUUID();
-    const legacyPendingCreateId = randomUUID();
-    const pendingEditId = randomUUID();
+    const pendingEditedThread = randomUUID();
+    const legacyEditedCreateId = randomUUID();
+    const pendingDeletedThread = randomUUID();
+    const legacyDeletedCreateId = randomUUID();
     await v11.execute(
       `insert into comment_events (space_id, note_id, id, account_id, record_number, local_seq, read_to, author,
                                    author_role, at, payload, thread_id, erases)
        values (?, ?, ?, null, 5, 0, 0, ?, 'owner', 100, ?, null, null)`,
       [spaceId, noteId, legacyConfirmedThread, alex.userId, create(legacyConfirmedThread, "Legacy confirmed")],
     );
+    // Pending create + pending edit on it -> folded into one create with id === threadId and the edited body.
     await v11.execute(
       `insert into comment_events (space_id, note_id, id, account_id, record_number, local_seq, read_to, author,
                                    author_role, at, payload, thread_id, erases)
        values (?, ?, ?, ?, null, 1, 0, ?, 'owner', 200, ?, null, null)`,
-      [spaceId, noteId, legacyPendingCreateId, alex.id, alex.userId, create(pendingThread, "Pending create")],
+      [spaceId, noteId, legacyEditedCreateId, alex.id, alex.userId, create(pendingEditedThread, "Draft before edit")],
     );
     await v11.execute(
       `insert into comment_events (space_id, note_id, id, account_id, record_number, local_seq, read_to, author,
                                    author_role, at, payload, thread_id, erases)
-       values (?, ?, ?, ?, null, 2, 0, ?, 'owner', 300, ?, null, null)`,
+       values (?, ?, ?, ?, null, 2, 0, ?, 'owner', 250, ?, null, null)`,
       [
         spaceId,
         noteId,
-        pendingEditId,
+        randomUUID(),
         alex.id,
         alex.userId,
         encodeCommentPayload({
           op: "edit",
-          threadId: legacyConfirmedThread,
-          commentId: legacyConfirmedThread,
-          body: "Old edit",
+          threadId: pendingEditedThread,
+          commentId: legacyEditedCreateId,
+          body: "Edited before upgrade",
         }),
       ],
+    );
+    // Pending create + pending delete on it -> dropped completely so deleted offline text is never published.
+    await v11.execute(
+      `insert into comment_events (space_id, note_id, id, account_id, record_number, local_seq, read_to, author,
+                                   author_role, at, payload, thread_id, erases)
+       values (?, ?, ?, ?, null, 3, 0, ?, 'owner', 300, ?, null, null)`,
+      [spaceId, noteId, legacyDeletedCreateId, alex.id, alex.userId, create(pendingDeletedThread, "Secret deleted")],
+    );
+    await v11.execute(
+      `insert into comment_events (space_id, note_id, id, account_id, record_number, local_seq, read_to, author,
+                                   author_role, at, payload, thread_id, erases)
+       values (?, ?, ?, ?, null, 4, 0, ?, 'owner', 350, ?, null, null)`,
+      [
+        spaceId,
+        noteId,
+        randomUUID(),
+        alex.id,
+        alex.userId,
+        encodeCommentPayload({ op: "delete", threadId: pendingDeletedThread, commentId: legacyDeletedCreateId }),
+      ],
+    );
+    // Pending reply to a dropped pre-v3 confirmed thread -> dropped as orphaned.
+    await v11.execute(
+      `insert into comment_events (space_id, note_id, id, account_id, record_number, local_seq, read_to, author,
+                                   author_role, at, payload, thread_id, erases)
+       values (?, ?, ?, ?, null, 5, 0, ?, 'owner', 400, ?, null, null)`,
+      [spaceId, noteId, randomUUID(), alex.id, alex.userId, reply(legacyConfirmedThread, "Orphan reply")],
     );
     await v11.execute("pragma user_version = 11");
     await v11.close();
@@ -143,9 +172,11 @@ describe("comments store", () => {
     const upgraded = await openStore(createDesktopSqlDriver(file));
     try {
       const threads = await upgraded.comments.listThreads(spaceId, noteId);
-      expect(threads.map((thread) => thread.id)).toEqual([pendingThread]);
+      expect(threads.map((thread) => [thread.id, thread.replies[0]?.body])).toEqual([
+        [pendingEditedThread, "Edited before upgrade"],
+      ]);
       const { sendable } = await upgraded.comments.nextSendable(alex.id, spaceId);
-      expect(sendable.map((item) => [item.id, item.threadId])).toEqual([[pendingThread, pendingThread]]);
+      expect(sendable.map((item) => [item.id, item.threadId])).toEqual([[pendingEditedThread, pendingEditedThread]]);
     } finally {
       await upgraded.close();
     }

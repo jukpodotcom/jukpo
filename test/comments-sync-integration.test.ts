@@ -927,6 +927,45 @@ describe("Page comments against a real Server", () => {
       await alexTablet.sync.flushSpace(tabletId, spaceId);
       await alexTablet.sync.syncNow(tabletId);
       expect((await alexTablet.bridge.comments.list(tabletId, spaceId, note.id)).map((t) => t.id)).toEqual([t1.id]);
+
+      // A corrupt-ciphertext replacement carrying a signed `erases: "thread"` header still prunes synced Devices.
+      const alexKeys = await loadSpaceKeys(
+        laptop.store,
+        {
+          accountId: alexId,
+          serverOrigin: origin,
+          userId: alex.id,
+          username: alex.username,
+          token: alex.token,
+          keys: alex.keys,
+        },
+        spaceId,
+      );
+      const alexSpace = await laptop.store.spaces.get(spaceId);
+      if (alexKeys === undefined || alexSpace === undefined) throw new Error("Expected Alex Space keys");
+      const corruptErase = await sealRecord(
+        {
+          space: spaceId,
+          kind: "comment",
+          document: note.id,
+          thread: t1.id,
+          erases: "thread",
+          id: randomUUID(),
+          key: alexKeys.membership.key,
+          author: alex.id,
+          read: alexSpace.readTo,
+        },
+        new Uint8Array([1, 2, 3]),
+        await newSpaceKey(),
+        alex.keys.signing,
+      );
+      const corruptRes = await server.request(`/spaces/${spaceId}/records`, {
+        method: "POST",
+        token: alex.token,
+        body: { records: [recordToWire(corruptErase)] },
+      });
+      expect(corruptRes.status).toBe(200);
+      await waitFor(async () => (await samPhone.bridge.comments.list(samId, spaceId, note.id)).length === 0);
     } finally {
       await Promise.all([laptop.stop(), alexTablet.stop(), samPhone.stop()]);
     }

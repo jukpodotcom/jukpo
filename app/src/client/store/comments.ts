@@ -1,10 +1,15 @@
 // The only reader and writer of `comment_events`: each Page's comment events as this Device holds them, filed by the
 // Server or waiting for one local Account to send them, and the threads they replay into with their authors' names.
-import { decodeCommentPayload, replayComments, type CommentEventRecord } from "@jukpo/core/comments";
 import {
-  deleteErasurePrefix,
-  erasedCommentId,
-  isReplyDeleteErasure,
+  decodeCommentPayload,
+  erasureForCommentPayload,
+  replayComments,
+  type CommentEventRecord,
+} from "@jukpo/core/comments";
+import {
+  deleteReplyErasure,
+  editErasure,
+  parseCommentErasureDirective,
   treeDocument,
   type CommentErasure,
 } from "@jukpo/core/record";
@@ -240,7 +245,8 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
           event.noteId,
         ]);
         if (erased.length > 0) return false;
-        if (event.erases !== "thread") {
+        const parsedErasure = parseCommentErasureDirective(event.erases);
+        if (parsedErasure?.kind !== "thread") {
           const deletedThread = await tx.query(
             `select 1 as found from comment_events
              where space_id = ? and note_id = ? and thread_id = ? and erases = 'thread' and record_number is not null
@@ -249,14 +255,20 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
             [event.spaceId, event.noteId, event.threadId, event.id],
           );
           if (deletedThread.length > 0) return false;
-          const slotId = erasedCommentId(event.erases);
-          if (slotId !== undefined && !isReplyDeleteErasure(event.erases)) {
+          if (parsedErasure?.kind === "edit") {
             const deletedSlot = await tx.query(
               `select 1 as found from comment_events
                where space_id = ? and note_id = ? and thread_id = ? and author = ? and erases = ?
                  and record_number is not null and id != ?
                limit 1`,
-              [event.spaceId, event.noteId, event.threadId, event.author, `${deleteErasurePrefix}${slotId}`, event.id],
+              [
+                event.spaceId,
+                event.noteId,
+                event.threadId,
+                event.author,
+                deleteReplyErasure(parsedErasure.commentId),
+                event.id,
+              ],
             );
             if (deletedSlot.length > 0) return false;
           }
@@ -373,49 +385,55 @@ export function createCommentsStore(driver: SqlDriver): CommentsStore {
           const payload = bytesCol(row, "payload");
           const threadId = nullableStringCol(row, "thread_id") ?? decodeCommentPayload(payload)?.threadId ?? "";
           const erases = nullableStringCol(row, "erases") ?? undefined;
-          const slotId = erasedCommentId(erases) ?? id;
-          const deleteDirective = `${deleteErasurePrefix}${slotId}`;
+          const parsedErasure = parseCommentErasureDirective(erases);
+          const isThreadDelete = parsedErasure?.kind === "thread";
+          const isSlotDelete = parsedErasure?.kind === "delete";
+          const slotId = parsedErasure === undefined || isThreadDelete ? id : parsedErasure.commentId;
+          const editDirective = editErasure(slotId);
+          const deleteDirective = deleteReplyErasure(slotId);
 
           // If a confirmed thread tombstone, reply delete, or newer edit of this slot already landed, drop it.
-          const supersededByThread =
-            (
-              await tx.query(
-                `select 1 as found from comment_events
-                 where space_id = ? and note_id = ? and thread_id = ? and erases = 'thread'
-                   and record_number is not null and id != ?
-                   and (? != 'thread' or record_number < ?)
-                 limit 1`,
-                [spaceId, noteId, threadId, id, erases ?? "", recordNumber],
-              )
-            ).length > 0;
+          const supersededByThread = isThreadDelete
+            ? (
+                await tx.query(
+                  `select 1 as found from comment_events
+                   where space_id = ? and note_id = ? and thread_id = ? and erases = 'thread'
+                     and record_number is not null and id != ? and record_number < ?
+                   limit 1`,
+                  [spaceId, noteId, threadId, id, recordNumber],
+                )
+              ).length > 0
+            : (
+                await tx.query(
+                  `select 1 as found from comment_events
+                   where space_id = ? and note_id = ? and thread_id = ? and erases = 'thread'
+                     and record_number is not null and id != ?
+                   limit 1`,
+                  [spaceId, noteId, threadId, id],
+                )
+              ).length > 0;
           const supersededBySlot =
-            erases !== "thread" &&
-            (
-              await tx.query(
-                `select 1 as found from comment_events
-                 where space_id = ? and note_id = ? and thread_id = ? and author = ?
-                   and record_number is not null and id != ?
-                   and (
-                     (erases = ? and (? != ? or record_number < ?))
-                     or (erases in (?, ?) and record_number > ?)
-                   )
-                 limit 1`,
-                [
-                  spaceId,
-                  noteId,
-                  threadId,
-                  author,
-                  id,
-                  deleteDirective,
-                  erases ?? "",
-                  deleteDirective,
-                  recordNumber,
-                  slotId,
-                  deleteDirective,
-                  recordNumber,
-                ],
-              )
-            ).length > 0;
+            !isThreadDelete &&
+            (isSlotDelete
+              ? (
+                  await tx.query(
+                    `select 1 as found from comment_events
+                     where space_id = ? and note_id = ? and thread_id = ? and author = ? and erases = ?
+                       and record_number is not null and id != ? and record_number < ?
+                     limit 1`,
+                    [spaceId, noteId, threadId, author, deleteDirective, id, recordNumber],
+                  )
+                ).length > 0
+              : (
+                  await tx.query(
+                    `select 1 as found from comment_events
+                     where space_id = ? and note_id = ? and thread_id = ? and author = ?
+                       and record_number is not null and id != ?
+                       and (erases = ? or (erases = ? and record_number > ?))
+                     limit 1`,
+                    [spaceId, noteId, threadId, author, id, deleteDirective, editDirective, recordNumber],
+                  )
+                ).length > 0);
           if (supersededByThread || supersededBySlot) {
             await tx.execute(`delete from comment_events where space_id = ? and id = ?`, [spaceId, id]);
             notes.add(noteId);
@@ -529,12 +547,8 @@ async function pruneBeforeLocalTx(
     [spaceId, noteId, decoded.threadId],
   );
 
-  const isThreadDelete = decoded.op === "delete" && decoded.commentId === decoded.threadId;
-  const erases: CommentErasure = isThreadDelete
-    ? "thread"
-    : decoded.op === "delete"
-      ? `${deleteErasurePrefix}${decoded.commentId}`
-      : decoded.commentId;
+  const erases = erasureForCommentPayload(decoded);
+  const isThreadDelete = parseCommentErasureDirective(erases)?.kind === "thread";
 
   // Capture the target comment's original log number and creation time for local display while the edit is pending.
   let origin: number | undefined;
@@ -542,7 +556,8 @@ async function pruneBeforeLocalTx(
   if (decoded.op === "edit") {
     for (const row of rows) {
       const rowId = stringCol(row, "id");
-      const rowSlot = erasedCommentId(nullableStringCol(row, "erases") ?? undefined);
+      const rowParsed = parseCommentErasureDirective(nullableStringCol(row, "erases") ?? undefined);
+      const rowSlot = rowParsed === undefined || rowParsed.kind === "thread" ? undefined : rowParsed.commentId;
       if (rowId !== decoded.commentId && rowSlot !== decoded.commentId) continue;
       const rowOrigin = nullableNumberCol(row, "origin") ?? nullableNumberCol(row, "record_number");
       const rowCreatedAt = nullableNumberCol(row, "created_at") ?? numberCol(row, "at");
@@ -559,7 +574,8 @@ async function pruneBeforeLocalTx(
     if (nullableNumberCol(row, "record_number") !== null) continue;
     if (nullableStringCol(row, "account_id") !== accountId) continue;
     const rowId = stringCol(row, "id");
-    const rowSlot = erasedCommentId(nullableStringCol(row, "erases") ?? undefined);
+    const rowParsed = parseCommentErasureDirective(nullableStringCol(row, "erases") ?? undefined);
+    const rowSlot = rowParsed === undefined || rowParsed.kind === "thread" ? undefined : rowParsed.commentId;
     if (!isThreadDelete && rowId !== decoded.commentId && rowSlot !== decoded.commentId) continue;
     supersededIds.push(rowId);
     const seq = numberCol(row, "local_seq");
@@ -579,7 +595,8 @@ async function pruneAfterConfirmedTx(
   },
 ): Promise<boolean> {
   const decoded = event.payload === undefined ? undefined : decodeCommentPayload(event.payload);
-  if (event.erases === undefined && decoded?.op !== "edit" && decoded?.op !== "delete") return false;
+  const parsed = parseCommentErasureDirective(event.erases);
+  if (parsed === undefined && decoded?.op !== "edit" && decoded?.op !== "delete") return false;
   const rows = await tx.query(
     `select id, record_number, author, erases
      from comment_events
@@ -587,7 +604,7 @@ async function pruneAfterConfirmedTx(
     [event.spaceId, event.noteId, event.threadId, event.id],
   );
 
-  if (event.erases === "thread") {
+  if (parsed?.kind === "thread") {
     // Server drops every record in a deleted thread except the tombstone; prune all other rows in it locally too.
     const ids = rows.map((row) => stringCol(row, "id"));
     await deleteCommentRowsTx(tx, event.spaceId, ids);
@@ -595,10 +612,9 @@ async function pruneAfterConfirmedTx(
   }
 
   const targetCommentId =
-    erasedCommentId(event.erases) ??
-    (decoded?.op === "edit" || decoded?.op === "delete" ? decoded.commentId : undefined);
+    parsed?.commentId ?? (decoded?.op === "edit" || decoded?.op === "delete" ? decoded.commentId : undefined);
   if (targetCommentId === undefined) return false;
-  const isSlotDelete = isReplyDeleteErasure(event.erases) || decoded?.op === "delete";
+  const isSlotDelete = parsed?.kind === "delete" || decoded?.op === "delete";
   const toDelete: string[] = [];
   for (const row of rows) {
     if (stringCol(row, "author") !== event.author) continue;
@@ -607,7 +623,8 @@ async function pruneAfterConfirmedTx(
     if (num === null) continue;
     if (!isSlotDelete && num >= event.recordNumber) continue;
     const rowId = stringCol(row, "id");
-    const rowSlot = erasedCommentId(nullableStringCol(row, "erases") ?? undefined);
+    const rowParsed = parseCommentErasureDirective(nullableStringCol(row, "erases") ?? undefined);
+    const rowSlot = rowParsed === undefined || rowParsed.kind === "thread" ? undefined : rowParsed.commentId;
     if (rowId === targetCommentId || rowSlot === targetCommentId) toDelete.push(rowId);
   }
   await deleteCommentRowsTx(tx, event.spaceId, toDelete);

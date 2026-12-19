@@ -1314,6 +1314,13 @@ describe("comment records (N5, N8, N10, N17)", () => {
     expect(remainingThreads).toEqual([]);
     expect(remainingAuthors).toEqual([]);
     expect(remainingIds).toEqual([]);
+    // N16: retrying a `change` record after a `checkpoint` pruned it from `records` still returns its original number.
+    const note2 = randomUUID();
+    const change = await makeRecord(alex, space, key, { document: note2, read: 9 });
+    expect(await postRecords(server, alex, space, [change])).toMatchObject({ status: 200, numbers: [10] });
+    const checkpoint = await makeRecord(alex, space, key, { kind: "checkpoint", document: note2, read: 10 });
+    expect(await postRecords(server, alex, space, [checkpoint])).toMatchObject({ status: 200, numbers: [11] });
+    expect(await postRecords(server, alex, space, [change])).toMatchObject({ status: 200, numbers: [10] });
   });
 
   test("refuses comments in a Personal Space's first records", async ({ server }) => {

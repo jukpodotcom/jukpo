@@ -1,7 +1,7 @@
 // Paginated Space record puller: verifies membership & records before persisting or advancing readTo.
 import type { RefusalCode } from "@jukpo/core";
-import { decodeCommentPayload, maxCommentRecordBytes } from "@jukpo/core/comments";
-import { deleteErasurePrefix, nameDocument, openRecord, treeDocument } from "@jukpo/core/record";
+import { decodeCommentPayload, erasureForCommentPayload, maxCommentRecordBytes } from "@jukpo/core/comments";
+import { nameDocument, openRecord, treeDocument } from "@jukpo/core/record";
 import type { AttachmentFile, ErasedNoteFallback, Store } from "../store";
 import type { SyncHttp } from "./http";
 import { loadSpaceKeys, verifyAndAppendMembership, type SyncAccountContext } from "./keys";
@@ -119,16 +119,9 @@ export async function pullSpace(
         const headerMatches =
           decoded === undefined ||
           (decoded.threadId === record.thread &&
-            (decoded.op === "create"
-              ? record.id === decoded.threadId && record.erases === undefined
-              : decoded.op === "edit"
-                ? record.erases === decoded.commentId &&
-                  (decoded.anchor !== undefined) === (decoded.commentId === decoded.threadId)
-                : decoded.op === "delete"
-                  ? decoded.commentId === decoded.threadId
-                    ? record.erases === "thread"
-                    : record.erases === `${deleteErasurePrefix}${decoded.commentId}`
-                  : record.erases === undefined));
+            record.erases === erasureForCommentPayload(decoded) &&
+            (decoded.op !== "create" || record.id === decoded.threadId) &&
+            (decoded.op !== "edit" || (decoded.anchor !== undefined) === (decoded.commentId === decoded.threadId)));
         if (record.sealed.byteLength <= maxCommentRecordBytes && headerMatches) {
           // Kept even when this App cannot read its payload, so a later version can replay it without pulling again.
           const kept = await store.comments.upsertConfirmed({

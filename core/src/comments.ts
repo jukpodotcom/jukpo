@@ -3,6 +3,7 @@
 import { decodeBase64, decodeUtf8, encodeUtf8 } from "./bytes";
 import type { SpaceRole } from "./membership";
 import { hasExactKeys, isPlainObject, isUuid } from "./protocol";
+import { deleteReplyErasure, editErasure, threadErasure, type CommentErasure } from "./record";
 
 export const maxCommentBodyLength = 10_000;
 export const maxAnchorRelBase64Length = 16_384;
@@ -166,6 +167,15 @@ export function decodeCommentPayload(bytes: Uint8Array): CommentEventPayload | u
     default:
       return undefined;
   }
+}
+
+/** Returns the signed `erases` header directive required for `payload`, or undefined when none applies. */
+export function erasureForCommentPayload(payload: CommentEventPayload): CommentErasure | undefined {
+  if (payload.op === "edit") return editErasure(payload.commentId);
+  if (payload.op === "delete") {
+    return payload.commentId === payload.threadId ? threadErasure() : deleteReplyErasure(payload.commentId);
+  }
+  return undefined;
 }
 
 /**

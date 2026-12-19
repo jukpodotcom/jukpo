@@ -20,17 +20,36 @@ export const nameDocument = "name";
  */
 export type CommentErasure = "thread" | string;
 
-export const deleteErasurePrefix = "delete:";
+/** Structured view of a `CommentErasure` directive; callers should use this instead of parsing wire strings. */
+export type ParsedCommentErasure =
+  { kind: "thread" } | { kind: "edit"; commentId: string } | { kind: "delete"; commentId: string };
 
-/** Returns the target comment UUID when `erases` targets one slot (edit or reply delete), or undefined. */
-export function erasedCommentId(erases: CommentErasure | undefined): string | undefined {
-  if (erases === undefined || erases === "thread") return undefined;
-  return erases.startsWith(deleteErasurePrefix) ? erases.slice(deleteErasurePrefix.length) : erases;
+const deleteErasurePrefix = "delete:";
+
+/** Builds the `erases` directive for deleting an entire thread. */
+export function threadErasure(): CommentErasure {
+  return "thread";
 }
 
-/** True when `erases` permanently deletes a single reply slot (`"delete:<commentId>"`). */
-export function isReplyDeleteErasure(erases: CommentErasure | undefined): boolean {
-  return erases !== undefined && erases.startsWith(deleteErasurePrefix);
+/** Builds the `erases` directive for editing one comment slot. */
+export function editErasure(commentId: string): CommentErasure {
+  return commentId;
+}
+
+/** Builds the `erases` directive for permanently deleting one reply slot. */
+export function deleteReplyErasure(commentId: string): CommentErasure {
+  return `${deleteErasurePrefix}${commentId}`;
+}
+
+/** Parses a `CommentErasure` wire string into its structured form, or undefined when absent or malformed. */
+export function parseCommentErasureDirective(erases: CommentErasure | undefined): ParsedCommentErasure | undefined {
+  if (erases === undefined) return undefined;
+  if (erases === "thread") return { kind: "thread" };
+  if (erases.startsWith(deleteErasurePrefix)) {
+    const commentId = erases.slice(deleteErasurePrefix.length);
+    return isUuid(commentId) ? { kind: "delete", commentId } : undefined;
+  }
+  return isUuid(erases) ? { kind: "edit", commentId: erases } : undefined;
 }
 
 /** Cleartext record header bound into both the AEAD associated data and the author's Ed25519 signature. */
@@ -251,14 +270,8 @@ export function parseNumberedRecord(json: unknown): NumberedRecord | undefined {
   const hasCreatedAt = Object.hasOwn(json, "createdAt");
   if (hasOrigin !== hasCreatedAt) return undefined;
   if (hasOrigin) {
-    if (
-      record.kind !== "comment" ||
-      record.erases === undefined ||
-      record.erases === "thread" ||
-      isReplyDeleteErasure(record.erases)
-    ) {
-      return undefined;
-    }
+    const parsedErasure = record.kind === "comment" ? parseCommentErasureDirective(record.erases) : undefined;
+    if (parsedErasure?.kind !== "edit") return undefined;
     const origin: unknown = Reflect.get(json, "origin");
     const createdAt: unknown = Reflect.get(json, "createdAt");
     if (!isPositiveCount(origin) || !isCount(createdAt) || origin > number) return undefined;

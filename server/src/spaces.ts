@@ -17,12 +17,12 @@ import type { AttachmentHeader } from "@jukpo/core/attachment";
 import { maxCommentRecordBytes } from "@jukpo/core/comments";
 import { numberedEntryToWire, parseEntry, readEntry, type NumberedWireMembershipEntry } from "@jukpo/core/membership";
 import {
-  deleteErasurePrefix,
-  erasedCommentId,
-  isReplyDeleteErasure,
+  deleteReplyErasure,
+  editErasure,
   isSignedBy,
   nameDocument,
   pageItemToWire,
+  parseCommentErasureDirective,
   parseRecord,
   treeDocument,
   type AttachmentStub,
@@ -424,6 +424,9 @@ async function eraseFromSpace(
       delete from records
       where space_id = ${space} and kind = 'attachment' and document = any(${[...attachments]}::text[])
       returning document`;
+    await tx`
+      delete from record_ids
+      where space_id = ${space} and kind = 'attachment' and document = any(${[...attachments]}::text[])`;
     removedAttachments = deleted.map((row) => row.document);
   }
 
@@ -459,34 +462,19 @@ async function numberRecords(
     docs.set(record.id, record.document);
   }
   const recordIds = [...kinds.keys()];
-  const held = await tx<{ id: string; space_id: string; kind: StoredKind; number: string }[]>`
-    select id, space_id, kind, number
-    from records
-    where id = any(${recordIds}::uuid[])`;
-  if (held.some((row) => row.space_id !== space || row.kind !== kinds.get(row.id))) return "bad-request";
-  const liveIds = new Set(held.map((row) => row.id));
-
   const reserved = await tx<{ id: string; space_id: string; document: string; kind: string; number: string }[]>`
     select id, space_id, document, kind, number
     from record_ids
     where id = any(${recordIds}::uuid[])`;
-  const erasedHeld = reserved.filter((row) => !liveIds.has(row.id));
   if (
-    erasedHeld.some(
-      (row) =>
-        row.space_id !== space ||
-        row.kind !== "comment" ||
-        kinds.get(row.id) !== "comment" ||
-        row.document !== docs.get(row.id),
+    reserved.some(
+      (row) => row.space_id !== space || row.kind !== kinds.get(row.id) || row.document !== docs.get(row.id),
     )
   ) {
     return "bad-request";
   }
 
-  const given = new Map<string, number>([
-    ...held.map((row): [string, number] => [row.id, Number(row.number)]),
-    ...erasedHeld.map((row): [string, number] => [row.id, Number(row.number)]),
-  ]);
+  const given = new Map<string, number>(reserved.map((row): [string, number] => [row.id, Number(row.number)]));
   let latest = log.latest;
   const fresh: {
     space_id: string;
@@ -579,9 +567,11 @@ async function numberRecords(
 
     const slotIds = [
       ...new Set(
-        freshComments
-          .filter(({ record }) => record.erases !== "thread")
-          .map(({ record }) => erasedCommentId(record.erases) ?? record.id),
+        freshComments.flatMap(({ record }) => {
+          const parsed = parseCommentErasureDirective(record.erases);
+          if (parsed?.kind === "thread") return [];
+          return [parsed === undefined ? record.id : parsed.commentId];
+        }),
       ),
     ];
     const existingAuthors =
@@ -640,9 +630,10 @@ async function numberRecords(
         });
       }
 
-      if (record.erases !== "thread") {
-        const slotId = erasedCommentId(record.erases) ?? record.id;
-        const isSlotDelete = isReplyDeleteErasure(record.erases);
+      const parsed = parseCommentErasureDirective(record.erases);
+      if (parsed?.kind !== "thread") {
+        const slotId = parsed === undefined ? record.id : parsed.commentId;
+        const isSlotDelete = parsed?.kind === "delete";
         const owner = authorMeta.get(slotId);
         if (owner !== undefined) {
           if (owner.authorId !== sender || owner.threadId !== record.thread || owner.document !== record.document) {
@@ -655,7 +646,7 @@ async function numberRecords(
           if (isSlotDelete) {
             owner.deleted = true;
             authorsMarkedDeleted.add(slotId);
-          } else if (record.erases !== undefined) {
+          } else if (parsed?.kind === "edit") {
             originByRecordId.set(record.id, { origin: owner.origin, createdAt: owner.createdAt });
           }
         } else {
@@ -677,7 +668,7 @@ async function numberRecords(
             created_at: at,
             deleted: isSlotDelete,
           });
-          if (record.erases !== undefined && !isSlotDelete) {
+          if (parsed?.kind === "edit") {
             originByRecordId.set(record.id, { origin: number, createdAt: at });
           }
         }
@@ -775,8 +766,9 @@ async function numberRecords(
   }
 
   for (const { number, record } of freshComments) {
-    if (record.erases === undefined || droppedLateIds.has(record.id)) continue;
-    if (record.erases === "thread") {
+    const parsed = parseCommentErasureDirective(record.erases);
+    if (parsed === undefined || droppedLateIds.has(record.id)) continue;
+    if (parsed.kind === "thread") {
       await tx`
         delete from records
         where space_id = ${space}
@@ -785,9 +777,9 @@ async function numberRecords(
           and thread = ${record.thread}
           and number < ${number}`;
     } else {
-      const slotId = erasedCommentId(record.erases);
-      if (slotId === undefined) continue;
-      const deleteDirective = `${deleteErasurePrefix}${slotId}`;
+      const slotId = parsed.commentId;
+      const editDirective = editErasure(slotId);
+      const deleteDirective = deleteReplyErasure(slotId);
       await tx`
         delete from records
         where space_id = ${space}
@@ -795,7 +787,7 @@ async function numberRecords(
           and document = ${record.document}
           and thread = ${record.thread}
           and author = ${sender}
-          and (id = ${slotId}::uuid or erases = ${slotId} or erases = ${deleteDirective})
+          and (id = ${slotId}::uuid or erases = ${editDirective} or erases = ${deleteDirective})
           and number < ${number}`;
     }
   }
