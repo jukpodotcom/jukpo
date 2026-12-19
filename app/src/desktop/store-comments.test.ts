@@ -149,6 +149,7 @@ describe("comments store", () => {
           author: { userId: sam.userId, username: "sam", displayName: "sam" },
           body: "Hello",
           createdAt: 5_000,
+          editedAt: null,
           pending: false,
         },
       ]);

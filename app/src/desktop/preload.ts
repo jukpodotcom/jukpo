@@ -104,6 +104,10 @@ const bridge: Bridge = {
       invoke("comments", "reply", accountId, spaceId, noteId, threadId, body),
     setStatus: (accountId, spaceId, noteId, threadId, status) =>
       invoke("comments", "setStatus", accountId, spaceId, noteId, threadId, status),
+    edit: (accountId, spaceId, noteId, threadId, commentId, body) =>
+      invoke("comments", "edit", accountId, spaceId, noteId, threadId, commentId, body),
+    delete: (accountId, spaceId, noteId, threadId, commentId) =>
+      invoke("comments", "delete", accountId, spaceId, noteId, threadId, commentId),
   },
   attachments: {
     add: (accountId, spaceId, noteId, file) => invoke("attachments", "add", accountId, spaceId, noteId, file),

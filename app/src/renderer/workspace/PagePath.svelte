@@ -176,8 +176,8 @@
   }
 
   .comments[aria-pressed="true"] {
-    color: var(--accent-text);
-    background: var(--accent-tint);
+    color: var(--tx);
+    background: var(--bg-3);
   }
 
   .count {

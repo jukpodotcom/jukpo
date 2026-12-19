@@ -501,6 +501,7 @@ test.describe("Auth screenshots", () => {
       await thread.getByRole("textbox", { name: "Reply" }).fill("North first: the light is better there at dawn.");
       await thread.getByRole("button", { name: "Reply", exact: true }).click();
       await expect(thread).toContainText("the light is better");
+      await expect(thread).not.toContainText("Sending…");
       await page.mouse.move(0, 0);
       await captureThemes(page, dir, "01-popover");
 
@@ -508,10 +509,15 @@ test.describe("Auth screenshots", () => {
       await page.getByRole("button", { name: "Comments (2 open)" }).click();
       const panel = page.getByRole("complementary", { name: "Comments" });
       await expect(panel.getByRole("tab", { name: "Resolved (1)" })).toBeVisible();
-      await panel.getByRole("article").filter({ hasText: "every site" }).getByRole("button").click();
+      await panel.getByRole("article", { name: "every site" }).getByRole("button").click();
       await expect(panel.getByRole("textbox", { name: "Reply" })).toBeVisible();
       await page.mouse.move(0, 0);
       await captureThemes(page, dir, "02-panel");
+      await panel.getByRole("button", { name: "More actions for this comment" }).first().click();
+      await page.getByRole("menuitem", { name: "Delete comment" }).click();
+      await expect(panel.getByRole("group", { name: "Confirm delete" })).toBeVisible();
+      await captureThemes(page, dir, "04-delete-confirm");
+      await panel.getByRole("button", { name: "Cancel" }).click();
 
       await expect(reader.page.getByRole("navigation", { name: "Page path" })).toContainText("Read-only");
       await dragSelect(reader.page, "lichen colony");

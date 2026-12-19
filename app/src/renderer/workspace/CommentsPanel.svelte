@@ -6,6 +6,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
   import { layoutMarginComments, type MarginItem } from "../comment-layout";
+  import { initialOf } from "../../bridge";
   import { formatEdited } from "../format";
   import type { CommentFocus, PageComments } from "../page-comments.svelte";
   import CommentThread from "./CommentThread.svelte";
@@ -34,6 +35,9 @@
     /** The scrollable surface shared with the Page in margin mode. */
     scrollContainer?: HTMLElement;
   } = $props();
+
+  // Names a card by its words for assistive technology, which cannot see the highlight beside it.
+  const shortQuote = (quote: string): string => (quote.length > 60 ? `${quote.slice(0, 59)}…` : quote);
 
   const tabs = [
     { id: "open", label: "Open" },
@@ -239,7 +243,7 @@
 <aside class="comments-panel {mode}" aria-label="Comments">
   <div class="panel-head" bind:this={panelHead}>
     <header>
-      <h2>Comments</h2>
+      <h2>Comments <span class="total">{comments.threads.length}</span></h2>
       <button type="button" class="close" aria-label="Close comments" onclick={() => comments.togglePanel()}>
         <Icon name="close" />
       </button>
@@ -285,11 +289,12 @@
         class:unplaced={aligned && top === undefined}
         data-thread-id={thread.id}
         style:top={top === undefined ? undefined : `${top}px`}
-        aria-label="Thread by {thread.creator.displayName}"
+        aria-label="Thread on “{shortQuote(thread.anchor.quote)}” by {thread.creator.displayName}"
       >
         {#if thread.id === activeId}
           <CommentThread
             {thread}
+            quote={mode === "drawer" ? thread.anchor.quote : undefined}
             detached={gone}
             canComment={comments.canComment}
             error={comments.actionError}
@@ -298,21 +303,35 @@
             ondraft={(body) => comments.setDraft(thread.id, body)}
             onreply={(body) => comments.reply(thread.id, body)}
             onstatus={(status) => void comments.setStatus(thread.id, status)}
+            onedit={(commentId, body) => comments.editComment(thread.id, commentId, body)}
+            ondelete={(commentId) => void comments.deleteComment(thread.id, commentId)}
             onclose={() => closeCard(thread.id)}
           />
         {:else}
-          <button type="button" class="summary" onclick={() => openCard(thread.id)}>
+          <button
+            type="button"
+            class="summary"
+            class:resolved={thread.status === "resolved"}
+            onclick={() => openCard(thread.id)}
+          >
             {#if gone}
-              <span class="quote gone">Referenced text removed</span>
+              <span class="gone"><Icon name="info" /> Referenced text removed</span>
+            {:else if mode === "drawer"}
+              <span class="quote">
+                <span class="bar" aria-hidden="true"></span><span class="quote-text">“{thread.anchor.quote}”</span>
+              </span>
             {/if}
-            <span class="quote" class:was={gone}>{thread.anchor.quote}</span>
-            <span class="byline">
-              <span class="author">{thread.creator.displayName}</span>
-              <span class="when">{formatEdited(thread.createdAt, Date.now())}</span>
+            <span class="head">
+              <span class="avatar" aria-hidden="true">{initialOf(thread.creator.displayName, "?")}</span>
+              <span class="who">
+                <span class="author">{thread.creator.displayName}</span>
+                <span class="when">{formatEdited(thread.createdAt, Date.now())}</span>
+              </span>
             </span>
             {#if first !== undefined}<span class="body">{first.body}</span>{/if}
             {#if thread.replies.length > 1}
               <span class="count">
+                <Icon name="comment" />
                 {thread.replies.length - 1}
                 {thread.replies.length === 2 ? "reply" : "replies"}
               </span>
@@ -339,14 +358,19 @@
     right: 0;
     bottom: 0;
     z-index: 5;
-    width: min(300px, 100% - 24px);
+    width: min(360px, 100% - 24px);
     border-left: 1px solid var(--bg-3);
     box-shadow: var(--dialog-shadow);
   }
 
   .comments-panel.margin {
-    width: 280px;
+    width: 300px;
     align-self: stretch;
+  }
+
+  /* Cards scroll beneath the head, so a hairline marks where they slip under. */
+  .panel-head {
+    border-bottom: 1px solid var(--bg-3);
   }
 
   .comments-panel.margin .panel-head {
@@ -370,61 +394,79 @@
   }
 
   h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     font-size: 13px;
+    font-weight: 600;
+  }
+
+  .total {
+    padding: 1px 6px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--tx-3);
+    background: var(--bg-3);
+    border-radius: 6px;
   }
 
   .close {
     display: grid;
     place-items: center;
-    width: 24px;
-    height: 24px;
+    width: 26px;
+    height: 26px;
     padding: 0;
     color: var(--tx-3);
     background: none;
+    border-radius: 6px;
   }
 
   .close:hover {
     color: var(--tx);
-    background: var(--bg-2);
+    background: var(--bg-3);
   }
 
   .tabs {
     display: flex;
     gap: 2px;
-    padding: 0 12px 8px;
-    border-bottom: 1px solid var(--bg-3);
+    margin: 0 12px 10px;
+    padding: 2px;
+    background: var(--bg-3);
+    border-radius: 8px;
   }
 
   .comments-panel.margin .tabs {
-    padding: 0 0 8px;
+    margin: 0 0 10px;
   }
 
   [role="tab"] {
-    padding: 3px 9px;
+    flex: 1;
+    padding: 4px 8px;
     font-size: 12px;
     font-weight: 500;
     color: var(--tx-3);
     background: none;
+    border-radius: 6px;
   }
 
   [role="tab"]:hover {
     color: var(--tx);
-    background: var(--bg-2);
   }
 
   [role="tab"][aria-selected="true"] {
     color: var(--tx);
-    background: var(--bg-3);
+    background: var(--bg-2);
+    box-shadow: var(--shadow);
   }
 
   .list {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 8px;
+    gap: 12px;
     min-height: 0;
     overflow-y: auto;
-    padding: 10px 12px 16px;
+    padding: 12px 12px 16px;
   }
 
   .comments-panel.margin .list {
@@ -469,70 +511,102 @@
 
   .thread-card {
     flex: none;
-    background: var(--bg);
-    border: 1px solid var(--bg-3);
-    border-radius: 8px;
-  }
-
-  .thread-card.active {
-    padding: 12px;
-    background: var(--bg);
-    border-color: light-dark(rgb(198 159 42 / 0.55), rgb(223 193 104 / 0.45));
-    box-shadow: var(--shadow);
+    border-radius: 14px;
   }
 
   .summary {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 4px;
     width: 100%;
-    padding: 10px 12px;
+    padding: 12px;
     text-align: left;
     color: inherit;
-    background: none;
-    border-radius: 8px;
+    background: var(--bg-2);
+    border: 1px solid var(--bg-4);
+    border-radius: 14px;
+    transition: border-color 120ms ease;
   }
 
   .summary:hover {
-    background: var(--bg-2);
+    border-color: var(--bg-5);
   }
 
+  .summary.resolved {
+    opacity: 0.85;
+  }
+
+  .gone,
   .quote {
-    padding-left: 8px;
-    font-size: 12px;
-    line-height: 1.45;
-    color: var(--tx-3);
-    border-left: 2px solid light-dark(#d9930f, #e0a43a);
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow: hidden;
-    overflow-wrap: anywhere;
-  }
-
-  .quote.gone {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    margin-bottom: 6px;
+    font-size: 11.5px;
     font-style: italic;
+    color: var(--tx-3);
+  }
+
+  .gone {
     color: var(--tx-4);
-    border-left-color: var(--bg-5);
   }
 
-  .quote.was {
-    text-decoration: line-through;
-    text-decoration-color: var(--tx-5);
-    border-left-color: var(--bg-4);
+  .gone :global(svg) {
+    width: 13px;
+    height: 13px;
   }
 
-  .byline {
+  .bar {
+    flex: none;
+    width: 4px;
+    height: 14px;
+    background: var(--accent);
+    border-radius: 999px;
+  }
+
+  .resolved .bar {
+    background: color-mix(in srgb, var(--moss-text) 50%, transparent);
+  }
+
+  .quote-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .avatar {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--tx);
+    background: var(--bg-4);
+    border-radius: 50%;
+  }
+
+  .who {
     display: flex;
     align-items: baseline;
     gap: 6px;
-    font-size: 11.5px;
+    min-width: 0;
   }
 
   .author {
     min-width: 0;
     overflow: hidden;
+    font-size: 12.5px;
     font-weight: 600;
     color: var(--tx);
     text-overflow: ellipsis;
@@ -540,14 +614,21 @@
   }
 
   .when {
-    color: var(--tx-4);
+    flex: none;
+    font-size: 11.5px;
+    color: var(--tx-3);
     white-space: nowrap;
   }
 
+  .body,
+  .count {
+    margin-left: 30px;
+  }
+
   .body {
-    font-size: 12.5px;
-    line-height: 1.45;
-    color: var(--tx-2);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--tx);
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
@@ -557,8 +638,17 @@
   }
 
   .count {
-    font-size: 11.5px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 6px;
+    font-size: 12px;
     font-weight: 500;
-    color: var(--accent-text);
+    color: var(--tx-3);
+  }
+
+  .count :global(svg) {
+    width: 13px;
+    height: 13px;
   }
 </style>

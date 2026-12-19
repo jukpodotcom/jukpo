@@ -284,6 +284,23 @@ function registerBridge(bridge: IpcBridge, window: BrowserWindow): void {
           parse(threadId, isUuid),
           parse(status, isCommentStatus),
         ),
+      edit: (accountId, spaceId, noteId, threadId, commentId, body) =>
+        bridge.comments.edit(
+          parse(accountId, isNonEmptyString),
+          parse(spaceId, isUuid),
+          parse(noteId, isUuid),
+          parse(threadId, isUuid),
+          parse(commentId, isUuid),
+          parse(body, isString),
+        ),
+      delete: (accountId, spaceId, noteId, threadId, commentId) =>
+        bridge.comments.delete(
+          parse(accountId, isNonEmptyString),
+          parse(spaceId, isUuid),
+          parse(noteId, isUuid),
+          parse(threadId, isUuid),
+          parse(commentId, isUuid),
+        ),
     },
     attachments: {
       add: (accountId, spaceId, noteId, file) =>

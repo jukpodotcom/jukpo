@@ -23,7 +23,11 @@ export type CommentEventPayload =
   | { op: "create"; threadId: string; anchor: CommentAnchor; body: string }
   | { op: "reply"; threadId: string; body: string }
   | { op: "resolve"; threadId: string }
-  | { op: "reopen"; threadId: string };
+  | { op: "reopen"; threadId: string }
+  /** Replaces one comment's text. */
+  | { op: "edit"; threadId: string; commentId: string; body: string }
+  /** Deletes one comment; deleting the comment that opened a thread deletes the whole thread. */
+  | { op: "delete"; threadId: string; commentId: string };
 
 /**
  * One comment event as a Device holds it: `number` is its Space log number once the Server filed it, or null while
@@ -39,7 +43,15 @@ export type CommentEventRecord = {
   payload: CommentEventPayload;
 };
 
-export type CommentReply = { id: string; author: string; body: string; createdAt: number; pending: boolean };
+/** One comment; `editedAt` is when its text last changed, or null if never. */
+export type CommentReply = {
+  id: string;
+  author: string;
+  body: string;
+  createdAt: number;
+  editedAt: number | null;
+  pending: boolean;
+};
 
 /** A thread as replayed: its first reply is the comment that opened it. */
 export type CommentThread = {
@@ -79,6 +91,11 @@ export function canResolveCommentThread(userId: string, role: SpaceRole, creator
   return role === "owner" || role === "editor" || userId === creatorId;
 }
 
+/** Only a comment's author may edit or delete it, whatever their role, so nobody puts words in anyone's mouth. */
+export function canChangeComment(userId: string, authorId: string): boolean {
+  return userId === authorId;
+}
+
 /** Encodes `payload` with its body trimmed; throws a RangeError on a bad thread ID, anchor, or body. */
 export function encodeCommentPayload(payload: CommentEventPayload): Uint8Array {
   const json = payloadToJson(payload);
@@ -116,6 +133,20 @@ export function decodeCommentPayload(bytes: Uint8Array): CommentEventPayload | u
     case "resolve":
     case "reopen":
       return hasExactKeys(json, headKeys) ? { op, threadId } : undefined;
+    case "edit": {
+      const commentId: unknown = Reflect.get(json, "commentId");
+      const body = storedBody(Reflect.get(json, "body"));
+      if (!hasExactKeys(json, [...headKeys, "commentId", "body"]) || !isUuid(commentId) || body === undefined) {
+        return undefined;
+      }
+      return { op, threadId, commentId, body };
+    }
+    case "delete": {
+      const commentId: unknown = Reflect.get(json, "commentId");
+      return hasExactKeys(json, [...headKeys, "commentId"]) && isUuid(commentId)
+        ? { op, threadId, commentId }
+        : undefined;
+    }
     default:
       return undefined;
   }
@@ -123,12 +154,13 @@ export function decodeCommentPayload(bytes: Uint8Array): CommentEventPayload | u
 
 /**
  * Folds a Page's comment events into its threads in the order they were opened, applying filed events in log order
- * before pending ones; the first `create` owns a thread, and events a thread or its author's role does not allow do
- * nothing.
+ * before pending ones; the first `create` owns a thread, a deleted thread never comes back, and events a thread or its
+ * author's role does not allow do nothing.
  */
 export function replayComments(events: readonly CommentEventRecord[]): CommentThread[] {
   const threads = new Map<string, CommentThread & { replies: CommentReply[] }>();
   const seen = new Set<string>();
+  const deleted = new Set<string>();
   for (const event of [...events].sort(byLogOrder)) {
     if (seen.has(event.id)) continue;
     seen.add(event.id);
@@ -136,7 +168,7 @@ export function replayComments(events: readonly CommentEventRecord[]): CommentTh
     const thread = threads.get(payload.threadId);
     switch (payload.op) {
       case "create":
-        if (thread !== undefined) break;
+        if (thread !== undefined || deleted.has(payload.threadId)) break;
         threads.set(payload.threadId, {
           id: payload.threadId,
           creator: event.author,
@@ -155,6 +187,26 @@ export function replayComments(events: readonly CommentEventRecord[]): CommentTh
           thread.status = payload.op === "resolve" ? "resolved" : "open";
         }
         break;
+      case "edit": {
+        const target = thread?.replies.find((reply) => reply.id === payload.commentId);
+        if (target === undefined || !canChangeComment(event.author, target.author)) break;
+        target.body = payload.body;
+        target.editedAt = event.at;
+        break;
+      }
+      case "delete": {
+        const index = thread?.replies.findIndex((reply) => reply.id === payload.commentId) ?? -1;
+        const target = thread?.replies[index];
+        if (thread === undefined || target === undefined) break;
+        if (!canChangeComment(event.author, target.author)) break;
+        if (index === 0) {
+          threads.delete(thread.id);
+          deleted.add(thread.id);
+        } else {
+          thread.replies.splice(index, 1);
+        }
+        break;
+      }
     }
   }
   return [...threads.values()];
@@ -176,6 +228,13 @@ function payloadToJson(payload: CommentEventPayload): object | undefined {
     case "resolve":
     case "reopen":
       return head;
+    case "edit": {
+      const body = normalizeCommentBody(payload.body);
+      if (!isUuid(payload.commentId) || body === undefined) return undefined;
+      return { ...head, commentId: payload.commentId, body };
+    }
+    case "delete":
+      return isUuid(payload.commentId) ? { ...head, commentId: payload.commentId } : undefined;
   }
 }
 
@@ -200,7 +259,14 @@ const isPlainText = (value: unknown, max: number): boolean =>
   typeof value === "string" && value.length <= max && !value.includes("\0") && value.isWellFormed();
 
 function replyOf(event: CommentEventRecord, body: string): CommentReply {
-  return { id: event.id, author: event.author, body, createdAt: event.at, pending: event.number === null };
+  return {
+    id: event.id,
+    author: event.author,
+    body,
+    createdAt: event.at,
+    editedAt: null,
+    pending: event.number === null,
+  };
 }
 
 function byLogOrder(a: CommentEventRecord, b: CommentEventRecord): number {

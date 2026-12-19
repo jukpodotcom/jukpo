@@ -52,6 +52,10 @@ export type PageComments = {
   /** Ignored while a reply to `threadId` is being sent, so the reply that lands is the draft it clears. */
   setDraft(threadId: string, body: string): void;
   setStatus(threadId: string, status: CommentStatus): Promise<void>;
+  /** Replaces the text of the Account's own comment; false, with `actionError` set, when it failed. */
+  editComment(threadId: string, commentId: string, body: string): Promise<boolean>;
+  /** Deletes the Account's own comment, or the whole thread when it is the first; a failure lands in `actionError`. */
+  deleteComment(threadId: string, commentId: string): Promise<void>;
 };
 
 const idle: CommentFocus = { kind: "idle" };
@@ -293,6 +297,30 @@ export function createPageComments(
       const fail = beginThreadAction(threadId);
       try {
         await comments.setStatus(accountId, spaceId, noteId, threadId, status);
+      } catch (error) {
+        fail(error);
+      } finally {
+        changed();
+        void reload();
+      }
+    },
+    async editComment(threadId, commentId, body) {
+      const fail = beginThreadAction(threadId);
+      try {
+        await comments.edit(accountId, spaceId, noteId, threadId, commentId, body);
+        return true;
+      } catch (error) {
+        fail(error);
+        return false;
+      } finally {
+        changed();
+        void reload();
+      }
+    },
+    async deleteComment(threadId, commentId) {
+      const fail = beginThreadAction(threadId);
+      try {
+        await comments.delete(accountId, spaceId, noteId, threadId, commentId);
       } catch (error) {
         fail(error);
       } finally {
