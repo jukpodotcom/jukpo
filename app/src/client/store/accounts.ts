@@ -1,6 +1,7 @@
 // Local Account metadata persistence (server identity, display name, sync timestamps, deletion lease).
 import type { SqlDriver, SqlRow } from "../ports";
 import { toAttachmentFile, type DroppedFiles } from "./attachments";
+import { dropAccountCommentsTx } from "./comments";
 import { prepareSharedRevertTx } from "./refused-edits";
 import { nullableNumberCol, nullableStringCol, stringCol } from "./schema";
 
@@ -146,6 +147,10 @@ export function createAccountsStore(driver: SqlDriver): AccountsStore {
         );
         for (const row of sharedWithPending) {
           await prepareSharedRevertTx(tx, id, stringCol(row, "space_id"));
+        }
+        const accountSpaces = await tx.query(`select space_id from account_spaces where account_id = ?`, [id]);
+        for (const row of accountSpaces) {
+          await dropAccountCommentsTx(tx, stringCol(row, "space_id"), id);
         }
         const pending = await tx.query(`select space_id, id from attachments where account_id = ?`, [id]);
         await tx.execute(`delete from accounts where id = ?`, [id]);

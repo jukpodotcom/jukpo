@@ -593,6 +593,32 @@ describe("comments store", () => {
     });
   });
 
+  it("drops other Accounts' pending replies to unfiled threads when removing an Account", async () => {
+    await withStore(async (store) => {
+      const { alex, sam, spaceId, noteId } = await seed(store);
+      const filedThread = randomUUID();
+      await store.comments.upsertConfirmed({
+        spaceId,
+        noteId,
+        threadId: filedThread,
+        id: filedThread,
+        recordNumber: 20,
+        author: alex.userId,
+        authorRole: "owner",
+        at: 100,
+        payload: create(filedThread, "Filed thread"),
+      });
+      await store.comments.recordLocal(sam.id, spaceId, noteId, reply(filedThread, "Sam reply on filed thread"));
+      const unfiledThread = randomUUID();
+      await store.comments.recordLocal(alex.id, spaceId, noteId, create(unfiledThread, "Unfiled by Alex"));
+      await store.comments.recordLocal(sam.id, spaceId, noteId, reply(unfiledThread, "Sam reply on unfiled thread"));
+
+      await store.accounts.remove(alex.id);
+      const samAfterRemove = await store.comments.nextSendable(sam.id, spaceId);
+      expect(samAfterRemove.sendable.map((item) => item.threadId)).toEqual([filedThread]);
+    });
+  });
+
   it("marks a pending revert when the reverting Account itself holds a pending comment on a filed Page", async () => {
     await withStore(async (store) => {
       const { alex, spaceId, noteId } = await seed(store);

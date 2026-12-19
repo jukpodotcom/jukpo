@@ -357,8 +357,9 @@ function parseSealedFields(json: object): SealedRecord | undefined {
   } else if (kind === "comment") {
     const thread: unknown = Reflect.get(json, "thread");
     if (typeof thread !== "string" || Object.hasOwn(json, "saved")) return undefined;
-    const erases = Object.hasOwn(json, "erases") ? parseCommentErasure(Reflect.get(json, "erases"), id) : undefined;
-    if (Object.hasOwn(json, "erases") && erases === undefined) return undefined;
+    const rawErases: unknown = Object.hasOwn(json, "erases") ? Reflect.get(json, "erases") : undefined;
+    if (Object.hasOwn(json, "erases") && typeof rawErases !== "string") return undefined;
+    const erases = typeof rawErases === "string" ? rawErases : undefined;
     header = { space, kind, document, id, key, author, read, thread, ...(erases === undefined ? {} : { erases }) };
   } else if (kind === "change" || kind === "checkpoint" || kind === "attachment" || kind === "erase") {
     if (Object.hasOwn(json, "saved") || Object.hasOwn(json, "thread") || Object.hasOwn(json, "erases")) {
@@ -424,14 +425,6 @@ function encodeCommentMeta(thread: string, erases: CommentErasure | undefined): 
     return concat(frameText(thread), Uint8Array.of(3), frameText(erases.slice(deleteErasurePrefix.length)));
   }
   return concat(frameText(thread), Uint8Array.of(2), frameText(erases));
-}
-
-function parseCommentErasure(raw: unknown, selfId: string): CommentErasure | undefined {
-  if (typeof raw !== "string") return undefined;
-  const parsed = parseCommentErasureDirective(raw);
-  if (parsed === undefined) return undefined;
-  if (parsed.kind !== "thread" && parsed.commentId === selfId) return undefined;
-  return raw;
 }
 
 async function verifySignature(
