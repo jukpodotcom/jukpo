@@ -14,6 +14,12 @@ export type RecordKind = "change" | "checkpoint" | "attachment" | "version" | "e
 export const treeDocument = "tree";
 export const nameDocument = "name";
 
+/** Maximum prior comment record IDs one `comment` record may erase in a single header. */
+export const maxCommentErases = 64;
+
+/** Prior comment records a signed `comment` record erases on the Server and every synced Device. */
+export type CommentErasure = "thread" | readonly string[];
+
 /** Cleartext record header bound into both the AEAD associated data and the author's Ed25519 signature. */
 export type RecordHeader = {
   space: string;
@@ -22,7 +28,11 @@ export type RecordHeader = {
   key: number;
   author: string;
   read: number;
-} & ({ kind: Exclude<RecordKind, "version"> } | { kind: "version"; saved: number });
+} & (
+  | { kind: Exclude<RecordKind, "version" | "comment"> }
+  | { kind: "version"; saved: number }
+  | { kind: "comment"; thread: string; erases?: CommentErasure }
+);
 
 /** Record sent to the Server: header, AEAD-sealed payload, and author's Ed25519 signature. */
 export type SealedRecord = RecordHeader & { sealed: Uint8Array; signature: Uint8Array };
@@ -86,8 +96,12 @@ const recordPrefix = concat(encodeUtf8("jukpo record\0"), Uint8Array.of(format))
 
 const baseRecordKeys = ["space", "kind", "document", "id", "key", "author", "read", "sealed", "signature"] as const;
 const versionRecordKeys = [...baseRecordKeys, "saved"] as const;
+const commentRecordKeys = [...baseRecordKeys, "thread"] as const;
+const commentEraseRecordKeys = [...commentRecordKeys, "erases"] as const;
 const numberedBaseRecordKeys = [...baseRecordKeys, "number", "at"] as const;
 const numberedVersionRecordKeys = [...versionRecordKeys, "number", "at"] as const;
+const numberedCommentRecordKeys = [...commentRecordKeys, "number", "at"] as const;
+const numberedCommentEraseRecordKeys = [...commentEraseRecordKeys, "number", "at"] as const;
 const attachmentStubKeys = ["space", "document", "id", "key", "author", "read", "number", "at", "signature"] as const;
 
 /** Encrypts `content` under `key` and signs header and ciphertext with `signer`; throws RangeError on a bad header. */
@@ -137,10 +151,21 @@ export async function openRecord(record: NumberedRecord, reader: RecordReader): 
 /** Serializes a sealed record to its JSON wire representation synchronously. */
 export function recordToWire(record: SealedRecord): WireRecord {
   const { space, document, id, key, author, read } = record;
-  const kind = record.kind === "version" ? { kind: record.kind, saved: record.saved } : { kind: record.kind };
+  const extra =
+    record.kind === "version"
+      ? { kind: record.kind, saved: record.saved }
+      : record.kind === "comment"
+        ? {
+            kind: record.kind,
+            thread: record.thread,
+            ...(record.erases === undefined
+              ? {}
+              : { erases: record.erases === "thread" ? ("thread" as const) : [...record.erases] }),
+          }
+        : { kind: record.kind };
   return {
     space,
-    ...kind,
+    ...extra,
     document,
     id,
     key,
@@ -172,13 +197,27 @@ export function pageItemToWire(item: PageItem): WirePageItem {
 
 /** Parses and validates a wire record synchronously; returns undefined on unknown keys or invalid fields. */
 export function parseRecord(json: unknown): SealedRecord | undefined {
-  if (!hasExactKeys(json, baseRecordKeys) && !hasExactKeys(json, versionRecordKeys)) return undefined;
+  if (
+    !hasExactKeys(json, baseRecordKeys) &&
+    !hasExactKeys(json, versionRecordKeys) &&
+    !hasExactKeys(json, commentRecordKeys) &&
+    !hasExactKeys(json, commentEraseRecordKeys)
+  ) {
+    return undefined;
+  }
   return parseSealedFields(json);
 }
 
 /** Parses and validates a numbered wire record synchronously; returns undefined on unknown keys or invalid fields. */
 export function parseNumberedRecord(json: unknown): NumberedRecord | undefined {
-  if (!hasExactKeys(json, numberedBaseRecordKeys) && !hasExactKeys(json, numberedVersionRecordKeys)) return undefined;
+  if (
+    !hasExactKeys(json, numberedBaseRecordKeys) &&
+    !hasExactKeys(json, numberedVersionRecordKeys) &&
+    !hasExactKeys(json, numberedCommentRecordKeys) &&
+    !hasExactKeys(json, numberedCommentEraseRecordKeys)
+  ) {
+    return undefined;
+  }
   const record = parseSealedFields(json);
   const number: unknown = Reflect.get(json, "number");
   const at: unknown = Reflect.get(json, "at");
@@ -258,16 +297,18 @@ function parseSealedFields(json: object): SealedRecord | undefined {
   let header: RecordHeader;
   if (kind === "version") {
     const saved: unknown = Reflect.get(json, "saved");
-    if (typeof saved !== "number") return undefined;
+    if (typeof saved !== "number" || Object.hasOwn(json, "thread") || Object.hasOwn(json, "erases")) return undefined;
     header = { space, kind, document, id, key, author, read, saved };
-  } else if (
-    kind === "change" ||
-    kind === "checkpoint" ||
-    kind === "attachment" ||
-    kind === "erase" ||
-    kind === "comment"
-  ) {
-    if (Object.hasOwn(json, "saved")) return undefined;
+  } else if (kind === "comment") {
+    const thread: unknown = Reflect.get(json, "thread");
+    if (typeof thread !== "string" || Object.hasOwn(json, "saved")) return undefined;
+    const erases = Object.hasOwn(json, "erases") ? parseCommentErasure(Reflect.get(json, "erases"), id) : undefined;
+    if (Object.hasOwn(json, "erases") && erases === undefined) return undefined;
+    header = { space, kind, document, id, key, author, read, thread, ...(erases === undefined ? {} : { erases }) };
+  } else if (kind === "change" || kind === "checkpoint" || kind === "attachment" || kind === "erase") {
+    if (Object.hasOwn(json, "saved") || Object.hasOwn(json, "thread") || Object.hasOwn(json, "erases")) {
+      return undefined;
+    }
     header = { space, kind, document, id, key, author, read };
   } else {
     return undefined;
@@ -285,8 +326,13 @@ function isValidHeader(header: RecordHeader): boolean {
       return header.document === treeDocument || header.document === nameDocument || isUuid(header.document);
     case "attachment":
     case "erase":
-    case "comment":
       return isUuid(header.document);
+    case "comment":
+      return (
+        isUuid(header.document) &&
+        isUuid(header.thread) &&
+        (header.erases === undefined || isValidCommentErasure(header.erases, header.id))
+      );
     case "version":
       return isUuid(header.document) && isCount(header.saved);
   }
@@ -294,17 +340,46 @@ function isValidHeader(header: RecordHeader): boolean {
 
 function encodeHeader(header: RecordHeader): Uint8Array | undefined {
   if (!isValidHeader(header)) return undefined;
-  const framedTexts = [header.space, header.kind, header.document, header.id, header.author].map((text) => {
-    const bytes = encodeUtf8(text);
-    return concat(uint16BE(bytes.length), bytes);
-  });
+  const framedTexts = [header.space, header.kind, header.document, header.id, header.author].map(frameText);
   return concat(
     recordPrefix,
     uint32BE(header.key),
     uint64BE(header.read),
     ...framedTexts,
-    header.kind === "version" ? uint64BE(header.saved) : new Uint8Array(),
+    header.kind === "version"
+      ? uint64BE(header.saved)
+      : header.kind === "comment"
+        ? encodeCommentMeta(header.thread, header.erases)
+        : new Uint8Array(),
   );
+}
+
+function frameText(text: string): Uint8Array {
+  const bytes = encodeUtf8(text);
+  return concat(uint16BE(bytes.length), bytes);
+}
+
+function encodeCommentMeta(thread: string, erases: CommentErasure | undefined): Uint8Array {
+  if (erases === undefined) return concat(frameText(thread), Uint8Array.of(0));
+  if (erases === "thread") return concat(frameText(thread), Uint8Array.of(1));
+  return concat(frameText(thread), Uint8Array.of(2), uint16BE(erases.length), ...erases.map(frameText));
+}
+
+function parseCommentErasure(raw: unknown, selfId: string): CommentErasure | undefined {
+  if (raw === "thread") return "thread";
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > maxCommentErases) return undefined;
+  const seen = new Set<string>();
+  const ids: string[] = [];
+  for (const item of raw) {
+    if (!isUuid(item) || item === selfId || seen.has(item)) return undefined;
+    seen.add(item);
+    ids.push(item);
+  }
+  return ids;
+}
+
+function isValidCommentErasure(erases: CommentErasure, selfId: string): boolean {
+  return parseCommentErasure(erases, selfId) !== undefined;
 }
 
 async function verifySignature(
