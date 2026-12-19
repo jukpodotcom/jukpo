@@ -1,5 +1,7 @@
 // A Note's Yjs document holding its title, Block body, and structured properties; hides the Yjs layout from callers.
 import * as Y from "yjs";
+import { canonicalJson, commonSubsequence } from "./sequence-diff";
+import type { VersionSnapshot } from "./versions";
 
 /** Encoded state of a Note with no title and no Blocks. */
 export const emptyNoteState: Uint8Array = Y.encodeStateAsUpdate(new Y.Doc());
@@ -229,6 +231,15 @@ export function normalizePropertyKey(raw: string): string | undefined {
   if (key.length === 0 || key.length > 120) return undefined;
   if (/[\r\n\t:]/.test(key)) return undefined;
   return key;
+}
+
+/** Reads one stored property as a snapshot holds it; undefined unless its key is normalized and its value valid. */
+export function parseNoteProperty(raw: unknown): NoteProperty | undefined {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return undefined;
+  const key: unknown = Reflect.get(raw, "key");
+  if (typeof key !== "string" || normalizePropertyKey(key) !== key) return undefined;
+  const value = parsePropertyValue(raw);
+  return value === undefined ? undefined : { key, ...value };
 }
 
 const mergedOrigin = Symbol("merged");
@@ -476,6 +487,36 @@ export class NoteDoc {
     return true;
   }
 
+  /** The title, Blocks, and properties a Version of this Page keeps. */
+  get snapshot(): VersionSnapshot {
+    return { title: this.title, blocks: this.blocks, properties: this.properties };
+  }
+
+  /**
+   * Makes this Page read as `snapshot` in one transaction, as one undoable edit that merges like any other. Unchanged
+   * top-level Blocks and properties are left in place, so comments anchored in them and concurrent edits to them stay.
+   */
+  replaceSnapshot(snapshot: VersionSnapshot): void {
+    const wanted = new Map<string, NoteProperty>();
+    for (const property of snapshot.properties) {
+      const key = normalizePropertyKey(property.key);
+      if (key !== undefined) wanted.set(key.toLowerCase(), { ...property, key });
+    }
+    const map = this.#propertiesMap();
+    this.#doc.transact(() => {
+      this.title = snapshot.title;
+      this.#replaceBlocks(snapshot.blocks);
+      for (const rawKey of [...map.keys()]) {
+        const key = normalizePropertyKey(rawKey);
+        if (key !== undefined && wanted.get(key.toLowerCase())?.key !== rawKey) map.delete(rawKey);
+      }
+      for (const { key, ...value } of wanted.values()) {
+        const sanitized = sanitizePropertyValue(value);
+        if (!propertyValuesEqual(parsePropertyValue(map.get(key)), sanitized)) map.set(key, sanitized);
+      }
+    });
+  }
+
   /** Full Yjs state encoded as a single update. */
   get state(): Uint8Array {
     return Y.encodeStateAsUpdate(this.#doc);
@@ -508,6 +549,31 @@ export class NoteDoc {
 
   #titleText(): Y.Text {
     return this.#doc.getText("title");
+  }
+
+  // Replaces only the top-level Blocks outside a longest run of unchanged ones, or all of them when the body holds
+  // loose text that does not map one Block to one child.
+  #replaceBlocks(blocks: BlockJson[]): void {
+    const body = this.body;
+    const children = body.toArray();
+    const current = children.flatMap(toJson);
+    const aligned = current.length === children.length && blocks.every((block) => block.type !== "text");
+    if (!aligned) {
+      body.delete(0, body.length);
+      body.insert(0, toYjs(blocks));
+      return;
+    }
+    const pairs = commonSubsequence(current.map(canonicalJson), blocks.map(canonicalJson));
+    // Each unchanged pair bounds a gap; filling gaps from the last keeps earlier indices valid.
+    const bounds: [number, number][] = [[-1, -1], ...pairs, [current.length, blocks.length]];
+    for (let index = bounds.length - 1; index > 0; index--) {
+      const [currentEnd, wantedEnd] = bounds[index] ?? [0, 0];
+      const [currentBefore, wantedBefore] = bounds[index - 1] ?? [-1, -1];
+      const currentStart = currentBefore + 1;
+      const wantedStart = wantedBefore + 1;
+      if (currentEnd > currentStart) body.delete(currentStart, currentEnd - currentStart);
+      if (wantedEnd > wantedStart) body.insert(currentStart, toYjs(blocks.slice(wantedStart, wantedEnd)));
+    }
   }
 
   #propertiesMap(): Y.Map<unknown> {
