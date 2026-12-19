@@ -1,6 +1,6 @@
 <!--
   A pane's path row: Back and Forward, then the overviews leading to what the pane shows, ending in its name, with the
-  Read-only mark and the Comments toggle at the far end.
+  Read-only mark, Version history, and the Comments toggle at the far end.
 -->
 <script lang="ts" module>
   /** A step on the path that opens its Space or Folder overview. */
@@ -27,6 +27,7 @@
     crumbs = [],
     current,
     readOnly = false,
+    onversions,
     comments,
   }: {
     label: string;
@@ -36,6 +37,8 @@
     current?: string;
     /** Marks a Reader's view, where nothing else says why the Page can't be changed. */
     readOnly?: boolean;
+    /** Opens the Page's Version history. */
+    onversions?: () => void;
     comments?: PathComments;
   } = $props();
 
@@ -88,16 +91,27 @@
     {#if crumbs.length > 0}<span class="crumb-sep" aria-hidden="true"><Icon name="chevron" /></span>{/if}
     <span class="crumb current">{current}</span>
   {/if}
-  {#if readOnly || comments !== undefined}
+  {#if readOnly || onversions !== undefined || comments !== undefined}
     <div class="trailing">
       {#if readOnly}
         <span class="read-only"><Icon name="lock" /> Read-only</span>
+      {/if}
+      {#if onversions !== undefined}
+        <button
+          type="button"
+          class="tool"
+          aria-label="Version history"
+          {@attach tooltip({ label: "Version history", side: "bottom" })}
+          onclick={onversions}
+        >
+          <Icon name="history" />
+        </button>
       {/if}
       {#if comments !== undefined}
         <button
           bind:this={commentsToggle}
           type="button"
-          class="comments"
+          class="tool"
           aria-label={comments.openCount > 0 ? `Comments (${comments.openCount} open)` : "Comments"}
           aria-pressed={comments.open}
           {@attach tooltip({ label: "Comments", side: "bottom" })}
@@ -153,7 +167,7 @@
     height: 11px;
   }
 
-  .comments {
+  .tool {
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -165,17 +179,17 @@
     background: none;
   }
 
-  .comments :global(svg) {
+  .tool :global(svg) {
     width: 15px;
     height: 15px;
   }
 
-  .comments:hover {
+  .tool:hover {
     color: var(--tx);
     background: var(--bg-2);
   }
 
-  .comments[aria-pressed="true"] {
+  .tool[aria-pressed="true"] {
     color: var(--tx);
     background: var(--bg-3);
   }

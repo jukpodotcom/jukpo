@@ -43,6 +43,7 @@
   import TrashPanel from "./TrashPanel.svelte";
   import UndoToast from "./UndoToast.svelte";
   import UnlockSpacesGate from "./UnlockSpacesGate.svelte";
+  import VersionHistory from "./VersionHistory.svelte";
 
   let {
     bridge,
@@ -74,6 +75,8 @@
   let settings = $state.raw<SettingsState>({ open: false });
   let showSearch = $state(false);
   let showTrash = $state(false);
+  // The Page whose Version history is open, named by ID so it closes once the Page is gone.
+  let versionsOf = $state<string | undefined>(undefined);
   let searchFolderId = $state<string | undefined>(undefined);
   const undoToast = createUndoToast();
   let tasksVersion = $state(0);
@@ -167,15 +170,30 @@
   $effect(() => {
     if (dialogTarget === undefined) spaceDialog = undefined;
   });
+  const versionsTarget = $derived.by(() => {
+    const active = workspace.active;
+    const note = workspace.items.notes.find((each) => each.id === versionsOf);
+    return active === undefined || note === undefined || activeCan?.canBrowse !== true ? undefined : { active, note };
+  });
+  $effect(() => {
+    if (versionsTarget === undefined) versionsOf = undefined;
+  });
   const covered = $derived(
-    settings.open || showSearch || showTrash || spaceDialog !== undefined || iconTarget !== undefined,
+    settings.open ||
+      showSearch ||
+      showTrash ||
+      spaceDialog !== undefined ||
+      iconTarget !== undefined ||
+      versionsTarget !== undefined,
   );
 
-  // Search, Trash, popovers, and the Undo toast belong to one Space, so they close when another Space becomes active.
+  // Search, Trash, Version history, popovers, and the Undo toast belong to one Space, so they close when another Space
+  // becomes active.
   $effect(() => {
     void activeSpaceId;
     showSearch = false;
     showTrash = false;
+    versionsOf = undefined;
     searchFolderId = undefined;
     spaceDialog = undefined;
     iconTarget = undefined;
@@ -488,6 +506,12 @@
           crumbs={paneNote === undefined ? [] : pathTo(active.space, paneNote.parentId)}
           current={paneNote === undefined ? undefined : noteDisplayTitle(paneNote.title)}
           readOnly={readOnlyTag}
+          onversions={paneNote === undefined
+            ? undefined
+            : () => {
+                undoToast.clear();
+                versionsOf = paneNote.id;
+              }}
           comments={pageComments === undefined
             ? undefined
             : {
@@ -914,6 +938,26 @@
     onempty={() => workspace.items.emptyTrash()}
     onclose={() => (showTrash = false)}
   />
+{/if}
+
+{#if versionsTarget !== undefined}
+  {@const { active, note } = versionsTarget}
+  {#key `${active.entry.accountId}:${active.space.id}:${note.id}`}
+    <VersionHistory
+      layout="desktop"
+      {bridge}
+      page={{ accountId: active.entry.accountId, spaceId: active.space.id, noteId: note.id }}
+      title={note.title}
+      canEdit={spaceCapabilities(active.space).canEdit}
+      flush={() => openNotes.flushAll()}
+      pageTitle={(noteId) => noteInfo(noteId).title}
+      onrestored={(undo) => {
+        versionsOf = undefined;
+        undoToast.show("Version restored", () => void undo().catch((err: unknown) => workspace.reportError(err)));
+      }}
+      onclose={() => (versionsOf = undefined)}
+    />
+  {/key}
 {/if}
 
 <UndoToast toast={undoToast} />

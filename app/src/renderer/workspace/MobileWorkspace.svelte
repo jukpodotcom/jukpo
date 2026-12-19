@@ -18,7 +18,7 @@
   import type { SettingsTab } from "../server-admin";
   import { spaceBannerFor, spaceCapabilities } from "../space-access";
   import { createSpaceSearch } from "../space-search";
-  import { ancestorsOf, findReadme, isDescendant, noteSortOptions } from "../tree";
+  import { ancestorsOf, findReadme, isDescendant, noteDisplayTitle, noteSortOptions } from "../tree";
   import { createUndoToast } from "../undo-toast.svelte";
   import { createWorkspaceController, type ActiveSpace } from "../workspace.svelte";
   import ActionSheet from "./ActionSheet.svelte";
@@ -41,6 +41,7 @@
   import { allowsSpaceAction, hasSpaceActions, spaceMenuActions, type SpaceAction } from "./space-actions";
   import TrashPanel from "./TrashPanel.svelte";
   import UnlockSpacesGate from "./UnlockSpacesGate.svelte";
+  import VersionHistory from "./VersionHistory.svelte";
 
   let {
     bridge,
@@ -100,6 +101,7 @@
   let iconTarget = $state.raw<{ item: TreeItem; current: string | null } | undefined>(undefined);
   let settings = $state.raw<{ open: false } | { open: true; initial?: SettingsTab }>({ open: false });
   let showTrash = $state(false);
+  let showVersions = $state(false);
   const undoToast = createUndoToast();
   let searchTarget = $state.raw<
     { spaceId: string; folder?: { id: string; name: string }; scopeName?: string } | undefined
@@ -173,14 +175,17 @@
       showTrash ||
       sheet !== undefined ||
       dialogTarget !== undefined ||
-      iconTarget !== undefined,
+      iconTarget !== undefined ||
+      (showVersions && view.kind === "note"),
   );
   $effect(() => {
     if (sheet?.kind === "space-options" && spaceSheetView === undefined) sheet = undefined;
   });
 
   // Leaving, losing, or locking a Space closes its Trash, search, Undo toast, and sheets; demotion closes edit UI.
+  // Version history belongs to the Page shown, so leaving the Page closes it.
   $effect(() => {
+    if (view.kind !== "note") showVersions = false;
     if (view.kind === "spaces" || view.kind === "locked") {
       searchTarget = undefined;
       showTrash = false;
@@ -592,6 +597,10 @@
           back={backTo(active, note.parentId)}
           notice={stateBanner}
           onpickicon={() => (iconTarget = { item: { kind: "note", id: note.id }, current: note.icon })}
+          onversions={() => {
+            undoToast.clear();
+            showVersions = true;
+          }}
           ontitle={(noteId, title) => workspace.items.showLiveTitle(noteId, title)}
           onerror={(error) => workspace.reportError(error)}
           onopennote={(noteId) => {
@@ -717,6 +726,27 @@
         onchoose={(icon) => void workspace.items.setIcon(target.item, icon)}
         onclose={() => (iconTarget = undefined)}
       />
+    {/if}
+
+    {#if showVersions && view.kind === "note"}
+      {@const { active, note } = view}
+      {#key `${active.entry.accountId}:${active.space.id}:${note.id}`}
+        <VersionHistory
+          layout="mobile"
+          {bridge}
+          page={{ accountId: active.entry.accountId, spaceId: active.space.id, noteId: note.id }}
+          title={note.title}
+          {canEdit}
+          flush={() => openNotes.flushAll()}
+          pageTitle={(noteId) =>
+            noteDisplayTitle(workspace.items.notes.find((each) => each.id === noteId)?.title ?? "")}
+          onrestored={(undo) => {
+            showVersions = false;
+            undoToast.show("Version restored", () => void undo().catch((err: unknown) => workspace.reportError(err)));
+          }}
+          onclose={() => (showVersions = false)}
+        />
+      {/key}
     {/if}
 
     {#if showTrash && view.kind !== "spaces" && view.kind !== "locked"}

@@ -226,8 +226,8 @@ export function diffText(before: string, after: string): TextChange[] {
   return changes;
 }
 
-/** A Block's text, its child Blocks on separate lines. */
-function blockText(block: BlockJson): string {
+/** A Block's text as the diff compares it, its child Blocks on separate lines. */
+export function blockText(block: BlockJson): string {
   if (block.text !== undefined) return block.text;
   const parts: string[] = [];
   for (const child of block.content ?? []) {
