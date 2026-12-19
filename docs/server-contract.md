@@ -137,7 +137,8 @@ Rules are added to this contract in the slice that implements and tests them, so
   properties, at most 4 MiB sealed (larger ones are refused with `bad-request`). Only the Owner and Editors file
   Versions (`N5`), so a Reader's batch holding one is refused with `read-only`, and `POST /personal` refuses them with
   `bad-request`. `GET /spaces/{id}/records` returns each Version with its `saved` time.
-- **N10** Once a Page ID is recorded in `erased_notes`, the Server refuses any fresh record for that Page, `comment` records included, on `POST /spaces/{id}/records` with `erased` (`410`).
+- **N10** Once a Page ID is recorded in `erased_notes`, the Server refuses any fresh record for that Page, `comment`
+  and `version` records included, on `POST /spaces/{id}/records` with `erased` (`410`).
 - **N11** When a batch files a fresh `version` record, the Server thins that Page's Versions under the Space row lock
   with `thinnedVersions` from `core/` at the filing time: it keeps every Version saved in the last 24 hours (or later),
   then the newest of each UTC day for 30 days, then the newest of each 7-day bucket, judging each bucket across all of

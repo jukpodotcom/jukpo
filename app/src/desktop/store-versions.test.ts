@@ -139,12 +139,10 @@ describe("versions store", () => {
         author: alex.userId,
         payload: payloadOf("Newer"),
       });
-      const filed = [
-        { id: older?.id ?? "", recordNumber: 6 },
-        { id: newer?.id ?? "", recordNumber: 7 },
-      ];
-      expect(await store.versions.acknowledgePending(spaceId, filed)).toEqual([noteId]);
-      expect(await store.versions.acknowledgePending(spaceId, filed)).toEqual([]);
+      const ids = [older?.id ?? "", newer?.id ?? ""];
+      // After pull confirmed `newer` and left `older` pending (thinned by Server), dropSupersededPending drops `older`.
+      expect(await store.versions.dropSupersededPending(spaceId, ids)).toEqual([noteId]);
+      expect(await store.versions.dropSupersededPending(spaceId, ids)).toEqual([]);
       expect((await store.versions.nextSendable(alex.id, spaceId)).map((version) => version.noteId)).toEqual([]);
       // The Draft's Version still waits for its Page to be filed.
       expect(await store.versions.hasPending(alex.id, spaceId)).toBe(true);
@@ -153,7 +151,6 @@ describe("versions store", () => {
       expect(listed.map(({ snapshot, pending }) => [snapshot.title, pending])).toEqual([
         ["Sam's", true],
         ["Newer", false],
-        ["Older", false],
       ]);
     });
   });
@@ -271,10 +268,10 @@ describe("versions store", () => {
       });
       expect(await titles(store, spaceId, noteId)).toEqual(["Confirmed evening", "Alex pending noon"]);
 
-      // Acknowledging an already-superseded late Version drops only that late Version.
+      // Dropping a sent Version that was still pending after post-push pull removes only that late Version.
       const late = await store.versions.recordLocal(sam.id, spaceId, noteId, dayStart + 6 * hour, payloadOf("Late"));
       if (late === null) throw new Error("Expected late pending Version");
-      await store.versions.acknowledgePending(spaceId, [{ id: late.id, recordNumber: 6 }], now);
+      await store.versions.dropSupersededPending(spaceId, [late.id]);
       expect(await titles(store, spaceId, noteId)).toEqual(["Confirmed evening", "Alex pending noon"]);
 
       // Holding back Sam's pending Version while Alex has a pending outbox edit on the same Page.

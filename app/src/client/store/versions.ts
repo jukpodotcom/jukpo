@@ -52,12 +52,11 @@ export type VersionsStore = {
   hasPending(accountId: string, spaceId: string): Promise<boolean>;
   /** Pending Versions `accountId` may send now, oldest first, leaving out Pages not yet filed or erased. */
   nextSendable(accountId: string, spaceId: string): Promise<PendingVersion[]>;
-  /** Marks sent Versions filed at their numbers, unless a pull already filed them, and answers the Pages changed. */
-  acknowledgePending(
-    spaceId: string,
-    filed: readonly { id: string; recordNumber: number }[],
-    now?: number,
-  ): Promise<string[]>;
+  /**
+   * Drops sent Versions that are still pending after the post-push pull, meaning the Server thinned them on arrival
+   * (`N11`), and answers the Pages changed.
+   */
+  dropSupersededPending(spaceId: string, ids: readonly string[]): Promise<string[]>;
   /** The Page's Versions this App can read, newest first. */
   list(spaceId: string, noteId: string): Promise<StoredVersion[]>;
   get(spaceId: string, noteId: string, versionId: string): Promise<StoredVersion | undefined>;
@@ -173,7 +172,7 @@ export function createVersionsStore(driver: SqlDriver): VersionsStore {
            and not exists (select 1 from pending_reverts pr where pr.space_id = v.space_id)
            and not exists (
              select 1 from outbox o
-             where o.space_id = v.space_id and o.document = v.note_id and o.account_id != v.account_id
+             where o.space_id = v.space_id and o.document = v.note_id
            )
          order by v.saved_at asc, v.id asc`,
         [accountId, spaceId],
@@ -187,30 +186,21 @@ export function createVersionsStore(driver: SqlDriver): VersionsStore {
       }));
     },
 
-    async acknowledgePending(spaceId, filed, now = Date.now()) {
+    async dropSupersededPending(spaceId, ids) {
+      if (ids.length === 0) return [];
       return driver.transaction(async (tx) => {
         const notes = new Set<string>();
-        const ackedByNote = new Map<string, Set<string>>();
-        for (const { id, recordNumber } of filed) {
-          // A pull that filed the Version first already holds the Server's copy; one thinned meanwhile stays gone.
+        for (const id of ids) {
           const [row] = await tx.query(
             `select note_id from note_versions where space_id = ? and id = ? and record_number is null`,
             [spaceId, id],
           );
           if (row === undefined) continue;
-          const noteId = stringCol(row, "note_id");
-          await tx.execute(
-            `update note_versions set record_number = ?, account_id = null where space_id = ? and id = ?`,
-            [recordNumber, spaceId, id],
-          );
-          notes.add(noteId);
-          const ids = ackedByNote.get(noteId) ?? new Set<string>();
-          ids.add(id);
-          ackedByNote.set(noteId, ids);
-        }
-        // Match Server thinning (N11): if none of the acknowledged Versions survive, drop only them.
-        for (const [noteId, ackedIds] of ackedByNote) {
-          await thinConfirmedTx(tx, spaceId, noteId, now, ackedIds);
+          await tx.execute(`delete from note_versions where space_id = ? and id = ? and record_number is null`, [
+            spaceId,
+            id,
+          ]);
+          notes.add(stringCol(row, "note_id"));
         }
         return [...notes];
       });
@@ -235,27 +225,16 @@ export function createVersionsStore(driver: SqlDriver): VersionsStore {
   };
 }
 
-/**
- * Deletes confirmed Versions `thinnedVersions` drops at `now` (N11), never touching unsent pending Versions (N13).
- * When `freshIds` is supplied and none of them survive, deletes only `freshIds` so existing confirmed rows match the
- * Server.
- */
-async function thinConfirmedTx(
-  tx: SqlConnection,
-  spaceId: string,
-  noteId: string,
-  now: number,
-  freshIds?: ReadonlySet<string>,
-): Promise<void> {
+/** Deletes confirmed Versions `thinnedVersions` drops at `now` (N11), never touching unsent pending Versions (N13). */
+async function thinConfirmedTx(tx: SqlConnection, spaceId: string, noteId: string, now: number): Promise<void> {
   const rows = await tx.query(
     `select id, saved_at from note_versions where space_id = ? and note_id = ? and record_number is not null`,
     [spaceId, noteId],
   );
   const versions = rows.map((row) => ({ id: stringCol(row, "id"), saved: numberCol(row, "saved_at") }));
   const kept = new Set(thinnedVersions(versions, now).map((version) => version.id));
-  const dropOnlyFresh = freshIds !== undefined && ![...freshIds].some((id) => kept.has(id));
   for (const version of versions) {
-    if (dropOnlyFresh ? !freshIds.has(version.id) : kept.has(version.id)) continue;
+    if (kept.has(version.id)) continue;
     await tx.execute(`delete from note_versions where space_id = ? and id = ?`, [spaceId, version.id]);
   }
 }

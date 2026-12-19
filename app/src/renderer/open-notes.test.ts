@@ -528,7 +528,7 @@ describe("createOpenNotes", () => {
     await expect(notes.acquire("a1", "s1", "n1")).rejects.toThrow("closed");
   });
 
-  it("delays close Version flush until a retried save succeeds, and flushes open Versions on flushAll", async () => {
+  it("delays close Version flush across retries, and flushes open Versions only on flushForClose", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       const fake = fakeNotesBridge();
@@ -549,10 +549,17 @@ describe("createOpenNotes", () => {
 
       const open2 = await notes.acquire("a1", "s1", "n1");
       if (open2 === undefined) throw new Error("Expected reopen");
-      open2.doc.title = "Backgrounded";
-      const flushing = notes.flushAll();
+      open2.doc.title = "Routine flush";
+      const routine = notes.flushAll();
       fake.saves[2]?.done.resolve();
-      await flushing;
+      await routine;
+      // Routine flushAll (e.g. search or overview refresh) must NOT force a Version snapshot.
+      expect(fake.versions.flush).toHaveBeenCalledTimes(1);
+
+      open2.doc.title = "Backgrounded";
+      const closing = notes.flushForClose();
+      fake.saves[3]?.done.resolve();
+      await closing;
       expect(fake.versions.flush).toHaveBeenCalledTimes(2);
       open2.release();
     } finally {

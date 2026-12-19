@@ -222,7 +222,7 @@
         if (workspace.active?.space.id === event.spaceId) tasksVersion++;
       }
     });
-    const unregister = bridge.onBeforeClose(() => openNotes.flushAll({ retryBudgetMs: CLOSE_FLUSH_BUDGET_MS }));
+    const unregister = bridge.onBeforeClose(() => openNotes.flushForClose({ retryBudgetMs: CLOSE_FLUSH_BUDGET_MS }));
     return () => {
       unsubscribe();
       unregister();

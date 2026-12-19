@@ -16,9 +16,11 @@ export type OpenNotes = {
   applyRemoteUpdate(spaceId: string, noteId: string, update: Uint8Array): void;
   /**
    * Resolves once every local edit made so far is saved, refused for good, or still failing after `retryBudgetMs`
-   * (default 0: one fresh attempt), so a lock that lasts cannot hold up closing.
+   * (default 0: one fresh attempt), without forcing a Version snapshot.
    */
   flushAll(options?: { retryBudgetMs?: number }): Promise<void>;
+  /** Flushes all pending edits as `flushAll` does, then flushes Versions for every open or edited Page on close. */
+  flushForClose(options?: { retryBudgetMs?: number }): Promise<void>;
   /**
    * Closes every holder's open NoteDocs for `spaceId` and drops `accountId`'s unsaved edits, as after dropping
    * refused edits (N13), so the next acquire opens the Server's state without losing another Account's queued saves.
@@ -213,9 +215,6 @@ export function createOpenNotes(
 
   async function flushAll({ retryBudgetMs = 0 }: { retryBudgetMs?: number } = {}): Promise<void> {
     const deadline = Date.now() + retryBudgetMs;
-    const refs = new Map<string, NoteRef>();
-    for (const [key, entry] of entries) refs.set(key, pickRef(entry));
-    for (const [key, queue] of queues) refs.set(key, pickRef(queue));
     await Promise.all(
       [...queues].map(async ([key, queue]) => {
         await queue.running;
@@ -226,6 +225,13 @@ export function createOpenNotes(
         }
       }),
     );
+  }
+
+  async function flushForClose(options?: { retryBudgetMs?: number }): Promise<void> {
+    const refs = new Map<string, NoteRef>();
+    for (const [key, entry] of entries) refs.set(key, pickRef(entry));
+    for (const [key, queue] of queues) refs.set(key, pickRef(queue));
+    await flushAll(options);
     await Promise.all(
       [...refs.values()].map((ref) => versions.flush(ref.accountId, ref.spaceId, ref.noteId).catch(() => undefined)),
     );
@@ -262,6 +268,7 @@ export function createOpenNotes(
     },
 
     flushAll,
+    flushForClose,
 
     evictSpace(accountId, spaceId) {
       for (const entry of [...entries.values()]) {
@@ -273,6 +280,9 @@ export function createOpenNotes(
         queue.retry = undefined;
         queue.unsaved = [];
         if (queue.running === undefined) queues.delete(key);
+      }
+      for (const key of [...pendingVersionFlush]) {
+        if (key.includes(`"${accountId}","${spaceId}"`)) pendingVersionFlush.delete(key);
       }
     },
 
