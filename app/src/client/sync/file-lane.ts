@@ -18,7 +18,10 @@ export type DownloadResult =
   | { ok: false; status: number; refusal?: RefusalCode; rejected?: OpenRecordFailure | "corrupt-attachment" };
 
 export type FileLane = {
-  /** Starts uploading the Account's pending Attachments in the Space unless an upload run is already going. */
+  /**
+   * Starts uploading the Account's pending Attachments in the Space. A request during a run gets one more pass once
+   * that run ends, even if it failed, since the request may follow what fixed the failure.
+   */
   scheduleUpload(account: SyncAccountContext, spaceId: string): void;
   /**
    * Uploads the Account's pending Attachments in the Space, one run per Space at a time. An Attachment the Server
@@ -199,6 +202,12 @@ export function createFileLane(
     }
   }
 
+  function scheduleUpload(account: SyncAccountContext, spaceId: string): void {
+    void flushUploads(account, spaceId).catch((error: unknown) => {
+      callbacks.onError?.(account.accountId, spaceId, error);
+    });
+  }
+
   function flushUploads(account: SyncAccountContext, spaceId: string): Promise<UploadResult> {
     const key = `${account.accountId}:${spaceId}`;
     const active = uploads.get(key);
@@ -224,6 +233,8 @@ export function createFileLane(
           if (!dirtyUploads.has(key)) return signal.aborted ? cancelled : { ok: true, uploaded: total };
         }
       } finally {
+        // A run that ends early, by a failure or a refusal, still owes a pass to requests made while it ran.
+        const owed = !signal.aborted && dirtyUploads.has(key);
         // A stopped run's entries were already cleared and may now belong to a newer run.
         if (!signal.aborted) {
           uploads.delete(key);
@@ -231,6 +242,7 @@ export function createFileLane(
         }
         if (spaceUploads.get(spaceId) === settled.promise) spaceUploads.delete(spaceId);
         settled.resolve();
+        if (owed) scheduleUpload(account, spaceId);
       }
     })();
     uploads.set(key, run);
@@ -308,11 +320,7 @@ export function createFileLane(
   }
 
   return {
-    scheduleUpload(account, spaceId) {
-      void flushUploads(account, spaceId).catch((error: unknown) => {
-        callbacks.onError?.(account.accountId, spaceId, error);
-      });
-    },
+    scheduleUpload,
 
     flushUploads,
 
