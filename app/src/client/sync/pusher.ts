@@ -416,6 +416,7 @@ async function drainVersions(
     }
     const batch = takeBatch(await store.versions.nextSendable(accountId, spaceId));
     if (batch.length === 0) return { ok: true, pushed, checkpointsSent: 0 };
+    const spaceBefore = await store.spaces.get(spaceId);
 
     const keyState = await loadSpaceKeys(store, account, spaceId);
     if (!keyState) return { ok: false, status: 409 };
@@ -467,6 +468,12 @@ async function drainVersions(
     keyRetries = 0;
     retriedErased = false;
     if (res.data.numbers.length !== batch.length) return { ok: false, status: 502 };
+    const expectedStart = (spaceBefore?.readTo ?? 0) + 1;
+    if (res.data.numbers.some((number, index) => number !== expectedStart + index)) {
+      // Pull intervening Server entries first so any newer Version lands before acknowledging and thinning locally.
+      const pulled = await pull(account, spaceId, pullOptions);
+      if (pulled.ok && pulled.applied > 0) onSpaceUpdated?.(accountId, spaceId);
+    }
     const filed = batch.flatMap((item, index) => {
       const recordNumber = res.data.numbers[index];
       return recordNumber === undefined ? [] : [{ id: item.id, recordNumber }];

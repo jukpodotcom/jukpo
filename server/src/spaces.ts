@@ -780,8 +780,14 @@ async function numberRecords(
         and number <= ${record.read}`;
   }
 
-  const versionDocs = new Set(fresh.flatMap((record) => (record.kind === "version" ? [record.document] : [])));
-  for (const document of versionDocs) await thinVersions(tx, space, document, at);
+  const freshVersionsByDoc = new Map<string, Set<string>>();
+  for (const record of fresh) {
+    if (record.kind !== "version") continue;
+    const ids = freshVersionsByDoc.get(record.document) ?? new Set<string>();
+    ids.add(record.id);
+    freshVersionsByDoc.set(record.document, ids);
+  }
+  for (const [document, freshIds] of freshVersionsByDoc) await thinVersions(tx, space, document, freshIds, at);
 
   for (const { number, record } of freshComments) {
     const parsed = parseCommentErasureDirective(record.erases);
@@ -818,15 +824,25 @@ async function numberRecords(
 }
 
 /**
- * Deletes the Page's Versions `thinnedVersions` drops at `at` (N11). Their IDs stay in `record_ids`, so a resent
- * Version still answers its original number (N16) without coming back.
+ * Deletes the Page's Versions `thinnedVersions` drops at `at` (N11). If every fresh Version in this batch is already
+ * superseded, only those fresh rows are dropped so existing Versions stay untouched across all Devices. Dropped IDs
+ * stay in `record_ids`, so a resent Version still answers its original number (N16) without coming back.
  */
-async function thinVersions(tx: ISql, space: string, document: string, at: Date): Promise<void> {
+async function thinVersions(
+  tx: ISql,
+  space: string,
+  document: string,
+  freshIds: ReadonlySet<string>,
+  at: Date,
+): Promise<void> {
   const rows = await tx<{ id: string; saved: string }[]>`
     select id, saved from records where space_id = ${space} and document = ${document} and kind = 'version'`;
   const versions = rows.map((row) => ({ id: row.id, saved: Number(row.saved) }));
   const kept = new Set(thinnedVersions(versions, at.getTime()).map((version) => version.id));
-  const dropped = versions.flatMap((version) => (kept.has(version.id) ? [] : [version.id]));
+  const anyFreshKept = [...freshIds].some((id) => kept.has(id));
+  const dropped = anyFreshKept
+    ? versions.flatMap((version) => (kept.has(version.id) ? [] : [version.id]))
+    : [...freshIds];
   if (dropped.length === 0) return;
   await tx`delete from records where space_id = ${space} and id = any(${dropped}::uuid[])`;
 }

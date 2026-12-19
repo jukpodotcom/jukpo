@@ -934,18 +934,28 @@ export function createWorkspaceClient({
         await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
         const version = await store.versions.get(spaceId, noteId, versionId);
         if (version === undefined) throw new Error("That version no longer exists.");
-        // Kept first, so restoring the Version just saved takes the restore back, like undo would.
-        await saveVersion(accountId, spaceId, noteId);
         const note = await store.notes.get(spaceId, noteId);
         if (note === undefined || note.erased) throw new Error(missingPageMessage);
         const doc = new NoteDoc(note.state);
         const edits: Uint8Array[] = [];
+        let backupPayload: Uint8Array | undefined;
         try {
+          // Capture the recovery Version from the exact state being replaced before mutating the Page.
+          backupPayload = encodeVersionPayload(doc.snapshot);
+          if (backupPayload === undefined) {
+            throw new Error("This page is too large to back up before restoring.");
+          }
           const stop = doc.onEdit((edit) => edits.push(edit));
           doc.replaceSnapshot(version.snapshot);
           stop();
         } finally {
           doc.destroy();
+        }
+        const savedBackup = await store.versions.recordLocal(accountId, spaceId, noteId, now(), backupPayload);
+        requireSignedIn(accountId);
+        if (savedBackup !== null) {
+          emitEvent({ kind: "versions-changed", spaceId, noteId });
+          sync.notifyLocalEdit(accountId, spaceId);
         }
         if (edits.length === 0) return;
         const update = mergeDocumentUpdates(edits);

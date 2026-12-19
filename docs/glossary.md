@@ -96,8 +96,8 @@ _Avoid_: discussion, conversation
 
 **Version**:
 A saved snapshot of a **Page**'s title, **Blocks**, and **Page properties**, taken after a pause in editing, during long
-editing, and when the **Page** closes or the **App** quits. Older **Versions** thin out to one a day after 24 hours and one
-a week after 30 days (`N11`). Restoring one is an ordinary, undoable edit to the **Page**.
+editing, and when the **Page** closes or the **App** quits. Older **Versions** thin out to one a day after 24 hours and
+one a week after 30 days (`N11`). Restoring one is an ordinary, undoable edit to the **Page**.
 _Avoid_: revision, snapshot (in UI text), backup
 
 **Block**:

@@ -36,8 +36,8 @@ import {
 } from "./protocol";
 
 describe("protocol constants", () => {
-  it("uses protocol version 3 after adding signed comment erasure headers", () => {
-    expect(PROTOCOL_VERSION).toBe(3);
+  it("uses protocol version 4 after adding Page Version records", () => {
+    expect(PROTOCOL_VERSION).toBe(4);
     expect(PROTOCOL_HEADER).toBe("Jukpo-Protocol");
   });
 });

@@ -1484,10 +1484,29 @@ describe("version records (N5, N8 to N11, N16, N17)", () => {
     const [reserved] = await sql<{ number: string }[]>`select number from record_ids where id = ${morning.id}`;
     expect(Number(reserved?.number)).toBe(2);
 
-    // An offline Version older than one already kept for its day is numbered and thinned at once.
+    // An offline Version older than one already kept for its day is numbered and dropped at once,
+    // without thinning unrelated existing Versions from other days.
     const late = await version(noteId, dayStart + 2 * hour);
     expect(await postRecords(server, alex, space, [late])).toMatchObject({ status: 200, numbers: [6] });
     expect((await versionsOf(server, alex, space, noteId)).map(({ id }) => id)).toEqual([recent.id, noon.id]);
+
+    // Even when time advances past 24h for two previously-kept Versions, a superseded late offline Version
+    // drops only itself and leaves existing Versions untouched so other Devices stay converged.
+    const recent2 = await version(noteId, now - hour);
+    expect(await postRecords(server, alex, space, [recent2])).toMatchObject({ status: 200, numbers: [7] });
+    expect((await versionsOf(server, alex, space, noteId)).map(({ id }) => id)).toEqual([
+      recent.id,
+      noon.id,
+      recent2.id,
+    ]);
+    server.wait(3 * day);
+    const late2 = await version(noteId, dayStart + hour);
+    expect(await postRecords(server, alex, space, [late2])).toMatchObject({ status: 200, numbers: [8] });
+    expect((await versionsOf(server, alex, space, noteId)).map(({ id }) => id)).toEqual([
+      recent.id,
+      noon.id,
+      recent2.id,
+    ]);
   });
 
   test("keeps Versions through a checkpoint, erases them with their Page, and refuses them afterwards", async ({

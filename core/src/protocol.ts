@@ -4,7 +4,7 @@ import type { NumberedWireMembershipEntry } from "./membership";
 import type { WirePageItem } from "./record";
 import { parseEncryptionKey, parseSigningKey, type EncryptionPublicKey, type SigningPublicKey } from "./user-keys";
 
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 export const PROTOCOL_HEADER = "Jukpo-Protocol";
 
 /** U1: 2 to 32 lowercase ASCII letters, digits, `-`, or `_`, starting with a letter. */

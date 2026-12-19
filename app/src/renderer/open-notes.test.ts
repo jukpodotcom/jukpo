@@ -527,4 +527,36 @@ describe("createOpenNotes", () => {
     expect(fake.saves).toHaveLength(1);
     await expect(notes.acquire("a1", "s1", "n1")).rejects.toThrow("closed");
   });
+
+  it("delays close Version flush until a retried save succeeds, and flushes open Versions on flushAll", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const fake = fakeNotesBridge();
+      const notes = createOpenNotes(fake.notes, fake.versions, () => {});
+      const handle = await notes.acquire("a1", "s1", "n1");
+      if (handle === undefined) throw new Error("Expected the Note to open");
+
+      handle.doc.title = "Retried before close";
+      fake.saves[0]?.done.reject(new Error("database is locked"));
+      handle.release();
+      await Promise.resolve();
+      expect(fake.versions.flush).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(500);
+      expect(fake.saves).toHaveLength(2);
+      fake.saves[1]?.done.resolve();
+      await vi.waitFor(() => expect(fake.versions.flush).toHaveBeenCalledWith("a1", "s1", "n1"));
+
+      const open2 = await notes.acquire("a1", "s1", "n1");
+      if (open2 === undefined) throw new Error("Expected reopen");
+      open2.doc.title = "Backgrounded";
+      const flushing = notes.flushAll();
+      fake.saves[2]?.done.resolve();
+      await flushing;
+      expect(fake.versions.flush).toHaveBeenCalledTimes(2);
+      open2.release();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { emptyNoteState, NoteDoc } from "@jukpo/core/note-doc";
 import { treeDocument } from "@jukpo/core/record";
 import { SpaceTree } from "@jukpo/core/space-tree";
 import { encodeVersionPayload, type VersionSnapshot } from "@jukpo/core/versions";
@@ -88,7 +89,16 @@ describe("versions store", () => {
       const { alex, spaceId, noteId } = await seed(store);
       const now = Date.now();
       const dayStart = Math.floor((now - 3 * day) / day) * day;
-      await store.versions.recordLocal(alex.id, spaceId, noteId, dayStart + hour, payloadOf("Morning"));
+      await store.versions.upsertConfirmed({
+        spaceId,
+        noteId,
+        id: randomUUID(),
+        recordNumber: 8,
+        savedAt: dayStart + hour,
+        filedAt: dayStart + 2 * hour,
+        author: alex.userId,
+        payload: payloadOf("Morning"),
+      });
       await store.versions.upsertConfirmed({
         spaceId,
         noteId,
@@ -223,6 +233,59 @@ describe("versions store", () => {
       expect(await store.versions.upsertConfirmed(version)).toBe(true);
       expect(await store.versions.list(spaceId, noteId)).toEqual([]);
       expect(await store.versions.get(spaceId, noteId, version.id)).toBeUndefined();
+    });
+  });
+
+  it("isolates pending and confirmed thinning across N13 reverts and holds behind sibling outbox", async () => {
+    await withStore(async (store) => {
+      const { alex, sam, spaceId, noteId } = await seed(store);
+      const dayStart = Date.UTC(2026, 5, 1);
+      const now = dayStart + 5 * day;
+
+      // Confirmed morning + pending noon in same UTC day: recording pending must NOT delete confirmed locally.
+      await store.versions.upsertConfirmed({
+        spaceId,
+        noteId,
+        id: randomUUID(),
+        recordNumber: 4,
+        savedAt: dayStart + 8 * hour,
+        filedAt: dayStart + 10 * hour,
+        author: alex.userId,
+        payload: payloadOf("Confirmed morning"),
+      });
+      await store.versions.recordLocal(alex.id, spaceId, noteId, dayStart + 12 * hour, payloadOf("Alex pending noon"));
+      expect(await titles(store, spaceId, noteId)).toEqual(["Alex pending noon", "Confirmed morning"]);
+
+      // Replaying a newer confirmed Version after N13 revert must NOT delete Alex's older pending Version.
+      await store.refusedEdits.revert(alex.id, spaceId);
+      await store.notes.applyRemoteNoteUpdate(spaceId, noteId, emptyNoteState, now, alex.userId, "change");
+      await store.versions.upsertConfirmed({
+        spaceId,
+        noteId,
+        id: randomUUID(),
+        recordNumber: 5,
+        savedAt: dayStart + 16 * hour,
+        filedAt: now,
+        author: sam.userId,
+        payload: payloadOf("Confirmed evening"),
+      });
+      expect(await titles(store, spaceId, noteId)).toEqual(["Confirmed evening", "Alex pending noon"]);
+
+      // Acknowledging an already-superseded late Version drops only that late Version.
+      const late = await store.versions.recordLocal(sam.id, spaceId, noteId, dayStart + 6 * hour, payloadOf("Late"));
+      if (late === null) throw new Error("Expected late pending Version");
+      await store.versions.acknowledgePending(spaceId, [{ id: late.id, recordNumber: 6 }], now);
+      expect(await titles(store, spaceId, noteId)).toEqual(["Confirmed evening", "Alex pending noon"]);
+
+      // Holding back Sam's pending Version while Alex has a pending outbox edit on the same Page.
+      await store.versions.recordLocal(sam.id, spaceId, noteId, now, payloadOf("Sam draft"));
+      expect((await store.versions.nextSendable(sam.id, spaceId)).map((v) => v.savedAt)).toEqual([now]);
+      const editedDoc = new NoteDoc(emptyNoteState);
+      editedDoc.title = "Alex unsent edit";
+      const delta = editedDoc.state;
+      editedDoc.destroy();
+      await store.notes.saveLocalUpdate(alex.id, spaceId, noteId, delta);
+      expect(await store.versions.nextSendable(sam.id, spaceId)).toEqual([]);
     });
   });
 });

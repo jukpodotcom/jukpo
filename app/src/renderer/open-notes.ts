@@ -70,6 +70,7 @@ export function createOpenNotes(
 ): OpenNotes {
   const entries = new Map<string, Entry>();
   const queues = new Map<string, SaveQueue>();
+  const pendingVersionFlush = new Set<string>();
   let closed = false;
 
   function queueSave(ref: NoteRef, delta: Uint8Array): void {
@@ -120,6 +121,9 @@ export function createOpenNotes(
       queue.running = undefined;
       if (queue.unsaved.length === 0) {
         queues.delete(key);
+        if (pendingVersionFlush.delete(key)) {
+          void versions.flush(queue.accountId, queue.spaceId, queue.noteId).catch(() => undefined);
+        }
       } else if (!closed) {
         const delay = Math.min(firstRetryMs * 2 ** (queue.failures - 1), longestRetryMs);
         queue.retry = setTimeout(() => void save(key, queue), delay);
@@ -168,9 +172,17 @@ export function createOpenNotes(
     }
   }
 
-  /** Saves the closed Page's Version once the edits already sent for it land, so the Version holds them. */
+  /** Saves the closed Page's Version once its queued edits land, waiting across retries if a save failed. */
   async function flushVersion(ref: NoteRef): Promise<void> {
-    await queues.get(keyOf(ref))?.running;
+    const key = keyOf(ref);
+    const queue = queues.get(key);
+    if (queue !== undefined) await queue.running;
+    const remaining = queues.get(key);
+    if (remaining !== undefined && remaining.unsaved.length > 0) {
+      pendingVersionFlush.add(key);
+      return;
+    }
+    pendingVersionFlush.delete(key);
     await versions.flush(ref.accountId, ref.spaceId, ref.noteId).catch(() => undefined);
   }
 
@@ -201,6 +213,9 @@ export function createOpenNotes(
 
   async function flushAll({ retryBudgetMs = 0 }: { retryBudgetMs?: number } = {}): Promise<void> {
     const deadline = Date.now() + retryBudgetMs;
+    const refs = new Map<string, NoteRef>();
+    for (const [key, entry] of entries) refs.set(key, pickRef(entry));
+    for (const [key, queue] of queues) refs.set(key, pickRef(queue));
     await Promise.all(
       [...queues].map(async ([key, queue]) => {
         await queue.running;
@@ -211,12 +226,17 @@ export function createOpenNotes(
         }
       }),
     );
+    await Promise.all(
+      [...refs.values()].map((ref) => versions.flush(ref.accountId, ref.spaceId, ref.noteId).catch(() => undefined)),
+    );
   }
 
   return {
     async acquire(accountId, spaceId, noteId) {
       if (closed) throw new Error("This workspace has closed its pages.");
-      const entry = entryFor({ accountId, spaceId, noteId });
+      const ref = { accountId, spaceId, noteId };
+      pendingVersionFlush.delete(keyOf(ref));
+      const entry = entryFor(ref);
       entry.holders++;
       const doc = entry.state.kind === "ready" ? entry.state.doc : await openedDoc(entry);
       if (doc === undefined || entry.state.kind !== "ready") {
