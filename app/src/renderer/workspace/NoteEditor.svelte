@@ -75,7 +75,7 @@
   }: {
     notes: OpenNotes;
     bridge: Pick<Bridge, "attachments" | "index" | "web">;
-    /** Turns on the Page's inline comments; only Desktop, which shows their panel beside the Page, supplies it. */
+    /** Turns on the Page's inline comments for Desktop's panel or Mobile's sheet. */
     commentsBridge?: CommentsBridge;
     accountId: string;
     spaceId: string;
@@ -109,7 +109,7 @@
   // svelte-ignore state_referenced_locally
   const openedId = noteId;
 
-  /** The Page's comment threads and their focus, on Desktop only, where the workspace shows their panel beside it. */
+  /** The Page's comment threads and their focus, when the shell supplied a comments bridge. */
   // svelte-ignore state_referenced_locally
   export const comments: PageComments | undefined =
     commentsBridge === undefined
@@ -477,9 +477,11 @@
   }
 
   // A ProseMirror selection outlives blur and read-only deselection, so check that the browser still selects inside
-  // the body before offering or starting a comment.
+  // the body before offering or starting a comment. Focus inside a selection toolbar keeps the body selection active.
   function liveSelectionInBody(current: Editor): boolean {
-    if (current.isEditable && !current.view.hasFocus()) return false;
+    const active = document.activeElement;
+    const inToolbar = active instanceof Element && active.closest('[role="toolbar"]') !== null;
+    if (current.isEditable && !current.view.hasFocus() && !inToolbar) return false;
     const dom = current.view.dom;
     const selection = document.getSelection();
     if (selection === null || selection.isCollapsed) return false;

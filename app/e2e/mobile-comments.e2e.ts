@@ -227,10 +227,25 @@ test.describe("Mobile inline Page comments", () => {
         await owner.page.getByRole("button", { name: "Plan", exact: true }).click();
         await openPageOnPhone(reader.page, "Studio", "Plan");
 
-        // Editor: selecting text enables Comment; moving focus to the Page title disables it.
+        // Editor: selecting text enables Comment (including keyboard activation); Page title disables it.
         const commentTool = owner.page.getByRole("toolbar", { name: "Formatting" }).getByRole("button", {
           name: "Comment",
         });
+        await selectWords(owner.page, "the design");
+        await expect(commentTool).toBeEnabled();
+        await commentTool.focus();
+        await expect(commentTool).toBeEnabled();
+        await owner.page.keyboard.press("Enter");
+        const kbDraft = owner.page.getByRole("dialog", { name: "New comment" });
+        await expect(kbDraft).toBeVisible();
+        await expect(kbDraft).toContainText("“the design”");
+        // Pressing Escape from the focused textarea with a non-empty draft keeps it open; explicit Cancel closes it.
+        await kbDraft.getByRole("textbox", { name: "Comment" }).fill("Keep on Escape.");
+        await owner.page.keyboard.press("Escape");
+        await expect(kbDraft).toBeVisible();
+        await kbDraft.getByRole("button", { name: "Cancel" }).click();
+        await expect(kbDraft).toBeHidden();
+
         await selectWords(owner.page, "the design");
         await expect(commentTool).toBeEnabled();
         await owner.page.getByLabel("Page title").click();
@@ -260,6 +275,27 @@ test.describe("Mobile inline Page comments", () => {
         await expect(owner.page.getByRole("dialog", { name: "Comments" })).toBeHidden();
         await expect(commentsBtn).toBeFocused();
 
+        // Short landscape viewport with keyboard inset still reaches and submits a comment.
+        await owner.page.setViewportSize({ width: 844, height: 390 });
+        await owner.page.evaluate(() => {
+          document.querySelector<HTMLElement>(".mobile")?.style.setProperty("--keyboard-inset", "260px");
+        });
+        await selectWords(owner.page, "the week");
+        await commentTool.click();
+        const shortDraft = owner.page.getByRole("dialog", { name: "New comment" });
+        await shortDraft.getByRole("textbox", { name: "Comment" }).fill("Landscape note.");
+        await shortDraft.getByRole("button", { name: "Comment", exact: true }).click();
+        const shortThread = owner.page.getByRole("dialog", { name: "Comment thread" });
+        await expect(shortThread).toContainText("Landscape note.");
+        // Resolving from a highlight moves focus directly to Reopen instead of dropping to BODY.
+        await shortThread.getByRole("button", { name: "Resolve" }).click();
+        await expect(shortThread.getByRole("button", { name: "Reopen" })).toBeFocused();
+        await shortThread.getByRole("button", { name: "Close" }).click();
+        await owner.page.evaluate(() => {
+          document.querySelector<HTMLElement>(".mobile")?.style.removeProperty("--keyboard-inset");
+        });
+        await owner.page.setViewportSize({ width: 390, height: 844 });
+
         // Own-comment ActionSheet honors --keyboard-inset so Edit, Delete, and Cancel stay above the keyboard.
         await reader.page.getByRole("button", { name: "Comments (1 open)" }).click();
         await reader.page.getByRole("dialog", { name: "Comments" }).getByRole("article").getByRole("button").click();
@@ -279,13 +315,8 @@ test.describe("Mobile inline Page comments", () => {
         if (sheetBox !== null && viewport !== null) {
           expect(sheetBox.y + sheetBox.height).toBeLessThanOrEqual(viewport.height - 320 + 1);
         }
-        await actions.getByRole("button", { name: "Cancel" }).click();
-        await reader.page
-          .getByRole("dialog", { name: "Comment thread" })
-          .getByRole("button", { name: "Close" })
-          .click();
 
-        // Removing the Reader while they are on the Page transitions to Spaces without a spurious error alert.
+        // Removing the Reader while CommentSheet and ActionSheet are open transitions cleanly with zero alerts.
         await reader.page.evaluate(() => {
           const seen: string[] = [];
           document.body.dataset.seenAlerts = "[]";

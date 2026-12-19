@@ -14,6 +14,7 @@
     value,
     sending = false,
     mobile = false,
+    guardEscape = false,
     onchange,
     onsend,
     oncancel,
@@ -29,6 +30,8 @@
     sending?: boolean;
     /** Uses 16px text (no iOS zoom) and touch-sized controls. */
     mobile?: boolean;
+    /** Keeps a non-empty draft open when Escape is pressed, matching Mobile's unsent-draft guard. */
+    guardEscape?: boolean;
     onchange: (body: string) => void;
     /** Sends the trimmed words; the caller clears or keeps them by what it does with `value`. */
     onsend: (body: string) => void;
@@ -49,7 +52,7 @@
     } else if (event.key === "Escape" && !sending) {
       event.preventDefault();
       event.stopPropagation();
-      oncancel();
+      if (!guardEscape || value.trim().length === 0) oncancel();
     }
   }
 </script>

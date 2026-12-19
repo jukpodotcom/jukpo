@@ -59,11 +59,37 @@
     };
   });
 
-  // Put focus inside the sheet on open when no field inside it already took focus.
+  // Put focus inside the sheet on open or when a live update removes the focused control without a replacement.
   $effect(() => {
     void sheetLabel;
-    if (sheet !== undefined && !sheet.contains(document.activeElement)) sheet.focus({ preventScroll: true });
+    void activeThread?.status;
+    void comments.threads;
+    void tick().then(() => {
+      if (sheet === undefined || sheet.contains(document.activeElement)) return;
+      const active = document.activeElement;
+      if (active instanceof Element && active.closest('[role="dialog"]') !== null) return;
+      sheet.focus({ preventScroll: true });
+    });
   });
+
+  function onTabKeydown(event: KeyboardEvent, index: number): void {
+    const next =
+      event.key === "ArrowRight"
+        ? (index + 1) % tabs.length
+        : event.key === "ArrowLeft"
+          ? (index - 1 + tabs.length) % tabs.length
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? tabs.length - 1
+              : undefined;
+    if (next === undefined) return;
+    event.preventDefault();
+    const target = tabs[next];
+    if (target === undefined) return;
+    comments.setTab(target.id);
+    sheet?.querySelector<HTMLElement>(`#comments-tab-${target.id}`)?.focus();
+  }
 
   function dismissAll(): void {
     if (comments.creating && comments.focus.kind === "composing") return;
@@ -152,6 +178,7 @@
         {#key focus.anchor}
           <CommentComposer
             mobile
+            guardEscape
             label="Comment"
             action="Comment"
             placeholder="Add a comment…"
@@ -183,23 +210,33 @@
       </div>
     {:else}
       <div class="tabs" role="tablist" aria-label="Comment threads">
-        {#each tabs as tab (tab.id)}
+        {#each tabs as tab, index (tab.id)}
           <button
+            id="comments-tab-{tab.id}"
             type="button"
             role="tab"
             aria-selected={comments.tab === tab.id}
+            aria-controls="comments-tabpanel"
+            tabindex={comments.tab === tab.id ? 0 : -1}
             onclick={() => comments.setTab(tab.id)}
+            onkeydown={(event) => onTabKeydown(event, index)}
           >
             {tab.label} ({counts[tab.id]})
           </button>
         {/each}
       </div>
 
-      <div class="body list" role="tabpanel" aria-label={comments.tab === "open" ? "Open threads" : "Resolved threads"}>
+      <div
+        id="comments-tabpanel"
+        class="body list"
+        role="tabpanel"
+        aria-labelledby="comments-tab-{comments.tab}"
+        aria-label={comments.tab === "open" ? "Open threads" : "Resolved threads"}
+      >
         {#if shown.length === 0}
           <p class="empty">
             {comments.tab === "open"
-              ? "No open comments. Select text in the page to start one."
+              ? "No open comments. Select text in the Page to start one."
               : "No resolved comments yet."}
           </p>
         {/if}
@@ -251,7 +288,7 @@
     display: flex;
     flex-direction: column;
     width: 100%;
-    max-height: calc(85dvh - var(--keyboard-inset, 0px));
+    max-height: min(85dvh, calc(100dvh - var(--keyboard-inset, 0px) - max(12px, env(safe-area-inset-top))));
     margin-bottom: var(--keyboard-inset, 0px);
     padding-bottom: max(12px, calc(env(safe-area-inset-bottom) - var(--keyboard-inset, 0px)));
     overflow: hidden;

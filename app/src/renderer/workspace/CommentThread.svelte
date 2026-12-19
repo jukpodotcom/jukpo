@@ -73,10 +73,15 @@
     const held = [editing?.commentId, confirming, menu?.commentId];
     if (hidden.some((reply) => held.includes(reply.id))) expanded = true;
   });
-  // A comment deleted on another Device takes its open menu with it, so no action runs on a comment that is gone.
+  // A comment deleted elsewhere, or losing comment permission (e.g. Held Space), closes any open mutation UI on it.
   $effect.pre(() => {
-    const commentId = menu?.commentId;
-    if (commentId !== undefined && !thread.replies.some((reply) => reply.id === commentId)) menu = undefined;
+    const editable = (commentId: string | undefined): boolean => {
+      if (!canComment || commentId === undefined) return false;
+      return thread.replies.some((reply) => reply.id === commentId && reply.mine);
+    };
+    if (menu !== undefined && !editable(menu.commentId)) menu = undefined;
+    if (confirming !== undefined && !editable(confirming)) confirming = undefined;
+    if (editing !== undefined && !editable(editing.commentId)) editing = undefined;
   });
 
   let root = $state<HTMLDivElement>();
@@ -110,6 +115,22 @@
     if (editing?.commentId !== commentId) return;
     editing = saved ? undefined : { commentId, text: body, saving: false };
     if (saved) refocus(commentId);
+  }
+
+  let statusFocusPending = false;
+
+  $effect(() => {
+    void thread.status;
+    if (!statusFocusPending) return;
+    statusFocusPending = false;
+    void tick().then(() => {
+      root?.querySelector<HTMLElement>("[data-status-action]")?.focus({ preventScroll: true });
+    });
+  });
+
+  function changeStatus(next: CommentStatus): void {
+    statusFocusPending = root?.contains(document.activeElement) === true;
+    onstatus(next);
   }
 
   function cancelEdit(): void {
@@ -220,7 +241,9 @@
     <div class="strip">
       <span class="strip-label"><Icon name="check" /> Resolved</span>
       {#if thread.canResolve}
-        <button type="button" class="strip-action" onclick={() => onstatus("open")}>Reopen</button>
+        <button type="button" class="strip-action" data-status-action onclick={() => changeStatus("open")}>
+          Reopen
+        </button>
       {/if}
     </div>
   {/if}
@@ -242,14 +265,15 @@
                 <button
                   type="button"
                   class="tool"
+                  data-status-action
                   aria-label="Resolve"
                   {@attach tooltip({ label: "Resolve", side: "bottom" })}
-                  onclick={() => onstatus("resolved")}
+                  onclick={() => changeStatus("resolved")}
                 >
                   <Icon name="check" />
                 </button>
               {/if}
-              {#if opening.mine}{@render moreButton(opening, false)}{/if}
+              {#if canComment && opening.mine}{@render moreButton(opening, false)}{/if}
               {#if onclose !== undefined}
                 <button type="button" class="tool" aria-label="Close comment" onclick={onclose}>
                   <Icon name="close" />
@@ -278,7 +302,7 @@
               <li class="comment reply" aria-label="Reply {answers.indexOf(reply) + 1} by {reply.author.displayName}">
                 <div class="head">
                   {@render byline(reply)}
-                  {#if reply.mine}<div class="tools">{@render moreButton(reply, true)}</div>{/if}
+                  {#if canComment && reply.mine}<div class="tools">{@render moreButton(reply, true)}</div>{/if}
                 </div>
                 {@render words(reply)}
                 {#if confirming === reply.id}
@@ -315,7 +339,7 @@
   {/if}
 </div>
 
-{#if menu !== undefined}
+{#if canComment && menu !== undefined}
   {#if mobile}
     <ActionSheet label="Comment actions" actions={actionsFor(menu.commentId)} onclose={() => (menu = undefined)} />
   {:else}
