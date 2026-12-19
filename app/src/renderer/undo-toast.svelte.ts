@@ -1,20 +1,21 @@
-// Timed undo toast state for soft-deleted Pages and Folders, auto-clearing after a short window.
+// Timed undo toast state: says what just happened and offers to undo it, auto-clearing after a short window.
 import { createSubscriber } from "svelte/reactivity";
-import type { TreeItem } from "../bridge";
 
-export type UndoToastEntry = { item: TreeItem; label: string };
+export type UndoToastEntry = { readonly message: string };
 
 export const UNDO_TOAST_MS = 6_000;
 
 export function createUndoToast(durationMs = UNDO_TOAST_MS): {
   readonly current: UndoToastEntry | undefined;
-  /** Snapshots the current epoch so an async delete can skip showing if `clear()` ran while it was in flight. */
+  /** Snapshots the current epoch so an async action can skip showing if `clear()` ran while it was in flight. */
   capture(): number;
-  show(item: TreeItem, label: string, epoch?: number): void;
-  take(): TreeItem | undefined;
+  /** Shows `message` until it times out, is cleared, or `undo` runs `onundo`. */
+  show(message: string, onundo: () => void, epoch?: number): void;
+  /** Runs the shown toast's undo once and clears it; does nothing when none is shown. */
+  undo(): void;
   clear(): void;
 } {
-  let current: UndoToastEntry | undefined = undefined;
+  let current: { message: string; onundo: () => void } | undefined = undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let generation = 0;
   let notify: (() => void) | undefined;
@@ -32,7 +33,7 @@ export function createUndoToast(durationMs = UNDO_TOAST_MS): {
     }
   }
 
-  function setCurrent(next: UndoToastEntry | undefined): void {
+  function setCurrent(next: typeof current): void {
     current = next;
     notify?.();
   }
@@ -46,24 +47,24 @@ export function createUndoToast(durationMs = UNDO_TOAST_MS): {
   return {
     get current() {
       subscribe();
-      return current;
+      return current === undefined ? undefined : { message: current.message };
     },
     capture() {
       return generation;
     },
-    show(item, label, epoch) {
+    show(message, onundo, epoch) {
       if (epoch !== undefined && epoch !== generation) return;
       clearTimer();
-      setCurrent({ item: { kind: item.kind, id: item.id }, label });
+      setCurrent({ message, onundo });
       timer = setTimeout(() => {
         timer = undefined;
         setCurrent(undefined);
       }, durationMs);
     },
-    take() {
-      const item = current?.item;
+    undo() {
+      const onundo = current?.onundo;
       clear();
-      return item;
+      onundo?.();
     },
     clear,
   };

@@ -421,7 +421,8 @@
     if (item.kind === "folder" && pane.kind === "contents" && pane.folderId === item.id) {
       pane = { kind: "contents", folderId: deletedFolderParent };
     }
-    undoToast.show(item, label, epoch);
+    const restore = () => void workspace.items.restore(item).catch((err: unknown) => workspace.reportError(err));
+    undoToast.show(`Moved "${label}" to Trash`, restore, epoch);
   }
 
   function showItemOptions(active: ActiveSpace, item: TreeItem, name: string, icon: string | null): void {
@@ -733,21 +734,9 @@
     {/if}
 
     {#if undoToast.current !== undefined}
-      {@const toast = undoToast.current}
       <div class="undo-toast" role="status" aria-live="polite">
-        <span class="undo-text">Moved "{toast.label}" to Trash</span>
-        <button
-          type="button"
-          class="undo-btn"
-          onclick={() => {
-            const item = undoToast.take();
-            if (item !== undefined) {
-              void workspace.items.restore(item).catch((err: unknown) => workspace.reportError(err));
-            }
-          }}
-        >
-          Undo
-        </button>
+        <span class="undo-text">{undoToast.current.message}</span>
+        <button type="button" class="undo-btn" onclick={() => undoToast.undo()}>Undo</button>
         <button type="button" class="undo-close" aria-label="Dismiss" onclick={() => undoToast.clear()}>
           <Icon name="close" />
         </button>

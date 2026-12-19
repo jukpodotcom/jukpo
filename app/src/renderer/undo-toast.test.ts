@@ -6,30 +6,35 @@ afterEach(() => {
 });
 
 describe("createUndoToast", () => {
-  test("shows, takes, auto-dismisses, and ignores stale epochs after clear", () => {
+  test("shows, undoes once, auto-dismisses, and ignores stale epochs after clear", () => {
     vi.useFakeTimers();
     const toast = createUndoToast(1_000);
+    const undone: string[] = [];
     expect(toast.current).toBeUndefined();
 
     const epoch = toast.capture();
-    toast.show({ kind: "note", id: "n1" }, "Draft", epoch);
-    expect(toast.current).toEqual({ item: { kind: "note", id: "n1" }, label: "Draft" });
+    toast.show('Moved "Draft" to Trash', () => undone.push("draft"), epoch);
+    expect(toast.current).toEqual({ message: 'Moved "Draft" to Trash' });
 
-    // Stale async deletion whose epoch was captured before clear() is ignored.
+    // Stale async action whose epoch was captured before clear() is ignored.
     const staleEpoch = toast.capture();
     toast.clear();
     expect(toast.current).toBeUndefined();
-    toast.show({ kind: "note", id: "n2" }, "Stale", staleEpoch);
+    toast.show("Stale", () => undone.push("stale"), staleEpoch);
     expect(toast.current).toBeUndefined();
 
-    // take() returns the item and clears immediately.
-    toast.show({ kind: "folder", id: "f1" }, "Archive", toast.capture());
-    expect(toast.take()).toEqual({ kind: "folder", id: "f1" });
+    // undo() runs the action once and clears immediately.
+    toast.show("Version restored", () => undone.push("restore"), toast.capture());
+    toast.undo();
+    toast.undo();
+    expect(undone).toEqual(["restore"]);
     expect(toast.current).toBeUndefined();
 
-    // Auto-dismisses after durationMs.
-    toast.show({ kind: "note", id: "n3" }, "Timed", toast.capture());
+    // Auto-dismisses after durationMs without undoing.
+    toast.show("Timed", () => undone.push("timed"), toast.capture());
     vi.advanceTimersByTime(1_000);
     expect(toast.current).toBeUndefined();
+    toast.undo();
+    expect(undone).toEqual(["restore"]);
   });
 });

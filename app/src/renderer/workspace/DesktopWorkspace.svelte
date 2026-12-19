@@ -124,7 +124,8 @@
     const epoch = undoToast.capture();
     const deleted = await workspace.items.remove(item);
     if (!deleted) return;
-    undoToast.show(item, label, epoch);
+    const restore = () => void workspace.items.restore(item).catch((err: unknown) => workspace.reportError(err));
+    undoToast.show(`Moved "${label}" to Trash`, restore, epoch);
   }
 
   function toggleSplitAndFocus(): void {
@@ -915,10 +916,7 @@
   />
 {/if}
 
-<UndoToast
-  toast={undoToast}
-  onrestore={(item) => void workspace.items.restore(item).catch((err: unknown) => workspace.reportError(err))}
-/>
+<UndoToast toast={undoToast} />
 
 {#if settings.open}
   <SettingsDialog
