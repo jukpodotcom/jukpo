@@ -251,8 +251,17 @@ export function createWorkspaceClient({
     };
   }
 
-  /** Throws unless `commentId` is still in `thread` and `userId` wrote it. */
-  function requireOwnComment(thread: StoredCommentThread, commentId: string, userId: string): void {
+  /** Throws unless the Account may comment on the Page and wrote `commentId`, which is still in `threadId`. */
+  async function requireOwnComment(
+    accountId: string,
+    spaceId: string,
+    noteId: string,
+    threadId: string,
+    commentId: string,
+  ): Promise<void> {
+    const { userId } = await requireCommentable(accountId, spaceId, noteId);
+    const thread = await requireThread(spaceId, noteId, threadId);
+    requireSignedIn(accountId);
     const comment = thread.replies.find((reply) => reply.id === commentId);
     if (comment === undefined) throw new Error("That comment no longer exists.");
     if (!canChangeComment(userId, comment.author.userId)) throw new Error(spaceRefusalMessages.noPermission);
@@ -812,18 +821,12 @@ export function createWorkspaceClient({
       },
 
       async edit(accountId, spaceId, noteId, threadId, commentId, body): Promise<void> {
-        const { userId } = await requireCommentable(accountId, spaceId, noteId);
-        const thread = await requireThread(spaceId, noteId, threadId);
-        requireSignedIn(accountId);
-        requireOwnComment(thread, commentId, userId);
+        await requireOwnComment(accountId, spaceId, noteId, threadId, commentId);
         await writeComment(accountId, spaceId, noteId, { op: "edit", threadId, commentId, body: commentBody(body) });
       },
 
       async delete(accountId, spaceId, noteId, threadId, commentId): Promise<void> {
-        const { userId } = await requireCommentable(accountId, spaceId, noteId);
-        const thread = await requireThread(spaceId, noteId, threadId);
-        requireSignedIn(accountId);
-        requireOwnComment(thread, commentId, userId);
+        await requireOwnComment(accountId, spaceId, noteId, threadId, commentId);
         await writeComment(accountId, spaceId, noteId, { op: "delete", threadId, commentId });
       },
     },

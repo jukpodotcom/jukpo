@@ -1,15 +1,17 @@
 <!--
-  One comment thread as a card, in the popover or the Comments panel: its comments oldest first, Resolve or Reopen for
-  those allowed to, Edit and Delete on the Account's own comments, and a reply field for those who may comment.
-  Deleting asks first, and deleting the first comment deletes the whole thread.
+  One comment thread as a card, for the popover and the Comments panel. It offers only what the thread's rights
+  (`canResolve`, each comment's `mine`) allow, asks before deleting, and keeps focus on the card as comments come
+  and go.
 -->
 <script lang="ts">
+  import { tick } from "svelte";
   import { initialOf, type CommentReplySummary, type CommentStatus, type CommentThreadSummary } from "../../bridge";
   import { formatEdited } from "../format";
   import { tooltip } from "../tooltip.svelte";
   import CommentComposer from "./CommentComposer.svelte";
   import ContextMenu, { type MenuAction } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
+  import ReplyField from "./ReplyField.svelte";
 
   let {
     thread,
@@ -52,30 +54,83 @@
   const resolved = $derived(thread.status === "resolved");
   const opening = $derived(thread.replies[0]);
   const answers = $derived(thread.replies.slice(1));
+  let menu = $state<{ commentId: string; at: { x: number; y: number; edge: "right" }; trigger: HTMLElement }>();
+  let confirming = $state<string>();
+  let editing = $state<{ commentId: string; text: string; saving: boolean }>();
+
   let expanded = $state(false);
   // Long threads show their latest two replies until asked for the rest.
   const hidden = $derived(expanded || answers.length <= 2 ? [] : answers.slice(0, -2));
   const shownAnswers = $derived(answers.slice(hidden.length));
 
-  let menu = $state<{ commentId: string; at: { x: number; y: number; edge: "right" }; trigger: HTMLElement }>();
-  let confirming = $state<string>();
-  let editing = $state<{ commentId: string; text: string; saving: boolean }>();
+  // Replies arriving from elsewhere can push the reply being edited, confirmed, or acted on into the folded part, so
+  // the thread unfolds rather than take it from under the user.
+  $effect.pre(() => {
+    const held = [editing?.commentId, confirming, menu?.commentId];
+    if (hidden.some((reply) => held.includes(reply.id))) expanded = true;
+  });
+  // A comment deleted on another Device takes its open menu with it, so no action runs on a comment that is gone.
+  $effect.pre(() => {
+    const commentId = menu?.commentId;
+    if (commentId !== undefined && !thread.replies.some((reply) => reply.id === commentId)) menu = undefined;
+  });
+
+  let root = $state<HTMLDivElement>();
+
+  // Puts focus back on a comment's actions once its editor or confirmation closes, or on the reply field when the
+  // comment is gone, so it never drops to the page.
+  function refocus(commentId?: string): void {
+    void tick().then(() => {
+      const actions =
+        commentId === undefined
+          ? null
+          : root?.querySelector<HTMLElement>(`[data-actions-for="${CSS.escape(commentId)}"]`);
+      const target = actions ?? root?.querySelector<HTMLElement>("textarea") ?? root?.querySelector("button");
+      target?.focus({ preventScroll: true });
+    });
+  }
 
   const plural = (count: number): string => (count === 1 ? "reply" : "replies");
 
-  async function saveEdit(body: string): Promise<boolean> {
-    if (editing === undefined) return false;
+  async function saveEdit(body: string): Promise<void> {
+    if (editing === undefined) return;
     const { commentId } = editing;
+    // Saving the words unchanged only closes the editor, so the comment is not marked edited.
+    if (thread.replies.find((reply) => reply.id === commentId)?.body === body) {
+      cancelEdit();
+      return;
+    }
     editing = { ...editing, saving: true };
     const saved = await onedit(commentId, body);
+    // Another comment's editor may have opened meanwhile; it keeps its words.
+    if (editing?.commentId !== commentId) return;
     editing = saved ? undefined : { commentId, text: body, saving: false };
-    return saved;
+    if (saved) refocus(commentId);
+  }
+
+  function cancelEdit(): void {
+    const commentId = editing?.commentId;
+    editing = undefined;
+    refocus(commentId);
+  }
+
+  function cancelDelete(): void {
+    const commentId = confirming;
+    confirming = undefined;
+    refocus(commentId);
   }
 
   function remove(commentId: string): void {
     confirming = undefined;
     ondelete(commentId);
+    refocus();
   }
+
+  // Names a comment apart from the others, since one author often writes several.
+  const nameOf = (reply: CommentReplySummary): string => {
+    const index = answers.indexOf(reply);
+    return index === -1 ? "the comment" : `reply ${index + 1}`;
+  };
 
   // Built from a plain ID, since the menu closes, dropping `menu`, before the chosen action runs.
   function actionsFor(commentId: string): MenuAction[] {
@@ -115,7 +170,8 @@
     class="tool"
     class:hover-only={hoverOnly}
     class:open={menu?.commentId === reply.id}
-    aria-label="More actions for this comment"
+    aria-label="More actions for {nameOf(reply)}"
+    data-actions-for={reply.id}
     aria-haspopup="menu"
     aria-expanded={menu?.commentId === reply.id}
     onclick={(event) => openMenu(reply.id, event.currentTarget)}
@@ -142,12 +198,11 @@
         placeholder="Comment…"
         value={editing.text}
         sending={editing.saving}
-        autofocus
         onchange={(text) => {
           if (editing !== undefined) editing = { ...editing, text };
         }}
         onsend={saveEdit}
-        oncancel={() => (editing = undefined)}
+        oncancel={cancelEdit}
       />
     </div>
   {:else}
@@ -155,7 +210,7 @@
   {/if}
 {/snippet}
 
-<div class="thread" class:resolved>
+<div class="thread" class:resolved bind:this={root}>
   {#if resolved}
     <div class="strip">
       <span class="strip-label"><Icon name="check" /> Resolved</span>
@@ -178,15 +233,13 @@
           <div class="head">
             {@render byline(opening)}
             <div class="tools">
-              {#if thread.canResolve}
+              {#if thread.canResolve && !resolved}
                 <button
                   type="button"
                   class="tool"
-                  class:done={resolved}
                   aria-label="Resolve"
-                  aria-pressed={resolved}
-                  {@attach tooltip({ label: resolved ? "Reopen" : "Resolve", side: "bottom" })}
-                  onclick={() => onstatus(resolved ? "open" : "resolved")}
+                  {@attach tooltip({ label: "Resolve", side: "bottom" })}
+                  onclick={() => onstatus("resolved")}
                 >
                   <Icon name="check" />
                 </button>
@@ -217,7 +270,7 @@
           {/if}
           <ol class="reply-list">
             {#each shownAnswers as reply (reply.id)}
-              <li class="comment reply" aria-label="Comment by {reply.author.displayName}">
+              <li class="comment reply" aria-label="Reply {answers.indexOf(reply) + 1} by {reply.author.displayName}">
                 <div class="head">
                   {@render byline(reply)}
                   {#if reply.mine}<div class="tools">{@render moreButton(reply, true)}</div>{/if}
@@ -226,7 +279,7 @@
                 {#if confirming === reply.id}
                   <div class="confirm inline-confirm indent" role="group" aria-label="Confirm delete">
                     <span class="confirm-text">Delete reply?</span>
-                    <button type="button" class="quiet" onclick={() => (confirming = undefined)}>Cancel</button>
+                    <button type="button" class="quiet" onclick={cancelDelete}>Cancel</button>
                     <button type="button" class="danger" onclick={() => remove(reply.id)}>Delete</button>
                   </div>
                 {/if}
@@ -245,21 +298,13 @@
       <span class="confirm-text">
         {answers.length > 0 ? `Delete thread & ${answers.length} ${plural(answers.length)}?` : "Delete this comment?"}
       </span>
-      <button type="button" class="quiet" onclick={() => (confirming = undefined)}>Cancel</button>
+      <button type="button" class="quiet" onclick={cancelDelete}>Cancel</button>
       <button type="button" class="danger" onclick={() => remove(opening.id)}>Delete</button>
     </div>
   {:else if canComment}
     <div class="footer">
       {#key thread.id}
-        <CommentComposer
-          label="Reply"
-          action="Reply"
-          placeholder="Reply…"
-          value={draft}
-          {sending}
-          onchange={ondraft}
-          onsend={onreply}
-        />
+        <ReplyField value={draft} {sending} onchange={ondraft} onsend={onreply} />
       {/key}
     </div>
   {/if}
@@ -486,11 +531,6 @@
   .tool.open {
     color: var(--tx);
     background: var(--bg-3);
-  }
-
-  .tool.done {
-    color: var(--done);
-    background: var(--done-soft);
   }
 
   .tool :global(svg) {

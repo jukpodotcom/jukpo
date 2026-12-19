@@ -238,23 +238,28 @@ describe("createPageComments", () => {
     expect(comments.composeDraft).toBe("");
   });
 
-  it("reports only the latest action's failure on a thread when actions settle out of order", async () => {
+  it("reports a failed action on a thread even when another action on it settles first", async () => {
     const reply = Promise.withResolvers<void>();
-    const status = Promise.withResolvers<void>();
+    const edit = Promise.withResolvers<void>();
     const api = bridge([thread("t1")]);
     api.reply.mockReturnValueOnce(reply.promise);
-    api.setStatus.mockReturnValueOnce(status.promise);
+    api.edit.mockReturnValueOnce(edit.promise);
     const { comments } = controller(api);
     await comments.reload();
     comments.openThread("t1", "panel");
 
     const replying = comments.reply("t1", "Hi");
     const resolving = comments.setStatus("t1", "resolved");
-    status.resolve();
     await resolving;
     reply.reject(new Error("Offline"));
     expect(await replying).toBe(false);
-    expect(comments.actionError).toBeUndefined();
+    expect(comments.actionError).toBe("Offline");
+
+    const editing = comments.editComment("t1", "t1-1", "Better");
+    expect(await comments.reply("t1", "Again")).toBe(true);
+    edit.reject(new Error("No permission"));
+    expect(await editing).toBe(false);
+    expect(comments.actionError).toBe("No permission");
   });
 
   it("lets go of a thread that is gone once the threads load again", async () => {

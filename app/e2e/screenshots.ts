@@ -513,7 +513,7 @@ test.describe("Auth screenshots", () => {
       await expect(panel.getByRole("textbox", { name: "Reply" })).toBeVisible();
       await page.mouse.move(0, 0);
       await captureThemes(page, dir, "02-panel");
-      await panel.getByRole("button", { name: "More actions for this comment" }).first().click();
+      await panel.getByRole("button", { name: "More actions for the comment" }).click();
       await page.getByRole("menuitem", { name: "Delete comment" }).click();
       await expect(panel.getByRole("group", { name: "Confirm delete" })).toBeVisible();
       await captureThemes(page, dir, "04-delete-confirm");

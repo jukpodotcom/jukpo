@@ -79,8 +79,6 @@ export function createPageComments(
   const threadDrafts = new SvelteMap<string, string>();
   const threadReplying = new SvelteSet<string>();
   const threadErrors = new SvelteMap<string, string>();
-  // Only a thread's latest action may report its failure, so an older response never overwrites a newer outcome.
-  const threadActionSeq = new SvelteMap<string, number>();
   let loads = 0;
   let closed = false;
   let notify: (() => void) | undefined;
@@ -150,14 +148,13 @@ export function createPageComments(
     }
   }
 
-  // Starts an action on `threadId`; the returned report records its failure unless a newer action has started.
+  // Starts an action on `threadId`, clearing its last failure; the returned report records this action's failure even
+  // if another action on the thread started since, as a reply and an edit can be in flight together.
   function beginThreadAction(threadId: string): (error: unknown) => void {
-    const seq = (threadActionSeq.get(threadId) ?? 0) + 1;
-    threadActionSeq.set(threadId, seq);
     threadErrors.delete(threadId);
     changed();
     return (error) => {
-      if (threadActionSeq.get(threadId) === seq) threadErrors.set(threadId, errorMessage(error));
+      threadErrors.set(threadId, errorMessage(error));
     };
   }
 

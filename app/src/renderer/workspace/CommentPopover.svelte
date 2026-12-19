@@ -128,7 +128,6 @@
           placeholder="Add a comment…"
           value={comments.composeDraft}
           sending={comments.creating}
-          autofocus
           onchange={(body) => comments.setComposeDraft(body)}
           onsend={(body) => comments.create(body)}
           oncancel={close}
@@ -136,20 +135,22 @@
       {/key}
     </div>
   {:else if thread !== undefined}
-    <CommentThread
-      {thread}
-      detached={false}
-      canComment={comments.canComment}
-      error={comments.actionError}
-      draft={comments.draftOf(thread.id)}
-      sending={comments.isReplying(thread.id)}
-      ondraft={(body) => comments.setDraft(thread.id, body)}
-      onreply={(body) => comments.reply(thread.id, body)}
-      onstatus={(status) => void comments.setStatus(thread.id, status)}
-      onedit={(commentId, body) => comments.editComment(thread.id, commentId, body)}
-      ondelete={(commentId) => void comments.deleteComment(thread.id, commentId)}
-      onclose={close}
-    />
+    {#key thread.id}
+      <CommentThread
+        {thread}
+        detached={false}
+        canComment={comments.canComment}
+        error={comments.actionError}
+        draft={comments.draftOf(thread.id)}
+        sending={comments.isReplying(thread.id)}
+        ondraft={(body) => comments.setDraft(thread.id, body)}
+        onreply={(body) => comments.reply(thread.id, body)}
+        onstatus={(status) => void comments.setStatus(thread.id, status)}
+        onedit={(commentId, body) => comments.editComment(thread.id, commentId, body)}
+        ondelete={(commentId) => void comments.deleteComment(thread.id, commentId)}
+        onclose={close}
+      />
+    {/key}
   {/if}
 </div>
 

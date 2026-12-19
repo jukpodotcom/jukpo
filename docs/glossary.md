@@ -91,7 +91,7 @@ A **Member**'s remark on a span of a **Page**'s text, written beside the **Page*
 _Avoid_: annotation, note (a **Page** is never a note)
 
 **Comment thread**:
-A **Comment** and the replies to it, open or resolved. Its creator, the **Owner**, and **Editors** may resolve or reopen it. Only a comment's author may edit or delete it; deleting the first deletes the whole thread.
+A **Comment** and the replies to it, open or resolved. Its creator, the **Owner**, and **Editors** may resolve or reopen it. Only a comment's author may edit or delete it; deleting the first deletes the whole thread. Edits and deletes are new events, so earlier wording stays in the **Space**'s encrypted history until its **Page** is erased.
 _Avoid_: discussion, conversation
 
 **Block**:
