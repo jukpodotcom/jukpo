@@ -9,7 +9,7 @@ import {
   normalizeCommentBody,
   type CommentEventPayload,
 } from "@jukpo/core/comments";
-import { mergeDocumentUpdates, NoteDoc } from "@jukpo/core/note-doc";
+import { NoteDoc } from "@jukpo/core/note-doc";
 import { diffVersionSnapshot, encodeVersionPayload, type VersionSnapshot } from "@jukpo/core/versions";
 import {
   isCommentAnchor,
@@ -56,6 +56,7 @@ import type {
   StoredFolder,
   StoredNoteSummary,
   StoredVersion,
+  StoredVersionSummary,
   Store,
 } from "./store";
 import type { DownloadResult, SyncEngine } from "./sync";
@@ -934,33 +935,22 @@ export function createWorkspaceClient({
         await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
         const version = await store.versions.get(spaceId, noteId, versionId);
         if (version === undefined) throw new Error("That version no longer exists.");
-        const note = await store.notes.get(spaceId, noteId);
-        if (note === undefined || note.erased) throw new Error(missingPageMessage);
-        const doc = new NoteDoc(note.state);
-        const edits: Uint8Array[] = [];
-        let backupPayload: Uint8Array | undefined;
-        try {
-          // Capture the recovery Version from the exact state being replaced before mutating the Page.
-          backupPayload = encodeVersionPayload(doc.snapshot);
-          if (backupPayload === undefined) {
-            throw new Error("This page is too large to back up before restoring.");
-          }
-          const stop = doc.onEdit((edit) => edits.push(edit));
-          doc.replaceSnapshot(version.snapshot);
-          stop();
-        } finally {
-          doc.destroy();
-        }
-        const savedBackup = await store.versions.recordLocal(accountId, spaceId, noteId, now(), backupPayload);
+        const result = await store.notes.restoreSnapshot(accountId, spaceId, noteId, version.snapshot, now());
         requireSignedIn(accountId);
-        if (savedBackup !== null) {
+        if (result.savedBackup) {
           emitEvent({ kind: "versions-changed", spaceId, noteId });
           sync.notifyLocalEdit(accountId, spaceId);
         }
-        if (edits.length === 0) return;
-        const update = mergeDocumentUpdates(edits);
-        await saveLocalUpdate(accountId, spaceId, noteId, update);
-        emitEvent({ kind: "note-updated", spaceId, noteId, update });
+        if (result.update === null || result.saved === null) return;
+        sync.notifyLocalEdit(accountId, spaceId);
+        if (result.saved.attachmentsAdded) sync.notifyAttachmentAdded(accountId, spaceId);
+        if (result.saved.titleChanged || result.saved.restored || result.saved.linksChanged) {
+          emitEvent({ kind: "space-changed", spaceId });
+        }
+        if (result.saved.restored) {
+          emitEvent({ kind: "catalog-changed" });
+        }
+        emitEvent({ kind: "note-updated", spaceId, noteId, update: result.update });
       },
     },
   };
@@ -1038,8 +1028,8 @@ function toFolderSummary(row: StoredFolder): FolderSummary {
   };
 }
 
-function toVersionSummary({ id, savedAt, author, pending, snapshot }: StoredVersion): VersionSummary {
-  return { id, savedAt, author, pending, title: snapshot.title };
+function toVersionSummary({ id, savedAt, author, pending, title }: StoredVersionSummary): VersionSummary {
+  return { id, savedAt, author, pending, title };
 }
 
 function toNoteSummary(row: StoredNoteSummary): NoteSummary {

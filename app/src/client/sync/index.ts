@@ -429,6 +429,9 @@ export function createSyncEngine({
       if (!entry.stopped && pulled.ok && pulled.applied > 0) {
         onSpaceUpdated?.(account.accountId, event.space);
       }
+      if (!entry.stopped && pulled.ok && (await store.versions.hasPending(account.accountId, event.space))) {
+        pusher.schedule(account, event.space);
+      }
     }
   }
 

@@ -4,7 +4,7 @@ import { decodeVersionPayload, thinnedVersions, type VersionSnapshot } from "@ju
 import type { CommentAuthor } from "../../bridge";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
 import { namedAuthor } from "./known-users";
-import { boolCol, bytesCol, nullableNumberCol, numberCol, stringCol } from "./schema";
+import { boolCol, bytesCol, nullableNumberCol, nullableStringCol, numberCol, stringCol } from "./schema";
 
 /** A Version waiting for its Account to send it, with the log position it was saved against. */
 export type PendingVersion = { id: string; noteId: string; savedAt: number; readTo: number; payload: Uint8Array };
@@ -21,13 +21,18 @@ export type ConfirmedVersion = {
   payload: Uint8Array;
 };
 
-/** A Version as this Device holds it, with what it kept; `pending` until the Server files it. */
-export type StoredVersion = {
+/** Summary metadata for one readable Version, loaded without reading its full snapshot blob. */
+export type StoredVersionSummary = {
   id: string;
   noteId: string;
   savedAt: number;
   author: CommentAuthor;
   pending: boolean;
+  title: string;
+};
+
+/** A Version as this Device holds it, with what it kept; `pending` until the Server files it. */
+export type StoredVersion = StoredVersionSummary & {
   snapshot: VersionSnapshot;
 };
 
@@ -57,10 +62,51 @@ export type VersionsStore = {
    * (`N11`), and answers the Pages changed.
    */
   dropSupersededPending(spaceId: string, ids: readonly string[]): Promise<string[]>;
-  /** The Page's Versions this App can read, newest first. */
-  list(spaceId: string, noteId: string): Promise<StoredVersion[]>;
+  /** The Page's readable Versions, newest first, loaded without reading full snapshot blobs. */
+  list(spaceId: string, noteId: string): Promise<StoredVersionSummary[]>;
   get(spaceId: string, noteId: string, versionId: string): Promise<StoredVersion | undefined>;
 };
+
+/**
+ * Inserts a pending local Version inside an existing transaction when `payload` differs from the Page's newest
+ * Version, and thins this Account's own pending rows. Answers the new Version's ID, or undefined when unchanged.
+ */
+export async function recordLocalVersionTx(
+  tx: SqlConnection,
+  accountId: string,
+  spaceId: string,
+  noteId: string,
+  savedAt: number,
+  payload: Uint8Array,
+  title: string | null,
+): Promise<string | undefined> {
+  const [hold] = await tx.query(
+    `select s.read_to, a.user_id
+     from account_spaces h
+     join spaces s on s.id = h.space_id
+     join accounts a on a.id = h.account_id
+     where h.account_id = ? and h.space_id = ?`,
+    [accountId, spaceId],
+  );
+  if (hold === undefined) throw new Error(`Space not held: ${spaceId}`);
+  const [note] = await tx.query(`select erased from notes where space_id = ? and id = ?`, [spaceId, noteId]);
+  if (note === undefined || boolCol(note, "erased")) throw new Error("That page no longer exists.");
+  const [newest] = await tx.query(
+    `select payload from note_versions where space_id = ? and note_id = ?
+     order by saved_at desc, id desc limit 1`,
+    [spaceId, noteId],
+  );
+  if (newest !== undefined && sameBytes(bytesCol(newest, "payload"), payload)) return undefined;
+  const id = crypto.randomUUID();
+  await tx.execute(
+    `insert into note_versions (space_id, note_id, id, account_id, record_number, read_to, saved_at, author,
+                                title, payload)
+     values (?, ?, ?, ?, null, ?, ?, ?, ?, ?)`,
+    [spaceId, noteId, id, accountId, numberCol(hold, "read_to"), savedAt, stringCol(hold, "user_id"), title, payload],
+  );
+  await thinPendingTx(tx, spaceId, noteId, accountId, savedAt);
+  return id;
+}
 
 /** Drops every Version (filed or pending) of an erased Page. */
 export async function dropNoteVersionsTx(tx: SqlConnection, spaceId: string, noteId: string): Promise<void> {
@@ -77,8 +123,18 @@ export async function dropAccountVersionsTx(tx: SqlConnection, spaceId: string, 
   await tx.execute(`delete from note_versions where space_id = ? and account_id = ?`, [spaceId, accountId]);
 }
 
+const selectVersionSummaries = `
+  select v.id, v.note_id, v.saved_at, v.author, v.title, v.record_number,
+         coalesce(ku.username, a.username, m.username) as username,
+         coalesce(nullif(trim(ku.display_name), ''), nullif(trim(a.display_name), '')) as display_name
+  from note_versions v
+  join spaces s on s.id = v.space_id
+  left join known_users ku on ku.server_origin = s.server_origin and ku.user_id = v.author
+  left join accounts a on a.server_origin = s.server_origin and a.user_id = v.author
+  left join space_members m on m.space_id = v.space_id and m.user_id = v.author`;
+
 const selectVersions = `
-  select v.id, v.note_id, v.saved_at, v.author, v.payload, v.record_number,
+  select v.id, v.note_id, v.saved_at, v.author, v.title, v.payload, v.record_number,
          coalesce(ku.username, a.username, m.username) as username,
          coalesce(nullif(trim(ku.display_name), ''), nullif(trim(a.display_name), '')) as display_name
   from note_versions v
@@ -90,40 +146,17 @@ const selectVersions = `
 export function createVersionsStore(driver: SqlDriver): VersionsStore {
   return {
     async recordLocal(accountId, spaceId, noteId, savedAt, payload) {
-      const id = crypto.randomUUID();
-      const kept = await driver.transaction(async (tx) => {
-        const [hold] = await tx.query(
-          `select s.read_to, a.user_id
-           from account_spaces h
-           join spaces s on s.id = h.space_id
-           join accounts a on a.id = h.account_id
-           where h.account_id = ? and h.space_id = ?`,
-          [accountId, spaceId],
-        );
-        if (hold === undefined) throw new Error(`Space not held: ${spaceId}`);
-        const [note] = await tx.query(`select erased from notes where space_id = ? and id = ?`, [spaceId, noteId]);
-        if (note === undefined || boolCol(note, "erased")) throw new Error("That page no longer exists.");
-        const [newest] = await tx.query(
-          `select payload from note_versions where space_id = ? and note_id = ?
-           order by saved_at desc, id desc limit 1`,
-          [spaceId, noteId],
-        );
-        if (newest !== undefined && sameBytes(bytesCol(newest, "payload"), payload)) return false;
-        await tx.execute(
-          `insert into note_versions (space_id, note_id, id, account_id, record_number, read_to, saved_at, author,
-                                      payload)
-           values (?, ?, ?, ?, null, ?, ?, ?, ?)`,
-          [spaceId, noteId, id, accountId, numberCol(hold, "read_to"), savedAt, stringCol(hold, "user_id"), payload],
-        );
-        await thinPendingTx(tx, spaceId, noteId, accountId, savedAt);
-        return true;
-      });
-      if (!kept) return null;
+      const title = decodeVersionPayload(payload)?.title ?? null;
+      const id = await driver.transaction((tx) =>
+        recordLocalVersionTx(tx, accountId, spaceId, noteId, savedAt, payload, title),
+      );
+      if (id === undefined) return null;
       const [row] = await driver.query(`${selectVersions} where v.space_id = ? and v.id = ?`, [spaceId, id]);
       return row === undefined ? null : (toStoredVersion(row) ?? null);
     },
 
     async upsertConfirmed(version) {
+      const title = decodeVersionPayload(version.payload)?.title ?? null;
       return driver.transaction(async (tx) => {
         const erased = await tx.query(`select 1 as found from notes where space_id = ? and id = ? and erased = 1`, [
           version.spaceId,
@@ -131,13 +164,15 @@ export function createVersionsStore(driver: SqlDriver): VersionsStore {
         ]);
         if (erased.length > 0) return false;
         await tx.execute(
-          `insert into note_versions (space_id, note_id, id, account_id, record_number, saved_at, author, payload)
-           values (?, ?, ?, null, ?, ?, ?, ?)
+          `insert into note_versions (space_id, note_id, id, account_id, record_number, saved_at, author,
+                                      title, payload)
+           values (?, ?, ?, null, ?, ?, ?, ?, ?)
            on conflict (space_id, id) do update set
              account_id = null,
              record_number = excluded.record_number,
              saved_at = excluded.saved_at,
              author = excluded.author,
+             title = excluded.title,
              payload = excluded.payload`,
           [
             version.spaceId,
@@ -146,6 +181,7 @@ export function createVersionsStore(driver: SqlDriver): VersionsStore {
             version.recordNumber,
             version.savedAt,
             version.author,
+            title,
             version.payload,
           ],
         );
@@ -208,10 +244,11 @@ export function createVersionsStore(driver: SqlDriver): VersionsStore {
 
     async list(spaceId, noteId) {
       const rows = await driver.query(
-        `${selectVersions} where v.space_id = ? and v.note_id = ? order by v.saved_at desc, v.id desc`,
+        `${selectVersionSummaries} where v.space_id = ? and v.note_id = ? and v.title is not null
+         order by v.saved_at desc, v.id desc`,
         [spaceId, noteId],
       );
-      return rows.flatMap((row) => toStoredVersion(row) ?? []);
+      return rows.flatMap((row) => toStoredVersionSummary(row) ?? []);
     },
 
     async get(spaceId, noteId, versionId) {
@@ -260,6 +297,21 @@ async function thinPendingTx(
   }
 }
 
+/** Summary metadata for a readable Version row, or undefined when `title` is null (unreadable payload). */
+function toStoredVersionSummary(row: SqlRow): StoredVersionSummary | undefined {
+  const title = nullableStringCol(row, "title");
+  if (title === null) return undefined;
+  const author = stringCol(row, "author");
+  return {
+    id: stringCol(row, "id"),
+    noteId: stringCol(row, "note_id"),
+    savedAt: numberCol(row, "saved_at"),
+    author: namedAuthor(author, row),
+    pending: nullableNumberCol(row, "record_number") === null,
+    title,
+  };
+}
+
 /** The row as a Version, or undefined when this App cannot read its payload, such as one a later App saved. */
 function toStoredVersion(row: SqlRow): StoredVersion | undefined {
   const snapshot = decodeVersionPayload(bytesCol(row, "payload"));
@@ -271,6 +323,7 @@ function toStoredVersion(row: SqlRow): StoredVersion | undefined {
     savedAt: numberCol(row, "saved_at"),
     author: namedAuthor(author, row),
     pending: nullableNumberCol(row, "record_number") === null,
+    title: snapshot.title,
     snapshot,
   };
 }

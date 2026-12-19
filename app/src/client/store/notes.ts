@@ -1,6 +1,7 @@
 // CRDT-primary Note persistence, SQL projections, remote merges, and atomic outbox queueing.
 // Every write that changes a Note updates its materialized links, Attachment references, tasks, properties, and FTS.
-import { emptyNoteState, NoteDoc } from "@jukpo/core/note-doc";
+import { emptyNoteState, mergeDocumentUpdates, NoteDoc } from "@jukpo/core/note-doc";
+import { encodeVersionPayload, type VersionSnapshot } from "@jukpo/core/versions";
 import type { PropertyKeySuggestion, RecentPage, RecentPageEditor, RecentPageFilter } from "../../bridge";
 import { normalizeSpaceColor } from "../../space-look";
 import type { SqlConnection, SqlDriver, SqlRow } from "../ports";
@@ -19,7 +20,7 @@ import { enqueueChangeTx } from "./outbox";
 import type { ErasedNoteFallback } from "./refused-edits";
 import { forgetPageTx, indexPageTx } from "./search";
 import { boolCol, nullableBytesCol, nullableNumberCol, nullableStringCol, numberCol, stringCol } from "./schema";
-import { dropNoteVersionsTx } from "./versions";
+import { dropNoteVersionsTx, recordLocalVersionTx } from "./versions";
 import {
   applyRemoteTreeUpdateTx,
   applyTreeEditTx,
@@ -90,6 +91,17 @@ export type NotesStore = {
     delta: Uint8Array,
     now?: number,
   ): Promise<SavedLocalNote>;
+  /**
+   * Atomically backs up the Page's current state as a Version and replaces its content with `snapshot` in one
+   * transaction so concurrent edits cannot be overwritten without being preserved in the recovery Version.
+   */
+  restoreSnapshot(
+    accountId: string,
+    spaceId: string,
+    noteId: string,
+    snapshot: VersionSnapshot,
+    now?: number,
+  ): Promise<{ savedBackup: boolean; update: Uint8Array | null; saved: SavedLocalNote | null }>;
   applyRemoteNoteUpdate(
     spaceId: string,
     noteId: string,
@@ -414,6 +426,87 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
           titleChanged: saved.title !== stringCol(noteRow, "title"),
           restored: nullableNumberCol(noteRow, "deleted_at") !== null && saved.deletedAt === null,
           ...references,
+        };
+      });
+    },
+
+    async restoreSnapshot(accountId, spaceId, noteId, snapshot, now = Date.now()) {
+      return driver.transaction(async (tx) => {
+        const spaceRows = await tx.query(`select read_to from spaces where id = ?`, [spaceId]);
+        const spaceRow = spaceRows[0];
+        if (!spaceRow) throw new Error(`Space not found: ${spaceId}`);
+        const readTo = numberCol(spaceRow, "read_to");
+
+        const noteRows = await tx.query(
+          `select state, title, deleted_at, erased from notes where space_id = ? and id = ?`,
+          [spaceId, noteId],
+        );
+        const noteRow = noteRows[0];
+        if (!noteRow) throw new Error("That page no longer exists.");
+        if (boolCol(noteRow, "erased")) throw new Error("That page no longer exists; it was erased.");
+
+        const authorId = await accountUserIdTx(tx, accountId);
+        const doc = new NoteDoc(nullableBytesCol(noteRow, "state") ?? emptyNoteState);
+        let references: ReferenceChanges | undefined;
+        let update: Uint8Array | null = null;
+        let savedBackup: boolean;
+        try {
+          const before = doc.snapshot;
+          const backupPayload = encodeVersionPayload(before);
+          if (backupPayload === undefined) {
+            throw new Error("This page is too large to back up before restoring.");
+          }
+          const backupId = await recordLocalVersionTx(tx, accountId, spaceId, noteId, now, backupPayload, before.title);
+          savedBackup = backupId !== undefined;
+
+          const edits: Uint8Array[] = [];
+          const stop = doc.onEdit((edit) => edits.push(edit));
+          doc.replaceSnapshot(snapshot);
+          stop();
+          if (edits.length > 0) {
+            update = mergeDocumentUpdates(edits);
+            await tx.execute(
+              `update notes set state = ?, title = ?, updated_at = ?, last_edited_by = ?
+               where space_id = ? and id = ?`,
+              [doc.state, doc.title, now, authorId, spaceId, noteId],
+            );
+            references = await storeNoteReferencesTx(tx, spaceId, noteId, doc);
+            await storeNoteTasksTx(tx, spaceId, noteId, doc);
+            await storeNotePropertiesTx(tx, spaceId, noteId, doc);
+            await storeNoteTagsTx(tx, spaceId, noteId, doc);
+            if (doc.title !== stringCol(noteRow, "title")) {
+              await reindexTaskLinksTx(tx, spaceId, [noteId]);
+            }
+            await indexPageTx(tx, spaceId, noteId, doc);
+          }
+        } finally {
+          doc.destroy();
+        }
+        if (update === null || references === undefined) {
+          return { savedBackup, update: null, saved: null };
+        }
+        if (nullableNumberCol(noteRow, "deleted_at") !== null) {
+          await reprojectTreeTx(tx, spaceId, now);
+        }
+        await enqueueChangeTx(tx, accountId, spaceId, noteId, update, readTo, now);
+
+        const rows = await tx.query(
+          `select space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, unfiled_by
+           from notes where space_id = ? and id = ?`,
+          [spaceId, noteId],
+        );
+        const updated = rows[0];
+        if (!updated) throw new Error(`Page missing after update: ${noteId}`);
+        const savedNote = toStoredNote(updated);
+        return {
+          savedBackup,
+          update,
+          saved: {
+            ...savedNote,
+            titleChanged: savedNote.title !== stringCol(noteRow, "title"),
+            restored: nullableNumberCol(noteRow, "deleted_at") !== null && savedNote.deletedAt === null,
+            ...references,
+          },
         };
       });
     },

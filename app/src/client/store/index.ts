@@ -74,7 +74,7 @@ export { MAX_OUTBOX_COALESCE_BYTES, type OutboxItem, type OutboxKind, type Outbo
 export type { ErasedNoteFallback, RefusedEditsStore } from "./refused-edits";
 export { STORE_SCHEMA_VERSION } from "./schema";
 export type { SearchStore } from "./search";
-export type { ConfirmedVersion, PendingVersion, StoredVersion, VersionsStore } from "./versions";
+export type { ConfirmedVersion, PendingVersion, StoredVersion, StoredVersionSummary, VersionsStore } from "./versions";
 export type { RosterUser, SpaceMembersStore, StoredSpaceMember } from "./space-members";
 export type {
   AccountSpaceSummary,

@@ -335,6 +335,7 @@ const v13Statements: readonly string[] = [
     read_to integer not null default 0,
     saved_at integer not null,
     author text not null,
+    title text,
     payload blob not null,
     primary key (space_id, id),
     check ((record_number is null) = (account_id is not null))

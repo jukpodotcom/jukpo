@@ -57,7 +57,7 @@ async function withStore(run: (store: Store) => Promise<void>): Promise<void> {
 }
 
 const titles = async (store: Store, spaceId: string, noteId: string) =>
-  (await store.versions.list(spaceId, noteId)).map((version) => version.snapshot.title);
+  (await store.versions.list(spaceId, noteId)).map((version) => version.title);
 
 describe("versions store", () => {
   it("keeps a Version by the Account's User, skips one repeating the newest, and refuses missing Pages", async () => {
@@ -148,7 +148,7 @@ describe("versions store", () => {
       expect(await store.versions.hasPending(alex.id, spaceId)).toBe(true);
       expect(await store.versions.hasPending(sam.id, spaceId)).toBe(true);
       const listed = await store.versions.list(spaceId, noteId);
-      expect(listed.map(({ snapshot, pending }) => [snapshot.title, pending])).toEqual([
+      expect(listed.map(({ title, pending }) => [title, pending])).toEqual([
         ["Sam's", true],
         ["Newer", false],
       ]);

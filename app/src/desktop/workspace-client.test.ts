@@ -1030,7 +1030,7 @@ describe("Page Versions", () => {
   it("auto-saves a Version 2 minutes after an edit, as its Page closes, and as the App quits", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const { store, workspace, accountId, spaceId, noteId, edit } = await versionHarness();
-    const titles = async () => (await store.versions.list(spaceId, noteId)).map((version) => version.snapshot.title);
+    const titles = async () => (await store.versions.list(spaceId, noteId)).map((version) => version.title);
     try {
       await edit((doc) => {
         doc.title = "Idle";
