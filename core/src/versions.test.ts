@@ -4,6 +4,7 @@ import * as Y from "yjs";
 import { encodeUtf8 } from "./bytes";
 import { emptyNoteState, NoteDoc, type BlockJson } from "./note-doc";
 import {
+  blockText,
   decodeVersionPayload,
   diffText,
   diffVersionSnapshot,
@@ -286,6 +287,97 @@ describe("NoteDoc snapshots", () => {
     const resolved = Y.createAbsolutePositionFromRelativePosition(anchor, kept.doc ?? new Y.Doc());
     expect(resolved?.type).toBe(kept);
     note.destroy();
+  });
+
+  it("keeps unchanged middle Blocks intact on large Pages past the DP cap", () => {
+    const base = Array.from({ length: 2100 }, (_, i) => paragraph(`Line ${i}`));
+    const note = noteWith({ ...sample, blocks: base });
+    const middle = note.body.get(1000);
+    const updated = [...base];
+    updated[0] = paragraph("Edited start");
+    updated[2099] = paragraph("Edited end");
+    note.replaceSnapshot({ ...sample, blocks: updated });
+    expect(note.body.get(1000)).toBe(middle);
+    expect(note.blocks[0]?.content?.[0]?.text).toBe("Edited start");
+    expect(note.blocks[2099]?.content?.[0]?.text).toBe("Edited end");
+    note.destroy();
+
+    // Also when the long middle has no unique anchors at all (2,100 identical paragraphs).
+    const repeated = [paragraph("Start"), ...Array.from({ length: 2100 }, () => paragraph("Same")), paragraph("End")];
+    const dupNote = noteWith({ ...sample, blocks: repeated });
+    const dupMiddle = dupNote.body.get(1000);
+    const dupUpdated = [paragraph("Start 2"), ...repeated.slice(1, -1), paragraph("End 2")];
+    dupNote.replaceSnapshot({ ...sample, blocks: dupUpdated });
+    expect(dupNote.body.get(1000)).toBe(dupMiddle);
+    dupNote.destroy();
+
+    // Also when a unique anchor is surrounded by changed separators and 2,100 identical paragraphs.
+    const mixed = [
+      paragraph("Start"),
+      paragraph("Unique Anchor"),
+      paragraph("Sep A"),
+      ...Array.from({ length: 2100 }, () => paragraph("Same")),
+      paragraph("End"),
+    ];
+    const mixedNote = noteWith({ ...sample, blocks: mixed });
+    const mixedMiddle = mixedNote.body.get(1003);
+    const mixedUpdated = [
+      paragraph("Start 2"),
+      paragraph("Unique Anchor"),
+      paragraph("Sep B"),
+      ...mixed.slice(3, -1),
+      paragraph("End 2"),
+    ];
+    mixedNote.replaceSnapshot({ ...sample, blocks: mixedUpdated });
+    expect(mixedNote.body.get(1003)).toBe(mixedMiddle);
+    mixedNote.destroy();
+
+    // Also when the unique anchor sits at different indices on each side (`minA !== minB`).
+    const offsetA = [
+      paragraph("P"),
+      paragraph("U"),
+      paragraph("S"),
+      paragraph("Q"),
+      ...Array.from({ length: 2100 }, () => paragraph("S")),
+      paragraph("E1"),
+    ];
+    const offsetB = [
+      paragraph("Y"),
+      paragraph("W"),
+      paragraph("U"),
+      paragraph("S"),
+      paragraph("R"),
+      ...Array.from({ length: 2100 }, () => paragraph("S")),
+      paragraph("E2"),
+    ];
+    const offsetNote = noteWith({ ...sample, blocks: offsetA });
+    const offsetMiddle = offsetNote.body.get(1004);
+    offsetNote.replaceSnapshot({ ...sample, blocks: offsetB });
+    expect(offsetNote.blocks).toEqual(offsetB);
+    expect(offsetNote.body.get(1005)).toBe(offsetMiddle);
+    offsetNote.destroy();
+  });
+
+  it("keeps recently filed Versions even when a slow Device clock saved them days earlier", () => {
+    const now = Date.UTC(2026, 6, 10, 12, 0, 0);
+    const threeDaysAgo = now - 3 * 24 * 60 * 60 * 1000;
+    const versions = [
+      { id: "v1", saved: threeDaysAgo, filed: now - 5 * 60 * 1000 },
+      { id: "v2", saved: threeDaysAgo + 5 * 60 * 1000, filed: now },
+    ];
+    expect(thinnedVersions(versions, now).map((v) => v.id)).toEqual(["v2", "v1"]);
+  });
+
+  it("distinguishes which checklist item changed in blockText", () => {
+    const taskList = (first: boolean, second: boolean) => ({
+      type: "taskList",
+      content: [
+        { type: "taskItem", attrs: { checked: first }, content: [paragraph("First task")] },
+        { type: "taskItem", attrs: { checked: second }, content: [paragraph("Second task")] },
+      ],
+    });
+    expect(blockText(taskList(true, false))).not.toBe(blockText(taskList(false, true)));
+    expect(blockText(taskList(true, false))).toBe("☑ First task\n☐ Second task");
   });
 
   it("is undone as one step and merges with a concurrent edit on another Device", () => {

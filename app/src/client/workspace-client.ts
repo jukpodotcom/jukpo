@@ -321,14 +321,10 @@ export function createWorkspaceClient({
   const recoverySnapshots = new Map<string, { spaceId: string; noteId: string; snapshot: VersionSnapshot }>();
   const maxRecoverySnapshots = 20;
 
-  // A timed save that fails, such as for a Page erased or a Space locked since the edit, is dropped; the Page's next
-  // edit schedules another.
-  const versionSchedule = createVersionScheduler(({ accountId, spaceId, noteId }) =>
-    saveVersion(accountId, spaceId, noteId).then(
-      () => undefined,
-      () => undefined,
-    ),
-  );
+  // A timed save that fails stays armed in the scheduler so closing the Page or quitting retries it.
+  const versionSchedule = createVersionScheduler(async ({ accountId, spaceId, noteId }) => {
+    await saveVersion(accountId, spaceId, noteId);
+  });
 
   /** Merges a local edit into the Page and queues it for sync, telling the App what else it changed. */
   async function saveLocalUpdate(accountId: string, spaceId: string, noteId: string, update: Uint8Array) {
@@ -929,8 +925,15 @@ export function createWorkspaceClient({
       },
 
       async save(accountId, spaceId, noteId) {
-        const saved = await saveVersion(accountId, spaceId, noteId);
-        return saved === null ? null : toVersionSummary(saved);
+        const ref = { accountId, spaceId, noteId };
+        const wasArmed = versionSchedule.disarm(ref);
+        try {
+          const saved = await saveVersion(accountId, spaceId, noteId);
+          return saved === null ? null : toVersionSummary(saved);
+        } catch (error) {
+          if (wasArmed) versionSchedule.edited(ref);
+          throw error;
+        }
       },
 
       flush: (accountId, spaceId, noteId) => versionSchedule.flushNote({ accountId, spaceId, noteId }),
@@ -947,6 +950,7 @@ export function createWorkspaceClient({
         if (targetSnapshot === undefined) throw new Error("That version no longer exists.");
         const result = await store.notes.restoreSnapshot(accountId, spaceId, noteId, targetSnapshot, now());
         requireSignedIn(accountId);
+        versionSchedule.disarm({ accountId, spaceId, noteId });
         recoverySnapshots.delete(result.backupId);
         recoverySnapshots.set(result.backupId, { spaceId, noteId, snapshot: result.backupSnapshot });
         if (recoverySnapshots.size > maxRecoverySnapshots) {
@@ -966,7 +970,7 @@ export function createWorkspaceClient({
         if (result.saved.restored) {
           emitEvent({ kind: "catalog-changed" });
         }
-        emitEvent({ kind: "note-updated", spaceId, noteId, update: result.update });
+        emitEvent({ kind: "note-updated", spaceId, noteId, update: result.update, restored: true });
         return result.backupId;
       },
     },

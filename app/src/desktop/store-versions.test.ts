@@ -72,10 +72,13 @@ describe("versions store", () => {
         author: { userId: alex.userId, username: "alex", displayName: "Alex A" },
         snapshot: { title: "One" },
       });
-      expect(await store.versions.recordLocal(sam.id, spaceId, noteId, now - hour, payloadOf("One"))).toBeNull();
+      // Same Account deduplicates against its own pending Version, while another Account saves its own.
+      expect(await store.versions.recordLocal(alex.id, spaceId, noteId, now - hour, payloadOf("One"))).toBeNull();
+      const samSame = await store.versions.recordLocal(sam.id, spaceId, noteId, now - hour, payloadOf("One"));
+      expect(samSame?.author.userId).toBe(sam.userId);
       const second = await store.versions.recordLocal(sam.id, spaceId, noteId, now, payloadOf("Two"));
       expect(second?.author.userId).toBe(sam.userId);
-      expect(await titles(store, spaceId, noteId)).toEqual(["Two", "One"]);
+      expect(await titles(store, spaceId, noteId)).toEqual(["Two", "One", "One"]);
       expect((await store.versions.get(spaceId, noteId, first?.id ?? ""))?.snapshot.title).toBe("One");
 
       await expect(store.versions.recordLocal(alex.id, spaceId, randomUUID(), now, payloadOf("X"))).rejects.toThrow(
@@ -283,6 +286,115 @@ describe("versions store", () => {
       editedDoc.destroy();
       await store.notes.saveLocalUpdate(alex.id, spaceId, noteId, delta);
       expect(await store.versions.nextSendable(sam.id, spaceId)).toEqual([]);
+    });
+  });
+
+  it("drops pending Versions for unfiled Pages when refused edits are reverted (N13)", async () => {
+    await withStore(async (store) => {
+      const { alex, sam, spaceId } = await seed(store);
+      const unfiled = await store.notes.create(alex.id, spaceId, { title: "Offline Draft" });
+      await store.versions.recordLocal(alex.id, spaceId, unfiled.id, Date.now(), payloadOf("Offline Draft"));
+      await store.versions.recordLocal(sam.id, spaceId, unfiled.id, Date.now() + 1, payloadOf("Sam Draft"));
+      expect(await store.versions.hasPending(alex.id, spaceId)).toBe(true);
+      expect(await store.versions.hasPending(sam.id, spaceId)).toBe(true);
+
+      await store.refusedEdits.revert(alex.id, spaceId);
+      expect(await store.versions.list(spaceId, unfiled.id)).toEqual([]);
+      expect(await store.versions.hasPending(alex.id, spaceId)).toBe(false);
+      expect(await store.versions.hasPending(sam.id, spaceId)).toBe(false);
+    });
+  });
+
+  it("keeps an Attachment referenced by another Page's saved Version when erasing a Page", async () => {
+    await withStore(async (store) => {
+      const { alex, spaceId, noteId } = await seed(store);
+      const attId = randomUUID();
+      const withFile = encodeVersionPayload({
+        title: "With file",
+        blocks: [{ type: "file", attrs: { attachment: attId, name: "spec.pdf" } }],
+        properties: [],
+      });
+      if (withFile === undefined) throw new Error("Expected payload");
+      await store.versions.recordLocal(alex.id, spaceId, noteId, Date.now(), withFile);
+
+      const futureAttId = randomUUID();
+      await store.versions.upsertConfirmed({
+        spaceId,
+        noteId,
+        id: randomUUID(),
+        recordNumber: 9,
+        savedAt: Date.now(),
+        filedAt: Date.now(),
+        author: alex.userId,
+        payload: new TextEncoder().encode(JSON.stringify({ v: 99, future: futureAttId })),
+      });
+
+      const other = await store.notes.create(alex.id, spaceId, { title: "Other" });
+      const unusedAttId = randomUUID();
+      const doc = new NoteDoc(emptyNoteState);
+      doc.blocks = [
+        { type: "file", attrs: { attachment: attId, name: "spec.pdf" } },
+        { type: "file", attrs: { attachment: futureAttId, name: "future.pdf" } },
+        { type: "image", attrs: { attachment: unusedAttId, alt: "gone" } },
+      ];
+      const delta = doc.state;
+      doc.destroy();
+      await store.notes.saveLocalUpdate(alex.id, spaceId, other.id, delta);
+
+      const stored = await store.spaces.readDocumentState(spaceId, treeDocument);
+      const otherNote = await store.notes.get(spaceId, other.id);
+      if (stored === undefined || otherNote?.state === undefined) throw new Error("Expected Space and Page");
+      const states = (id: string) => (id === other.id ? otherNote.state : undefined);
+      const tree = new SpaceTree(stored.state, 77);
+      tree.edit({ type: "delete", item: { kind: "note", id: other.id }, at: 10 }, states);
+      tree.edit({ type: "erase", item: { kind: "note", id: other.id } }, states);
+      const erased = tree.state;
+      tree.destroy();
+
+      const { unreferencedAttachments } = await store.notes.applyRemoteTreeUpdate(spaceId, erased, Date.now());
+      expect(unreferencedAttachments).toEqual([unusedAttId]);
+
+      // Later erasing the Page holding the last Version reference releases `attId` for deletion.
+      const storedAfter = await store.spaces.readDocumentState(spaceId, treeDocument);
+      const firstNote = await store.notes.get(spaceId, noteId);
+      if (storedAfter === undefined || firstNote?.state === undefined) throw new Error("Expected first Page");
+      const firstStates = (id: string) => (id === noteId ? firstNote.state : undefined);
+      const tree2 = new SpaceTree(storedAfter.state, 78);
+      tree2.edit({ type: "delete", item: { kind: "note", id: noteId }, at: 20 }, firstStates);
+      tree2.edit({ type: "erase", item: { kind: "note", id: noteId } }, firstStates);
+      const erased2 = tree2.state;
+      tree2.destroy();
+      const secondErase = await store.notes.applyRemoteTreeUpdate(spaceId, erased2, Date.now());
+      expect(secondErase.unreferencedAttachments).toEqual([attId]);
+    });
+  });
+
+  it("caps pending Versions at 64 per Page per Account and preserves a back-dated new save", async () => {
+    await withStore(async (store) => {
+      const { alex, spaceId, noteId } = await seed(store);
+      const base = Date.now();
+      for (let i = 0; i < 65; i++) {
+        await store.versions.recordLocal(alex.id, spaceId, noteId, base + i * 1000, payloadOf(`V${i}`));
+      }
+      expect(await store.versions.list(spaceId, noteId)).toHaveLength(64);
+      // Backward clock jump: the just-saved Version must still be returned and retained.
+      const backDated = await store.versions.recordLocal(alex.id, spaceId, noteId, base - 10_000, payloadOf("Back"));
+      expect(backDated?.title).toBe("Back");
+      const listed = await store.versions.list(spaceId, noteId);
+      expect(listed).toHaveLength(64);
+      expect(listed.some((v) => v.id === backDated?.id)).toBe(true);
+    });
+  });
+
+  it("drops unfiled-Page pending Versions when detachAndResetIfShared runs", async () => {
+    await withStore(async (store) => {
+      const { alex, sam, spaceId } = await seed(store);
+      const unfiled = await store.notes.create(alex.id, spaceId, { title: "Detached Draft" });
+      await store.versions.recordLocal(sam.id, spaceId, unfiled.id, Date.now(), payloadOf("Sam Draft"));
+      expect(await store.versions.hasPending(sam.id, spaceId)).toBe(true);
+
+      await store.refusedEdits.detachAndResetIfShared(alex.id, spaceId);
+      expect(await store.versions.hasPending(sam.id, spaceId)).toBe(false);
     });
   });
 });

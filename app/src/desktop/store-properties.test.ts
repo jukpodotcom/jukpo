@@ -154,7 +154,7 @@ describe("note_properties SQLite projection", () => {
 
       const upgraded = await openStore(createDesktopSqlDriver(dbPath));
       try {
-        expect(STORE_SCHEMA_VERSION).toBe(13);
+        expect(STORE_SCHEMA_VERSION).toBe(14);
         expect(await upgraded.notes.properties(spaceId)).toEqual([
           { noteId: page.id, key: "count", type: "number", value: 7 },
           { noteId: page.id, key: "related", type: "page", value: target.id },

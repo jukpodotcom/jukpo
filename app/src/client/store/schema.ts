@@ -13,7 +13,7 @@ import { createSearchIndexTx } from "./search";
 import type { SpaceRefusal } from "../../bridge";
 import type { LocalSpaceRole } from "./spaces";
 
-export const STORE_SCHEMA_VERSION = 13;
+export const STORE_SCHEMA_VERSION = 14;
 
 const v1Statements: readonly string[] = [
   `create table if not exists accounts (
@@ -334,6 +334,7 @@ const v13Statements: readonly string[] = [
     record_number integer,
     read_to integer not null default 0,
     saved_at integer not null,
+    filed_at integer,
     author text not null,
     title text,
     payload blob not null,
@@ -346,6 +347,9 @@ const v13Statements: readonly string[] = [
   `create index if not exists note_versions_pending_idx
    on note_versions (account_id, space_id, saved_at) where record_number is null`,
 ];
+
+// Schema v14 adds `filed_at` to `note_versions` conditionally in `initializeStoreSchema` below.
+const v14Statements: readonly string[] = [];
 
 const migrations: readonly (readonly string[])[] = [
   v1Statements,
@@ -361,6 +365,7 @@ const migrations: readonly (readonly string[])[] = [
   v11Statements,
   v12Statements,
   v13Statements,
+  v14Statements,
 ];
 
 export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
@@ -432,6 +437,21 @@ export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
         `create index if not exists comment_events_space_note_thread_idx
          on comment_events (space_id, note_id, thread_id)`,
       );
+    }
+    if (version < 14) {
+      const columns = await tx.query(`pragma table_info(note_versions)`);
+      if (!columns.some((col) => stringCol(col, "name") === "filed_at")) {
+        await tx.execute(`alter table note_versions add column filed_at integer`);
+      }
+      // Drop pre-v14 confirmed rows lacking Server filing times and replay those Spaces on next sync so thinning
+      // converges identically with the Server.
+      await tx.execute(
+        `update spaces set read_to = 0
+         where id in (
+           select distinct space_id from note_versions where record_number is not null and filed_at is null
+         )`,
+      );
+      await tx.execute(`delete from note_versions where record_number is not null and filed_at is null`);
     }
     await tx.execute(`pragma user_version = ${STORE_SCHEMA_VERSION}`);
   });

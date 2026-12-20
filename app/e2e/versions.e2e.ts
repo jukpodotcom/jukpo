@@ -115,10 +115,13 @@ test.describe("Page Version history", () => {
       await expect(history).toBeHidden();
       await expect(page.getByLabel("Page title")).toHaveValue("Plan");
 
-      // Cmd/Ctrl+Z also undoes the restore cleanly.
+      // Cmd/Ctrl+Z also undoes the restore cleanly, and once the toast is gone it does not wipe restored text.
       await page.keyboard.press("ControlOrMeta+z");
       await expect(page.getByLabel("Page title")).toHaveValue("Plan v2");
       await expect(page.getByLabel("Page body")).toContainText("Book the venue.");
+      await page.getByLabel("Page body").click();
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect(page.getByLabel("Page body")).toContainText("Ship the history feature by Friday.");
 
       expect(device.errors).toEqual([]);
     } finally {

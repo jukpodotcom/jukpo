@@ -160,6 +160,9 @@
   }
 
   const activeSpaceId = $derived(workspace.active?.space.id);
+  const activeSpaceKey = $derived(
+    workspace.active === undefined ? undefined : `${workspace.active.entry.accountId}:${workspace.active.space.id}`,
+  );
   const activeCan = $derived(workspace.active === undefined ? undefined : spaceCapabilities(workspace.active.space));
   const showingUnlockGate = $derived(
     workspace.active !== undefined && activeCan?.canBrowse === false && nav.current?.kind !== "home",
@@ -202,10 +205,10 @@
       versionsTarget !== undefined,
   );
 
-  // Search, Trash, Version history, popovers, and the Undo toast belong to one Space, so they close when another Space
-  // becomes active.
+  // Search, Trash, Version history, popovers, and the Undo toast belong to one Account's view of a Space, so they
+  // close when another Space or Account becomes active.
   $effect(() => {
-    void activeSpaceId;
+    void activeSpaceKey;
     showSearch = false;
     showTrash = false;
     versionsOf = undefined;
@@ -215,13 +218,16 @@
     undoToast.clear();
   });
 
-  // A Lease lock hides the Space's Pages, and losing edit permission dismisses the icon picker.
+  // A Lease lock hides the Space's Pages, and losing edit permission dismisses the icon picker and Undo toast.
   $effect(() => {
     if (activeCan?.canBrowse === false) {
       showSearch = false;
       showTrash = false;
     }
-    if (activeCan?.canEdit === false) iconTarget = undefined;
+    if (activeCan?.canEdit === false) {
+      iconTarget = undefined;
+      undoToast.clear();
+    }
   });
 
   function openSpaceDialog(accountId: string, spaceId: string, action: SpaceAction): void {
@@ -371,7 +377,16 @@
   }
   function handleUndoShortcut(event: KeyboardEvent): void {
     const toastPage = undoToast.current?.page;
-    if (toastPage === undefined || versionsTarget !== undefined || settings.open || showTrash || showSearch) return;
+    if (
+      toastPage === undefined ||
+      nav.isOpen ||
+      versionsTarget !== undefined ||
+      settings.open ||
+      showTrash ||
+      showSearch
+    ) {
+      return;
+    }
     if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
     if (event.key.toLowerCase() !== "z") return;
     if (

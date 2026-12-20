@@ -1,4 +1,5 @@
 // Projects SpaceTree CRDT state into `folders`, `notes`, and `trash_items`, lists Trash, and previews erasures.
+import { blockAttachmentIds } from "@jukpo/core/note-doc";
 import { treeDocument } from "@jukpo/core/record";
 import {
   noteIdsInTreeUpdate,
@@ -8,6 +9,7 @@ import {
   type TreeItem,
   type TreeView,
 } from "@jukpo/core/space-tree";
+import { decodeVersionPayload } from "@jukpo/core/versions";
 import type { SqlConnection } from "../ports";
 import { dropNoteCommentsTx } from "./comments";
 import { dropNotePropertiesTx } from "./note-properties";
@@ -194,7 +196,58 @@ async function findUnreferencedAfterEraseTx(
        )`,
     [spaceId, ...erasedNoteIds, ...erasedNoteIds],
   );
-  return rows.map((row) => stringCol(row, "attachment_id"));
+  const candidateSet = new Set(rows.map((row) => stringCol(row, "attachment_id")));
+  // Also consider Attachments referenced only by Versions of the erased Pages so they are not stranded on the Server.
+  const erasedVersionIds = await tx.query(
+    `select id from note_versions where space_id = ? and note_id in (${placeholders})`,
+    [spaceId, ...erasedNoteIds],
+  );
+  for (const { id } of erasedVersionIds) {
+    if (typeof id !== "string") continue;
+    const [row] = await tx.query(`select payload from note_versions where space_id = ? and id = ?`, [spaceId, id]);
+    const raw = row?.payload;
+    if (!(raw instanceof Uint8Array)) continue;
+    const snapshot = decodeVersionPayload(raw);
+    if (snapshot === undefined) continue;
+    for (const attachmentId of blockAttachmentIds(snapshot.blocks)) {
+      if (candidateSet.has(attachmentId)) continue;
+      const live = await tx.query(
+        `select 1 as found from note_attachments
+         where space_id = ? and attachment_id = ? and note_id not in (${placeholders}) limit 1`,
+        [spaceId, attachmentId, ...erasedNoteIds],
+      );
+      if (live.length === 0) candidateSet.add(attachmentId);
+    }
+  }
+  if (candidateSet.size === 0) return [];
+  // Single pass over surviving Version IDs, loading one payload at a time to keep memory O(1) per Version.
+  const versionIds = await tx.query(
+    `select id from note_versions where space_id = ? and note_id not in (${placeholders})`,
+    [spaceId, ...erasedNoteIds],
+  );
+  for (const { id } of versionIds) {
+    if (typeof id !== "string") continue;
+    const [row] = await tx.query(`select payload from note_versions where space_id = ? and id = ?`, [spaceId, id]);
+    const raw = row?.payload;
+    if (!(raw instanceof Uint8Array)) continue;
+    const snapshot = decodeVersionPayload(raw);
+    if (snapshot !== undefined) {
+      for (const attachmentId of blockAttachmentIds(snapshot.blocks)) {
+        candidateSet.delete(attachmentId);
+        if (candidateSet.size === 0) return [];
+      }
+    } else {
+      // Unknown payload format from a newer App: conservatively keep any candidate UUID that appears in it.
+      const text = new TextDecoder().decode(raw);
+      for (const attachmentId of [...candidateSet]) {
+        if (text.includes(attachmentId)) {
+          candidateSet.delete(attachmentId);
+          if (candidateSet.size === 0) return [];
+        }
+      }
+    }
+  }
+  return [...candidateSet];
 }
 
 export async function reprojectTreeTx(tx: SqlConnection, spaceId: string, now: number): Promise<TreeView> {

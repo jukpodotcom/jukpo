@@ -103,4 +103,31 @@ describe("createVersionScheduler", () => {
     await quitting;
     expect(saved).toEqual([other, page]);
   });
+
+  it("disarms a scheduled save and retries a failed idle save on Page close", async () => {
+    const { saved, save, scheduler } = harness();
+    expect(scheduler.disarm(page)).toBe(false);
+    scheduler.edited(page);
+    expect(scheduler.disarm(page)).toBe(true);
+    await scheduler.flushNote(page);
+    await vi.advanceTimersByTimeAsync(versionLongestMs);
+    expect(saved).toEqual([]);
+
+    save.mockRejectedValueOnce(new Error("transient busy"));
+    scheduler.edited(page);
+    await vi.advanceTimersByTimeAsync(versionIdleMs);
+    expect(saved).toEqual([]);
+    await scheduler.flushNote(page);
+    expect(saved).toEqual([page]);
+
+    // If close starts while a failing idle save is still in flight, flushNote waits and retries it.
+    const failing = Promise.withResolvers<void>();
+    save.mockImplementationOnce(() => failing.promise);
+    scheduler.edited(other);
+    await vi.advanceTimersByTimeAsync(versionIdleMs);
+    const closing = scheduler.flushNote(other);
+    failing.reject(new Error("busy"));
+    await closing;
+    expect(saved).toEqual([page, other]);
+  });
 });
