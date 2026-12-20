@@ -210,9 +210,6 @@
       <p class="saved-by">
         Saved {savedAt(selectedSummary.savedAt)} by {selectedSummary.author.displayName}
       </p>
-      <p class="legend">
-        <del>Struck through</del> is only in this version; <ins>highlighted</ins> was added since.
-      </p>
     </div>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div class="diff-scroll" role="region" aria-label="Version changes" tabindex="0">
@@ -590,29 +587,6 @@
     color: var(--tx);
   }
 
-  .legend {
-    margin: 0;
-    font-size: 11.5px;
-    color: var(--tx-3);
-  }
-
-  .legend ins,
-  .legend del {
-    padding: 0 2px;
-    border-radius: 3px;
-  }
-
-  .legend ins {
-    color: var(--code-addition);
-    text-decoration: none;
-    background: color-mix(in srgb, var(--code-addition) 18%, transparent);
-  }
-
-  .legend del {
-    color: var(--code-deletion);
-    background: color-mix(in srgb, var(--code-deletion) 14%, transparent);
-  }
-
   .diff-scroll {
     flex: 1;
     min-height: 0;
@@ -772,10 +746,6 @@
 
   .dialog.mobile .saved-by {
     font-size: 15px;
-  }
-
-  .dialog.mobile .legend {
-    font-size: 13px;
   }
 
   .dialog.mobile .diff-scroll {
