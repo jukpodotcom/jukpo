@@ -87,7 +87,22 @@
     openNotes.evictSpace(accountId, spaceId),
   );
   // svelte-ignore state_referenced_locally
-  const openNotes = createOpenNotes(bridge.notes, bridge.versions, (error) => workspace.reportError(error));
+  const openNotes = createOpenNotes(
+    bridge.notes,
+    bridge.versions,
+    (error) => workspace.reportError(error),
+    (ref) => {
+      const toastPage = undoToast.current?.page;
+      if (
+        toastPage !== undefined &&
+        toastPage.accountId === ref.accountId &&
+        toastPage.spaceId === ref.spaceId &&
+        toastPage.noteId === ref.noteId
+      ) {
+        undoToast.clear();
+      }
+    },
+  );
   // svelte-ignore state_referenced_locally
   const spaceSearch = createSpaceSearch(bridge.index, openNotes);
   const noteSort = createNoteSortPreference();

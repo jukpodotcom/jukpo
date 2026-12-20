@@ -70,6 +70,7 @@
   });
 
   function close(): void {
+    if (history.busy === "restoring") return;
     onclose();
     void tick().then(() => scheduleFocusReturn(previous));
   }
@@ -89,6 +90,7 @@
   }
 
   function leaveDetail(): void {
+    if (history.busy === "restoring") return;
     drilled = false;
     const returnId = lastDrilledId;
     void tick().then(() => {
@@ -229,6 +231,10 @@
         </button>
       </footer>
     {/if}
+  {:else if history.missingSelected}
+    <div class="diff-scroll" role="region" aria-label="Version changes">
+      <p class="loading" role="status">This version is no longer available.</p>
+    </div>
   {/if}
 {/snippet}
 
@@ -257,7 +263,13 @@
         </div>
         <div class="header-actions">
           {@render saveButton()}
-          <button type="button" class="icon-close" aria-label="Close version history" onclick={close}>
+          <button
+            type="button"
+            class="icon-close"
+            aria-label="Close version history"
+            disabled={history.busy === "restoring"}
+            onclick={close}
+          >
             <Icon name="close" />
           </button>
         </div>
@@ -275,7 +287,7 @@
             role="listbox"
             aria-label="Versions"
             tabindex="0"
-            aria-activedescendant={history.selectedId === undefined ? undefined : `version-${history.selectedId}`}
+            aria-activedescendant={selectedSummary === undefined ? undefined : `version-${selectedSummary.id}`}
             onkeydown={handleListKeydown}
           >
             {#each history.versions as version (version.id)}
@@ -326,7 +338,13 @@
       {/if}
     {:else}
       <header>
-        <button bind:this={backBtnEl} type="button" class="back" onclick={leaveDetail}>
+        <button
+          bind:this={backBtnEl}
+          type="button"
+          class="back"
+          disabled={history.busy === "restoring"}
+          onclick={leaveDetail}
+        >
           <Icon name="back" />
           <span>Versions</span>
         </button>

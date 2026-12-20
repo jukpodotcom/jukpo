@@ -376,7 +376,7 @@
     if (event.key.toLowerCase() !== "z") return;
     if (
       (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) &&
-      event.target.closest(".note-sheet") === null
+      event.target.getAttribute("aria-label") !== "Page title"
     ) {
       return;
     }
