@@ -25,8 +25,8 @@ export type PageRef = { accountId: string; spaceId: string; noteId: string };
 export type VersionScheduler = {
   /** Notes a local edit to the Page, so a Version follows on schedule. */
   edited(page: PageRef): void;
-  /** Clears any scheduled save for the Page, such as after a manual save or restore. */
-  disarm(page: PageRef): void;
+  /** Clears any scheduled save for the Page, returning whether one was armed. */
+  disarm(page: PageRef): boolean;
   /** Saves the Page now if it has edits no Version holds yet, as it closes. */
   flushNote(page: PageRef): Promise<void>;
   /** Saves every Page with edits no Version holds yet and waits for saves under way, as the App quits. */
@@ -74,9 +74,10 @@ export function createVersionScheduler(
     disarm(page) {
       const key = keyOf(page);
       const entry = waiting.get(key);
-      if (entry === undefined) return;
+      if (entry === undefined) return false;
       if (entry.timer !== undefined) clock.clearTimeout(entry.timer);
       waiting.delete(key);
+      return true;
     },
 
     flushNote(page) {

@@ -78,7 +78,7 @@ function uniqueAnchors(
     const j = indexB.get(key);
     if (j !== undefined && j >= start) matches.push([i, j]);
   }
-  if (matches.length === 0) return [];
+  if (matches.length === 0) return greedyAlign(a, b, start, endA, endB);
   // Longest increasing subsequence on `j` in `matches` (which is already sorted by `i`).
   const tails: number[] = [];
   const prev = new Int32Array(matches.length).fill(-1);
@@ -126,6 +126,40 @@ function uniqueAnchors(
     minB = hiB + 1;
   }
   return expanded;
+}
+
+// Linear fallback when a long middle has no unique anchors (e.g. thousands of identical paragraphs).
+function greedyAlign(
+  a: readonly string[],
+  b: readonly string[],
+  start: number,
+  endA: number,
+  endB: number,
+): [number, number][] {
+  const queues = new Map<string, { indices: number[]; head: number }>();
+  for (let j = start; j < endB; j++) {
+    const key = b[j] ?? "";
+    let entry = queues.get(key);
+    if (entry === undefined) {
+      entry = { indices: [], head: 0 };
+      queues.set(key, entry);
+    }
+    entry.indices.push(j);
+  }
+  const pairs: [number, number][] = [];
+  let lastJ = start - 1;
+  for (let i = start; i < endA; i++) {
+    const entry = queues.get(a[i] ?? "");
+    if (entry === undefined) continue;
+    while (entry.head < entry.indices.length && (entry.indices[entry.head] ?? -1) <= lastJ) entry.head++;
+    const j = entry.indices[entry.head];
+    if (j !== undefined) {
+      pairs.push([i, j]);
+      lastJ = j;
+      entry.head++;
+    }
+  }
+  return pairs;
 }
 
 /** JSON text of `value` with every object's keys sorted, so equal values always encode to equal text. */

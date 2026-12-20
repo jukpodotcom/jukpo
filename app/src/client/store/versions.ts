@@ -69,22 +69,23 @@ export type VersionsStore = {
 
 const maxPendingPerPage = 64;
 
-/** Drops oldest pending Versions beyond `maxPendingPerPage` so extended offline editing stays bounded. */
+/** Drops oldest pending Versions beyond `maxPendingPerPage`, always preserving `keepId`. */
 async function capPendingVersionsTx(
   tx: SqlConnection,
   spaceId: string,
   noteId: string,
   accountId: string,
+  keepId: string,
 ): Promise<void> {
   await tx.execute(
     `delete from note_versions
      where space_id = ? and id in (
        select id from note_versions
-       where space_id = ? and note_id = ? and account_id = ? and record_number is null
+       where space_id = ? and note_id = ? and account_id = ? and record_number is null and id != ?
        order by saved_at desc, id desc
        limit -1 offset ?
      )`,
-    [spaceId, spaceId, noteId, accountId, maxPendingPerPage],
+    [spaceId, spaceId, noteId, accountId, keepId, maxPendingPerPage - 1],
   );
 }
 
@@ -129,7 +130,7 @@ export async function recordLocalVersionTx(
      values (?, ?, ?, ?, null, ?, ?, ?, ?, ?)`,
     [spaceId, noteId, id, accountId, numberCol(hold, "read_to"), savedAt, stringCol(hold, "user_id"), title, payload],
   );
-  await capPendingVersionsTx(tx, spaceId, noteId, accountId);
+  await capPendingVersionsTx(tx, spaceId, noteId, accountId, id);
   return { id, saved: true };
 }
 

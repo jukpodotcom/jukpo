@@ -265,6 +265,8 @@ export function createRefusedEditsStore(driver: SqlDriver): RefusedEditsStore {
     async detachAndResetIfShared(accountId, spaceId) {
       return driver.transaction(async (tx) => {
         await snapshotPendingNotesTx(tx, spaceId, accountId);
+        await dropPendingCommentsForUnfiledNotesTx(tx, spaceId, accountId);
+        await dropPendingVersionsForUnfiledNotesTx(tx, spaceId, accountId);
         await markPendingRevertIfPendingTx(tx, spaceId, accountId, false);
         const dropped = await detachAccountTx(tx, accountId, spaceId);
         const sharedRemaining = dropped.spaceIds.length === 0;

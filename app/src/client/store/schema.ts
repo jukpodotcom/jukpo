@@ -443,6 +443,11 @@ export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
       if (!columns.some((col) => stringCol(col, "name") === "filed_at")) {
         await tx.execute(`alter table note_versions add column filed_at integer`);
       }
+      // Conservatively stamp pre-v14 confirmed rows with the upgrade time so an upgraded Device never thins a
+      // recently-filed Version earlier than the Server during the 24h window.
+      await tx.execute(`update note_versions set filed_at = ? where record_number is not null and filed_at is null`, [
+        Date.now(),
+      ]);
     }
     await tx.execute(`pragma user_version = ${STORE_SCHEMA_VERSION}`);
   });

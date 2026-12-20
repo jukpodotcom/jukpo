@@ -925,9 +925,15 @@ export function createWorkspaceClient({
       },
 
       async save(accountId, spaceId, noteId) {
-        versionSchedule.disarm({ accountId, spaceId, noteId });
-        const saved = await saveVersion(accountId, spaceId, noteId);
-        return saved === null ? null : toVersionSummary(saved);
+        const ref = { accountId, spaceId, noteId };
+        const wasArmed = versionSchedule.disarm(ref);
+        try {
+          const saved = await saveVersion(accountId, spaceId, noteId);
+          return saved === null ? null : toVersionSummary(saved);
+        } catch (error) {
+          if (wasArmed) versionSchedule.edited(ref);
+          throw error;
+        }
       },
 
       flush: (accountId, spaceId, noteId) => versionSchedule.flushNote({ accountId, spaceId, noteId }),

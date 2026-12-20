@@ -198,22 +198,31 @@ async function findUnreferencedAfterEraseTx(
   );
   const candidates = rows.map((row) => stringCol(row, "attachment_id"));
   if (candidates.length === 0) return [];
-  const candidateSet = new Set(candidates);
-  const versionRows = await tx.query(
-    `select payload from note_versions where space_id = ? and note_id not in (${placeholders})`,
-    [spaceId, ...erasedNoteIds],
-  );
-  for (const row of versionRows) {
-    const raw = row.payload;
-    if (!(raw instanceof Uint8Array)) continue;
-    const snapshot = decodeVersionPayload(raw);
-    if (snapshot === undefined) continue;
-    for (const attachmentId of blockAttachmentIds(snapshot.blocks)) {
-      candidateSet.delete(attachmentId);
-      if (candidateSet.size === 0) return [];
+  const unreferenced: string[] = [];
+  for (const attachmentId of candidates) {
+    // Filter by UUID substring in SQLite first so surviving Version blobs are not all loaded into memory at once.
+    const matches = await tx.query(
+      `select id from note_versions
+       where space_id = ? and note_id not in (${placeholders}) and instr(cast(payload as text), ?) > 0`,
+      [spaceId, ...erasedNoteIds, attachmentId],
+    );
+    let referencedByVersion = false;
+    for (const match of matches) {
+      const [row] = await tx.query(`select payload from note_versions where space_id = ? and id = ?`, [
+        spaceId,
+        stringCol(match, "id"),
+      ]);
+      const raw = row?.payload;
+      if (!(raw instanceof Uint8Array)) continue;
+      const snapshot = decodeVersionPayload(raw);
+      if (snapshot !== undefined && blockAttachmentIds(snapshot.blocks).has(attachmentId)) {
+        referencedByVersion = true;
+        break;
+      }
     }
+    if (!referencedByVersion) unreferenced.push(attachmentId);
   }
-  return [...candidateSet];
+  return unreferenced;
 }
 
 export async function reprojectTreeTx(tx: SqlConnection, spaceId: string, now: number): Promise<TreeView> {
