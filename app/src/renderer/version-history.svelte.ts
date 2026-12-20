@@ -12,6 +12,8 @@ export type VersionHistory = {
   readonly selectedId: string | undefined;
   /** The selected Version with its diff, once read; undefined while reading or when this Device no longer holds it. */
   readonly selected: VersionDetail | undefined;
+  /** True when the latest read of the selected Version found it missing (e.g. thinned or erased). */
+  readonly missingSelected: boolean;
   /** Whether the selected Version, once read, holds exactly what the Page holds now. */
   readonly matchesPage: boolean;
   readonly busy: "saving" | "restoring" | undefined;
@@ -58,6 +60,7 @@ export function createVersionHistory(
   let versions: readonly VersionSummary[] | undefined;
   let selectedId: string | undefined;
   let selected: VersionDetail | undefined;
+  let missingSelected = false;
   let busy: VersionHistory["busy"];
   let error: string | undefined;
   let lists = 0;
@@ -84,37 +87,55 @@ export function createVersionHistory(
 
   async function load(versionId: string | undefined): Promise<void> {
     const mine = ++reads;
-    if (selectedId !== versionId) {
+    if (selectedId !== versionId || missingSelected) {
       selectedId = versionId;
       selected = undefined;
+      missingSelected = false;
       changed();
     }
     if (versionId === undefined) return;
-    const detail = await bridge.versions.read(accountId, spaceId, noteId, versionId);
-    if (closed || mine !== reads) return;
-    selected = detail ?? undefined;
-    changed();
+    try {
+      const detail = await bridge.versions.read(accountId, spaceId, noteId, versionId);
+      if (closed || mine !== reads) return;
+      if (detail === null) {
+        selected = undefined;
+        missingSelected = true;
+        changed();
+        return;
+      }
+      selected = detail;
+      missingSelected = false;
+      changed();
+    } catch (reason: unknown) {
+      if (closed || mine !== reads) return;
+      fail(reason);
+    }
   }
 
   async function reload(prefer?: string): Promise<void> {
     const mine = ++lists;
-    await flush();
-    const listed = await bridge.versions.list(accountId, spaceId, noteId);
-    if (closed || mine !== lists) return;
-    versions = listed;
-    error = undefined;
-    changed();
-    const keep = [prefer, selectedId].find((id) => id !== undefined && listed.some((version) => version.id === id));
-    await load(keep ?? listed[0]?.id);
+    try {
+      await flush();
+      const listed = await bridge.versions.list(accountId, spaceId, noteId);
+      if (closed || mine !== lists) return;
+      versions = listed;
+      error = undefined;
+      changed();
+      const keep = [prefer, selectedId].find((id) => id !== undefined && listed.some((version) => version.id === id));
+      await load(keep ?? listed[0]?.id);
+    } catch (reason: unknown) {
+      if (closed || mine !== lists) return;
+      fail(reason);
+    }
   }
 
   const stop = bridge.onWorkspaceEvent((event) => {
     if (event.kind !== "versions-changed" && event.kind !== "note-updated") return;
     if (event.spaceId !== spaceId || event.noteId !== noteId) return;
     clearTimeout(settle);
-    settle = setTimeout(() => void reload().catch(fail), settleMs);
+    settle = setTimeout(() => void reload(), settleMs);
   });
-  void reload().catch(fail);
+  void reload();
 
   return {
     get versions() {
@@ -129,6 +150,10 @@ export function createVersionHistory(
       subscribe();
       return selected;
     },
+    get missingSelected() {
+      subscribe();
+      return missingSelected;
+    },
     get matchesPage() {
       subscribe();
       return selected !== undefined && isUnchanged(selected.diff);
@@ -142,13 +167,13 @@ export function createVersionHistory(
       return error;
     },
     select(versionId) {
-      void load(versionId).catch(fail);
+      void load(versionId);
     },
     step(by) {
       const list = versions ?? [];
       const at = list.findIndex((version) => version.id === selectedId);
       const next = list[Math.min(Math.max(at + by, 0), list.length - 1)];
-      if (next !== undefined && next.id !== selectedId) void load(next.id).catch(fail);
+      if (next !== undefined && next.id !== selectedId) void load(next.id);
     },
     async save() {
       if (busy !== undefined) return;

@@ -109,8 +109,16 @@ test.describe("Page Version history", () => {
       await expect(options.nth(2)).toHaveAttribute("aria-selected", "true");
       await page.keyboard.press("ArrowUp");
       await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
-      await page.keyboard.press("Escape");
+      await page.keyboard.press("Home");
+      await expect(options.nth(0)).toHaveAttribute("aria-selected", "true");
+      await history.getByRole("button", { name: "Restore this version" }).click();
       await expect(history).toBeHidden();
+      await expect(page.getByLabel("Page title")).toHaveValue("Plan");
+
+      // Cmd/Ctrl+Z also undoes the restore cleanly.
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect(page.getByLabel("Page title")).toHaveValue("Plan v2");
+      await expect(page.getByLabel("Page body")).toContainText("Book the venue.");
 
       expect(device.errors).toEqual([]);
     } finally {
@@ -144,22 +152,18 @@ test.describe("Page Version history", () => {
       await expect(ownerHistory.getByRole("option")).toHaveCount(1);
       await owner.page.keyboard.press("Escape");
 
-      // The Reader's open history follows the Version in as it syncs.
+      // The Reader's open history follows the Version in as it syncs, and refreshes live as the Owner edits.
       await expect(readerHistory.getByRole("option")).toHaveCount(1);
       await expect(readerHistory.getByRole("option").first()).toContainText("Ada Lovelace");
       await expect(readerHistory.getByRole("button", { name: "Save version" })).toHaveCount(0);
       await expect(readerHistory.getByRole("button", { name: "Restore this version" })).toHaveCount(0);
       await expect(readerHistory.getByText("Matches the current page.")).toBeVisible();
-      await reader.page.keyboard.press("Escape");
 
       await owner.page.getByLabel("Page body").press("ControlOrMeta+End");
       await owner.page.keyboard.type("\nBook the venue.");
-      await expect(reader.page.getByLabel("Page body")).toContainText("Book the venue.");
-
-      const again = await openHistory(reader.page);
-      const body = again.getByRole("region", { name: "Page changes" });
+      const body = readerHistory.getByRole("region", { name: "Page changes" });
       await expect(body.locator("ins")).toHaveText("Book the venue.");
-      await expect(again.getByRole("button", { name: "Restore this version" })).toHaveCount(0);
+      await expect(readerHistory.getByRole("button", { name: "Restore this version" })).toHaveCount(0);
 
       for (const app of apps) expect(app.errors).toEqual([]);
     } finally {

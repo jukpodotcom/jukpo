@@ -57,8 +57,12 @@ test.describe("Mobile Page Version history", () => {
         await history.getByRole("button", { name: "Save version" }).click();
         await expect(rows).toHaveCount(before + 1);
         await expect(rows.first()).toContainText("Ada Lovelace");
-        await expectTouchTargets(owner.page, ["Close version history"]);
+        await expectTouchTargets(owner.page, ["Close version history", "Save version"]);
         await expectNoOverflow(owner.page);
+        const listOverflow = await history
+          .getByRole("list", { name: "Versions" })
+          .evaluate((el) => el.scrollWidth - el.clientWidth);
+        expect(listOverflow).toBeLessThanOrEqual(1);
         await history.getByRole("button", { name: "Close version history" }).click();
         await expect(history).toBeHidden();
 
@@ -72,6 +76,8 @@ test.describe("Mobile Page Version history", () => {
         await expect(changes.locator("ins")).toHaveText("Book the venue.");
         await expectTouchTargets(owner.page, ["Versions", "Restore this version"]);
         await expectNoOverflow(owner.page);
+        const diffOverflow = await history.locator(".diff-scroll").evaluate((el) => el.scrollWidth - el.clientWidth);
+        expect(diffOverflow).toBeLessThanOrEqual(1);
         await history.getByRole("button", { name: "Versions" }).click();
         await expect(rows).toHaveCount(before + 1);
         await rows.first().click();

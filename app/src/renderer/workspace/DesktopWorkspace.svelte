@@ -354,9 +354,34 @@
         return false;
     }
   }
+  function handleUndoShortcut(event: KeyboardEvent): void {
+    const toastPage = undoToast.current?.page;
+    if (toastPage === undefined || versionsTarget !== undefined || settings.open || showTrash || showSearch) return;
+    if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
+    if (event.key.toLowerCase() !== "z") return;
+    const active = workspace.active;
+    if (
+      active === undefined ||
+      active.entry.accountId !== toastPage.accountId ||
+      active.space.id !== toastPage.spaceId
+    ) {
+      return;
+    }
+    if (workspace.tabs.openNoteId !== toastPage.noteId) return;
+    event.preventDefault();
+    event.stopPropagation();
+    undoToast.undo();
+  }
+
+  function handleRestoreToastEdit(event: InputEvent): void {
+    if (undoToast.current?.page === undefined) return;
+    if (event.target instanceof Element && event.target.closest(".ProseMirror, .title-input") !== null) {
+      undoToast.clear();
+    }
+  }
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
+<svelte:window onkeydowncapture={handleUndoShortcut} onbeforeinput={handleRestoreToastEdit} onkeydown={handleKeydown} />
 
 {#snippet alertBanner()}
   <FloatingAlert
@@ -942,18 +967,38 @@
 
 {#if versionsTarget !== undefined}
   {@const { active, note } = versionsTarget}
-  {#key `${active.entry.accountId}:${active.space.id}:${note.id}`}
+  {@const targetPage = { accountId: active.entry.accountId, spaceId: active.space.id, noteId: note.id }}
+  {#key `${targetPage.accountId}:${targetPage.spaceId}:${targetPage.noteId}`}
     <VersionHistory
       layout="desktop"
       {bridge}
-      page={{ accountId: active.entry.accountId, spaceId: active.space.id, noteId: note.id }}
+      page={targetPage}
       title={note.title}
       canEdit={spaceCapabilities(active.space).canEdit}
-      flush={() => openNotes.flushAll()}
+      flush={() => openNotes.flushNote(targetPage.accountId, targetPage.spaceId, targetPage.noteId)}
       pageTitle={(noteId) => noteInfo(noteId).title}
       onrestored={(undo) => {
+        const current = versionsTarget;
+        if (
+          current === undefined ||
+          current.active.entry.accountId !== targetPage.accountId ||
+          current.active.space.id !== targetPage.spaceId ||
+          current.note.id !== targetPage.noteId
+        ) {
+          return;
+        }
+        const restoredPage = {
+          accountId: current.active.entry.accountId,
+          spaceId: current.active.space.id,
+          noteId: current.note.id,
+        };
         versionsOf = undefined;
-        undoToast.show("Version restored", () => void undo().catch((err: unknown) => workspace.reportError(err)));
+        undoToast.show(
+          "Version restored",
+          () => void undo().catch((err: unknown) => workspace.reportError(err)),
+          undefined,
+          restoredPage,
+        );
       }}
       onclose={() => (versionsOf = undefined)}
     />

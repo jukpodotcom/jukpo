@@ -40,13 +40,19 @@
 
   // svelte-ignore state_referenced_locally
   const history = createVersionHistory(bridge, page, flush);
-  onDestroy(() => history.close());
+  let destroyed = false;
+  onDestroy(() => {
+    destroyed = true;
+    history.close();
+  });
 
   const previous = document.activeElement;
   let dialogEl = $state<HTMLDivElement>();
   let listEl = $state<HTMLElement>();
+  let backBtnEl = $state<HTMLButtonElement>();
   // Mobile drills from the list into one Version; Desktop always shows both.
   let drilled = $state(false);
+  let lastDrilledId = $state<string>();
   const now = Date.now();
 
   const selectedSummary = $derived(history.versions?.find((version) => version.id === history.selectedId));
@@ -70,7 +76,32 @@
 
   async function restore(): Promise<void> {
     const undo = await history.restore();
-    if (undo !== undefined) onrestored(undo);
+    if (destroyed || undo === undefined) return;
+    onrestored(undo);
+    void tick().then(() => {
+      const undoBtn = document.querySelector<HTMLElement>(".undo-toast .undo-btn");
+      if (undoBtn !== null) undoBtn.focus();
+      else scheduleFocusReturn(previous);
+    });
+  }
+
+  function drillInto(versionId: string): void {
+    lastDrilledId = versionId;
+    history.select(versionId);
+    drilled = true;
+    void tick().then(() => backBtnEl?.focus());
+  }
+
+  function leaveDetail(): void {
+    drilled = false;
+    const returnId = lastDrilledId;
+    void tick().then(() => {
+      const target =
+        returnId === undefined
+          ? undefined
+          : dialogEl?.querySelector<HTMLElement>(`[data-version-id="${CSS.escape(returnId)}"]`);
+      (target ?? dialogEl)?.focus();
+    });
   }
 
   function savedAt(timestamp: number): string {
@@ -119,7 +150,7 @@
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      if (drilled) drilled = false;
+      if (drilled) leaveDetail();
       else close();
       return;
     }
@@ -185,9 +216,12 @@
         <del>Struck through</del> is only in this version; <ins>highlighted</ins> was added since.
       </p>
     </div>
-    <div class="diff-scroll">
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <div class="diff-scroll" role="region" aria-label="Version changes" tabindex="0">
       {#if history.selected !== undefined}
         <VersionDiff diff={history.selected.diff} {pageTitle} {layout} />
+      {:else if history.missingSelected}
+        <p class="loading" role="status">This version is no longer available.</p>
       {:else}
         <p class="loading" role="status">Loading version…</p>
       {/if}
@@ -286,14 +320,7 @@
         <ul class="versions" aria-label="Versions">
           {#each history.versions as version (version.id)}
             <li>
-              <button
-                type="button"
-                class="version"
-                onclick={() => {
-                  history.select(version.id);
-                  drilled = true;
-                }}
-              >
+              <button type="button" class="version" data-version-id={version.id} onclick={() => drillInto(version.id)}>
                 <span class="version-text">{@render versionText(version)}</span>
                 <Icon name="chevron" />
               </button>
@@ -303,7 +330,7 @@
       {/if}
     {:else}
       <header>
-        <button type="button" class="back" onclick={() => (drilled = false)}>
+        <button bind:this={backBtnEl} type="button" class="back" onclick={leaveDetail}>
           <Icon name="back" />
           <span>Versions</span>
         </button>
@@ -658,8 +685,8 @@
   }
 
   .dialog.mobile .ghost {
-    min-height: 36px;
-    padding: 0 12px;
+    min-height: 44px;
+    padding: 0 14px;
     font-size: 13.5px;
   }
 

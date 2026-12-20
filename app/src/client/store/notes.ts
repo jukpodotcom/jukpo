@@ -103,7 +103,13 @@ export type NotesStore = {
     noteId: string,
     snapshot: VersionSnapshot,
     now?: number,
-  ): Promise<{ backupId: string; savedBackup: boolean; update: Uint8Array | null; saved: SavedLocalNote | null }>;
+  ): Promise<{
+    backupId: string;
+    backupSnapshot: VersionSnapshot;
+    savedBackup: boolean;
+    update: Uint8Array | null;
+    saved: SavedLocalNote | null;
+  }>;
   applyRemoteNoteUpdate(
     spaceId: string,
     noteId: string,
@@ -453,8 +459,10 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
         let update: Uint8Array | null = null;
         let savedBackup: boolean;
         let backupId: string;
+        let backupSnapshot: VersionSnapshot;
         try {
           const before = doc.snapshot;
+          backupSnapshot = before;
           const backupPayload = encodeVersionPayload(before);
           if (backupPayload === undefined) {
             throw new Error("This page is too large to back up before restoring.");
@@ -487,7 +495,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
           doc.destroy();
         }
         if (update === null || references === undefined) {
-          return { backupId, savedBackup, update: null, saved: null };
+          return { backupId, backupSnapshot, savedBackup, update: null, saved: null };
         }
         if (nullableNumberCol(noteRow, "deleted_at") !== null) {
           await reprojectTreeTx(tx, spaceId, now);
@@ -504,6 +512,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
         const savedNote = toStoredNote(updated);
         return {
           backupId,
+          backupSnapshot,
           savedBackup,
           update,
           saved: {

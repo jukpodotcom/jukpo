@@ -730,19 +730,39 @@
 
     {#if showVersions && view.kind === "note"}
       {@const { active, note } = view}
-      {#key `${active.entry.accountId}:${active.space.id}:${note.id}`}
+      {@const targetPage = { accountId: active.entry.accountId, spaceId: active.space.id, noteId: note.id }}
+      {#key `${targetPage.accountId}:${targetPage.spaceId}:${targetPage.noteId}`}
         <VersionHistory
           layout="mobile"
           {bridge}
-          page={{ accountId: active.entry.accountId, spaceId: active.space.id, noteId: note.id }}
+          page={targetPage}
           title={note.title}
           {canEdit}
-          flush={() => openNotes.flushAll()}
+          flush={() => openNotes.flushNote(targetPage.accountId, targetPage.spaceId, targetPage.noteId)}
           pageTitle={(noteId) =>
             noteDisplayTitle(workspace.items.notes.find((each) => each.id === noteId)?.title ?? "")}
           onrestored={(undo) => {
+            if (
+              !showVersions ||
+              view.kind !== "note" ||
+              view.active.entry.accountId !== targetPage.accountId ||
+              view.active.space.id !== targetPage.spaceId ||
+              view.note.id !== targetPage.noteId
+            ) {
+              return;
+            }
+            const restoredPage = {
+              accountId: view.active.entry.accountId,
+              spaceId: view.active.space.id,
+              noteId: view.note.id,
+            };
             showVersions = false;
-            undoToast.show("Version restored", () => void undo().catch((err: unknown) => workspace.reportError(err)));
+            undoToast.show(
+              "Version restored",
+              () => void undo().catch((err: unknown) => workspace.reportError(err)),
+              undefined,
+              restoredPage,
+            );
           }}
           onclose={() => (showVersions = false)}
         />

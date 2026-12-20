@@ -34,7 +34,35 @@
     file: "File",
     table: "Table",
     paragraph: "Empty line",
+    heading: "Heading",
+    blockquote: "Quote",
+    codeBlock: "Code block",
+    bulletList: "Bullet list",
+    orderedList: "Numbered list",
+    taskList: "Task list",
+    taskItem: "Task",
   };
+
+  function blockLabel(block: BlockJson): string {
+    if (block.type === "heading" && typeof block.attrs?.level === "number") {
+      return `Heading ${block.attrs.level}`;
+    }
+    return blockNames[block.type] ?? block.type;
+  }
+
+  function describeNonTextChange(before: BlockJson, after: BlockJson): string {
+    if (before.type !== after.type) return `${blockLabel(before)} → ${blockLabel(after)}`;
+    if (before.type === "heading" && before.attrs?.level !== after.attrs?.level) {
+      return `${blockLabel(before)} → ${blockLabel(after)}`;
+    }
+    if (before.type === "taskItem" && before.attrs?.checked !== after.attrs?.checked) {
+      return after.attrs?.checked === true ? "Unchecked → Checked" : "Checked → Unchecked";
+    }
+    if (before.type === "taskList") return "Task checkbox changed";
+    if (before.type === "image") return "Image changed";
+    if (before.type === "file") return "File changed";
+    return "Formatting or attributes changed";
+  }
 
   function shownText(block: BlockJson): { text: string; named: boolean } {
     const text = blockText(block);
@@ -112,7 +140,16 @@
     {/if}
     {#each blockChanges as change, index (index)}
       {#if change.kind === "changed"}
-        <p class="block changed {change.after.type}">{@render runs(change.text)}</p>
+        {@const hasTextDiff = change.text.some((run) => run.kind !== "equal")}
+        {@const shown = shownText(change.after)}
+        <p class="block changed {change.after.type}" class:named={!hasTextDiff && shown.named}>
+          {#if hasTextDiff}
+            {@render runs(change.text)}
+          {:else}
+            {#if !shown.named}{shown.text}{/if}
+            <span class="meta-change">{describeNonTextChange(change.before, change.after)}</span>
+          {/if}
+        </p>
       {:else}
         {@const shown = shownText(change.block)}
         <p class="block {change.kind} {change.block.type}" class:named={shown.named}>
@@ -166,6 +203,17 @@
     color: var(--tx-3);
     background: var(--bg-3);
     border-radius: 8px;
+  }
+
+  .meta-change {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 6px;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--tx-3);
+    background: var(--bg-3);
+    border-radius: 5px;
   }
 
   .title-diff {
