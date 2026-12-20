@@ -142,11 +142,9 @@ Rules are added to this contract in the slice that implements and tests them, so
 - **N11** When a batch files a fresh `version` record, the Server thins that Page's Versions under the Space row lock
   with `thinnedVersions` from `core/` at the filing time: it keeps every Version saved or filed in the last 24 hours (or
   later), then the newest of each UTC day for 30 days, then the newest of each 7-day bucket, judging each bucket across
-  all of the Page's Versions so the newest always stays. If every fresh Version in the batch is already superseded, only
-  those fresh rows are deleted so existing Versions stay untouched across all Devices. Dropped IDs stay in `record_ids`,
-  so a resend answers its original number (`N16`) without filing it again. Devices thin their confirmed copies by the
-  same rule, and keep unsent local Versions across `N13` reverts until they are sent, their Page is erased, or their
-  Account leaves the Device.
+  all of the Page's Versions so the newest always stays. Dropped IDs stay in `record_ids`, so a resend answers its
+  original number (`N16`) without filing it again. Devices thin their confirmed copies by the same rule, and keep unsent
+  local Versions across `N13` reverts until they are sent, their Page is erased, or their Account leaves the Device.
 - **N12** The Server refuses fresh records encrypted under a Space key other than the Space's current key with `old-key`. Devices keep unsent outbox entries unencrypted and re-encrypt them under the new key on retry, so a key rotation loses no offline edits from remaining Members.
 - **N13** When the Server refuses offline edits because the User became a Reader (`N5`), lost the Space (`M14`), or edited an erased Page (`N10`), with `read-only`, `not-a-member`, or `erased`, the App lists the unsaved Pages and offers to export them. It then drops the refused edits and reverts to the Server's state.
 - **N14** Devices generate random UUID v4 IDs for Spaces, Pages, and records. Record IDs are globally unique across Spaces and kinds.

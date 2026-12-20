@@ -36,6 +36,18 @@ export const attachmentBlockTypes = { image: "image", file: "file" } as const;
 const linkNames: ReadonlySet<string> = new Set(Object.values(noteLinkTypes));
 const attachmentNames: ReadonlySet<string> = new Set(Object.values(attachmentBlockTypes));
 
+/** Attachment IDs referenced by `image` and `file` Blocks in `blocks`, recursively. */
+export function blockAttachmentIds(blocks: readonly BlockJson[], out = new Set<string>()): Set<string> {
+  for (const block of blocks) {
+    if (attachmentNames.has(block.type)) {
+      const id = block.attrs?.attachment;
+      if (typeof id === "string" && id.length > 0) out.add(id);
+    }
+    if (block.content !== undefined) blockAttachmentIds(block.content, out);
+  }
+  return out;
+}
+
 /** A Block or text run in ProseMirror JSON shape, matching the editor's Yjs binding. */
 export type BlockJson = {
   type: string;

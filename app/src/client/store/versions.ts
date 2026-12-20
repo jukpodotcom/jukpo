@@ -58,8 +58,8 @@ export type VersionsStore = {
   /** Pending Versions `accountId` may send now, oldest first, leaving out Pages not yet filed or erased. */
   nextSendable(accountId: string, spaceId: string): Promise<PendingVersion[]>;
   /**
-   * Drops sent Versions that are still pending after the post-push pull, meaning the Server thinned them on arrival
-   * (`N11`), and answers the Pages changed.
+   * Drops sent Versions that are still pending after the post-push pull (e.g. resent IDs the Server already thinned
+   * under `N16`), and answers the Pages changed.
    */
   dropSupersededPending(spaceId: string, ids: readonly string[]): Promise<string[]>;
   /** The Page's readable Versions, newest first, loaded without reading full snapshot blobs. */
@@ -67,10 +67,31 @@ export type VersionsStore = {
   get(spaceId: string, noteId: string, versionId: string): Promise<StoredVersion | undefined>;
 };
 
+const maxPendingPerPage = 64;
+
+/** Drops oldest pending Versions beyond `maxPendingPerPage` so extended offline editing stays bounded. */
+async function capPendingVersionsTx(
+  tx: SqlConnection,
+  spaceId: string,
+  noteId: string,
+  accountId: string,
+): Promise<void> {
+  await tx.execute(
+    `delete from note_versions
+     where space_id = ? and id in (
+       select id from note_versions
+       where space_id = ? and note_id = ? and account_id = ? and record_number is null
+       order by saved_at desc, id desc
+       limit -1 offset ?
+     )`,
+    [spaceId, spaceId, noteId, accountId, maxPendingPerPage],
+  );
+}
+
 /**
  * Inserts a pending local Version inside an existing transaction when `payload` differs from the Page's newest
- * Version, and thins this Account's own pending rows. Answers the ID of the Version holding `payload`: the new one,
- * or the newest (`saved` false) when it already held it.
+ * confirmed or same-Account pending Version, and caps this Account's pending rows per Page. Answers the ID of the
+ * Version holding `payload`: the new one, or the newest (`saved` false) when it already held it.
  */
 export async function recordLocalVersionTx(
   tx: SqlConnection,
@@ -108,6 +129,7 @@ export async function recordLocalVersionTx(
      values (?, ?, ?, ?, null, ?, ?, ?, ?, ?)`,
     [spaceId, noteId, id, accountId, numberCol(hold, "read_to"), savedAt, stringCol(hold, "user_id"), title, payload],
   );
+  await capPendingVersionsTx(tx, spaceId, noteId, accountId);
   return { id, saved: true };
 }
 
@@ -116,7 +138,7 @@ export async function dropNoteVersionsTx(tx: SqlConnection, spaceId: string, not
   await tx.execute(`delete from note_versions where space_id = ? and note_id = ?`, [spaceId, noteId]);
 }
 
-/** Drops one Account's pending Versions for Pages it created offline and never filed, when its edits are reverted. */
+/** Drops every pending Version for Pages `accountId` created offline and never filed, when its edits are reverted. */
 export async function dropPendingVersionsForUnfiledNotesTx(
   tx: SqlConnection,
   spaceId: string,
@@ -124,9 +146,9 @@ export async function dropPendingVersionsForUnfiledNotesTx(
 ): Promise<void> {
   await tx.execute(
     `delete from note_versions
-     where space_id = ? and account_id = ? and record_number is null
+     where space_id = ? and record_number is null
        and note_id in (select id from notes where space_id = ? and unfiled_by = ?)`,
-    [spaceId, accountId, spaceId, accountId],
+    [spaceId, spaceId, accountId],
   );
 }
 

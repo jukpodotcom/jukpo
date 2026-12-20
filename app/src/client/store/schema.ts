@@ -348,6 +348,7 @@ const v13Statements: readonly string[] = [
    on note_versions (account_id, space_id, saved_at) where record_number is null`,
 ];
 
+// Schema v14 adds `filed_at` to `note_versions` conditionally in `initializeStoreSchema` below.
 const v14Statements: readonly string[] = [];
 
 const migrations: readonly (readonly string[])[] = [

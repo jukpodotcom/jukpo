@@ -1,5 +1,5 @@
 // Projects SpaceTree CRDT state into `folders`, `notes`, and `trash_items`, lists Trash, and previews erasures.
-import type { BlockJson } from "@jukpo/core/note-doc";
+import { blockAttachmentIds } from "@jukpo/core/note-doc";
 import { treeDocument } from "@jukpo/core/record";
 import {
   noteIdsInTreeUpdate,
@@ -208,21 +208,12 @@ async function findUnreferencedAfterEraseTx(
     if (!(raw instanceof Uint8Array)) continue;
     const snapshot = decodeVersionPayload(raw);
     if (snapshot === undefined) continue;
-    for (const attachmentId of collectBlockAttachments(snapshot.blocks)) {
+    for (const attachmentId of blockAttachmentIds(snapshot.blocks)) {
       candidateSet.delete(attachmentId);
       if (candidateSet.size === 0) return [];
     }
   }
   return [...candidateSet];
-}
-
-function collectBlockAttachments(blocks: readonly BlockJson[], out = new Set<string>()): Set<string> {
-  for (const block of blocks) {
-    const id = block.attrs?.attachmentId;
-    if (typeof id === "string" && id.length > 0) out.add(id);
-    if (block.content !== undefined) collectBlockAttachments(block.content, out);
-  }
-  return out;
 }
 
 export async function reprojectTreeTx(tx: SqlConnection, spaceId: string, now: number): Promise<TreeView> {

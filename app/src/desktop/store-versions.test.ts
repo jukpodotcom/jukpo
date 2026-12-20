@@ -291,14 +291,55 @@ describe("versions store", () => {
 
   it("drops pending Versions for unfiled Pages when refused edits are reverted (N13)", async () => {
     await withStore(async (store) => {
-      const { alex, spaceId } = await seed(store);
+      const { alex, sam, spaceId } = await seed(store);
       const unfiled = await store.notes.create(alex.id, spaceId, { title: "Offline Draft" });
       await store.versions.recordLocal(alex.id, spaceId, unfiled.id, Date.now(), payloadOf("Offline Draft"));
+      await store.versions.recordLocal(sam.id, spaceId, unfiled.id, Date.now() + 1, payloadOf("Sam Draft"));
       expect(await store.versions.hasPending(alex.id, spaceId)).toBe(true);
+      expect(await store.versions.hasPending(sam.id, spaceId)).toBe(true);
 
       await store.refusedEdits.revert(alex.id, spaceId);
       expect(await store.versions.list(spaceId, unfiled.id)).toEqual([]);
       expect(await store.versions.hasPending(alex.id, spaceId)).toBe(false);
+      expect(await store.versions.hasPending(sam.id, spaceId)).toBe(false);
+    });
+  });
+
+  it("keeps an Attachment referenced by another Page's saved Version when erasing a Page", async () => {
+    await withStore(async (store) => {
+      const { alex, spaceId, noteId } = await seed(store);
+      const attId = randomUUID();
+      const withFile = encodeVersionPayload({
+        title: "With file",
+        blocks: [{ type: "file", attrs: { attachment: attId, name: "spec.pdf" } }],
+        properties: [],
+      });
+      if (withFile === undefined) throw new Error("Expected payload");
+      await store.versions.recordLocal(alex.id, spaceId, noteId, Date.now(), withFile);
+
+      const other = await store.notes.create(alex.id, spaceId, { title: "Other" });
+      const unusedAttId = randomUUID();
+      const doc = new NoteDoc(emptyNoteState);
+      doc.blocks = [
+        { type: "file", attrs: { attachment: attId, name: "spec.pdf" } },
+        { type: "image", attrs: { attachment: unusedAttId, alt: "gone" } },
+      ];
+      const delta = doc.state;
+      doc.destroy();
+      await store.notes.saveLocalUpdate(alex.id, spaceId, other.id, delta);
+
+      const stored = await store.spaces.readDocumentState(spaceId, treeDocument);
+      const otherNote = await store.notes.get(spaceId, other.id);
+      if (stored === undefined || otherNote?.state === undefined) throw new Error("Expected Space and Page");
+      const states = (id: string) => (id === other.id ? otherNote.state : undefined);
+      const tree = new SpaceTree(stored.state, 77);
+      tree.edit({ type: "delete", item: { kind: "note", id: other.id }, at: 10 }, states);
+      tree.edit({ type: "erase", item: { kind: "note", id: other.id } }, states);
+      const erased = tree.state;
+      tree.destroy();
+
+      const { unreferencedAttachments } = await store.notes.applyRemoteTreeUpdate(spaceId, erased, Date.now());
+      expect(unreferencedAttachments).toEqual([unusedAttId]);
     });
   });
 });

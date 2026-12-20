@@ -1,12 +1,12 @@
 // Aligns two sequences of JSON values by content, keyed by canonical JSON text, for Version diffs and restores.
-// Hides the dynamic-programming table and the size cap past which two long middles are treated as sharing nothing.
+// Hides the dynamic-programming table and the O(N log N) unique-anchor fallback used for very long middles.
 
-/** Cells of the alignment table past which the differing middles of two sequences are not aligned at all. */
+/** Cells of the alignment table past which the differing middles fall back to unique-anchor alignment. */
 const maxCells = 4_000_000;
 
 /**
  * Index pairs `[i, j]` with `a[i] === b[j]`, increasing in both, forming a longest common subsequence of `a` and `b`
- * (or, when their differing middles are too long to align, just their common prefix and suffix).
+ * (or, when their differing middles exceed `maxCells`, a patience-style alignment around unique anchors).
  */
 export function commonSubsequence(a: readonly string[], b: readonly string[]): [number, number][] {
   let start = 0;

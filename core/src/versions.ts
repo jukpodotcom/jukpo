@@ -230,7 +230,7 @@ export function diffText(before: string, after: string): TextChange[] {
   return changes;
 }
 
-/** A Block's text as the diff compares it, its child Blocks on separate lines. */
+/** A Block's text as the diff compares it, with child Blocks on separate lines and ☑/☐ prefixes on checklist items. */
 export function blockText(block: BlockJson): string {
   if (block.text !== undefined) return block.text;
   const parts: string[] = [];

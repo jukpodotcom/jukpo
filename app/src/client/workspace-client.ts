@@ -925,8 +925,8 @@ export function createWorkspaceClient({
       },
 
       async save(accountId, spaceId, noteId) {
-        const saved = await saveVersion(accountId, spaceId, noteId);
         versionSchedule.disarm({ accountId, spaceId, noteId });
+        const saved = await saveVersion(accountId, spaceId, noteId);
         return saved === null ? null : toVersionSummary(saved);
       },
 
