@@ -310,6 +310,27 @@ describe("NoteDoc snapshots", () => {
     dupNote.replaceSnapshot({ ...sample, blocks: dupUpdated });
     expect(dupNote.body.get(1000)).toBe(dupMiddle);
     dupNote.destroy();
+
+    // Also when a unique anchor is surrounded by changed separators and 2,100 identical paragraphs.
+    const mixed = [
+      paragraph("Start"),
+      paragraph("Unique Anchor"),
+      paragraph("Sep A"),
+      ...Array.from({ length: 2100 }, () => paragraph("Same")),
+      paragraph("End"),
+    ];
+    const mixedNote = noteWith({ ...sample, blocks: mixed });
+    const mixedMiddle = mixedNote.body.get(1003);
+    const mixedUpdated = [
+      paragraph("Start 2"),
+      paragraph("Unique Anchor"),
+      paragraph("Sep B"),
+      ...mixed.slice(3, -1),
+      paragraph("End 2"),
+    ];
+    mixedNote.replaceSnapshot({ ...sample, blocks: mixedUpdated });
+    expect(mixedNote.body.get(1003)).toBe(mixedMiddle);
+    mixedNote.destroy();
   });
 
   it("keeps recently filed Versions even when a slow Device clock saved them days earlier", () => {

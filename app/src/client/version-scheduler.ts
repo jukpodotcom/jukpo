@@ -42,6 +42,7 @@ export function createVersionScheduler(
 ): VersionScheduler {
   const waiting = new Map<string, Waiting>();
   const running = new Set<Promise<void>>();
+  const runningByKey = new Map<string, Promise<void>>();
 
   const run = (key: string, rearmOnFailure: boolean): Promise<void> => {
     const entry = waiting.get(key);
@@ -55,8 +56,12 @@ export function createVersionScheduler(
           waiting.set(key, { page: entry.page, firstEdit: entry.firstEdit, timer: undefined });
         }
       })
-      .finally(() => running.delete(saving));
+      .finally(() => {
+        running.delete(saving);
+        if (runningByKey.get(key) === saving) runningByKey.delete(key);
+      });
     running.add(saving);
+    runningByKey.set(key, saving);
     return saving;
   };
 
@@ -80,13 +85,19 @@ export function createVersionScheduler(
       return true;
     },
 
-    flushNote(page) {
-      return run(keyOf(page), false);
+    async flushNote(page) {
+      const key = keyOf(page);
+      const inFlight = runningByKey.get(key);
+      if (inFlight !== undefined) await inFlight;
+      await run(key, false);
     },
 
     async flushAll() {
       await Promise.all([...waiting.keys()].map((key) => run(key, false)));
       await Promise.all(running);
+      if (waiting.size > 0) {
+        await Promise.all([...waiting.keys()].map((key) => run(key, false)));
+      }
     },
   };
 }

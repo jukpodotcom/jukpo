@@ -119,11 +119,17 @@ function uniqueAnchors(
       hiA++;
       hiB++;
     }
+    if (loA > minA && loB > minB) {
+      for (const pair of greedyAlign(a, b, minA, loA, loB)) expanded.push(pair);
+    }
     for (let offset = 0; loA + offset <= hiA; offset++) {
       expanded.push([loA + offset, loB + offset]);
     }
     minA = hiA + 1;
     minB = hiB + 1;
+  }
+  if (minA < endA && minB < endB) {
+    for (const pair of greedyAlign(a, b, minA, endA, endB)) expanded.push(pair);
   }
   return expanded;
 }

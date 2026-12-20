@@ -119,5 +119,15 @@ describe("createVersionScheduler", () => {
     expect(saved).toEqual([]);
     await scheduler.flushNote(page);
     expect(saved).toEqual([page]);
+
+    // If close starts while a failing idle save is still in flight, flushNote waits and retries it.
+    const failing = Promise.withResolvers<void>();
+    save.mockImplementationOnce(() => failing.promise);
+    scheduler.edited(other);
+    await vi.advanceTimersByTimeAsync(versionIdleMs);
+    const closing = scheduler.flushNote(other);
+    failing.reject(new Error("busy"));
+    await closing;
+    expect(saved).toEqual([page, other]);
   });
 });

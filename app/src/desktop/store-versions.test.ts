@@ -317,11 +317,24 @@ describe("versions store", () => {
       if (withFile === undefined) throw new Error("Expected payload");
       await store.versions.recordLocal(alex.id, spaceId, noteId, Date.now(), withFile);
 
+      const futureAttId = randomUUID();
+      await store.versions.upsertConfirmed({
+        spaceId,
+        noteId,
+        id: randomUUID(),
+        recordNumber: 9,
+        savedAt: Date.now(),
+        filedAt: Date.now(),
+        author: alex.userId,
+        payload: new TextEncoder().encode(JSON.stringify({ v: 99, future: futureAttId })),
+      });
+
       const other = await store.notes.create(alex.id, spaceId, { title: "Other" });
       const unusedAttId = randomUUID();
       const doc = new NoteDoc(emptyNoteState);
       doc.blocks = [
         { type: "file", attrs: { attachment: attId, name: "spec.pdf" } },
+        { type: "file", attrs: { attachment: futureAttId, name: "future.pdf" } },
         { type: "image", attrs: { attachment: unusedAttId, alt: "gone" } },
       ];
       const delta = doc.state;
