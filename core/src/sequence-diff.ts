@@ -78,7 +78,7 @@ function uniqueAnchors(
     const j = indexB.get(key);
     if (j !== undefined && j >= start) matches.push([i, j]);
   }
-  if (matches.length === 0) return greedyAlign(a, b, start, endA, endB);
+  if (matches.length === 0) return greedyAlign(a, b, start, start, endA, endB);
   // Longest increasing subsequence on `j` in `matches` (which is already sorted by `i`).
   const tails: number[] = [];
   const prev = new Int32Array(matches.length).fill(-1);
@@ -120,7 +120,7 @@ function uniqueAnchors(
       hiB++;
     }
     if (loA > minA && loB > minB) {
-      for (const pair of greedyAlign(a, b, minA, loA, loB)) expanded.push(pair);
+      for (const pair of greedyAlign(a, b, minA, minB, loA, loB)) expanded.push(pair);
     }
     for (let offset = 0; loA + offset <= hiA; offset++) {
       expanded.push([loA + offset, loB + offset]);
@@ -129,7 +129,7 @@ function uniqueAnchors(
     minB = hiB + 1;
   }
   if (minA < endA && minB < endB) {
-    for (const pair of greedyAlign(a, b, minA, endA, endB)) expanded.push(pair);
+    for (const pair of greedyAlign(a, b, minA, minB, endA, endB)) expanded.push(pair);
   }
   return expanded;
 }
@@ -138,12 +138,13 @@ function uniqueAnchors(
 function greedyAlign(
   a: readonly string[],
   b: readonly string[],
-  start: number,
+  startA: number,
+  startB: number,
   endA: number,
   endB: number,
 ): [number, number][] {
   const queues = new Map<string, { indices: number[]; head: number }>();
-  for (let j = start; j < endB; j++) {
+  for (let j = startB; j < endB; j++) {
     const key = b[j] ?? "";
     let entry = queues.get(key);
     if (entry === undefined) {
@@ -153,8 +154,8 @@ function greedyAlign(
     entry.indices.push(j);
   }
   const pairs: [number, number][] = [];
-  let lastJ = start - 1;
-  for (let i = start; i < endA; i++) {
+  let lastJ = startB - 1;
+  for (let i = startA; i < endA; i++) {
     const entry = queues.get(a[i] ?? "");
     if (entry === undefined) continue;
     while (entry.head < entry.indices.length && (entry.indices[entry.head] ?? -1) <= lastJ) entry.head++;

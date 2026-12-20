@@ -331,6 +331,29 @@ describe("NoteDoc snapshots", () => {
     mixedNote.replaceSnapshot({ ...sample, blocks: mixedUpdated });
     expect(mixedNote.body.get(1003)).toBe(mixedMiddle);
     mixedNote.destroy();
+
+    // Also when the unique anchor sits at different indices on each side (`minA !== minB`).
+    const offsetA = [
+      paragraph("P"),
+      paragraph("U"),
+      paragraph("S"),
+      paragraph("Q"),
+      ...Array.from({ length: 2100 }, () => paragraph("S")),
+      paragraph("E1"),
+    ];
+    const offsetB = [
+      paragraph("Y"),
+      paragraph("W"),
+      paragraph("U"),
+      paragraph("S"),
+      paragraph("R"),
+      ...Array.from({ length: 2100 }, () => paragraph("S")),
+      paragraph("E2"),
+    ];
+    const offsetNote = noteWith({ ...sample, blocks: offsetA });
+    offsetNote.replaceSnapshot({ ...sample, blocks: offsetB });
+    expect(offsetNote.blocks).toEqual(offsetB);
+    offsetNote.destroy();
   });
 
   it("keeps recently filed Versions even when a slow Device clock saved them days earlier", () => {
