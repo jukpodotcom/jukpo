@@ -18,7 +18,7 @@
   import type { SettingsTab } from "../server-admin";
   import { spaceBannerFor, spaceCapabilities } from "../space-access";
   import { createSpaceSearch } from "../space-search";
-  import { ancestorsOf, findReadme, isDescendant, noteSortOptions } from "../tree";
+  import { ancestorsOf, findReadme, isDescendant, noteDisplayTitle, noteSortOptions } from "../tree";
   import { createUndoToast } from "../undo-toast.svelte";
   import { createWorkspaceController, type ActiveSpace } from "../workspace.svelte";
   import ActionSheet from "./ActionSheet.svelte";
@@ -41,6 +41,7 @@
   import { allowsSpaceAction, hasSpaceActions, spaceMenuActions, type SpaceAction } from "./space-actions";
   import TrashPanel from "./TrashPanel.svelte";
   import UnlockSpacesGate from "./UnlockSpacesGate.svelte";
+  import VersionHistory from "./VersionHistory.svelte";
 
   let {
     bridge,
@@ -86,7 +87,22 @@
     openNotes.evictSpace(accountId, spaceId),
   );
   // svelte-ignore state_referenced_locally
-  const openNotes = createOpenNotes(bridge.notes, bridge.versions, (error) => workspace.reportError(error));
+  const openNotes = createOpenNotes(
+    bridge.notes,
+    bridge.versions,
+    (error) => workspace.reportError(error),
+    (ref) => {
+      const toastPage = undoToast.current?.page;
+      if (
+        toastPage !== undefined &&
+        toastPage.accountId === ref.accountId &&
+        toastPage.spaceId === ref.spaceId &&
+        toastPage.noteId === ref.noteId
+      ) {
+        undoToast.clear();
+      }
+    },
+  );
   // svelte-ignore state_referenced_locally
   const spaceSearch = createSpaceSearch(bridge.index, openNotes);
   const noteSort = createNoteSortPreference();
@@ -100,6 +116,7 @@
   let iconTarget = $state.raw<{ item: TreeItem; current: string | null } | undefined>(undefined);
   let settings = $state.raw<{ open: false } | { open: true; initial?: SettingsTab }>({ open: false });
   let showTrash = $state(false);
+  let showVersions = $state(false);
   const undoToast = createUndoToast();
   let searchTarget = $state.raw<
     { spaceId: string; folder?: { id: string; name: string }; scopeName?: string } | undefined
@@ -173,14 +190,17 @@
       showTrash ||
       sheet !== undefined ||
       dialogTarget !== undefined ||
-      iconTarget !== undefined,
+      iconTarget !== undefined ||
+      (showVersions && view.kind === "note"),
   );
   $effect(() => {
     if (sheet?.kind === "space-options" && spaceSheetView === undefined) sheet = undefined;
   });
 
   // Leaving, losing, or locking a Space closes its Trash, search, Undo toast, and sheets; demotion closes edit UI.
+  // Version history belongs to the Page shown, so leaving the Page closes it.
   $effect(() => {
+    if (view.kind !== "note") showVersions = false;
     if (view.kind === "spaces" || view.kind === "locked") {
       searchTarget = undefined;
       showTrash = false;
@@ -421,7 +441,8 @@
     if (item.kind === "folder" && pane.kind === "contents" && pane.folderId === item.id) {
       pane = { kind: "contents", folderId: deletedFolderParent };
     }
-    undoToast.show(item, label, epoch);
+    const restore = () => void workspace.items.restore(item).catch((err: unknown) => workspace.reportError(err));
+    undoToast.show(`Moved "${label}" to Trash`, restore, epoch);
   }
 
   function showItemOptions(active: ActiveSpace, item: TreeItem, name: string, icon: string | null): void {
@@ -591,6 +612,10 @@
           back={backTo(active, note.parentId)}
           notice={stateBanner}
           onpickicon={() => (iconTarget = { item: { kind: "note", id: note.id }, current: note.icon })}
+          onversions={() => {
+            undoToast.clear();
+            showVersions = true;
+          }}
           ontitle={(noteId, title) => workspace.items.showLiveTitle(noteId, title)}
           onerror={(error) => workspace.reportError(error)}
           onopennote={(noteId) => {
@@ -718,6 +743,47 @@
       />
     {/if}
 
+    {#if showVersions && view.kind === "note"}
+      {@const { active, note } = view}
+      {@const targetPage = { accountId: active.entry.accountId, spaceId: active.space.id, noteId: note.id }}
+      {#key `${targetPage.accountId}:${targetPage.spaceId}:${targetPage.noteId}`}
+        <VersionHistory
+          layout="mobile"
+          {bridge}
+          page={targetPage}
+          title={note.title}
+          {canEdit}
+          flush={() => openNotes.flushNote(targetPage.accountId, targetPage.spaceId, targetPage.noteId)}
+          pageTitle={(noteId) =>
+            noteDisplayTitle(workspace.items.notes.find((each) => each.id === noteId)?.title ?? "")}
+          onrestored={(undo) => {
+            if (
+              !showVersions ||
+              view.kind !== "note" ||
+              view.active.entry.accountId !== targetPage.accountId ||
+              view.active.space.id !== targetPage.spaceId ||
+              view.note.id !== targetPage.noteId
+            ) {
+              return;
+            }
+            const restoredPage = {
+              accountId: view.active.entry.accountId,
+              spaceId: view.active.space.id,
+              noteId: view.note.id,
+            };
+            showVersions = false;
+            undoToast.show(
+              "Version restored",
+              () => void undo().catch((err: unknown) => workspace.reportError(err)),
+              undefined,
+              restoredPage,
+            );
+          }}
+          onclose={() => (showVersions = false)}
+        />
+      {/key}
+    {/if}
+
     {#if showTrash && view.kind !== "spaces" && view.kind !== "locked"}
       {@const active = view.active}
       <TrashPanel
@@ -733,21 +799,9 @@
     {/if}
 
     {#if undoToast.current !== undefined}
-      {@const toast = undoToast.current}
       <div class="undo-toast" role="status" aria-live="polite">
-        <span class="undo-text">Moved "{toast.label}" to Trash</span>
-        <button
-          type="button"
-          class="undo-btn"
-          onclick={() => {
-            const item = undoToast.take();
-            if (item !== undefined) {
-              void workspace.items.restore(item).catch((err: unknown) => workspace.reportError(err));
-            }
-          }}
-        >
-          Undo
-        </button>
+        <span class="undo-text">{undoToast.current.message}</span>
+        <button type="button" class="undo-btn" onclick={() => undoToast.undo()}>Undo</button>
         <button type="button" class="undo-close" aria-label="Dismiss" onclick={() => undoToast.clear()}>
           <Icon name="close" />
         </button>

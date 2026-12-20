@@ -21,6 +21,8 @@ export type OpenNotes = {
   flushAll(options?: { retryBudgetMs?: number }): Promise<void>;
   /** Flushes all pending edits as `flushAll` does, then flushes Versions for every open or edited Page on close. */
   flushForClose(options?: { retryBudgetMs?: number }): Promise<void>;
+  /** Saves queued local edits for one Page, throwing if they fail so Save/Restore never read stale data. */
+  flushNote(accountId: string, spaceId: string, noteId: string): Promise<void>;
   /**
    * Closes every holder's open NoteDocs for `spaceId` and drops `accountId`'s unsaved edits, as after dropping
    * refused edits (N13), so the next acquire opens the Server's state without losing another Account's queued saves.
@@ -69,6 +71,7 @@ export function createOpenNotes(
   notes: Pick<NotesBridge, "load" | "saveUpdate">,
   versions: Pick<VersionsBridge, "flush">,
   onSaveError: (error: unknown) => void,
+  onLocalEdit?: (ref: NoteRef) => void,
 ): OpenNotes {
   const entries = new Map<string, Entry>();
   const queues = new Map<string, SaveQueue>();
@@ -83,6 +86,7 @@ export function createOpenNotes(
       queues.set(key, queue);
     }
     queue.unsaved.push(delta);
+    onLocalEdit?.(pickRef(ref));
     void save(key, queue);
   }
 
@@ -237,6 +241,18 @@ export function createOpenNotes(
     );
   }
 
+  async function flushNote(accountId: string, spaceId: string, noteId: string): Promise<void> {
+    const key = keyOf({ accountId, spaceId, noteId });
+    const queue = queues.get(key);
+    if (queue === undefined) return;
+    await queue.running;
+    if (queue.unsaved.length > 0) await save(key, queue);
+    const remaining = queues.get(key);
+    if (remaining !== undefined && remaining.unsaved.length > 0) {
+      throw new Error(remaining.lastError ?? "Couldn't save your latest edits.");
+    }
+  }
+
   return {
     async acquire(accountId, spaceId, noteId) {
       if (closed) throw new Error("This workspace has closed its pages.");
@@ -269,6 +285,7 @@ export function createOpenNotes(
 
     flushAll,
     flushForClose,
+    flushNote,
 
     evictSpace(accountId, spaceId) {
       for (const entry of [...entries.values()]) {

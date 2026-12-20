@@ -1,4 +1,5 @@
-// Captures light and dark Desktop and Mobile screenshots across onboarding, auth, workspace, and comment screens.
+// Captures light and dark Desktop and Mobile screenshots across onboarding, auth, workspace, comment, and Version
+// history screens.
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { chromium, expect, type Page } from "@playwright/test";
@@ -527,6 +528,79 @@ test.describe("Auth screenshots", () => {
       for (const app of apps) expect(app.errors).toEqual([]);
     } finally {
       for (const app of apps) await app.close();
+    }
+  });
+
+  test("captures Desktop Version history in light and dark mode", async ({ startServer }) => {
+    test.setTimeout(180_000);
+    const server = await startServer();
+    const dir = path.join(outDir, "desktop", "versions");
+    const admin = await setUpServerAdmin(server, "Field Notes");
+    const app = await launchApp();
+    try {
+      const { page } = app;
+      await joinWithInvite(page, await admin.invite(), {
+        username: "ada",
+        displayName: "Ada Lovelace",
+        password: "field-pass-123",
+      });
+      await app.electron.evaluate(({ BrowserWindow }) => {
+        for (const window of BrowserWindow.getAllWindows()) window.setSize(1180, 760);
+      });
+      await expect.poll(() => page.evaluate(() => window.innerWidth)).toBeGreaterThan(1000);
+      await createSpace(page, "Fieldwork");
+      await page.getByRole("navigation", { name: "Space sidebar" }).getByRole("button", { name: "New" }).click();
+      await page.getByRole("menuitem", { name: "New page" }).click();
+      await writeSurveyNote(page);
+      await page.getByRole("button", { name: "Add property" }).click();
+      await page.getByLabel("New property name").fill("status");
+      await page.getByLabel("New property type").selectOption("text");
+      await page.getByRole("button", { name: "Add", exact: true }).click();
+      const status = page.getByRole("region", { name: "Page properties" }).getByLabel("status", { exact: true });
+      await status.fill("Draft");
+
+      const openHistory = async () => {
+        await page
+          .getByRole("navigation", { name: "Page path" })
+          .getByRole("button", { name: "Version history" })
+          .click();
+        const history = page.getByRole("dialog", { name: "Version history" });
+        await expect(history.getByText(/Loading/)).toHaveCount(0);
+        return history;
+      };
+      const saveVersion = async (count: number) => {
+        const history = await openHistory();
+        await history.getByRole("button", { name: "Save version" }).click();
+        await expect(history.getByRole("option")).toHaveCount(count);
+        await page.keyboard.press("Escape");
+        await expect(history).toBeHidden();
+      };
+
+      // Two saved Versions, then edits to the title, a property, and the body since the older one.
+      await saveVersion(1);
+      await dragSelect(page, "first light");
+      await page.keyboard.type("dawn");
+      await saveVersion(2);
+      await page.getByLabel("Page title").fill("Ridge survey, north face");
+      await status.fill("Scheduled");
+      await dragSelect(page, "every site");
+      await page.keyboard.type("the north cairns");
+
+      const history = await openHistory();
+      await expect(history.getByText("Unsynced")).toHaveCount(0, { timeout: 15_000 });
+      await history.getByRole("option").last().click();
+      await expect(history.getByRole("region", { name: "Title changes" })).toBeVisible();
+      await page.mouse.move(0, 0);
+      await captureThemes(page, dir, "01-history");
+
+      await history.getByRole("button", { name: "Restore this version" }).click();
+      await expect(page.getByRole("status").filter({ hasText: "Version restored" })).toBeVisible();
+      await expect(page.getByLabel("Page title")).toHaveValue("Ridge survey");
+      await captureThemes(page, dir, "02-restored");
+
+      expect(app.errors).toEqual([]);
+    } finally {
+      await app.close();
     }
   });
 
@@ -1209,6 +1283,77 @@ test.describe("Auth screenshots", () => {
           expect(reader.errors).toEqual([]);
         } finally {
           await Promise.all([owner.context.close(), reader.context.close()]);
+        }
+      } finally {
+        await browser.close();
+      }
+    } finally {
+      await bundle.stop();
+    }
+  });
+
+  test("captures Mobile Version history in light and dark mode", async ({ startServer }) => {
+    test.setTimeout(180_000);
+    const server = await startServer();
+    const dir = path.join(outDir, "mobile", "versions");
+    const admin = await setUpServerAdmin(server, "Field Notes");
+    const bundle = await startMobileBundleServer();
+    try {
+      const browser = await chromium.launch();
+      try {
+        const owner = await openPhone(browser, bundle.origin);
+        try {
+          const { page } = owner;
+          await joinOnPhone(page, await admin.invite(), {
+            username: "ada",
+            displayName: "Ada Lovelace",
+            password: "field-pass-123",
+          });
+          await createSpaceWithPage(
+            page,
+            "Fieldwork",
+            "Ridge survey",
+            [
+              "Walk the north ridge at first light and log every lichen colony above the tree line.",
+              "Review the trail map before sunrise.",
+            ].join("\n"),
+          );
+          await page.getByRole("button", { name: "Ridge survey", exact: true }).click();
+          await expect(page.getByLabel("Page title")).toHaveValue("Ridge survey");
+
+          const openHistory = async () => {
+            await page.getByRole("button", { name: "Version history" }).click();
+            const history = page.getByRole("dialog", { name: "Version history" });
+            await expect(history.getByText(/Loading/)).toHaveCount(0);
+            return history;
+          };
+          const body = page.getByLabel("Page body");
+          await body.press("ControlOrMeta+End");
+          await page.keyboard.type("\nPack the field kit.");
+          let history = await openHistory();
+          const rows = history.getByRole("list", { name: "Versions" }).getByRole("button");
+          const before = await rows.count();
+          await history.getByRole("button", { name: "Save version" }).click();
+          await expect(rows).toHaveCount(before + 1);
+          await history.getByRole("button", { name: "Close version history" }).click();
+
+          await page.getByLabel("Page title").fill("Ridge survey, north face");
+          await selectWords(page, "first light");
+          await page.keyboard.type("dawn");
+          await body.press("ControlOrMeta+End");
+          await page.keyboard.type("\nBook the hut for Friday.");
+          await expect(body).toContainText("Book the hut");
+
+          history = await openHistory();
+          await expect(history.getByText("Unsynced")).toHaveCount(0, { timeout: 15_000 });
+          await captureThemes(page, dir, "01-list");
+          await rows.first().click();
+          await expect(history.getByRole("region", { name: "Page changes" }).locator("ins").first()).toBeVisible();
+          await captureThemes(page, dir, "02-diff");
+
+          expect(owner.errors).toEqual([]);
+        } finally {
+          await owner.context.close();
         }
       } finally {
         await browser.close();

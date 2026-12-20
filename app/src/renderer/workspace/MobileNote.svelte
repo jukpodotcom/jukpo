@@ -1,6 +1,6 @@
 <!--
-  Mobile Note pane: the shared Note editor in its mobile layout, under a back bar with find, any Space state notice,
-  and the Note's path.
+  Mobile Page pane: the shared Page editor in its mobile layout, under a back bar with Comments, Version history, and
+  find, any Space state notice, and the Page's path.
 -->
 <script lang="ts">
   import type { Snippet } from "svelte";
@@ -29,6 +29,7 @@
     back,
     notice,
     onpickicon,
+    onversions,
     ontitle,
     onerror,
     onopennote,
@@ -50,6 +51,8 @@
     /** Why the Space can't be edited, shown under the bar (D4, M14, N13). */
     notice?: Snippet;
     onpickicon: () => void;
+    /** Opens the Page's Version history. */
+    onversions: () => void;
     ontitle: (noteId: string, title: string | null) => void;
     onerror: (error: unknown) => void;
     onopennote: (noteId: string) => void;
@@ -84,6 +87,9 @@
       {#if openCount > 0}<span class="badge" aria-hidden="true">{openCount}</span>{/if}
     </button>
   {/if}
+  <button type="button" aria-label="Version history" onclick={onversions}>
+    <Icon name="history" />
+  </button>
   <button type="button" aria-label="Find in page" onclick={() => editor?.openFind()}>
     <Icon name="search" />
   </button>

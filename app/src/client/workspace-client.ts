@@ -317,6 +317,10 @@ export function createWorkspaceClient({
     return saved;
   }
 
+  // Keeps recent pre-restore recovery snapshots in memory so Undo still works if thinning drops the stored Version.
+  const recoverySnapshots = new Map<string, { spaceId: string; noteId: string; snapshot: VersionSnapshot }>();
+  const maxRecoverySnapshots = 20;
+
   // A timed save that fails, such as for a Page erased or a Space locked since the edit, is dropped; the Page's next
   // edit schedules another.
   const versionSchedule = createVersionScheduler(({ accountId, spaceId, noteId }) =>
@@ -933,15 +937,27 @@ export function createWorkspaceClient({
 
       async restore(accountId, spaceId, noteId, versionId) {
         await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
-        const version = await store.versions.get(spaceId, noteId, versionId);
-        if (version === undefined) throw new Error("That version no longer exists.");
-        const result = await store.notes.restoreSnapshot(accountId, spaceId, noteId, version.snapshot, now());
+        const stored = await store.versions.get(spaceId, noteId, versionId);
+        const recovery = recoverySnapshots.get(versionId);
+        const targetSnapshot =
+          stored?.snapshot ??
+          (recovery !== undefined && recovery.spaceId === spaceId && recovery.noteId === noteId
+            ? recovery.snapshot
+            : undefined);
+        if (targetSnapshot === undefined) throw new Error("That version no longer exists.");
+        const result = await store.notes.restoreSnapshot(accountId, spaceId, noteId, targetSnapshot, now());
         requireSignedIn(accountId);
+        recoverySnapshots.delete(result.backupId);
+        recoverySnapshots.set(result.backupId, { spaceId, noteId, snapshot: result.backupSnapshot });
+        if (recoverySnapshots.size > maxRecoverySnapshots) {
+          const oldest = recoverySnapshots.keys().next().value;
+          if (oldest !== undefined) recoverySnapshots.delete(oldest);
+        }
         if (result.savedBackup) {
           emitEvent({ kind: "versions-changed", spaceId, noteId });
           sync.notifyLocalEdit(accountId, spaceId);
         }
-        if (result.update === null || result.saved === null) return;
+        if (result.update === null || result.saved === null) return result.backupId;
         sync.notifyLocalEdit(accountId, spaceId);
         if (result.saved.attachmentsAdded) sync.notifyAttachmentAdded(accountId, spaceId);
         if (result.saved.titleChanged || result.saved.restored || result.saved.linksChanged) {
@@ -951,6 +967,7 @@ export function createWorkspaceClient({
           emitEvent({ kind: "catalog-changed" });
         }
         emitEvent({ kind: "note-updated", spaceId, noteId, update: result.update });
+        return result.backupId;
       },
     },
   };

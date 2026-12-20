@@ -43,6 +43,7 @@
   import TrashPanel from "./TrashPanel.svelte";
   import UndoToast from "./UndoToast.svelte";
   import UnlockSpacesGate from "./UnlockSpacesGate.svelte";
+  import VersionHistory from "./VersionHistory.svelte";
 
   let {
     bridge,
@@ -61,7 +62,22 @@
     openNotes.evictSpace(accountId, spaceId),
   );
   // svelte-ignore state_referenced_locally
-  const openNotes = createOpenNotes(bridge.notes, bridge.versions, (error) => workspace.reportError(error));
+  const openNotes = createOpenNotes(
+    bridge.notes,
+    bridge.versions,
+    (error) => workspace.reportError(error),
+    (ref) => {
+      const toastPage = undoToast.current?.page;
+      if (
+        toastPage !== undefined &&
+        toastPage.accountId === ref.accountId &&
+        toastPage.spaceId === ref.spaceId &&
+        toastPage.noteId === ref.noteId
+      ) {
+        undoToast.clear();
+      }
+    },
+  );
   // svelte-ignore state_referenced_locally
   const spaceSearch = createSpaceSearch(bridge.index, openNotes);
 
@@ -74,6 +90,8 @@
   let settings = $state.raw<SettingsState>({ open: false });
   let showSearch = $state(false);
   let showTrash = $state(false);
+  // The Page whose Version history is open, named by ID so it closes once the Page is gone.
+  let versionsOf = $state<string | undefined>(undefined);
   let searchFolderId = $state<string | undefined>(undefined);
   const undoToast = createUndoToast();
   let tasksVersion = $state(0);
@@ -124,7 +142,8 @@
     const epoch = undoToast.capture();
     const deleted = await workspace.items.remove(item);
     if (!deleted) return;
-    undoToast.show(item, label, epoch);
+    const restore = () => void workspace.items.restore(item).catch((err: unknown) => workspace.reportError(err));
+    undoToast.show(`Moved "${label}" to Trash`, restore, epoch);
   }
 
   function toggleSplitAndFocus(): void {
@@ -166,15 +185,30 @@
   $effect(() => {
     if (dialogTarget === undefined) spaceDialog = undefined;
   });
+  const versionsTarget = $derived.by(() => {
+    const active = workspace.active;
+    const note = workspace.items.notes.find((each) => each.id === versionsOf);
+    return active === undefined || note === undefined || activeCan?.canBrowse !== true ? undefined : { active, note };
+  });
+  $effect(() => {
+    if (versionsTarget === undefined) versionsOf = undefined;
+  });
   const covered = $derived(
-    settings.open || showSearch || showTrash || spaceDialog !== undefined || iconTarget !== undefined,
+    settings.open ||
+      showSearch ||
+      showTrash ||
+      spaceDialog !== undefined ||
+      iconTarget !== undefined ||
+      versionsTarget !== undefined,
   );
 
-  // Search, Trash, popovers, and the Undo toast belong to one Space, so they close when another Space becomes active.
+  // Search, Trash, Version history, popovers, and the Undo toast belong to one Space, so they close when another Space
+  // becomes active.
   $effect(() => {
     void activeSpaceId;
     showSearch = false;
     showTrash = false;
+    versionsOf = undefined;
     searchFolderId = undefined;
     spaceDialog = undefined;
     iconTarget = undefined;
@@ -335,9 +369,33 @@
         return false;
     }
   }
+  function handleUndoShortcut(event: KeyboardEvent): void {
+    const toastPage = undoToast.current?.page;
+    if (toastPage === undefined || versionsTarget !== undefined || settings.open || showTrash || showSearch) return;
+    if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
+    if (event.key.toLowerCase() !== "z") return;
+    if (
+      (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) &&
+      event.target.getAttribute("aria-label") !== "Page title"
+    ) {
+      return;
+    }
+    const active = workspace.active;
+    if (
+      active === undefined ||
+      active.entry.accountId !== toastPage.accountId ||
+      active.space.id !== toastPage.spaceId
+    ) {
+      return;
+    }
+    if (workspace.tabs.openNoteId !== toastPage.noteId) return;
+    event.preventDefault();
+    event.stopPropagation();
+    undoToast.undo();
+  }
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
+<svelte:window onkeydowncapture={handleUndoShortcut} onkeydown={handleKeydown} />
 
 {#snippet alertBanner()}
   <FloatingAlert
@@ -487,6 +545,12 @@
           crumbs={paneNote === undefined ? [] : pathTo(active.space, paneNote.parentId)}
           current={paneNote === undefined ? undefined : noteDisplayTitle(paneNote.title)}
           readOnly={readOnlyTag}
+          onversions={paneNote === undefined
+            ? undefined
+            : () => {
+                undoToast.clear();
+                versionsOf = paneNote.id;
+              }}
           comments={pageComments === undefined
             ? undefined
             : {
@@ -915,10 +979,47 @@
   />
 {/if}
 
-<UndoToast
-  toast={undoToast}
-  onrestore={(item) => void workspace.items.restore(item).catch((err: unknown) => workspace.reportError(err))}
-/>
+{#if versionsTarget !== undefined}
+  {@const { active, note } = versionsTarget}
+  {@const targetPage = { accountId: active.entry.accountId, spaceId: active.space.id, noteId: note.id }}
+  {#key `${targetPage.accountId}:${targetPage.spaceId}:${targetPage.noteId}`}
+    <VersionHistory
+      layout="desktop"
+      {bridge}
+      page={targetPage}
+      title={note.title}
+      canEdit={spaceCapabilities(active.space).canEdit}
+      flush={() => openNotes.flushNote(targetPage.accountId, targetPage.spaceId, targetPage.noteId)}
+      pageTitle={(noteId) => noteInfo(noteId).title}
+      onrestored={(undo) => {
+        const current = versionsTarget;
+        if (
+          current === undefined ||
+          current.active.entry.accountId !== targetPage.accountId ||
+          current.active.space.id !== targetPage.spaceId ||
+          current.note.id !== targetPage.noteId
+        ) {
+          return;
+        }
+        const restoredPage = {
+          accountId: current.active.entry.accountId,
+          spaceId: current.active.space.id,
+          noteId: current.note.id,
+        };
+        versionsOf = undefined;
+        undoToast.show(
+          "Version restored",
+          () => void undo().catch((err: unknown) => workspace.reportError(err)),
+          undefined,
+          restoredPage,
+        );
+      }}
+      onclose={() => (versionsOf = undefined)}
+    />
+  {/key}
+{/if}
+
+<UndoToast toast={undoToast} />
 
 {#if settings.open}
   <SettingsDialog

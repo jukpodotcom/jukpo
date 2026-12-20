@@ -1,32 +1,15 @@
-<!-- Desktop's toast offering to undo the last move to Trash, for as long as the Undo toast state keeps it. -->
+<!-- Desktop's toast offering to undo the last undoable action, for as long as the Undo toast state keeps it. -->
 <script lang="ts">
-  import type { TreeItem } from "../../bridge";
   import type { createUndoToast } from "../undo-toast.svelte";
   import Icon from "./Icon.svelte";
 
-  let {
-    toast,
-    onrestore,
-  }: {
-    toast: ReturnType<typeof createUndoToast>;
-    onrestore: (item: TreeItem) => void;
-  } = $props();
+  let { toast }: { toast: ReturnType<typeof createUndoToast> } = $props();
 </script>
 
 {#if toast.current !== undefined}
-  {@const entry = toast.current}
   <div class="undo-toast" role="status" aria-live="polite">
-    <span>Moved "{entry.label}" to Trash</span>
-    <button
-      type="button"
-      class="undo-btn"
-      onclick={() => {
-        const item = toast.take();
-        if (item !== undefined) onrestore(item);
-      }}
-    >
-      Undo
-    </button>
+    <span>{toast.current.message}</span>
+    <button type="button" class="undo-btn" onclick={() => toast.undo()}>Undo</button>
     <button type="button" class="undo-close" aria-label="Dismiss" onclick={() => toast.clear()}>
       <Icon name="close" />
     </button>
