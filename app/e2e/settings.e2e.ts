@@ -32,15 +32,25 @@ test.describe("Desktop App Settings and Account management", () => {
       const { page } = first;
       await setUpAsAda(page, server);
 
+      // Create a Page so we can verify computed editor font size changes live.
+      await page.getByRole("button", { name: "Write your first page" }).click();
+      const body = page.getByRole("textbox", { name: "Page body" });
+      await expect(body).toBeVisible();
+      expect(await body.evaluate((el) => getComputedStyle(el).fontSize)).toBe("14px");
+
       // App Settings opens via Cmd/Ctrl+, and is separate from Accounts.
       await page.keyboard.press("ControlOrMeta+Comma");
       const appSettings = page.getByRole("dialog", { name: "Settings" });
       await expect(appSettings).toBeVisible();
       await appSettings.getByText("Dark", { exact: true }).click();
+      await appSettings.getByText("Nord", { exact: true }).click();
+      const autoSwatch = appSettings.locator(".swatch.auto");
+      const nordDefaultBg = await autoSwatch.evaluate((el) => getComputedStyle(el).backgroundImage);
       await appSettings.getByRole("radio", { name: "Delft" }).check({ force: true });
+      // Theme default swatch keeps the theme's own accent even when another accent is selected.
+      expect(await autoSwatch.evaluate((el) => getComputedStyle(el).backgroundImage)).toBe(nordDefaultBg);
       await appSettings.getByText("Wide", { exact: true }).click();
       await appSettings.getByText("Large", { exact: true }).click();
-      await appSettings.getByText("Nord", { exact: true }).click();
 
       const root = page.locator("html");
       await expect(root).toHaveAttribute("data-theme", "nord");
@@ -51,6 +61,7 @@ test.describe("Desktop App Settings and Account management", () => {
 
       await page.keyboard.press("Escape");
       await expect(appSettings).toBeHidden();
+      expect(await body.evaluate((el) => getComputedStyle(el).fontSize)).toBe("17px");
 
       // Open Accounts dialog separately and update Display name, Password, and Recovery key.
       await page.getByRole("button", { name: "Accounts", exact: true }).click();
@@ -101,6 +112,18 @@ test.describe("Desktop App Settings and Account management", () => {
         await expect(restartedRoot).toHaveAttribute("data-accent", "delft");
         await expect(restartedRoot).toHaveAttribute("data-page-width", "wide");
         await expect(restartedRoot).toHaveAttribute("data-editor-size", "large");
+
+        // Reset to defaults restores Flynt + system + default accent/width/size.
+        await restartedPage.keyboard.press("ControlOrMeta+Comma");
+        const reopenedSettings = restartedPage.getByRole("dialog", { name: "Settings" });
+        await reopenedSettings.getByRole("button", { name: "Reset to defaults" }).click();
+        await expect(reopenedSettings.getByRole("button", { name: "Defaults restored" })).toBeVisible();
+        await expect(restartedRoot).toHaveAttribute("data-theme", "flynt");
+        await expect(restartedRoot).not.toHaveAttribute("data-scheme");
+        await expect(restartedRoot).not.toHaveAttribute("data-accent");
+        await expect(restartedRoot).not.toHaveAttribute("data-page-width");
+        await expect(restartedRoot).not.toHaveAttribute("data-editor-size");
+        await restartedPage.keyboard.press("Escape");
 
         // Log out and log back in with the new password.
         await restartedPage.getByRole("button", { name: "Accounts", exact: true }).click();

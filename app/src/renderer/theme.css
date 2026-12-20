@@ -497,7 +497,7 @@
 }
 
 [data-editor-size="small"] {
-  --editor-font-size: 13.5px;
+  --editor-font-size: 12px;
 }
 
 [data-editor-size="large"] {

@@ -1,9 +1,5 @@
 /* How a Page body and every Block in it look, in each NoteEditor layout. */
 
-.ProseMirror {
-  font-size: var(--editor-font-size, 15px);
-}
-
 .ProseMirror mark {
   padding: 0 1px;
   color: inherit;
@@ -516,7 +512,7 @@
 .note-editor .note-body .ProseMirror {
   position: relative;
   min-height: 240px;
-  font-size: 13.5px;
+  font-size: var(--editor-font-size, 14px);
   line-height: 1.6;
   color: var(--tx-2);
   white-space: pre-wrap;
@@ -596,28 +592,28 @@
 }
 
 .note-editor .note-body .ProseMirror h1 {
-  font-size: 19px;
+  font-size: 1.4em;
 }
 
 .note-editor .note-body .ProseMirror h2 {
-  font-size: 16px;
+  font-size: 1.185em;
 }
 
 .note-editor .note-body .ProseMirror h3 {
-  font-size: 14.5px;
+  font-size: 1.075em;
 }
 
 .note-editor .note-body .ProseMirror h4 {
-  font-size: 13.5px;
+  font-size: 1em;
 }
 
 .note-editor .note-body .ProseMirror h5 {
-  font-size: 12.5px;
+  font-size: 0.925em;
   color: var(--tx-3);
 }
 
 .note-editor .note-body .ProseMirror h6 {
-  font-size: 12px;
+  font-size: 0.89em;
   color: var(--tx-3);
 }
 
@@ -848,7 +844,7 @@
   padding: 10px 12px;
   overflow-x: auto;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 0.89em;
   line-height: 1.55;
   white-space: pre-wrap;
   color: var(--tx);

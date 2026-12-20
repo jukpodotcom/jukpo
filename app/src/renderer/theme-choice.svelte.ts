@@ -39,17 +39,17 @@ export const ACCENTS = [
 export type AccentId = (typeof ACCENTS)[number]["id"];
 
 export const PAGE_WIDTHS = [
-  { id: "normal", name: "Normal" },
-  { id: "wide", name: "Wide" },
-  { id: "full", name: "Full" },
+  { id: "normal", name: "Normal", hint: "Normal · 680px" },
+  { id: "wide", name: "Wide", hint: "Wide · 960px" },
+  { id: "full", name: "Full", hint: "Full · 100%" },
 ] as const;
 
 export type PageWidth = (typeof PAGE_WIDTHS)[number]["id"];
 
 export const EDITOR_SIZES = [
-  { id: "small", name: "Small" },
-  { id: "default", name: "Default" },
-  { id: "large", name: "Large" },
+  { id: "small", name: "Small", hint: "Small · 12px" },
+  { id: "default", name: "Default", hint: "Default · 14px" },
+  { id: "large", name: "Large", hint: "Large · 17px" },
 ] as const;
 
 export type EditorSize = (typeof EDITOR_SIZES)[number]["id"];
@@ -72,6 +72,7 @@ export type ThemedRoot = { readonly dataset: DOMStringMap };
 export type ThemeChoiceStore = {
   readonly current: ThemeSetting;
   choose(next: Partial<ThemeSetting>): void;
+  reset(): void;
 };
 
 const DEFAULT_SETTING: ThemeSetting = {
@@ -153,6 +154,16 @@ export function createThemeChoice(storage: ThemeStorage | undefined, root: Theme
         storage?.setItem(THEME_STORAGE_KEY, JSON.stringify(next));
       } catch {
         // Ignore storage quota or restriction errors; the theme still shows until the app restarts.
+      }
+    },
+    reset() {
+      value = { ...DEFAULT_SETTING };
+      show(root, value);
+      notify?.();
+      try {
+        storage?.setItem(THEME_STORAGE_KEY, JSON.stringify(value));
+      } catch {
+        // Ignore storage quota or restriction errors.
       }
     },
   };

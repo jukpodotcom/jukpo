@@ -107,6 +107,15 @@ describe("createThemeChoice", () => {
     });
     choice.choose({ scheme: "system", accent: "default", pageWidth: "normal", editorSize: "default" });
     expect(root.dataset).toEqual({ theme: "nord" });
+    choice.reset();
+    expect(choice.current).toEqual({
+      theme: "flynt",
+      scheme: "system",
+      accent: "default",
+      pageWidth: "normal",
+      editorSize: "default",
+    });
+    expect(root.dataset).toEqual({ theme: "flynt" });
   });
 
   it("keeps the valid fields of a saved choice and ignores storage that throws", () => {
