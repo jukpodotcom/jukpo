@@ -353,6 +353,19 @@ describe("versions store", () => {
 
       const { unreferencedAttachments } = await store.notes.applyRemoteTreeUpdate(spaceId, erased, Date.now());
       expect(unreferencedAttachments).toEqual([unusedAttId]);
+
+      // Later erasing the Page holding the last Version reference releases `attId` for deletion.
+      const storedAfter = await store.spaces.readDocumentState(spaceId, treeDocument);
+      const firstNote = await store.notes.get(spaceId, noteId);
+      if (storedAfter === undefined || firstNote?.state === undefined) throw new Error("Expected first Page");
+      const firstStates = (id: string) => (id === noteId ? firstNote.state : undefined);
+      const tree2 = new SpaceTree(storedAfter.state, 78);
+      tree2.edit({ type: "delete", item: { kind: "note", id: noteId }, at: 20 }, firstStates);
+      tree2.edit({ type: "erase", item: { kind: "note", id: noteId } }, firstStates);
+      const erased2 = tree2.state;
+      tree2.destroy();
+      const secondErase = await store.notes.applyRemoteTreeUpdate(spaceId, erased2, Date.now());
+      expect(secondErase.unreferencedAttachments).toEqual([attId]);
     });
   });
 

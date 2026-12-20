@@ -351,8 +351,10 @@ describe("NoteDoc snapshots", () => {
       paragraph("E2"),
     ];
     const offsetNote = noteWith({ ...sample, blocks: offsetA });
+    const offsetMiddle = offsetNote.body.get(1004);
     offsetNote.replaceSnapshot({ ...sample, blocks: offsetB });
     expect(offsetNote.blocks).toEqual(offsetB);
+    expect(offsetNote.body.get(1005)).toBe(offsetMiddle);
     offsetNote.destroy();
   });
 

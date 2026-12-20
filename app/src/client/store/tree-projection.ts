@@ -196,9 +196,30 @@ async function findUnreferencedAfterEraseTx(
        )`,
     [spaceId, ...erasedNoteIds, ...erasedNoteIds],
   );
-  const candidates = rows.map((row) => stringCol(row, "attachment_id"));
-  if (candidates.length === 0) return [];
-  const candidateSet = new Set(candidates);
+  const candidateSet = new Set(rows.map((row) => stringCol(row, "attachment_id")));
+  // Also consider Attachments referenced only by Versions of the erased Pages so they are not stranded on the Server.
+  const erasedVersionIds = await tx.query(
+    `select id from note_versions where space_id = ? and note_id in (${placeholders})`,
+    [spaceId, ...erasedNoteIds],
+  );
+  for (const { id } of erasedVersionIds) {
+    if (typeof id !== "string") continue;
+    const [row] = await tx.query(`select payload from note_versions where space_id = ? and id = ?`, [spaceId, id]);
+    const raw = row?.payload;
+    if (!(raw instanceof Uint8Array)) continue;
+    const snapshot = decodeVersionPayload(raw);
+    if (snapshot === undefined) continue;
+    for (const attachmentId of blockAttachmentIds(snapshot.blocks)) {
+      if (candidateSet.has(attachmentId)) continue;
+      const live = await tx.query(
+        `select 1 as found from note_attachments
+         where space_id = ? and attachment_id = ? and note_id not in (${placeholders}) limit 1`,
+        [spaceId, attachmentId, ...erasedNoteIds],
+      );
+      if (live.length === 0) candidateSet.add(attachmentId);
+    }
+  }
+  if (candidateSet.size === 0) return [];
   // Single pass over surviving Version IDs, loading one payload at a time to keep memory O(1) per Version.
   const versionIds = await tx.query(
     `select id from note_versions where space_id = ? and note_id not in (${placeholders})`,
