@@ -72,10 +72,13 @@ describe("versions store", () => {
         author: { userId: alex.userId, username: "alex", displayName: "Alex A" },
         snapshot: { title: "One" },
       });
-      expect(await store.versions.recordLocal(sam.id, spaceId, noteId, now - hour, payloadOf("One"))).toBeNull();
+      // Same Account deduplicates against its own pending Version, while another Account saves its own.
+      expect(await store.versions.recordLocal(alex.id, spaceId, noteId, now - hour, payloadOf("One"))).toBeNull();
+      const samSame = await store.versions.recordLocal(sam.id, spaceId, noteId, now - hour, payloadOf("One"));
+      expect(samSame?.author.userId).toBe(sam.userId);
       const second = await store.versions.recordLocal(sam.id, spaceId, noteId, now, payloadOf("Two"));
       expect(second?.author.userId).toBe(sam.userId);
-      expect(await titles(store, spaceId, noteId)).toEqual(["Two", "One"]);
+      expect(await titles(store, spaceId, noteId)).toEqual(["Two", "One", "One"]);
       expect((await store.versions.get(spaceId, noteId, first?.id ?? ""))?.snapshot.title).toBe("One");
 
       await expect(store.versions.recordLocal(alex.id, spaceId, randomUUID(), now, payloadOf("X"))).rejects.toThrow(
@@ -283,6 +286,19 @@ describe("versions store", () => {
       editedDoc.destroy();
       await store.notes.saveLocalUpdate(alex.id, spaceId, noteId, delta);
       expect(await store.versions.nextSendable(sam.id, spaceId)).toEqual([]);
+    });
+  });
+
+  it("drops pending Versions for unfiled Pages when refused edits are reverted (N13)", async () => {
+    await withStore(async (store) => {
+      const { alex, spaceId } = await seed(store);
+      const unfiled = await store.notes.create(alex.id, spaceId, { title: "Offline Draft" });
+      await store.versions.recordLocal(alex.id, spaceId, unfiled.id, Date.now(), payloadOf("Offline Draft"));
+      expect(await store.versions.hasPending(alex.id, spaceId)).toBe(true);
+
+      await store.refusedEdits.revert(alex.id, spaceId);
+      expect(await store.versions.list(spaceId, unfiled.id)).toEqual([]);
+      expect(await store.versions.hasPending(alex.id, spaceId)).toBe(false);
     });
   });
 });

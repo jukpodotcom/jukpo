@@ -25,15 +25,17 @@ export type PageRef = { accountId: string; spaceId: string; noteId: string };
 export type VersionScheduler = {
   /** Notes a local edit to the Page, so a Version follows on schedule. */
   edited(page: PageRef): void;
+  /** Clears any scheduled save for the Page, such as after a manual save or restore. */
+  disarm(page: PageRef): void;
   /** Saves the Page now if it has edits no Version holds yet, as it closes. */
   flushNote(page: PageRef): Promise<void>;
   /** Saves every Page with edits no Version holds yet and waits for saves under way, as the App quits. */
   flushAll(): Promise<void>;
 };
 
-type Waiting = { page: PageRef; firstEdit: number; timer: ReturnType<typeof setTimeout> };
+type Waiting = { page: PageRef; firstEdit: number; timer: ReturnType<typeof setTimeout> | undefined };
 
-/** Runs `save` for each due Page; `save` must settle without throwing, as no caller waits on a timed save. */
+/** Runs `save` for each due Page; transient failures leave the Page armed for retry on close or quit. */
 export function createVersionScheduler(
   save: (page: PageRef) => Promise<void>,
   clock: SchedulerClock = systemClock,
@@ -41,12 +43,19 @@ export function createVersionScheduler(
   const waiting = new Map<string, Waiting>();
   const running = new Set<Promise<void>>();
 
-  const run = (key: string): Promise<void> => {
+  const run = (key: string, rearmOnFailure: boolean): Promise<void> => {
     const entry = waiting.get(key);
     if (entry === undefined) return Promise.resolve();
-    clock.clearTimeout(entry.timer);
+    if (entry.timer !== undefined) clock.clearTimeout(entry.timer);
     waiting.delete(key);
-    const saving = save(entry.page).finally(() => running.delete(saving));
+    const saving = Promise.resolve()
+      .then(() => save(entry.page))
+      .catch(() => {
+        if (rearmOnFailure && !waiting.has(key)) {
+          waiting.set(key, { page: entry.page, firstEdit: entry.firstEdit, timer: undefined });
+        }
+      })
+      .finally(() => running.delete(saving));
     running.add(saving);
     return saving;
   };
@@ -56,18 +65,26 @@ export function createVersionScheduler(
       const key = keyOf(page);
       const now = clock.now();
       const entry = waiting.get(key);
-      if (entry !== undefined) clock.clearTimeout(entry.timer);
+      if (entry?.timer !== undefined) clock.clearTimeout(entry.timer);
       const firstEdit = entry?.firstEdit ?? now;
       const delay = Math.max(0, Math.min(versionIdleMs, firstEdit + versionLongestMs - now));
-      waiting.set(key, { page, firstEdit, timer: clock.setTimeout(() => void run(key), delay) });
+      waiting.set(key, { page, firstEdit, timer: clock.setTimeout(() => void run(key, true), delay) });
+    },
+
+    disarm(page) {
+      const key = keyOf(page);
+      const entry = waiting.get(key);
+      if (entry === undefined) return;
+      if (entry.timer !== undefined) clock.clearTimeout(entry.timer);
+      waiting.delete(key);
     },
 
     flushNote(page) {
-      return run(keyOf(page));
+      return run(keyOf(page), false);
     },
 
     async flushAll() {
-      await Promise.all([...waiting.keys()].map(run));
+      await Promise.all([...waiting.keys()].map((key) => run(key, false)));
       await Promise.all(running);
     },
   };

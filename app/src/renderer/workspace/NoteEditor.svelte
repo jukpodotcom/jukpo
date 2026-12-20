@@ -11,6 +11,7 @@
   import { Collaboration } from "@tiptap/extension-collaboration";
   import { Placeholder } from "@tiptap/extension-placeholder";
   import type { SuggestionOptions, SuggestionProps } from "@tiptap/suggestion";
+  import { yUndoPluginKey } from "@tiptap/y-tiptap";
   import type { NoteProperty, PropertyValue } from "@jukpo/core/note-doc";
   import type { Bridge, CommentsBridge, FolderSummary, NoteSummary } from "../../bridge";
   import { textBlocks } from "../editor/blocks";
@@ -74,7 +75,7 @@
     leading,
   }: {
     notes: OpenNotes;
-    bridge: Pick<Bridge, "attachments" | "index" | "web">;
+    bridge: Pick<Bridge, "attachments" | "index" | "web" | "onWorkspaceEvent">;
     /** Turns on the Page's inline comments for Desktop's panel or Mobile's sheet. */
     commentsBridge?: CommentsBridge;
     accountId: string;
@@ -327,6 +328,13 @@
               });
             },
           });
+          const stopRestoreWatch = bridge.onWorkspaceEvent((event) => {
+            if (event.kind !== "note-updated" || event.restored !== true) return;
+            if (event.spaceId !== spaceId || event.noteId !== openedId) return;
+            const undoState: { undoManager?: { clear(): void } } | undefined = yUndoPluginKey.getState(created.state);
+            undoState?.undoManager?.clear();
+          });
+          undo.push(stopRestoreWatch);
           undo.push(() => created.destroy());
           editor = created;
           if (focusWanted) {

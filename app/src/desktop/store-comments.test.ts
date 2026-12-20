@@ -83,7 +83,7 @@ describe("comments store", () => {
 
     const upgraded = await openStore(createDesktopSqlDriver(file));
     try {
-      expect(STORE_SCHEMA_VERSION).toBe(13);
+      expect(STORE_SCHEMA_VERSION).toBe(14);
       expect((await upgraded.notes.get(spaceId, noteId))?.title).toBe("Plan");
       expect((await upgraded.notes.get(spaceId, noteId))?.unfiledBy).toBeNull();
       expect((await upgraded.notes.get(spaceId, localDraft.id))?.unfiledBy).toBe(alex.id);

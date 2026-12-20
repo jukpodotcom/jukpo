@@ -18,12 +18,15 @@ const keepAllMs = dayMs;
 const keepDailyMs = 30 * dayMs;
 
 /**
- * The Versions to keep at `now`, newest first: every one saved in the last 24 hours (or later than `now`), then the
- * newest of each UTC day for 30 days, then the newest of each 7-day epoch bucket. A bucket's newest is judged across
- * all of `versions`, so the newest overall always stays, and thinning is idempotent, ignores input order, and never
- * brings a dropped Version back at a later `now`, which lets the Server and every Device converge.
+ * The Versions to keep at `now`, newest first: every one saved or filed in the last 24 hours (or later than `now`),
+ * then the newest of each UTC day for 30 days, then the newest of each 7-day epoch bucket. A bucket's newest is judged
+ * across all of `versions`, so the newest overall always stays, and thinning is idempotent, ignores input order, and
+ * never brings a dropped Version back at a later `now`, which lets the Server and every Device converge.
  */
-export function thinnedVersions<T extends { id: string; saved: number }>(versions: readonly T[], now: number): T[] {
+export function thinnedVersions<T extends { id: string; saved: number; filed?: number }>(
+  versions: readonly T[],
+  now: number,
+): T[] {
   const newestByDay = new Map<number, T>();
   const newestByWeek = new Map<number, T>();
   for (const version of versions) {
@@ -32,7 +35,8 @@ export function thinnedVersions<T extends { id: string; saved: number }>(version
   }
   const kept = versions.filter((version) => {
     const age = now - version.saved;
-    if (age <= keepAllMs) return true;
+    const filedAge = version.filed === undefined ? age : now - version.filed;
+    if (age <= keepAllMs || filedAge <= keepAllMs) return true;
     const newest =
       age <= keepDailyMs
         ? newestByDay.get(Math.floor(version.saved / dayMs))
@@ -236,5 +240,9 @@ export function blockText(block: BlockJson): string {
     if (parts.length > 0 && !isInline) parts.push("\n");
     parts.push(text);
   }
-  return parts.join("");
+  const joined = parts.join("");
+  if (block.type === "taskItem") {
+    return `${block.attrs?.checked === true ? "☑" : "☐"} ${joined}`;
+  }
+  return joined;
 }

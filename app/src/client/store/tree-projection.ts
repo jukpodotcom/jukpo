@@ -1,4 +1,5 @@
 // Projects SpaceTree CRDT state into `folders`, `notes`, and `trash_items`, lists Trash, and previews erasures.
+import type { BlockJson } from "@jukpo/core/note-doc";
 import { treeDocument } from "@jukpo/core/record";
 import {
   noteIdsInTreeUpdate,
@@ -8,6 +9,7 @@ import {
   type TreeItem,
   type TreeView,
 } from "@jukpo/core/space-tree";
+import { decodeVersionPayload } from "@jukpo/core/versions";
 import type { SqlConnection } from "../ports";
 import { dropNoteCommentsTx } from "./comments";
 import { dropNotePropertiesTx } from "./note-properties";
@@ -194,7 +196,33 @@ async function findUnreferencedAfterEraseTx(
        )`,
     [spaceId, ...erasedNoteIds, ...erasedNoteIds],
   );
-  return rows.map((row) => stringCol(row, "attachment_id"));
+  const candidates = rows.map((row) => stringCol(row, "attachment_id"));
+  if (candidates.length === 0) return [];
+  const candidateSet = new Set(candidates);
+  const versionRows = await tx.query(
+    `select payload from note_versions where space_id = ? and note_id not in (${placeholders})`,
+    [spaceId, ...erasedNoteIds],
+  );
+  for (const row of versionRows) {
+    const raw = row.payload;
+    if (!(raw instanceof Uint8Array)) continue;
+    const snapshot = decodeVersionPayload(raw);
+    if (snapshot === undefined) continue;
+    for (const attachmentId of collectBlockAttachments(snapshot.blocks)) {
+      candidateSet.delete(attachmentId);
+      if (candidateSet.size === 0) return [];
+    }
+  }
+  return [...candidateSet];
+}
+
+function collectBlockAttachments(blocks: readonly BlockJson[], out = new Set<string>()): Set<string> {
+  for (const block of blocks) {
+    const id = block.attrs?.attachmentId;
+    if (typeof id === "string" && id.length > 0) out.add(id);
+    if (block.content !== undefined) collectBlockAttachments(block.content, out);
+  }
+  return out;
 }
 
 export async function reprojectTreeTx(tx: SqlConnection, spaceId: string, now: number): Promise<TreeView> {

@@ -835,9 +835,9 @@ async function thinVersions(
   freshIds: ReadonlySet<string>,
   at: Date,
 ): Promise<void> {
-  const rows = await tx<{ id: string; saved: string }[]>`
-    select id, saved from records where space_id = ${space} and document = ${document} and kind = 'version'`;
-  const versions = rows.map((row) => ({ id: row.id, saved: Number(row.saved) }));
+  const rows = await tx<{ id: string; saved: string; at: Date }[]>`
+    select id, saved, at from records where space_id = ${space} and document = ${document} and kind = 'version'`;
+  const versions = rows.map((row) => ({ id: row.id, saved: Number(row.saved), filed: row.at.getTime() }));
   const kept = new Set(thinnedVersions(versions, at.getTime()).map((version) => version.id));
   const anyFreshKept = [...freshIds].some((id) => kept.has(id));
   const dropped = anyFreshKept

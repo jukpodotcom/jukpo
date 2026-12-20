@@ -36,7 +36,7 @@
     oncreatepage,
   }: {
     notes: OpenNotes;
-    bridge: Pick<Bridge, "attachments" | "index" | "web">;
+    bridge: Pick<Bridge, "attachments" | "index" | "web" | "onWorkspaceEvent">;
     commentsBridge?: CommentsBridge;
     accountId: string;
     space: SpaceSummary;

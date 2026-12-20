@@ -1458,22 +1458,25 @@ describe("version records (N5, N8 to N11, N16, N17)", () => {
     const { space, key } = await createSpace(server, alex);
     const noteId = randomUUID();
     const otherNoteId = randomUUID();
-    const now = server.now().getTime();
-    const dayStart = Math.floor((now - 3 * day) / day) * day;
+    const start = server.now().getTime();
+    const dayStart = Math.floor(start / day) * day;
     const version = (document: string, saved: number) =>
       makeRecord(alex, space, key, { kind: "version", document, read: 1, saved });
 
     const morning = await version(noteId, dayStart + hour);
     const noon = await version(noteId, dayStart + 12 * hour);
-    const recent = await version(noteId, now - hour);
     const elsewhere = await version(otherNoteId, dayStart + hour);
-    expect(await postRecords(server, alex, space, [morning, elsewhere, recent])).toMatchObject({
+    expect(await postRecords(server, alex, space, [morning, elsewhere])).toMatchObject({
       status: 200,
-      numbers: [2, 3, 4],
+      numbers: [2, 3],
     });
-    expect((await versionsOf(server, alex, space, noteId)).map(({ id }) => id)).toEqual([morning.id, recent.id]);
+    expect((await versionsOf(server, alex, space, noteId)).map(({ id }) => id)).toEqual([morning.id]);
 
-    // A later Version of the same UTC day replaces the earlier one; other Pages keep theirs.
+    // Three days later, a Version from the same UTC day replaces `morning`; other Pages keep theirs.
+    server.wait(3 * day);
+    const now = server.now().getTime();
+    const recent = await version(noteId, now - hour);
+    expect(await postRecords(server, alex, space, [recent])).toMatchObject({ status: 200, numbers: [4] });
     expect(await postRecords(server, alex, space, [noon])).toMatchObject({ status: 200, numbers: [5] });
     expect((await versionsOf(server, alex, space, noteId)).map(({ id }) => id)).toEqual([recent.id, noon.id]);
     expect((await versionsOf(server, alex, space, otherNoteId)).map(({ id }) => id)).toEqual([elsewhere.id]);
@@ -1484,29 +1487,22 @@ describe("version records (N5, N8 to N11, N16, N17)", () => {
     const [reserved] = await sql<{ number: string }[]>`select number from record_ids where id = ${morning.id}`;
     expect(Number(reserved?.number)).toBe(2);
 
-    // An offline Version older than one already kept for its day is numbered and dropped at once,
-    // without thinning unrelated existing Versions from other days.
-    const late = await version(noteId, dayStart + 2 * hour);
-    expect(await postRecords(server, alex, space, [late])).toMatchObject({ status: 200, numbers: [6] });
-    expect((await versionsOf(server, alex, space, noteId)).map(({ id }) => id)).toEqual([recent.id, noon.id]);
+    // A slow-clock Device filing two Versions minutes apart keeps both within 24h of filing.
+    const slowA = await version(noteId, dayStart + 2 * hour);
+    const slowB = await version(noteId, dayStart + 2 * hour + 5 * 60 * 1000);
+    expect(await postRecords(server, alex, space, [slowA, slowB])).toMatchObject({ status: 200, numbers: [6, 7] });
+    expect((await versionsOf(server, alex, space, noteId)).map(({ id }) => id)).toEqual([
+      recent.id,
+      noon.id,
+      slowA.id,
+      slowB.id,
+    ]);
 
-    // Even when time advances past 24h for two previously-kept Versions, a superseded late offline Version
-    // drops only itself and leaves existing Versions untouched so other Devices stay converged.
-    const recent2 = await version(noteId, now - hour);
-    expect(await postRecords(server, alex, space, [recent2])).toMatchObject({ status: 200, numbers: [7] });
-    expect((await versionsOf(server, alex, space, noteId)).map(({ id }) => id)).toEqual([
-      recent.id,
-      noon.id,
-      recent2.id,
-    ]);
-    server.wait(3 * day);
-    const late2 = await version(noteId, dayStart + hour);
-    expect(await postRecords(server, alex, space, [late2])).toMatchObject({ status: 200, numbers: [8] });
-    expect((await versionsOf(server, alex, space, noteId)).map(({ id }) => id)).toEqual([
-      recent.id,
-      noon.id,
-      recent2.id,
-    ]);
+    // Once 24h pass after filing, the next Version thins the slow-clock ones down to `noon` (newest of that UTC day).
+    server.wait(2 * day);
+    const later = await version(noteId, server.now().getTime());
+    expect(await postRecords(server, alex, space, [later])).toMatchObject({ status: 200, numbers: [8] });
+    expect((await versionsOf(server, alex, space, noteId)).map(({ id }) => id)).toEqual([recent.id, noon.id, later.id]);
   });
 
   test("keeps Versions through a checkpoint, erases them with their Page, and refuses them afterwards", async ({

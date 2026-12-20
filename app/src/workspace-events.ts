@@ -2,7 +2,7 @@
 export type WorkspaceEvent =
   | { kind: "catalog-changed" }
   | { kind: "space-changed"; spaceId: string }
-  | { kind: "note-updated"; spaceId: string; noteId: string; update: Uint8Array }
+  | { kind: "note-updated"; spaceId: string; noteId: string; update: Uint8Array; restored?: true }
   | { kind: "comments-changed"; spaceId: string; noteId: string }
   | { kind: "versions-changed"; spaceId: string; noteId: string };
 
@@ -20,8 +20,11 @@ export function isWorkspaceEvent(value: unknown): value is WorkspaceEvent {
     return keyCount === 3 && isId(Reflect.get(value, "spaceId")) && isId(Reflect.get(value, "noteId"));
   }
   if (kind === "note-updated") {
+    const hasRestored = Object.hasOwn(value, "restored");
+    const restoredValid = !hasRestored || Reflect.get(value, "restored") === true;
     return (
-      keyCount === 4 &&
+      keyCount === (hasRestored ? 5 : 4) &&
+      restoredValid &&
       isId(Reflect.get(value, "spaceId")) &&
       isId(Reflect.get(value, "noteId")) &&
       isNonEmptyBytes(Reflect.get(value, "update"))

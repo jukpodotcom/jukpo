@@ -93,9 +93,10 @@ export async function recordLocalVersionTx(
   const [note] = await tx.query(`select erased from notes where space_id = ? and id = ?`, [spaceId, noteId]);
   if (note === undefined || boolCol(note, "erased")) throw new Error("That page no longer exists.");
   const [newest] = await tx.query(
-    `select id, payload from note_versions where space_id = ? and note_id = ?
+    `select id, payload from note_versions
+     where space_id = ? and note_id = ? and (record_number is not null or account_id = ?)
      order by saved_at desc, id desc limit 1`,
-    [spaceId, noteId],
+    [spaceId, noteId, accountId],
   );
   if (newest !== undefined && sameBytes(bytesCol(newest, "payload"), payload)) {
     return { id: stringCol(newest, "id"), saved: false };
@@ -107,13 +108,26 @@ export async function recordLocalVersionTx(
      values (?, ?, ?, ?, null, ?, ?, ?, ?, ?)`,
     [spaceId, noteId, id, accountId, numberCol(hold, "read_to"), savedAt, stringCol(hold, "user_id"), title, payload],
   );
-  await thinPendingTx(tx, spaceId, noteId, accountId, savedAt);
   return { id, saved: true };
 }
 
 /** Drops every Version (filed or pending) of an erased Page. */
 export async function dropNoteVersionsTx(tx: SqlConnection, spaceId: string, noteId: string): Promise<void> {
   await tx.execute(`delete from note_versions where space_id = ? and note_id = ?`, [spaceId, noteId]);
+}
+
+/** Drops one Account's pending Versions for Pages it created offline and never filed, when its edits are reverted. */
+export async function dropPendingVersionsForUnfiledNotesTx(
+  tx: SqlConnection,
+  spaceId: string,
+  accountId: string,
+): Promise<void> {
+  await tx.execute(
+    `delete from note_versions
+     where space_id = ? and account_id = ? and record_number is null
+       and note_id in (select id from notes where space_id = ? and unfiled_by = ?)`,
+    [spaceId, accountId, spaceId, accountId],
+  );
 }
 
 /** Drops filed Versions when resetting a Space copy, keeping unsent ones across the revert (N11, N13). */
@@ -168,13 +182,14 @@ export function createVersionsStore(driver: SqlDriver): VersionsStore {
         ]);
         if (erased.length > 0) return false;
         await tx.execute(
-          `insert into note_versions (space_id, note_id, id, account_id, record_number, saved_at, author,
+          `insert into note_versions (space_id, note_id, id, account_id, record_number, saved_at, filed_at, author,
                                       title, payload)
-           values (?, ?, ?, null, ?, ?, ?, ?, ?)
+           values (?, ?, ?, null, ?, ?, ?, ?, ?, ?)
            on conflict (space_id, id) do update set
              account_id = null,
              record_number = excluded.record_number,
              saved_at = excluded.saved_at,
+             filed_at = excluded.filed_at,
              author = excluded.author,
              title = excluded.title,
              payload = excluded.payload`,
@@ -184,6 +199,7 @@ export function createVersionsStore(driver: SqlDriver): VersionsStore {
             version.id,
             version.recordNumber,
             version.savedAt,
+            version.filedAt,
             version.author,
             title,
             version.payload,
@@ -288,31 +304,15 @@ export function createVersionsStore(driver: SqlDriver): VersionsStore {
 /** Deletes confirmed Versions `thinnedVersions` drops at `now` (N11), never touching unsent pending Versions (N13). */
 async function thinConfirmedTx(tx: SqlConnection, spaceId: string, noteId: string, now: number): Promise<void> {
   const rows = await tx.query(
-    `select id, saved_at from note_versions where space_id = ? and note_id = ? and record_number is not null`,
+    `select id, saved_at, filed_at from note_versions
+     where space_id = ? and note_id = ? and record_number is not null`,
     [spaceId, noteId],
   );
-  const versions = rows.map((row) => ({ id: stringCol(row, "id"), saved: numberCol(row, "saved_at") }));
-  const kept = new Set(thinnedVersions(versions, now).map((version) => version.id));
-  for (const version of versions) {
-    if (kept.has(version.id)) continue;
-    await tx.execute(`delete from note_versions where space_id = ? and id = ?`, [spaceId, version.id]);
-  }
-}
-
-/** Deletes only this Account's own pending Versions `thinnedVersions` drops at `now`, never touching confirmed rows. */
-async function thinPendingTx(
-  tx: SqlConnection,
-  spaceId: string,
-  noteId: string,
-  accountId: string,
-  now: number,
-): Promise<void> {
-  const rows = await tx.query(
-    `select id, saved_at from note_versions
-     where space_id = ? and note_id = ? and account_id = ? and record_number is null`,
-    [spaceId, noteId, accountId],
-  );
-  const versions = rows.map((row) => ({ id: stringCol(row, "id"), saved: numberCol(row, "saved_at") }));
+  const versions = rows.map((row) => {
+    const saved = numberCol(row, "saved_at");
+    const filed = nullableNumberCol(row, "filed_at") ?? saved;
+    return { id: stringCol(row, "id"), saved, filed };
+  });
   const kept = new Set(thinnedVersions(versions, now).map((version) => version.id));
   for (const version of versions) {
     if (kept.has(version.id)) continue;

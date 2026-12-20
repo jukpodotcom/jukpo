@@ -4,6 +4,7 @@ import * as Y from "yjs";
 import { encodeUtf8 } from "./bytes";
 import { emptyNoteState, NoteDoc, type BlockJson } from "./note-doc";
 import {
+  blockText,
   decodeVersionPayload,
   diffText,
   diffVersionSnapshot,
@@ -286,6 +287,42 @@ describe("NoteDoc snapshots", () => {
     const resolved = Y.createAbsolutePositionFromRelativePosition(anchor, kept.doc ?? new Y.Doc());
     expect(resolved?.type).toBe(kept);
     note.destroy();
+  });
+
+  it("keeps unchanged middle Blocks intact on large Pages past the DP cap", () => {
+    const base = Array.from({ length: 2100 }, (_, i) => paragraph(`Line ${i}`));
+    const note = noteWith({ ...sample, blocks: base });
+    const middle = note.body.get(1000);
+    const updated = [...base];
+    updated[0] = paragraph("Edited start");
+    updated[2099] = paragraph("Edited end");
+    note.replaceSnapshot({ ...sample, blocks: updated });
+    expect(note.body.get(1000)).toBe(middle);
+    expect(note.blocks[0]?.content?.[0]?.text).toBe("Edited start");
+    expect(note.blocks[2099]?.content?.[0]?.text).toBe("Edited end");
+    note.destroy();
+  });
+
+  it("keeps recently filed Versions even when a slow Device clock saved them days earlier", () => {
+    const now = Date.UTC(2026, 6, 10, 12, 0, 0);
+    const threeDaysAgo = now - 3 * 24 * 60 * 60 * 1000;
+    const versions = [
+      { id: "v1", saved: threeDaysAgo, filed: now - 5 * 60 * 1000 },
+      { id: "v2", saved: threeDaysAgo + 5 * 60 * 1000, filed: now },
+    ];
+    expect(thinnedVersions(versions, now).map((v) => v.id)).toEqual(["v2", "v1"]);
+  });
+
+  it("distinguishes which checklist item changed in blockText", () => {
+    const taskList = (first: boolean, second: boolean) => ({
+      type: "taskList",
+      content: [
+        { type: "taskItem", attrs: { checked: first }, content: [paragraph("First task")] },
+        { type: "taskItem", attrs: { checked: second }, content: [paragraph("Second task")] },
+      ],
+    });
+    expect(blockText(taskList(true, false))).not.toBe(blockText(taskList(false, true)));
+    expect(blockText(taskList(true, false))).toBe("☑ First task\n☐ Second task");
   });
 
   it("is undone as one step and merges with a concurrent edit on another Device", () => {
