@@ -1016,6 +1016,8 @@
       page={targetPage}
       title={note.title}
       canEdit={spaceCapabilities(active.space).canEdit}
+      connection={active.entry.connection}
+      serverName={active.entry.account.serverName}
       flush={() => openNotes.flushNote(targetPage.accountId, targetPage.spaceId, targetPage.noteId)}
       pageTitle={(noteId) => noteInfo(noteId).title}
       onrestored={(undo) => {

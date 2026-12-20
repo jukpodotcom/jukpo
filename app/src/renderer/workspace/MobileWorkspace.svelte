@@ -768,6 +768,8 @@
           page={targetPage}
           title={note.title}
           {canEdit}
+          connection={active.entry.connection}
+          serverName={active.entry.account.serverName}
           flush={() => openNotes.flushNote(targetPage.accountId, targetPage.spaceId, targetPage.noteId)}
           pageTitle={(noteId) =>
             noteDisplayTitle(workspace.items.notes.find((each) => each.id === noteId)?.title ?? "")}

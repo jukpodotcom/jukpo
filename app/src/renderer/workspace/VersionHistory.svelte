@@ -5,8 +5,9 @@
 -->
 <script lang="ts">
   import { onDestroy, onMount, tick } from "svelte";
-  import type { Bridge, VersionSummary } from "../../bridge";
+  import type { Bridge, ConnectionState, VersionSummary } from "../../bridge";
   import { scheduleFocusReturn } from "../focus-return";
+  import { describeConnection } from "../format";
   import { noteDisplayTitle } from "../tree";
   import { createVersionHistory, type VersionedPage } from "../version-history.svelte";
   import Icon from "./Icon.svelte";
@@ -18,6 +19,8 @@
     page,
     title,
     canEdit,
+    connection = "connected",
+    serverName = "the server",
     flush,
     pageTitle,
     onrestored,
@@ -30,6 +33,8 @@
     title: string;
     /** Whether the Account may save and restore Versions: an Owner or Editor in a Space they can write to. */
     canEdit: boolean;
+    connection?: ConnectionState;
+    serverName?: string;
     /** Saves the Page's unsaved local edits. */
     flush: () => Promise<void>;
     pageTitle: (noteId: string) => string;
@@ -59,6 +64,16 @@
   const canRestore = $derived(
     canEdit && history.busy === undefined && history.selected !== undefined && !history.matchesPage,
   );
+  const connectionNotice = $derived.by(() => {
+    if (connection === "connected") return undefined;
+    if (connection === "offline" || connection === "connecting") {
+      return (
+        `Not connected to ${serverName} — showing versions saved on this device. ` +
+        "Full history will sync when reconnected."
+      );
+    }
+    return `${describeConnection(connection, serverName).statusLabel}. Showing versions saved on this device.`;
+  });
 
   onMount(() => {
     dialogEl?.focus();
@@ -271,6 +286,7 @@
           </button>
         </div>
       </header>
+      {#if connectionNotice !== undefined}<p class="connection-notice" role="status">{connectionNotice}</p>{/if}
       {#if history.error !== undefined}<p class="error" role="alert">{history.error}</p>{/if}
       {#if history.versions === undefined}
         <p class="loading" role="status">Loading versions…</p>
@@ -316,6 +332,7 @@
         <h2>Version history</h2>
         {@render saveButton()}
       </header>
+      {#if connectionNotice !== undefined}<p class="connection-notice" role="status">{connectionNotice}</p>{/if}
       {#if history.error !== undefined}<p class="error" role="alert">{history.error}</p>{/if}
       {#if history.versions === undefined}
         <p class="loading" role="status">Loading versions…</p>
@@ -346,6 +363,7 @@
           <span>Versions</span>
         </button>
       </header>
+      {#if connectionNotice !== undefined}<p class="connection-notice" role="status">{connectionNotice}</p>{/if}
       {#if history.error !== undefined}<p class="error" role="alert">{history.error}</p>{/if}
       <section class="detail" aria-label="Selected version">
         {@render selectedDetail()}
@@ -432,6 +450,16 @@
   .icon-close:hover {
     color: var(--tx);
     background: var(--bg-3);
+  }
+
+  .connection-notice {
+    flex: none;
+    margin: 0;
+    padding: 8px 10px;
+    font-size: 13px;
+    color: var(--clay-text);
+    background: var(--clay-tint);
+    border-radius: 6px;
   }
 
   .error {
@@ -690,6 +718,7 @@
     border-radius: 10px;
   }
 
+  .dialog.mobile .connection-notice,
   .dialog.mobile .error {
     margin: 12px max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
   }
