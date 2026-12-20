@@ -301,6 +301,15 @@ describe("NoteDoc snapshots", () => {
     expect(note.blocks[0]?.content?.[0]?.text).toBe("Edited start");
     expect(note.blocks[2099]?.content?.[0]?.text).toBe("Edited end");
     note.destroy();
+
+    // Also when the long middle has no unique anchors at all (2,100 identical paragraphs).
+    const repeated = [paragraph("Start"), ...Array.from({ length: 2100 }, () => paragraph("Same")), paragraph("End")];
+    const dupNote = noteWith({ ...sample, blocks: repeated });
+    const dupMiddle = dupNote.body.get(1000);
+    const dupUpdated = [paragraph("Start 2"), ...repeated.slice(1, -1), paragraph("End 2")];
+    dupNote.replaceSnapshot({ ...sample, blocks: dupUpdated });
+    expect(dupNote.body.get(1000)).toBe(dupMiddle);
+    dupNote.destroy();
   });
 
   it("keeps recently filed Versions even when a slow Device clock saved them days earlier", () => {

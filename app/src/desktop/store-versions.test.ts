@@ -342,4 +342,33 @@ describe("versions store", () => {
       expect(unreferencedAttachments).toEqual([unusedAttId]);
     });
   });
+
+  it("caps pending Versions at 64 per Page per Account and preserves a back-dated new save", async () => {
+    await withStore(async (store) => {
+      const { alex, spaceId, noteId } = await seed(store);
+      const base = Date.now();
+      for (let i = 0; i < 65; i++) {
+        await store.versions.recordLocal(alex.id, spaceId, noteId, base + i * 1000, payloadOf(`V${i}`));
+      }
+      expect(await store.versions.list(spaceId, noteId)).toHaveLength(64);
+      // Backward clock jump: the just-saved Version must still be returned and retained.
+      const backDated = await store.versions.recordLocal(alex.id, spaceId, noteId, base - 10_000, payloadOf("Back"));
+      expect(backDated?.title).toBe("Back");
+      const listed = await store.versions.list(spaceId, noteId);
+      expect(listed).toHaveLength(64);
+      expect(listed.some((v) => v.id === backDated?.id)).toBe(true);
+    });
+  });
+
+  it("drops unfiled-Page pending Versions when detachAndResetIfShared runs", async () => {
+    await withStore(async (store) => {
+      const { alex, sam, spaceId } = await seed(store);
+      const unfiled = await store.notes.create(alex.id, spaceId, { title: "Detached Draft" });
+      await store.versions.recordLocal(sam.id, spaceId, unfiled.id, Date.now(), payloadOf("Sam Draft"));
+      expect(await store.versions.hasPending(sam.id, spaceId)).toBe(true);
+
+      await store.refusedEdits.detachAndResetIfShared(alex.id, spaceId);
+      expect(await store.versions.hasPending(sam.id, spaceId)).toBe(false);
+    });
+  });
 });

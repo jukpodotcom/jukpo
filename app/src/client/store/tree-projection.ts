@@ -198,31 +198,35 @@ async function findUnreferencedAfterEraseTx(
   );
   const candidates = rows.map((row) => stringCol(row, "attachment_id"));
   if (candidates.length === 0) return [];
-  const unreferenced: string[] = [];
-  for (const attachmentId of candidates) {
-    // Filter by UUID substring in SQLite first so surviving Version blobs are not all loaded into memory at once.
-    const matches = await tx.query(
-      `select id from note_versions
-       where space_id = ? and note_id not in (${placeholders}) and instr(cast(payload as text), ?) > 0`,
-      [spaceId, ...erasedNoteIds, attachmentId],
-    );
-    let referencedByVersion = false;
-    for (const match of matches) {
-      const [row] = await tx.query(`select payload from note_versions where space_id = ? and id = ?`, [
-        spaceId,
-        stringCol(match, "id"),
-      ]);
-      const raw = row?.payload;
-      if (!(raw instanceof Uint8Array)) continue;
-      const snapshot = decodeVersionPayload(raw);
-      if (snapshot !== undefined && blockAttachmentIds(snapshot.blocks).has(attachmentId)) {
-        referencedByVersion = true;
-        break;
+  const candidateSet = new Set(candidates);
+  // Single pass over surviving Version IDs, loading one payload at a time to keep memory O(1) per Version.
+  const versionIds = await tx.query(
+    `select id from note_versions where space_id = ? and note_id not in (${placeholders})`,
+    [spaceId, ...erasedNoteIds],
+  );
+  for (const { id } of versionIds) {
+    if (typeof id !== "string") continue;
+    const [row] = await tx.query(`select payload from note_versions where space_id = ? and id = ?`, [spaceId, id]);
+    const raw = row?.payload;
+    if (!(raw instanceof Uint8Array)) continue;
+    const snapshot = decodeVersionPayload(raw);
+    if (snapshot !== undefined) {
+      for (const attachmentId of blockAttachmentIds(snapshot.blocks)) {
+        candidateSet.delete(attachmentId);
+        if (candidateSet.size === 0) return [];
+      }
+    } else {
+      // Unknown payload format from a newer App: conservatively keep any candidate UUID that appears in it.
+      const text = new TextDecoder().decode(raw);
+      for (const attachmentId of [...candidateSet]) {
+        if (text.includes(attachmentId)) {
+          candidateSet.delete(attachmentId);
+          if (candidateSet.size === 0) return [];
+        }
       }
     }
-    if (!referencedByVersion) unreferenced.push(attachmentId);
   }
-  return unreferenced;
+  return [...candidateSet];
 }
 
 export async function reprojectTreeTx(tx: SqlConnection, spaceId: string, now: number): Promise<TreeView> {

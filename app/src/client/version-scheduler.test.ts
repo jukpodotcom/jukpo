@@ -106,8 +106,9 @@ describe("createVersionScheduler", () => {
 
   it("disarms a scheduled save and retries a failed idle save on Page close", async () => {
     const { saved, save, scheduler } = harness();
+    expect(scheduler.disarm(page)).toBe(false);
     scheduler.edited(page);
-    scheduler.disarm(page);
+    expect(scheduler.disarm(page)).toBe(true);
     await scheduler.flushNote(page);
     await vi.advanceTimersByTimeAsync(versionLongestMs);
     expect(saved).toEqual([]);
