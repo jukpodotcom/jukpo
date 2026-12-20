@@ -141,4 +141,32 @@ describe("createVersionHistory", () => {
     history.close();
     expect(listeners).toHaveLength(0);
   });
+
+  it("still browses Versions when flush fails, while Save surfaces the flush failure", async () => {
+    const { history, flush } = harness([summary("v1", 1)]);
+    flush.mockRejectedValue(new Error("This space is locked."));
+    await vi.waitFor(() => expect(history.selected?.id).toBe("v1"));
+    expect(history.error).toBeUndefined();
+
+    await history.save();
+    expect(history.error).toBe("This space is locked.");
+    history.close();
+  });
+
+  it("marks the selected Version missing instead of silently swapping when it thins out", async () => {
+    const listed = [summary("v2", 2), summary("v1", 1)];
+    const { history, emit } = harness(listed);
+    await vi.waitFor(() => expect(history.selected?.id).toBe("v2"));
+    history.select("v1");
+    await vi.waitFor(() => expect(history.selected?.id).toBe("v1"));
+
+    vi.useFakeTimers();
+    listed.splice(1, 1);
+    emit({ kind: "versions-changed", spaceId: "s1", noteId: "n1" });
+    await vi.advanceTimersByTimeAsync(200);
+    expect(history.selectedId).toBe("v1");
+    expect(history.selected).toBeUndefined();
+    expect(history.missingSelected).toBe(true);
+    history.close();
+  });
 });

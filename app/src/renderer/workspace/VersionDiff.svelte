@@ -41,13 +41,14 @@
     orderedList: "Numbered list",
     taskList: "Task list",
     taskItem: "Task",
+    mermaid: "Diagram",
   };
 
   function blockLabel(block: BlockJson): string {
     if (block.type === "heading" && typeof block.attrs?.level === "number") {
       return `Heading ${block.attrs.level}`;
     }
-    return blockNames[block.type] ?? block.type;
+    return blockNames[block.type] ?? "Block";
   }
 
   function describeNonTextChange(before: BlockJson, after: BlockJson): string {
@@ -58,7 +59,7 @@
     if (before.type === "taskItem" && before.attrs?.checked !== after.attrs?.checked) {
       return after.attrs?.checked === true ? "Unchecked → Checked" : "Checked → Unchecked";
     }
-    if (before.type === "taskList") return "Task checkbox changed";
+    if (before.type === "taskList") return "Task list changed";
     if (before.type === "image") return "Image changed";
     if (before.type === "file") return "File changed";
     return "Formatting or attributes changed";

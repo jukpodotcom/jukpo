@@ -62,7 +62,22 @@
     openNotes.evictSpace(accountId, spaceId),
   );
   // svelte-ignore state_referenced_locally
-  const openNotes = createOpenNotes(bridge.notes, bridge.versions, (error) => workspace.reportError(error));
+  const openNotes = createOpenNotes(
+    bridge.notes,
+    bridge.versions,
+    (error) => workspace.reportError(error),
+    (ref) => {
+      const toastPage = undoToast.current?.page;
+      if (
+        toastPage !== undefined &&
+        toastPage.accountId === ref.accountId &&
+        toastPage.spaceId === ref.spaceId &&
+        toastPage.noteId === ref.noteId
+      ) {
+        undoToast.clear();
+      }
+    },
+  );
   // svelte-ignore state_referenced_locally
   const spaceSearch = createSpaceSearch(bridge.index, openNotes);
 
@@ -359,6 +374,12 @@
     if (toastPage === undefined || versionsTarget !== undefined || settings.open || showTrash || showSearch) return;
     if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
     if (event.key.toLowerCase() !== "z") return;
+    if (
+      (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) &&
+      event.target.closest(".note-sheet") === null
+    ) {
+      return;
+    }
     const active = workspace.active;
     if (
       active === undefined ||
@@ -372,16 +393,9 @@
     event.stopPropagation();
     undoToast.undo();
   }
-
-  function handleRestoreToastEdit(event: InputEvent): void {
-    if (undoToast.current?.page === undefined) return;
-    if (event.target instanceof Element && event.target.closest(".ProseMirror, .title-input") !== null) {
-      undoToast.clear();
-    }
-  }
 </script>
 
-<svelte:window onkeydowncapture={handleUndoShortcut} onbeforeinput={handleRestoreToastEdit} onkeydown={handleKeydown} />
+<svelte:window onkeydowncapture={handleUndoShortcut} onkeydown={handleKeydown} />
 
 {#snippet alertBanner()}
   <FloatingAlert

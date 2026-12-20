@@ -114,15 +114,34 @@ export function createVersionHistory(
 
   async function reload(prefer?: string): Promise<void> {
     const mine = ++lists;
+    // Browsing Versions should still work when saves are paused (e.g. Lease lock or Held Space); Save and Restore
+    // still require a clean flush.
     try {
       await flush();
+    } catch {
+      // Compare against the last saved state on this Device.
+    }
+    try {
       const listed = await bridge.versions.list(accountId, spaceId, noteId);
       if (closed || mine !== lists) return;
       versions = listed;
       error = undefined;
       changed();
-      const keep = [prefer, selectedId].find((id) => id !== undefined && listed.some((version) => version.id === id));
-      await load(keep ?? listed[0]?.id);
+      if (prefer !== undefined && listed.some((version) => version.id === prefer)) {
+        await load(prefer);
+      } else if (selectedId !== undefined) {
+        if (listed.some((version) => version.id === selectedId)) {
+          await load(selectedId);
+        } else {
+          // Keep the selection on the vanished Version so Restore never silently targets a different one.
+          reads++;
+          selected = undefined;
+          missingSelected = true;
+          changed();
+        }
+      } else {
+        await load(listed[0]?.id);
+      }
     } catch (reason: unknown) {
       if (closed || mine !== lists) return;
       fail(reason);
@@ -178,6 +197,7 @@ export function createVersionHistory(
     async save() {
       if (busy !== undefined) return;
       busy = "saving";
+      error = undefined;
       changed();
       try {
         await flush();

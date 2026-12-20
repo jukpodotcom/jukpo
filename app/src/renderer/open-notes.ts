@@ -71,6 +71,7 @@ export function createOpenNotes(
   notes: Pick<NotesBridge, "load" | "saveUpdate">,
   versions: Pick<VersionsBridge, "flush">,
   onSaveError: (error: unknown) => void,
+  onLocalEdit?: (ref: NoteRef) => void,
 ): OpenNotes {
   const entries = new Map<string, Entry>();
   const queues = new Map<string, SaveQueue>();
@@ -85,6 +86,7 @@ export function createOpenNotes(
       queues.set(key, queue);
     }
     queue.unsaved.push(delta);
+    onLocalEdit?.(pickRef(ref));
     void save(key, queue);
   }
 

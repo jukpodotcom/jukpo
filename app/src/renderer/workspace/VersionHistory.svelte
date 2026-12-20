@@ -78,11 +78,7 @@
     const undo = await history.restore();
     if (destroyed || undo === undefined) return;
     onrestored(undo);
-    void tick().then(() => {
-      const undoBtn = document.querySelector<HTMLElement>(".undo-toast .undo-btn");
-      if (undoBtn !== null) undoBtn.focus();
-      else scheduleFocusReturn(previous);
-    });
+    void tick().then(() => scheduleFocusReturn(previous));
   }
 
   function drillInto(versionId: string): void {

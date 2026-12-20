@@ -566,4 +566,26 @@ describe("createOpenNotes", () => {
       vi.useRealTimers();
     }
   });
+
+  it("throws from flushNote when edits remain queued and notifies onLocalEdit", async () => {
+    const fake = fakeNotesBridge();
+    const edited: string[] = [];
+    const notes = createOpenNotes(
+      fake.notes,
+      fake.versions,
+      () => {},
+      (ref) => edited.push(`${ref.accountId}:${ref.spaceId}:${ref.noteId}`),
+    );
+    const handle = await notes.acquire("a1", "s1", "n1");
+    if (handle === undefined) throw new Error("Expected the Note to open");
+
+    handle.doc.title = "Pending";
+    expect(edited).toEqual(["a1:s1:n1"]);
+    fake.saves[0]?.done.reject(new Error("locked"));
+    const pending = notes.flushNote("a1", "s1", "n1");
+    await vi.waitFor(() => expect(fake.saves).toHaveLength(2));
+    fake.saves[1]?.done.reject(new Error("still locked"));
+    await expect(pending).rejects.toThrow("still locked");
+    handle.release();
+  });
 });

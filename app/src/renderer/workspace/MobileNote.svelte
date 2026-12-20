@@ -1,6 +1,6 @@
 <!--
-  Mobile Note pane: the shared Note editor in its mobile layout, under a back bar with Comments, Version history, and
-  find, any Space state notice, and the Note's path.
+  Mobile Page pane: the shared Page editor in its mobile layout, under a back bar with Comments, Version history, and
+  find, any Space state notice, and the Page's path.
 -->
 <script lang="ts">
   import type { Snippet } from "svelte";
