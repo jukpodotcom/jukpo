@@ -13,6 +13,7 @@
   import type { SettingsTab } from "../server-admin";
   import { createWorkspaceController } from "../workspace.svelte";
   import { modKeyLabel, tooltip } from "../tooltip.svelte";
+  import AppSettingsDialog from "./AppSettingsDialog.svelte";
   import CommentsPanel from "./CommentsPanel.svelte";
   import DeleteSpaceDialog from "./DeleteSpaceDialog.svelte";
   import { desktopShortcut, type DesktopShortcut } from "./desktop-shortcuts";
@@ -86,8 +87,9 @@
   let iconTarget = $state.raw<{ item: TreeItem; current: string | null; at: { x: number; y: number } } | undefined>(
     undefined,
   );
-  type SettingsState = { open: false } | { open: true; initial?: SettingsTab };
-  let settings = $state.raw<SettingsState>({ open: false });
+  type AccountsDialogState = { open: false } | { open: true; initial?: SettingsTab };
+  let accountsDialog = $state.raw<AccountsDialogState>({ open: false });
+  let appSettingsOpen = $state(false);
   let showSearch = $state(false);
   let showTrash = $state(false);
   // The Page whose Version history is open, named by ID so it closes once the Page is gone.
@@ -197,7 +199,8 @@
     if (versionsTarget === undefined) versionsOf = undefined;
   });
   const covered = $derived(
-    settings.open ||
+    accountsDialog.open ||
+      appSettingsOpen ||
       showSearch ||
       showTrash ||
       spaceDialog !== undefined ||
@@ -308,15 +311,22 @@
     if (shortcut !== undefined && runShortcut(shortcut)) event.preventDefault();
   }
 
-  function openSettings(initial?: SettingsTab): void {
+  function openAccounts(initial?: SettingsTab): void {
     nav.close();
-    settings = { open: true, initial };
+    appSettingsOpen = false;
+    accountsDialog = { open: true, initial };
+  }
+
+  function openAppSettings(): void {
+    nav.close();
+    accountsDialog = { open: false };
+    appSettingsOpen = true;
   }
 
   // Runs a shortcut that applies to the workspace as it stands, and says whether it did.
   function runShortcut(shortcut: DesktopShortcut): boolean {
     if (shortcut.kind === "settings") {
-      openSettings();
+      openAppSettings();
       return true;
     }
     if (shortcut.kind === "enter-space") {
@@ -381,7 +391,8 @@
       toastPage === undefined ||
       nav.isOpen ||
       versionsTarget !== undefined ||
-      settings.open ||
+      accountsDialog.open ||
+      appSettingsOpen ||
       showTrash ||
       showSearch
     ) {
@@ -423,7 +434,7 @@
           ondismiss: () => workspace.spaces.dismissVanished(),
         }}
     connection={connectionAlerts}
-    onsettings={(accountId) => openSettings({ kind: "account", accountId })}
+    onsettings={(accountId) => openAccounts({ kind: "account", accountId })}
   />
 {/snippet}
 
@@ -459,7 +470,8 @@
       void workspace.spaces.create(accountId, name);
     }}
     onspaceaction={(accountId, space, action) => openSpaceDialog(accountId, space.id, action)}
-    onsettings={() => openSettings()}
+    onaccounts={() => openAccounts()}
+    onsettings={() => openAppSettings()}
   />
 
   {#if workspace.active !== undefined && workspace.sidebar.open}
@@ -507,7 +519,7 @@
           : undefined}
         ondragnote={(noteId) => drop.dragNote(noteId)}
         onspaceaction={(action) => openSpaceDialog(active.entry.accountId, active.space.id, action)}
-        onaccount={() => openSettings({ kind: "account", accountId: active.entry.accountId })}
+        onaccount={() => openAccounts({ kind: "account", accountId: active.entry.accountId })}
         onsearch={() => {
           nav.close();
           searchFolderId = undefined;
@@ -1036,15 +1048,19 @@
 
 <UndoToast toast={undoToast} />
 
-{#if settings.open}
+{#if accountsDialog.open}
   <SettingsDialog
     {bridge}
     catalog={catalog.entries}
-    initial={settings.initial}
+    initial={accountsDialog.initial}
     {onadd}
     {onaccountschange}
-    onclose={() => (settings = { open: false })}
+    onclose={() => (accountsDialog = { open: false })}
   />
+{/if}
+
+{#if appSettingsOpen}
+  <AppSettingsDialog layout="desktop" onclose={() => (appSettingsOpen = false)} />
 {/if}
 
 <Tooltip />
@@ -1162,12 +1178,12 @@
   }
 
   .note-sheet {
-    max-width: 680px;
+    max-width: var(--page-max-width, 680px);
     margin: 0 auto;
   }
 
   .page-stage > .note-sheet {
-    flex: 1 1 680px;
+    flex: 1 1 var(--page-max-width, 680px);
     min-width: 0;
     margin: 0;
   }

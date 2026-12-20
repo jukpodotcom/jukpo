@@ -30,8 +30,8 @@ async function setUpAsAda(page: Page, server: RunningServer, name: string): Prom
 }
 
 async function openSettings(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  const settings = page.getByRole("dialog", { name: "Settings" });
+  await page.getByRole("button", { name: "Accounts", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "Accounts" });
   await expect(settings).toBeVisible();
   return settings;
 }
@@ -96,8 +96,7 @@ test.describe("Desktop server admin", () => {
       const { page } = first;
       await setUpAsAda(page, server, "Workshop");
 
-      await page.keyboard.press("ControlOrMeta+Comma");
-      let settings = page.getByRole("dialog", { name: "Settings" });
+      let settings = await openSettings(page);
       await expect(settings.getByRole("heading", { name: "Ada Lovelace" })).toBeVisible();
       await expect(settings.getByText("Connected to Workshop")).toBeVisible();
       await settings.getByRole("button", { name: "Manage server" }).last().click();
@@ -219,7 +218,7 @@ test.describe("Desktop server admin", () => {
       await newcomer.page.keyboard.press("Escape");
       await expect(newcomer.page.getByText("Your account was removed from Atelier.")).toBeVisible({ timeout: 20_000 });
       await newcomer.page.getByRole("button", { name: "Account settings" }).click();
-      samSettings = newcomer.page.getByRole("dialog", { name: "Settings" });
+      samSettings = newcomer.page.getByRole("dialog", { name: "Accounts" });
       await expect(samSettings.getByText(/An admin deleted this account\. They can undo it until/)).toBeVisible();
       await newcomer.page.keyboard.press("Escape");
       await logOut(newcomer.page);
@@ -257,7 +256,7 @@ test.describe("Desktop server admin", () => {
       await chooseUserAction(adaApp.page, reopened, "Bea Okafor", "Make admin");
       await expect(personRow(reopened, "bea")).toContainText("Admin");
       await beaApp.page.getByRole("button", { name: "Account (Bea Okafor)" }).click();
-      const beaAccount = beaApp.page.getByRole("dialog", { name: "Settings" });
+      const beaAccount = beaApp.page.getByRole("dialog", { name: "Accounts" });
       await expect(beaAccount.getByRole("heading", { name: "Bea Okafor" })).toBeVisible();
       await expect(beaAccount.getByText("Admin", { exact: true })).toBeVisible();
       await beaApp.page.keyboard.press("Escape");

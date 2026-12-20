@@ -271,6 +271,8 @@ export type AccountsBridge = {
   revokeInvite(origin: string, username: string, token: string): Promise<void>;
   /** The Server's Users as the Account sees them, refreshing its Server name, Display name, and role. */
   serverDirectory(origin: string, username: string): Promise<ServerDirectory>;
+  /** Changes this Account's Display name (`POST /me/display-name`), refreshing the Server directory and catalog. */
+  changeDisplayName(origin: string, username: string, displayName: string): Promise<ServerDirectory>;
   /** As an Admin, renames the Server (A1, S8); throws when the name is blank or the Account is no Admin. */
   renameServer(origin: string, username: string, name: string): Promise<ServerDirectory>;
   /** As an Admin, changes another User (A1, A3); throws with a message the App can show when refused. */

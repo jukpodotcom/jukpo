@@ -534,4 +534,35 @@ describe("Server admin calls", () => {
     await delayedRename;
     expect((await vault.list())[0]).toMatchObject({ serverName: "Atelier", role: "user" });
   });
+
+  it("updates display name via /me/display-name and syncs local Account metadata", async () => {
+    const { fetch, calls } = recording((pathname) => {
+      if (pathname === "/me/display-name") {
+        return jsonResponse({
+          state: "user",
+          serverName: "Studio",
+          users: [person("11111111-1111-4111-8111-111111111111", "ada", "Ada Byron", "admin")],
+          deleted: [],
+          invites: [],
+        });
+      }
+      return jsonResponse({ error: "bad-request", message: "unexpected" }, 400);
+    });
+    const { client, vault, changes } = await signedIn(fetch);
+
+    const updated = await client.accounts.changeDisplayName(origin, "ada", "Ada Byron");
+    expect(calls).toEqual([
+      {
+        method: "POST",
+        path: "/me/display-name",
+        body: { displayName: "Ada Byron" },
+        auth: "Bearer tok-ada",
+      },
+    ]);
+    expect(updated.kind).toBe("user");
+    expect(await vault.list()).toEqual([
+      { serverAddress: origin, serverName: "Studio", username: "ada", displayName: "Ada Byron", role: "admin" },
+    ]);
+    expect(changes()).toBe(1);
+  });
 });

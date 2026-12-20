@@ -53,8 +53,8 @@ async function setUpAsAda(page: Page, server: RunningServer, name: string): Prom
 }
 
 async function openSettings(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  const settings = page.getByRole("dialog", { name: "Settings" });
+  await page.getByRole("button", { name: "Accounts", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "Accounts" });
   await expect(settings).toBeVisible();
   return settings;
 }
@@ -164,7 +164,7 @@ test.describe("Mobile server admin", () => {
         await expect(settings.getByText(revoked)).toHaveCount(0);
         await expect(keptRow).toBeVisible();
 
-        await settings.getByRole("button", { name: "Back to Settings" }).click();
+        await settings.getByRole("button", { name: "Back to Accounts" }).click();
         await expect(settings.getByRole("group", { name: "Atelier" })).toBeVisible();
         await settings.getByRole("button", { name: "Close" }).click();
         await expect(settings).toBeHidden();
@@ -266,7 +266,7 @@ test.describe("Mobile server admin", () => {
         });
         await expect(newcomer.page.getByRole("button", { name: /^Personal/ })).toContainText("Read-only");
         await newcomer.page.getByRole("button", { name: "Account settings" }).click();
-        samSettings = newcomer.page.getByRole("dialog", { name: "Settings" });
+        samSettings = newcomer.page.getByRole("dialog", { name: "Accounts" });
         await expect(samSettings.getByText(/An admin deleted this account\. They can undo it until/)).toBeVisible();
 
         // A7: while deleted, fresh logins on another Device are refused as unknown.
@@ -335,7 +335,7 @@ test.describe("Mobile server admin", () => {
         await expect(reopened.getByText("You're no longer an admin on Workshop.")).toBeVisible({ timeout: 15_000 });
         await expect(reopened.getByRole("button", { name: "Manage server" })).toHaveCount(0);
         await expect(reopened.getByRole("heading", { name: "Ada Lovelace" })).toBeVisible();
-        await reopened.getByRole("button", { name: "Back to Settings" }).click();
+        await reopened.getByRole("button", { name: "Back to Accounts" }).click();
         await expect(reopened.getByRole("button", { name: "Manage server" })).toHaveCount(0);
 
         expect(adaPhone.errors).toEqual([]);
@@ -571,7 +571,7 @@ test.describe("Mobile server admin", () => {
         await expect(settings.getByText(/as @ada\b/)).toBeVisible();
 
         // Confirm Bea stayed demoted while /people is still held (delayed response did not repopulate Bea's cache).
-        await settings.getByRole("button", { name: "Back to Settings" }).click();
+        await settings.getByRole("button", { name: "Back to Accounts" }).click();
         await settings.getByRole("button", { name: /@bea\b/ }).click();
         await expect(settings.getByRole("button", { name: "Manage server" })).toHaveCount(0);
         await expect(settings.getByText("Admin", { exact: true })).toHaveCount(0);
@@ -583,7 +583,7 @@ test.describe("Mobile server admin", () => {
 
         // A delayed write from an Admin who stays eligible (Ada) also cannot restore a sibling's (Bea's) Admin state.
         await root.act("bea", "make-admin");
-        await settings.getByRole("button", { name: "Back to Settings" }).click();
+        await settings.getByRole("button", { name: "Back to Accounts" }).click();
         await settings.getByRole("button", { name: /@ada\b/ }).click();
         await settings.getByRole("button", { name: "Manage server" }).click();
         await expect(settings.getByText(/as @ada\b/)).toBeVisible();
@@ -627,7 +627,7 @@ test.describe("Mobile server admin", () => {
         releaseAdaRename?.();
         await adaRenameDone;
         await expect.poll(() => adaRefreshHits, { timeout: 5_000 }).toBeGreaterThan(0);
-        await settings.getByRole("button", { name: "Back to Settings" }).click();
+        await settings.getByRole("button", { name: "Back to Accounts" }).click();
         await settings.getByRole("button", { name: /@bea\b/ }).click();
         await expect(settings.getByRole("button", { name: "Manage server" })).toHaveCount(0);
         await expect(settings.getByText("Admin", { exact: true })).toHaveCount(0);
@@ -637,7 +637,7 @@ test.describe("Mobile server admin", () => {
         await page.unroute(`${server.origin}/people`);
 
         // An authoritative refusal from /people evicts cached privileged data and stays evicted across network errors.
-        await settings.getByRole("button", { name: "Back to Settings" }).click();
+        await settings.getByRole("button", { name: "Back to Accounts" }).click();
         await settings.getByRole("button", { name: "Manage server" }).click();
         await expect(settings.getByRole("heading", { name: "Invites" })).toBeVisible();
         await createInvite(settings);
@@ -675,7 +675,7 @@ test.describe("Mobile server admin", () => {
 
         // A transient network failure after an authoritative refusal must not bring Manage server back.
         failAfterRefusal = true;
-        await settings.getByRole("button", { name: "Back to Settings" }).click();
+        await settings.getByRole("button", { name: "Back to Accounts" }).click();
         await settings.getByRole("button", { name: /@ada\b/ }).click();
         await expect.poll(() => networkFailuresAfterRefusal, { timeout: 10_000 }).toBeGreaterThan(0);
         await expect(settings.getByRole("button", { name: "Manage server" })).toHaveCount(0);

@@ -18,6 +18,7 @@
     onenter,
     oncreatespace,
     onspaceaction,
+    onaccounts,
     onsettings,
   }: {
     catalog: readonly AccountCatalog[];
@@ -28,6 +29,7 @@
     onenter: (accountId: string, spaceId: string) => void;
     oncreatespace: (accountId: string, name: string) => void;
     onspaceaction: (accountId: string, space: SpaceSummary, action: SpaceAction) => void;
+    onaccounts: () => void;
     onsettings: () => void;
   } = $props();
 
@@ -433,22 +435,39 @@
       {/if}
     </div>
 
-    <button
-      type="button"
-      class="icon settings-btn"
-      aria-label="Settings"
-      aria-keyshortcuts={mac ? "Meta+Comma" : "Control+Comma"}
-      onpointerenter={(event) => showTip(tipForAction("Settings", event.currentTarget, `${command},`))}
-      onpointerleave={() => hideTip()}
-      onfocus={(event) => showTip(tipForAction("Settings", event.currentTarget, `${command},`))}
-      onblur={() => clearTip()}
-      onclick={() => {
-        clearTip();
-        onsettings();
-      }}
-    >
-      <Icon name="settings" />
-    </button>
+    <div class="rail-footer">
+      <button
+        type="button"
+        class="icon"
+        aria-label="Accounts"
+        onpointerenter={(event) => showTip(tipForAction("Accounts", event.currentTarget))}
+        onpointerleave={() => hideTip()}
+        onfocus={(event) => showTip(tipForAction("Accounts", event.currentTarget))}
+        onblur={() => clearTip()}
+        onclick={() => {
+          clearTip();
+          onaccounts();
+        }}
+      >
+        <Icon name="person" />
+      </button>
+      <button
+        type="button"
+        class="icon"
+        aria-label="Settings"
+        aria-keyshortcuts={mac ? "Meta+Comma" : "Control+Comma"}
+        onpointerenter={(event) => showTip(tipForAction("Settings", event.currentTarget, `${command},`))}
+        onpointerleave={() => hideTip()}
+        onfocus={(event) => showTip(tipForAction("Settings", event.currentTarget, `${command},`))}
+        onblur={() => clearTip()}
+        onclick={() => {
+          clearTip();
+          onsettings();
+        }}
+      >
+        <Icon name="settings" />
+      </button>
+    </div>
   </div>
 </aside>
 
@@ -789,7 +808,11 @@
     background: color-mix(in srgb, var(--tx) 6%, transparent);
   }
 
-  .settings-btn {
+  .rail-footer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
     margin-top: auto;
     margin-bottom: 8px;
   }

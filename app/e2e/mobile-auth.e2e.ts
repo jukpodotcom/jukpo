@@ -12,14 +12,14 @@ async function assertNoHorizontalOverflow(page: Page): Promise<void> {
 
 async function expectSignedInAs(page: Page, username: string, serverName: string): Promise<void> {
   await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
-  await page.getByRole("button", { name: "Settings" }).click();
-  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await page.getByRole("button", { name: "Accounts" }).click();
+  const dialog = page.getByRole("dialog", { name: "Accounts" });
   await expect(dialog.getByRole("group", { name: serverName })).toBeVisible();
   await expect(dialog.getByText(`@${username}`)).toBeVisible();
 }
 
 async function openAccountInSettings(page: Page, username: string): Promise<void> {
-  const dialog = page.getByRole("dialog", { name: "Settings" });
+  const dialog = page.getByRole("dialog", { name: "Accounts" });
   await dialog.getByRole("button", { name: new RegExp(`@${username}\\b`) }).click();
   await expect(dialog.getByRole("button", { name: "Log out" })).toBeVisible();
 }
@@ -91,7 +91,7 @@ test.describe("Mobile onboarding and auth flows", () => {
           await assertNoHorizontalOverflow(page);
 
           // Create a one-time invite link from Manage server.
-          const settings = page.getByRole("dialog", { name: "Settings" });
+          const settings = page.getByRole("dialog", { name: "Accounts" });
           await settings.getByRole("button", { name: "Manage server" }).click();
           await settings.getByRole("button", { name: "Create invite" }).click();
           const inviteCode = settings.locator("code");

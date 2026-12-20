@@ -231,7 +231,7 @@
         {@attach tooltip("Space options")}
         onclick={openSpaceOptions}
       >
-        <Icon name="settings" />
+        <Icon name="more" />
       </button>
     {/if}
   </footer>

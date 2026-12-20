@@ -1,10 +1,11 @@
 <!--
-  Lets the person pick this device's theme family and whether it is light, dark, or follows the system, from small
-  previews drawn in each theme's own colours, so a card shows what the app will look like. Shared by Desktop and
-  Mobile Settings.
+  Device-local appearance and reading controls: Mode, Theme, Accent color, Desktop Page width, and editor-scoped text
+  size. Shared by Desktop and Mobile App Settings.
 -->
 <script lang="ts">
-  import { THEMES, themeChoice, type ThemeScheme } from "../theme-choice.svelte";
+  import { ACCENTS, EDITOR_SIZES, PAGE_WIDTHS, THEMES, themeChoice, type ThemeScheme } from "../theme-choice.svelte";
+
+  let { layout = "desktop" }: { layout?: "desktop" | "mobile" } = $props();
 
   const schemes: readonly { id: ThemeScheme; name: string }[] = [
     { id: "system", name: "System" },
@@ -24,20 +25,81 @@
   }
 </script>
 
-<div class="picker">
-  <fieldset class="schemes">
+<div class="picker" class:mobile={layout === "mobile"}>
+  <fieldset class="segmented">
     <legend class="label">Mode</legend>
     {#each schemes as scheme (scheme.id)}
-      <label class="scheme" class:chosen={current.scheme === scheme.id}>
+      <label class="segment" class:chosen={current.scheme === scheme.id}>
         <input
           class="sr-only"
           type="radio"
           name="theme-scheme"
           value={scheme.id}
           checked={current.scheme === scheme.id}
-          onchange={() => themeChoice.choose({ theme: current.theme, scheme: scheme.id })}
+          onchange={() => themeChoice.choose({ scheme: scheme.id })}
         />
         {scheme.name}
+      </label>
+    {/each}
+  </fieldset>
+
+  <fieldset class="accents">
+    <legend class="label">Accent</legend>
+    <div class="swatch-row">
+      {#each ACCENTS as accent (accent.id)}
+        <label class="accent-opt" class:chosen={current.accent === accent.id} title={accent.name}>
+          <input
+            class="sr-only"
+            type="radio"
+            name="theme-accent"
+            value={accent.id}
+            checked={current.accent === accent.id}
+            onchange={() => themeChoice.choose({ accent: accent.id })}
+          />
+          {#if accent.swatch === undefined}
+            <span class="swatch auto" aria-hidden="true"></span>
+            <span class="sr-only">{accent.name}</span>
+          {:else}
+            <span class="swatch" style:background={accent.swatch} aria-hidden="true"></span>
+            <span class="sr-only">{accent.name}</span>
+          {/if}
+        </label>
+      {/each}
+    </div>
+  </fieldset>
+
+  {#if layout === "desktop"}
+    <fieldset class="segmented">
+      <legend class="label">Page width</legend>
+      {#each PAGE_WIDTHS as width (width.id)}
+        <label class="segment" class:chosen={current.pageWidth === width.id}>
+          <input
+            class="sr-only"
+            type="radio"
+            name="page-width"
+            value={width.id}
+            checked={current.pageWidth === width.id}
+            onchange={() => themeChoice.choose({ pageWidth: width.id })}
+          />
+          {width.name}
+        </label>
+      {/each}
+    </fieldset>
+  {/if}
+
+  <fieldset class="segmented">
+    <legend class="label">Editor text size</legend>
+    {#each EDITOR_SIZES as size (size.id)}
+      <label class="segment" class:chosen={current.editorSize === size.id}>
+        <input
+          class="sr-only"
+          type="radio"
+          name="editor-size"
+          value={size.id}
+          checked={current.editorSize === size.id}
+          onchange={() => themeChoice.choose({ editorSize: size.id })}
+        />
+        {size.name}
       </label>
     {/each}
   </fieldset>
@@ -52,7 +114,7 @@
           name="theme"
           value={theme.id}
           checked={current.theme === theme.id}
-          onchange={() => themeChoice.choose({ theme: theme.id, scheme: current.scheme })}
+          onchange={() => themeChoice.choose({ theme: theme.id })}
         />
         <span class="preview" aria-hidden="true">
           {#each panes as pane (pane)}
@@ -96,16 +158,16 @@
     color: var(--tx-3);
   }
 
-  .schemes {
+  .segmented {
     display: flex;
   }
 
-  .schemes .label {
+  .segmented .label {
     float: left;
     width: 100%;
   }
 
-  .scheme {
+  .segment {
     flex: 1;
     padding: 7px 12px;
     text-align: center;
@@ -116,28 +178,72 @@
     cursor: pointer;
   }
 
-  .scheme + .scheme {
+  .picker.mobile .segment {
+    display: grid;
+    place-items: center;
+    min-height: 44px;
+    font-size: 14px;
+  }
+
+  .segment + .segment {
     border-left: 0;
   }
 
-  .scheme:first-of-type {
+  .segment:first-of-type {
     border-radius: 8px 0 0 8px;
   }
 
-  .scheme:last-of-type {
+  .segment:last-of-type {
     border-radius: 0 8px 8px 0;
   }
 
-  .scheme.chosen {
+  .segment.chosen {
     font-weight: 600;
     color: var(--tx);
     background: var(--bg-4);
   }
 
-  .scheme:has(:focus-visible),
+  .segment:has(:focus-visible),
+  .accent-opt:has(:focus-visible),
   .theme:has(:focus-visible) {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+  }
+
+  .swatch-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .accent-opt {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border: 1.5px solid transparent;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+
+  .picker.mobile .accent-opt {
+    width: 44px;
+    height: 44px;
+  }
+
+  .accent-opt.chosen {
+    border-color: var(--tx);
+  }
+
+  .swatch {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 1px solid color-mix(in srgb, var(--tx) 15%, transparent);
+  }
+
+  .swatch.auto {
+    background: conic-gradient(from 45deg, var(--tx-3) 0 180deg, var(--bg-4) 180deg 360deg);
   }
 
   .themes {

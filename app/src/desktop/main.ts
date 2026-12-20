@@ -120,6 +120,12 @@ function registerBridge(bridge: IpcBridge, window: BrowserWindow): void {
         ),
       serverDirectory: (origin, username) =>
         bridge.accounts.serverDirectory(parse(origin, isOrigin), parse(username, isValidUsername)),
+      changeDisplayName: (origin, username, displayName) =>
+        bridge.accounts.changeDisplayName(
+          parse(origin, isOrigin),
+          parse(username, isValidUsername),
+          parse(displayName, isString),
+        ),
       renameServer: (origin, username, name) =>
         bridge.accounts.renameServer(parse(origin, isOrigin), parse(username, isValidUsername), parse(name, isString)),
       changeUser: (origin, username, targetUsername, change) =>

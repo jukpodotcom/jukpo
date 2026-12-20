@@ -25,6 +25,7 @@ import {
   PROTOCOL_VERSION,
   unwrapUserKeys,
   wrapUserKeys,
+  type DisplayNameBody,
   type JoinBody,
   type KeyEncryptionKey,
   type LoginBody,
@@ -569,6 +570,20 @@ export function createAuthClient({
           return misunderstood(origin);
         }
         return parseAndSyncDirectory(origin, answer, ticket);
+      },
+
+      changeDisplayName(origin: string, username: string, displayName: string): Promise<ServerDirectory> {
+        assertOrigin(origin);
+        return serializeOriginWrite(origin, async () => {
+          const ticket = metadata.beginRead(origin);
+          const body: DisplayNameBody = { displayName };
+          const answer = await asUser(origin, username, "POST", "/me/display-name", body);
+          if (answer.status === 200) {
+            return parseAndSyncDirectory(origin, answer, ticket, { kind: "user", username });
+          }
+          const refused = parseRefusal(answer.json)?.error;
+          throwSignedInRefusal(origin, refused);
+        });
       },
 
       renameServer(origin: string, username: string, name: string): Promise<ServerDirectory> {

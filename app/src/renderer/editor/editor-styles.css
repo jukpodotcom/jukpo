@@ -1,5 +1,9 @@
 /* How a Page body and every Block in it look, in each NoteEditor layout. */
 
+.ProseMirror {
+  font-size: var(--editor-font-size, 15px);
+}
+
 .ProseMirror mark {
   padding: 0 1px;
   color: inherit;

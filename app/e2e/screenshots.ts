@@ -135,8 +135,8 @@ async function captureAuthScreens(page: Page, server: RunningServer, platform: "
   }
   let inviteUrl: string;
   if (platform === "desktop") {
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
-    const settings = page.getByRole("dialog", { name: "Settings" });
+    await page.getByRole("button", { name: "Accounts", exact: true }).click();
+    const settings = page.getByRole("dialog", { name: "Accounts" });
     await expect(settings.getByRole("group", { name: "Field Notes" })).toBeVisible();
     await settings.getByRole("navigation").getByRole("button", { name: "Manage server" }).click();
     await settings.getByRole("button", { name: "Create invite" }).click();
@@ -146,8 +146,8 @@ async function captureAuthScreens(page: Page, server: RunningServer, platform: "
     await captureThemes(page, dir, "07-signed-in");
     await settings.getByRole("navigation").getByRole("button", { name: /@ada/ }).click();
   } else {
-    await page.getByRole("button", { name: "Settings" }).click();
-    const settings = page.getByRole("dialog", { name: "Settings" });
+    await page.getByRole("button", { name: "Accounts" }).click();
+    const settings = page.getByRole("dialog", { name: "Accounts" });
     await expect(settings.getByRole("group", { name: "Field Notes" })).toBeVisible();
     await settings.getByRole("button", { name: "Manage server" }).click();
     await settings.getByRole("button", { name: "Create invite" }).click();
@@ -155,7 +155,7 @@ async function captureAuthScreens(page: Page, server: RunningServer, platform: "
     await expect(inviteCode).toContainText(`${server.origin}/invite/`);
     inviteUrl = (await inviteCode.textContent()) ?? "";
     await captureThemes(page, dir, "07-signed-in");
-    await settings.getByRole("button", { name: "Back to Settings" }).click();
+    await settings.getByRole("button", { name: "Back to Accounts" }).click();
     await settings.getByRole("button", { name: /@ada/ }).click();
   }
 
@@ -630,7 +630,7 @@ test.describe("Auth screenshots", () => {
       await root.act("ada", "make-admin");
 
       await page.getByRole("button", { name: "Account (Ada Lovelace)" }).click();
-      const settings = page.getByRole("dialog", { name: "Settings" });
+      const settings = page.getByRole("dialog", { name: "Accounts" });
       await expect(settings.getByText("Connected to Field Notes")).toBeVisible();
       await expect(settings.getByText("Admin", { exact: true })).toBeVisible();
       await captureThemes(page, dir, "01-settings-account");
@@ -653,12 +653,15 @@ test.describe("Auth screenshots", () => {
       await settings.getByRole("list", { name: "Open invites" }).scrollIntoViewIfNeeded();
       await captureThemes(page, dir, "05-deleted-and-invites");
 
-      await settings.getByRole("navigation").getByRole("button", { name: "Appearance" }).click();
-      await expect(settings.getByRole("radio", { name: /Flynt/ })).toBeChecked();
-      await captureThemes(page, dir, "06-appearance");
-      await settings.getByText("Tokyo Night", { exact: true }).click();
-      await expect(page.locator("html")).toHaveAttribute("data-theme", "tokyo-night");
       await settings.getByRole("button", { name: "Close" }).click();
+      await page.getByRole("button", { name: "Settings", exact: true }).click();
+      const appSettings = page.getByRole("dialog", { name: "Settings" });
+      await expect(appSettings).toBeVisible();
+      await expect(appSettings.getByRole("radio", { name: /Flynt/ })).toBeChecked();
+      await captureThemes(page, dir, "06-appearance");
+      await appSettings.getByText("Tokyo Night", { exact: true }).click();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "tokyo-night");
+      await appSettings.getByRole("button", { name: "Close" }).click();
       await captureThemes(page, dir, "07-tokyo-night");
       expect(app.errors).toEqual([]);
     } finally {
@@ -1003,8 +1006,8 @@ test.describe("Auth screenshots", () => {
           await expect(page.getByRole("button", { name: /^Personal/ })).toContainText("2 pages · 2 folders");
           await captureThemes(page, dir, "01-spaces");
 
-          await page.getByRole("button", { name: "Settings" }).click();
-          await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+          await page.getByRole("button", { name: "Accounts" }).click();
+          await expect(page.getByRole("dialog", { name: "Accounts" })).toBeVisible();
           await captureThemes(page, dir, "08-accounts");
           await page.getByRole("button", { name: "Close" }).click();
 
@@ -1149,8 +1152,8 @@ test.describe("Auth screenshots", () => {
           });
           await root.act("ada", "make-admin");
 
-          await page.getByRole("button", { name: "Settings" }).click();
-          const settings = page.getByRole("dialog", { name: "Settings" });
+          await page.getByRole("button", { name: "Accounts" }).click();
+          const settings = page.getByRole("dialog", { name: "Accounts" });
           await expect(settings.getByRole("button", { name: "Manage server" })).toBeVisible();
           await captureThemes(page, dir, "01-settings-root");
 
@@ -1177,9 +1180,10 @@ test.describe("Auth screenshots", () => {
           await settings.getByRole("list", { name: "Open invites" }).scrollIntoViewIfNeeded();
           await captureThemes(page, dir, "06-deleted-and-invites");
 
-          await settings.getByRole("button", { name: "Back to Settings" }).click();
-          await settings.getByRole("button", { name: "Appearance" }).click();
-          await settings.getByText("Catppuccin", { exact: true }).click();
+          await settings.getByRole("button", { name: "Close" }).click();
+          await page.getByRole("button", { name: "Settings" }).click();
+          const appSettings = page.getByRole("dialog", { name: "Settings" });
+          await appSettings.getByText("Catppuccin", { exact: true }).click();
           await expect(page.locator("html")).toHaveAttribute("data-theme", "catppuccin");
           await captureThemes(page, dir, "07-appearance");
           expect(phone.errors).toEqual([]);
