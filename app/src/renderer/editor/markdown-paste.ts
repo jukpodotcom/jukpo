@@ -23,9 +23,10 @@ const calloutFolds: Readonly<Record<string, CalloutFold>> = { "+": "open", "-": 
 const statusMarker = /^\[([-?])\][ \t]+/;
 // Inline syntax Markdown leaves as text but Obsidian reads: highlights, hidden comments, and footnotes.
 const inlineSyntax = /==(?=\S)(?<highlight>.+?)(?<=\S)==|\^\[(?<note>[^\]\n]+)\]|\[\^(?<label>[\w-]+)\]/g;
-// A hidden comment Block opens and closes with a standalone "%%" line outside fenced code blocks.
-const commentFenceLine = /^[ \t]*%%[ \t]*$/;
-const codeFenceLine = /^[ \t]*(`{3,}|~{3,})/;
+// A hidden comment Block opens and closes with a standalone "%%" line (optionally inside quotes) outside code fences.
+const commentFenceLine = /^([ \t]*(?:>[ \t]*)*)%%[ \t]*$/;
+const codeFenceOpen = /^(?:[ \t]|>[ \t]*|(?:[-+*]|\d+[.)])[ \t])*(`{3,}|~{3,})/;
+const codeFenceClose = /^(?:[ \t]|>[ \t]*)*(`{3,}|~{3,})[ \t]*$/;
 const detailsOpening = /^<details(?:\s[^>]*)?>/i;
 const detailsTag = /<(\/?)details\b[^>]*>/gi;
 const summaryTag = /^\s*<summary(?:\s[^>]*)?>([\s\S]*?)<\/summary\s*>/i;
@@ -89,34 +90,44 @@ function extractHiddenCommentBlocks(markdown: string): {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
-    const fence = codeFenceLine.exec(line)?.[1];
-    if (fence !== undefined) {
-      const char = fence.charAt(0);
-      if (fenceChar === "") {
-        fenceChar = char;
-        fenceLen = fence.length;
-      } else if (char === fenceChar && fence.length >= fenceLen && line.trim().length === fence.length) {
+    if (fenceChar !== "") {
+      const closeFence = codeFenceClose.exec(line)?.[1];
+      if (closeFence !== undefined && closeFence.charAt(0) === fenceChar && closeFence.length >= fenceLen) {
         fenceChar = "";
         fenceLen = 0;
       }
       out.push(line);
       continue;
     }
-    if (fenceChar === "" && commentFenceLine.test(line)) {
+    const openFence = codeFenceOpen.exec(line)?.[1];
+    if (openFence !== undefined) {
+      fenceChar = openFence.charAt(0);
+      fenceLen = openFence.length;
+      out.push(line);
+      continue;
+    }
+    const openComment = commentFenceLine.exec(line);
+    if (openComment !== null) {
+      const prefix = openComment[1] ?? "";
+      const quoteDepth = (prefix.match(/>/g) ?? []).length;
       let close = -1;
       for (let j = i + 1; j < lines.length; j++) {
-        if (commentFenceLine.test(lines[j] ?? "")) {
+        const candidate = commentFenceLine.exec(lines[j] ?? "");
+        if (candidate !== null && ((candidate[1] ?? "").match(/>/g) ?? []).length === quoteDepth) {
           close = j;
           break;
         }
       }
       if (close !== -1) {
-        const indent = /^([ \t]*)/.exec(line)?.[1] ?? "";
+        const inner = lines.slice(i + 1, close).map((innerLine) => stripQuotePrefix(innerLine, quoteDepth));
         const id = hiddenBlocks.length;
-        hiddenBlocks.push(lines.slice(i + 1, close).join("\n"));
-        if (out.length > 0 && out.at(-1)?.trim() !== "") out.push("");
-        out.push(`${indent}${markerPrefix}${id}END`);
-        if (close + 1 < lines.length && (lines[close + 1] ?? "").trim() !== "") out.push("");
+        hiddenBlocks.push(inner.join("\n"));
+        const blank = prefix.trimEnd();
+        if (out.length > 0 && stripQuotePrefix(out.at(-1) ?? "", quoteDepth).trim() !== "") out.push(blank);
+        out.push(`${prefix}${markerPrefix}${id}END`);
+        if (close + 1 < lines.length && stripQuotePrefix(lines[close + 1] ?? "", quoteDepth).trim() !== "") {
+          out.push(blank);
+        }
         i = close;
         continue;
       }
@@ -124,6 +135,16 @@ function extractHiddenCommentBlocks(markdown: string): {
     out.push(line);
   }
   return { text: out.join("\n"), hiddenBlocks, markerPrefix };
+}
+
+function stripQuotePrefix(line: string, depth: number): string {
+  let rest = line;
+  for (let n = 0; n < depth; n++) {
+    const match = /^[ \t]*>[ \t]?/.exec(rest);
+    if (match === null) break;
+    rest = rest.slice(match[0].length);
+  }
+  return rest;
 }
 
 // `blocks` as `parent` can hold them: any Block it cannot hold anywhere is replaced by its own content, fitted alike.

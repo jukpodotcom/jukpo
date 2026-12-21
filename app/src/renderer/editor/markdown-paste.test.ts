@@ -279,6 +279,30 @@ describe("markdownToContent", () => {
         content: [{ type: "hiddenCommentBlock", content: [paragraph(text("secret"))] }],
       },
     ]);
+    expect(markdownToContent("> [!note]\n> %%\n> one\n>\n> two\n> %%")).toEqual([
+      {
+        type: "callout",
+        attrs: { calloutType: "note", title: "", fold: null },
+        content: [
+          { type: "paragraph" },
+          { type: "hiddenCommentBlock", content: [paragraph(text("one")), paragraph(text("two"))] },
+        ],
+      },
+    ]);
+    expect(markdownToContent("- ```md\n  %%\n  sample\n  %%\n  ```")).toEqual([
+      {
+        type: "bulletList",
+        content: [
+          {
+            type: "listItem",
+            content: [
+              { type: "paragraph" },
+              { type: "codeBlock", attrs: { language: "md" }, content: [text("%%\nsample\n%%")] },
+            ],
+          },
+        ],
+      },
+    ]);
   });
 
   it("keeps mutually exclusive subscript and superscript marks apart when nested", () => {
