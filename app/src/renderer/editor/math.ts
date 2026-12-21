@@ -142,6 +142,7 @@ const MathInline = Node.create({
           if ((prefix.match(/%%/g) ?? []).length % 2 === 1) return null;
           const latex = match[1] ?? "";
           if (latex === "" || /^\s/.test(latex) || /\s$/.test(latex) || latex.includes("%%")) return null;
+          if (/\s[([{"'*_~]$/.test(latex)) return null;
           if (trailingBackslashes(latex) % 2 === 1) return null;
           state.tr.replaceWith(range.from, range.to, this.type.create({ latex }));
         },

@@ -439,7 +439,7 @@ function extractInlineMathFromLine(
     }
     if (!inComment && line.charAt(i) === "$" && trailingBackslashes(line.slice(0, i)) % 2 === 0) {
       if (line.charAt(i + 1) === "$") {
-        const close = findUnescapedDollars(line, i + 2, true, definedLabels);
+        const close = findUnescapedDollars(lines, lineIndex, i + 2, true, definedLabels);
         if (close !== -1) {
           const latex = line.slice(i + 2, close).trim();
           if (latex !== "" && !latex.includes("%%")) {
@@ -454,7 +454,7 @@ function extractInlineMathFromLine(
       }
       const nextChar = line.charAt(i + 1);
       if (nextChar !== "" && !/\s/.test(nextChar)) {
-        const close = findUnescapedDollars(line, i + 1, false, definedLabels);
+        const close = findUnescapedDollars(lines, lineIndex, i + 1, false, definedLabels);
         if (close !== -1) {
           const prevChar = line.charAt(close - 1);
           const afterChar = line.charAt(close + 1);
@@ -520,7 +520,30 @@ function findMatchingBracket(line: string, openIndex: number): number {
   return -1;
 }
 
-function findUnescapedDollars(line: string, from: number, double: boolean, definedLabels: ReadonlySet<string>): number {
+function hasUnescapedDollar(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    if (text.charAt(i) === "$" && trailingBackslashes(text.slice(0, i)) % 2 === 0) return true;
+  }
+  return false;
+}
+
+function hasClosingLinkInParagraph(lines: readonly string[], lineIndex: number): boolean {
+  for (let j = lineIndex + 1; j < lines.length; j++) {
+    const candidate = lines[j] ?? "";
+    if (isBlankQuoteLine(candidate) || codeFenceOpen.test(candidate)) return false;
+    if (/\](\(|\[)/.test(candidate)) return true;
+  }
+  return false;
+}
+
+function findUnescapedDollars(
+  lines: readonly string[],
+  lineIndex: number,
+  from: number,
+  double: boolean,
+  definedLabels: ReadonlySet<string>,
+): number {
+  const line = lines[lineIndex] ?? "";
   for (let i = from; i < line.length; i++) {
     const ch = line.charAt(i);
     if (ch === "`" && trailingBackslashes(line.slice(0, i)) % 2 === 0) return -1;
@@ -528,7 +551,7 @@ function findUnescapedDollars(line: string, from: number, double: boolean, defin
     if (startsWithHttpUrl(line, i)) return -1;
     if (line.startsWith("[^", i) || line.startsWith("][", i)) {
       const closeBracket = line.indexOf("]", i + 2);
-      if (closeBracket !== -1 && line.slice(i + 2, closeBracket).includes("$")) return -1;
+      if (closeBracket !== -1 && hasUnescapedDollar(line.slice(i + 2, closeBracket))) return -1;
     }
     if (ch === "[" && trailingBackslashes(line.slice(0, i)) % 2 === 0) {
       const closeBracket = findMatchingBracket(line, i);
@@ -536,11 +559,13 @@ function findUnescapedDollars(line: string, from: number, double: boolean, defin
         const inside = line.slice(i + 1, closeBracket);
         const afterBracket = line.charAt(closeBracket + 1);
         if (
-          inside.includes("$") &&
+          hasUnescapedDollar(inside) &&
           (afterBracket === "(" || afterBracket === "[" || definedLabels.has(normalizeRefLabel(inside)))
         ) {
           return -1;
         }
+      } else if (hasUnescapedDollar(line.slice(i + 1)) && hasClosingLinkInParagraph(lines, lineIndex)) {
+        return -1;
       }
     }
     if (ch !== "$") continue;
@@ -550,7 +575,7 @@ function findUnescapedDollars(line: string, from: number, double: boolean, defin
     } else {
       const prevChar = line.charAt(i - 1);
       const afterChar = line.charAt(i + 1);
-      if (/[([{"'*_~]/.test(prevChar) && /[A-Za-z0-9\\]/.test(afterChar)) return -1;
+      if (/[([{"'*_~]/.test(prevChar) && afterChar !== "" && !/[\s.,;:!?)}\]"']/.test(afterChar)) return -1;
       return i;
     }
   }
