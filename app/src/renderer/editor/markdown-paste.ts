@@ -30,7 +30,7 @@ const mathFenceLine = /^([ \t]*(?:>[ \t]*)*)\$\$[ \t]*$/;
 const singleLineMathBlock = /^([ \t]*(?:>[ \t]*)*)\$\$((?:\\\$|[^$\n])+)\$\$[ \t]*$/;
 const codeFenceOpen = /^(?:[ \t]|>[ \t]*|(?:[-+*]|\d+[.)])[ \t])*(`{3,}|~{3,})/;
 const codeFenceClose = /^(?:[ \t]|>[ \t]*)*(`{3,}|~{3,})[ \t]*$/;
-const definitionLabelLine = /^[ \t]*(?:>[ \t]*)*[ \t]{0,3}\[([^\]\n]+)\]:/;
+const definitionLabelLine = /^(?:[ \t]|>[ \t]*|(?:[-+*]|\d+[.)])[ \t])*\[([^\]\n]+)\]:/;
 const detailsOpening = /^<details(?:\s[^>]*)?>/i;
 const detailsTag = /<(\/?)details\b[^>]*>/gi;
 const summaryTag = /^\s*<summary(?:\s[^>]*)?>([\s\S]*?)<\/summary\s*>/i;
@@ -496,6 +496,23 @@ function findClosingTicks(line: string, from: number, count: number): number {
   return -1;
 }
 
+function findMatchingBracket(line: string, openIndex: number): number {
+  let depth = 0;
+  for (let i = openIndex; i < line.length; i++) {
+    const ch = line.charAt(i);
+    if (ch === "\\" && i + 1 < line.length) {
+      i += 1;
+      continue;
+    }
+    if (ch === "[") depth++;
+    else if (ch === "]") {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
 function findUnescapedDollars(line: string, from: number, double: boolean, definedLabels: ReadonlySet<string>): number {
   for (let i = from; i < line.length; i++) {
     const ch = line.charAt(i);
@@ -504,13 +521,13 @@ function findUnescapedDollars(line: string, from: number, double: boolean, defin
     if (startsWithHttpUrl(line, i)) return -1;
     if (line.startsWith("[^", i) || line.startsWith("][", i)) return -1;
     if (ch === "[" && trailingBackslashes(line.slice(0, i)) % 2 === 0) {
-      const closeBracket = line.indexOf("]", i + 1);
+      const closeBracket = findMatchingBracket(line, i);
       if (closeBracket !== -1) {
+        const inside = line.slice(i + 1, closeBracket);
         const afterBracket = line.charAt(closeBracket + 1);
         if (
-          afterBracket === "(" ||
-          afterBracket === "[" ||
-          definedLabels.has(normalizeRefLabel(line.slice(i + 1, closeBracket)))
+          inside.includes("$") &&
+          (afterBracket === "(" || afterBracket === "[" || definedLabels.has(normalizeRefLabel(inside)))
         ) {
           return -1;
         }

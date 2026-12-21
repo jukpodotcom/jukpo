@@ -508,6 +508,16 @@ describe("markdownToContent", () => {
         marks: [{ type: "link", attrs: { href: "https://example.com" } }],
       }),
     ]);
+    expect(markdownToContent("Pay $5 [$x$ [1]](https://example.com)")).toEqual([
+      paragraph(text("Pay $5 "), {
+        type: "text",
+        text: "$x$ [1]",
+        marks: [{ type: "link", attrs: { href: "https://example.com" } }],
+      }),
+    ]);
+    expect(markdownToContent("Evaluate $[A,B](x)$.")).toEqual([
+      paragraph(text("Evaluate "), { type: "mathInline", attrs: { latex: "[A,B](x)" } }, text(".")),
+    ]);
     expect(markdownToContent("> [text][$X$]\n>\n> [$x$]: https://example.com")).toEqual([
       {
         type: "blockquote",
@@ -515,6 +525,10 @@ describe("markdownToContent", () => {
           paragraph({ type: "text", text: "text", marks: [{ type: "link", attrs: { href: "https://example.com" } }] }),
         ],
       },
+    ]);
+    expect(markdownToContent("[text][$X$]\n\n- [$x$]: https://example.com")).toEqual([
+      paragraph({ type: "text", text: "text", marks: [{ type: "link", attrs: { href: "https://example.com" } }] }),
+      { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph" }] }] },
     ]);
     expect(markdownToContent("**Lead** %%draft\n$$x$$\nend%%")).toEqual([
       paragraph(text("Lead", "bold"), text(" "), text("draft $$x$$ end", "hiddenComment")),
