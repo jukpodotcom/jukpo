@@ -163,7 +163,7 @@ function extractProtectedSyntax(markdown: string): ExtractedContent {
         const prefix = singleMath[1] ?? "";
         const quoteDepth = (prefix.match(/>/g) ?? []).length;
         const latex = (singleMath[2] ?? "").trim();
-        if (latex !== "" && trailingBackslashes(latex) % 2 === 0) {
+        if (latex !== "" && !latex.includes("%%") && trailingBackslashes(latex) % 2 === 0) {
           const id = mathBlocks.length;
           mathBlocks.push(latex);
           pushBlockPlaceholder(out, lines, i, prefix, quoteDepth, `${markerPrefix}M${id}END`);
@@ -307,6 +307,15 @@ function extractInlineMathFromLine(
   let inComment = initialInComment;
   let codeTicks = initialCodeTicks;
 
+  // Keep link and footnote definition labels (`[$x$]: ...`, `[^$x$]: ...`) literal so case-insensitive matching works.
+  if (!inComment && codeTicks === 0) {
+    const defLabel = /^[ \t]{0,3}\[[^\]\n]+\]:/.exec(line);
+    if (defLabel !== null) {
+      result += defLabel[0];
+      i = defLabel[0].length;
+    }
+  }
+
   while (i < line.length) {
     if (codeTicks > 0) {
       const close = findClosingTicks(line, i, codeTicks);
@@ -336,6 +345,15 @@ function extractInlineMathFromLine(
       result += line.slice(i, i + ticks);
       i += ticks;
       continue;
+    }
+    // Keep footnote reference labels (`[^$X$]`) and reference link labels (`][$X$]`) literal for Markdown matching.
+    if (!inComment && (line.startsWith("[^", i) || line.startsWith("][", i))) {
+      const closeBracket = line.indexOf("]", i + 2);
+      if (closeBracket !== -1) {
+        result += line.slice(i, closeBracket + 1);
+        i = closeBracket + 1;
+        continue;
+      }
     }
     // Skip http(s) URLs (preserving balanced parentheses) so `$...$` in URLs is never treated as math.
     if (!inComment && (line.startsWith("https://", i) || line.startsWith("http://", i))) {
@@ -431,7 +449,11 @@ function findClosingTicks(line: string, from: number, count: number): number {
 
 function findUnescapedDollars(line: string, from: number, double: boolean): number {
   for (let i = from; i < line.length; i++) {
-    if (line.charAt(i) !== "$") continue;
+    const ch = line.charAt(i);
+    if (ch === "`" && trailingBackslashes(line.slice(0, i)) % 2 === 0) return -1;
+    if (line.startsWith("%%", i) && trailingBackslashes(line.slice(0, i)) % 2 === 0) return -1;
+    if (line.startsWith("https://", i) || line.startsWith("http://", i)) return -1;
+    if (ch !== "$") continue;
     if (trailingBackslashes(line.slice(0, i)) % 2 === 1) continue;
     if (double) {
       if (line.charAt(i + 1) === "$") return i;
