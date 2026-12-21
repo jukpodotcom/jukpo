@@ -90,7 +90,7 @@ export function markdownToContent(markdown: string, at?: ResolvedPos): JSONConte
 function stripDetailsTagsPreservingLines(html: string): string {
   return html
     .replace(/<summary(?:\s[^>]*)?>[\s\S]*?<\/summary\s*>/gi, (whole) => whole.replace(/[^\n]/g, " "))
-    .replace(/<\/?details(?:\s[^>]*)?>/gi, (whole) => whole.replace(/[^\n]/g, " "));
+    .replace(/<\/?details\b[^>]*>/gi, (whole) => whole.replace(/[^\n]/g, " "));
 }
 
 // Uses the Markdown parser itself to find exact fenced/indented code lines and link definitions (including inside
@@ -118,7 +118,7 @@ function inspectMarkdownStructure(markdown: string): {
         }
       } else if (node.type === "html" && node.position !== undefined && /<\/?details\b/i.test(node.value)) {
         const inner = stripDetailsTagsPreservingLines(node.value);
-        if (inner.trim() !== "") collect(inner, lineOffset + node.position.start.line - 1);
+        if (inner !== node.value && inner.trim() !== "") collect(inner, lineOffset + node.position.start.line - 1);
       }
     });
   };
@@ -230,7 +230,7 @@ function extractProtectedSyntax(markdown: string): ExtractedContent {
 }
 
 function normalizeRefLabel(label: string): string {
-  return label.trim().replace(/\s+/g, " ").toUpperCase().toLowerCase();
+  return label.trim().replace(/\s+/g, " ").toLowerCase().toUpperCase().toLowerCase();
 }
 
 function startsWithHttpUrl(line: string, at: number): boolean {

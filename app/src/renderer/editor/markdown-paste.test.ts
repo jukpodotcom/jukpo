@@ -558,10 +558,11 @@ describe("markdownToContent", () => {
       },
       paragraph(text("After")),
     ]);
-    expect(markdownToContent("[$x$ Straße]\n\n[$x$ Straße]: https://example.com")).toEqual([
+    expect(markdownToContent("<details/>")).toBeUndefined();
+    expect(markdownToContent("[$x$ STRAẞE]\n\n[$x$ Straße]: https://example.com")).toEqual([
       paragraph({
         type: "text",
-        text: "$x$ Straße",
+        text: "$x$ STRAẞE",
         marks: [{ type: "link", attrs: { href: "https://example.com" } }],
       }),
     ]);
