@@ -7,10 +7,13 @@
   import { blockText } from "@jukpo/core/versions";
   import {
     collectFootnoteItems,
+    imageSizeOf,
+    pdfPage,
     resolveFootnoteLabels,
     taskStatusOf,
     type BlockJson,
     type FootnoteLabelResolver,
+    type ImageSize,
     type NoteProperty,
     type TaskStatus,
   } from "@jukpo/core/note-doc";
@@ -91,9 +94,23 @@
       return after.attrs?.open === false ? "Toggle closed" : "Toggle opened";
     }
     if (before.type === "taskList") return "Task list changed";
-    if (before.type === "image") return "Image changed";
-    if (before.type === "file") return "File changed";
+    if (before.type === "image") return imageChange(imageSizeOf(before.attrs), imageSizeOf(after.attrs));
+    if (before.type === "file") return pageChange(pdfPage(before.attrs?.page), pdfPage(after.attrs?.page));
     return "Formatting or attributes changed";
+  }
+
+  const sizeText = ({ width, height }: ImageSize): string =>
+    width === null ? "original size" : height === null ? `${width} px wide` : `${width} × ${height} px`;
+
+  function imageChange(was: ImageSize, now: ImageSize): string {
+    if (was.width === now.width && was.height === now.height) return "Image changed";
+    return now.width === null ? "Image size reset" : `Image resized from ${sizeText(was)} to ${sizeText(now)}`;
+  }
+
+  function pageChange(was: number | null, now: number | null): string {
+    if (was === now) return "File changed";
+    if (now === null) return `PDF page ${was} cleared`;
+    return was === null ? `PDF set to page ${now}` : `PDF page ${was} → ${now}`;
   }
 
   const beforeFootnotes = $derived(

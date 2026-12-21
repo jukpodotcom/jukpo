@@ -508,3 +508,292 @@ describe("an uploading file", () => {
     expect(lines(editor)).toEqual(["new first", "notes.txt", "second"]);
   });
 });
+
+// A test DOM lays nothing out, so a drag is the pointer events a browser sends, at made-up horizontal positions.
+function drag(handle: Element | null | undefined, from: number, to: number): void {
+  handle?.dispatchEvent(new MouseEvent("pointerdown", { clientX: from, button: 0, bubbles: true, cancelable: true }));
+  document.dispatchEvent(new MouseEvent("pointermove", { clientX: to, bubbles: true }));
+  document.dispatchEvent(new MouseEvent("pointerup", { clientX: to, bubbles: true }));
+}
+
+function imageAttrs(editor: Editor): Record<string, unknown> | undefined {
+  let found: Record<string, unknown> | undefined;
+  editor.state.doc.descendants((node) => {
+    if (node.type.name === "image") found = node.attrs;
+  });
+  return found;
+}
+
+describe("a resized image", () => {
+  const sized = { type: "image", attrs: { attachment, alt: "Ridge", width: 300, height: 200 } };
+
+  it("draws its size through the picture's own width and height, never a style", () => {
+    const { editor } = noteEditor([sized]);
+    const img = editor.view.dom.querySelector("img");
+    expect(img?.getAttribute("width")).toBe("300");
+    expect(img?.getAttribute("height")).toBe("200");
+    expect(editor.view.dom.querySelector("[style]")).toBeNull();
+  });
+
+  it("keeps its size in copies and in pastes from the same Space", () => {
+    const { editor } = noteEditor([sized]);
+    const html = editor.getHTML();
+    expect(html).toContain('width="300"');
+    expect(html).toContain('height="200"');
+    const pastedImage = pasted(`<img data-attachment="${attachment}" data-space="${spaceId}" width="9000" height="0">`);
+    expect(imageAttrs(pastedImage)).toMatchObject({ attachment, width: 4096, height: null });
+  });
+
+  it("resizes as an Editor drags its edge, writing the width only once the pointer lets go", () => {
+    const { editor } = noteEditor([{ type: "image", attrs: { attachment, alt: "Ridge" } }, { type: "paragraph" }]);
+    const handle = editor.view.dom.querySelector(".image-resize");
+    const img = editor.view.dom.querySelector("img");
+    const writes = vi.fn();
+    editor.on("transaction", ({ transaction }) => {
+      if (transaction.docChanged) writes();
+    });
+
+    handle?.dispatchEvent(new MouseEvent("pointerdown", { clientX: 10, button: 0, bubbles: true, cancelable: true }));
+    document.dispatchEvent(new MouseEvent("pointermove", { clientX: 250, bubbles: true }));
+    expect(img?.getAttribute("width")).toBe("240");
+    expect(writes).not.toHaveBeenCalled();
+    document.dispatchEvent(new MouseEvent("pointerup", { clientX: 250, bubbles: true }));
+
+    expect(writes).toHaveBeenCalledTimes(1);
+    expect(imageAttrs(editor)).toMatchObject({ width: 240, height: null });
+    expect(img?.getAttribute("width")).toBe("240");
+  });
+
+  it("drops a height on a drag, so the picture keeps its shape, and holds the width to 32 pixels at least", () => {
+    const { editor } = noteEditor([sized]);
+    drag(editor.view.dom.querySelector(".image-resize"), 300, 0);
+    expect(imageAttrs(editor)).toMatchObject({ width: 32, height: null });
+    expect(editor.view.dom.querySelector("img")?.hasAttribute("height")).toBe(false);
+  });
+
+  it("puts the drawn size back when a drag is cancelled", () => {
+    const { editor } = noteEditor([sized]);
+    editor.view.dom
+      .querySelector(".image-resize")
+      ?.dispatchEvent(new MouseEvent("pointerdown", { clientX: 300, button: 0, bubbles: true }));
+    document.dispatchEvent(new MouseEvent("pointermove", { clientX: 100, bubbles: true }));
+    document.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
+    expect(imageAttrs(editor)).toMatchObject({ width: 300, height: 200 });
+    expect(editor.view.dom.querySelector("img")?.getAttribute("width")).toBe("300");
+  });
+
+  it("steps its width with the arrow keys", () => {
+    const { editor } = noteEditor([sized]);
+    const handle = editor.view.dom.querySelector(".image-resize");
+    handle?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect(imageAttrs(editor)).toMatchObject({ width: 316, height: null });
+    handle?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    expect(imageAttrs(editor)).toMatchObject({ width: 300 });
+    expect(handle?.getAttribute("aria-valuenow")).toBe("300");
+  });
+
+  it("offers Reset size only once resized, and goes back to the picture's own size", () => {
+    const { editor } = noteEditor([sized]);
+    const reset = editor.view.dom.querySelector<HTMLButtonElement>(".image-reset");
+    expect(reset?.hidden).toBe(false);
+    reset?.click();
+    expect(imageAttrs(editor)).toMatchObject({ width: null, height: null });
+    const img = editor.view.dom.querySelector("img");
+    expect(img?.hasAttribute("width")).toBe(false);
+    expect(img?.hasAttribute("height")).toBe(false);
+    expect(reset?.hidden).toBe(true);
+  });
+
+  it("shows a Reader its size with no controls, and writes nothing they do", () => {
+    const { editor } = noteEditor([sized]);
+    editor.setEditable(false);
+    const handle = editor.view.dom.querySelector<HTMLElement>(".image-resize");
+    const reset = editor.view.dom.querySelector<HTMLButtonElement>(".image-reset");
+    expect(handle?.hidden).toBe(true);
+    expect(reset?.hidden).toBe(true);
+    drag(handle, 300, 100);
+    reset?.click();
+    handle?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect(imageAttrs(editor)).toMatchObject({ width: 300, height: 200 });
+    expect(editor.view.dom.querySelector("img")?.getAttribute("width")).toBe("300");
+
+    editor.setEditable(true);
+    expect(handle?.hidden).toBe(false);
+  });
+
+  it("resizes a web image only once the viewer loaded it", () => {
+    const { editor } = noteEditor([
+      { type: "image", attrs: { src: "https://pictures.example.com/cat.png", alt: "Cat", width: 120 } },
+    ]);
+    expect(editor.view.dom.querySelector(".image-resize")).toBeNull();
+    editor.view.dom.querySelector<HTMLButtonElement>(".web-image-load")?.click();
+    expect(editor.view.dom.querySelector("img")?.getAttribute("width")).toBe("120");
+    drag(editor.view.dom.querySelector(".image-resize"), 120, 200);
+    expect(imageAttrs(editor)).toMatchObject({ width: 200 });
+    expect(editor.view.dom.querySelector("img")?.getAttribute("src")).toBe("https://pictures.example.com/cat.png");
+  });
+});
+
+const mediaFile = (name: string, mime: string, extra: Record<string, unknown> = {}) => ({
+  type: "file",
+  attrs: { attachment, name, mime, size: 2048, ...extra },
+});
+
+describe("a sound or video file", () => {
+  it("plays sound in place from the Device's own copy, beside its name, size, and save button", async () => {
+    const url = vi.fn<AttachmentsBridge["url"]>(() => Promise.resolve("jukpo-file://attachment/song"));
+    const { editor } = noteEditor(
+      [mediaFile("song.mp3", "audio/mpeg")],
+      [],
+      {},
+      { attachments: attachmentsWith({ url }) },
+    );
+    const card = editor.view.dom.querySelector('[data-type="file"]');
+    await vi.waitFor(() => expect(card?.querySelector("audio")).not.toBeNull());
+    const player = card?.querySelector("audio");
+    expect(url).toHaveBeenCalledWith(spaceId, attachment);
+    expect(player?.getAttribute("src")).toBe("jukpo-file://attachment/song");
+    expect(player?.hasAttribute("controls")).toBe(true);
+    expect(player?.getAttribute("preload")).toBe("metadata");
+    expect(card?.classList.contains("audio")).toBe(true);
+    expect(card?.querySelector(".file-name")?.textContent).toBe("song.mp3");
+    expect(card?.querySelector(".file-size")?.textContent).toMatch(/2/);
+    expect(card?.querySelector(".file-save")).not.toBeNull();
+  });
+
+  it("plays video inline, never full screen on its own", async () => {
+    const url = vi.fn<AttachmentsBridge["url"]>(() => Promise.resolve("blob:clip"));
+    const { editor } = noteEditor(
+      [mediaFile("clip.webm", "video/webm")],
+      [],
+      {},
+      { attachments: attachmentsWith({ url }) },
+    );
+    await vi.waitFor(() => expect(editor.view.dom.querySelector("video")).not.toBeNull());
+    const player = editor.view.dom.querySelector("video");
+    expect(player?.hasAttribute("playsinline")).toBe(true);
+    expect(player?.hasAttribute("controls")).toBe(true);
+    expect(player?.getAttribute("preload")).toBe("metadata");
+  });
+
+  it("falls back to a plain card that opens or saves when the Device cannot play it", async () => {
+    const url = vi.fn<AttachmentsBridge["url"]>(() => Promise.resolve("jukpo-file://attachment/clip"));
+    const open = vi.fn<AttachmentsBridge["open"]>(() => Promise.resolve({ kind: "opened" }));
+    const { editor } = noteEditor(
+      [mediaFile("clip.mov", "video/quicktime")],
+      [],
+      {},
+      { attachments: attachmentsWith({ url, open }) },
+    );
+    await vi.waitFor(() => expect(editor.view.dom.querySelector("video")).not.toBeNull());
+    editor.view.dom.querySelector("video")?.dispatchEvent(new Event("error"));
+    expect(editor.view.dom.querySelector("video")).toBeNull();
+
+    editor.view.dom.querySelector<HTMLElement>(".file-row")?.click();
+    expect(open).toHaveBeenCalledExactlyOnceWith(spaceId, attachment);
+  });
+
+  it("does not open the file when the viewer uses the player", async () => {
+    const url = vi.fn<AttachmentsBridge["url"]>(() => Promise.resolve("jukpo-file://attachment/song"));
+    const open = vi.fn<AttachmentsBridge["open"]>(() => Promise.resolve({ kind: "opened" }));
+    const { editor } = noteEditor(
+      [mediaFile("song.ogg", "audio/ogg")],
+      [],
+      {},
+      { attachments: attachmentsWith({ url, open }) },
+    );
+    await vi.waitFor(() => expect(editor.view.dom.querySelector("audio")).not.toBeNull());
+    editor.view.dom.querySelector("audio")?.click();
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("stays a plain card for a file no player shows", () => {
+    const url = vi.fn<AttachmentsBridge["url"]>(() => Promise.resolve("jukpo-file://attachment/notes"));
+    const { editor } = noteEditor(
+      [mediaFile("notes.txt", "text/plain")],
+      [],
+      {},
+      { attachments: attachmentsWith({ url }) },
+    );
+    expect(url).not.toHaveBeenCalled();
+    expect(editor.view.dom.querySelector("audio, video, .file-page")).toBeNull();
+  });
+});
+
+function fileAttrs(editor: Editor): Record<string, unknown> | undefined {
+  let found: Record<string, unknown> | undefined;
+  editor.state.doc.descendants((node) => {
+    if (node.type.name === "file") found = node.attrs;
+  });
+  return found;
+}
+
+function setPage(editor: Editor, value: string): void {
+  const input = editor.view.dom.querySelector<HTMLInputElement>(".file-page-input");
+  if (input === null) throw new Error("No page field");
+  input.value = value;
+  input.dispatchEvent(new Event("change"));
+}
+
+describe("a PDF's page", () => {
+  it("is typed by an Editor, cleared when the field is emptied, and kept in copies", () => {
+    const { editor } = noteEditor([mediaFile("survey.pdf", "application/pdf")]);
+    const input = editor.view.dom.querySelector<HTMLInputElement>(".file-page-input");
+    expect(input?.getAttribute("aria-label")).toBe("Page of survey.pdf");
+    expect(input?.value).toBe("");
+
+    setPage(editor, "3");
+    expect(fileAttrs(editor)?.page).toBe(3);
+    expect(editor.getHTML()).toContain('data-page="3"');
+    expect(input?.value).toBe("3");
+
+    setPage(editor, "");
+    expect(fileAttrs(editor)?.page).toBeNull();
+  });
+
+  it("puts back the page shown when the number names no page", () => {
+    const { editor } = noteEditor([mediaFile("survey.pdf", "application/pdf", { page: 4 })]);
+    for (const value of ["0", "-2", "1.5"]) {
+      setPage(editor, value);
+      expect(fileAttrs(editor)?.page).toBe(4);
+      expect(editor.view.dom.querySelector<HTMLInputElement>(".file-page-input")?.value).toBe("4");
+    }
+  });
+
+  it("keeps a playing card in place when only its page changes", () => {
+    const { editor } = noteEditor([mediaFile("survey.pdf", "application/pdf")]);
+    const card = editor.view.dom.querySelector('[data-type="file"]');
+    setPage(editor, "7");
+    expect(editor.view.dom.querySelector('[data-type="file"]')).toBe(card);
+  });
+
+  it("shows a Reader the page as a badge once set, and nothing when unset", () => {
+    const { editor } = noteEditor([
+      mediaFile("survey.pdf", "application/pdf", { page: 2 }),
+      mediaFile("other.pdf", "application/pdf"),
+    ]);
+    editor.setEditable(false);
+    const [set, unset] = editor.view.dom.querySelectorAll('[data-type="file"]');
+    expect(set?.querySelector<HTMLElement>(".file-page-field")?.hidden).toBe(true);
+    expect(set?.querySelector<HTMLElement>(".file-page-badge")?.hidden).toBe(false);
+    expect(set?.querySelector(".file-page-badge")?.textContent).toBe("p. 2");
+    expect(unset?.querySelector<HTMLElement>(".file-page-field")?.hidden).toBe(true);
+    expect(unset?.querySelector<HTMLElement>(".file-page-badge")?.hidden).toBe(true);
+
+    setPage(editor, "9");
+    expect(fileAttrs(editor)?.page).toBeNull();
+    expect(editor.view.dom.querySelector('[data-page="9"]')).toBeNull();
+  });
+
+  it("does not open the PDF when the page field is clicked", () => {
+    const open = vi.fn<AttachmentsBridge["open"]>(() => Promise.resolve({ kind: "opened" }));
+    const { editor } = noteEditor(
+      [mediaFile("survey.pdf", "application/pdf")],
+      [],
+      {},
+      { attachments: attachmentsWith({ open }) },
+    );
+    editor.view.dom.querySelector<HTMLInputElement>(".file-page-input")?.click();
+    expect(open).not.toHaveBeenCalled();
+  });
+});

@@ -123,6 +123,35 @@ export const noteLinkTypes = { block: "noteLink", mention: "noteMention" } as co
 /** Block types that show an Attachment via a string `attachment` attribute; an image without one is web-only. */
 export const attachmentBlockTypes = { image: "image", file: "file" } as const;
 
+/** An image Block's chosen size in CSS pixels; null shows the picture at its own size. */
+export type ImageSize = { width: number | null; height: number | null };
+
+const minImageDimension = 32;
+const maxImageDimension = 4096;
+const maxPdfPage = 99_999;
+
+/** A width or height an image Block keeps: a positive number rounded and held to 32–4096 pixels, else null. */
+export function imageDimension(value: unknown): number | null {
+  const number = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+  if (typeof number !== "number" || !Number.isFinite(number) || number <= 0) return null;
+  return Math.min(Math.max(Math.round(number), minImageDimension), maxImageDimension);
+}
+
+/**
+ * The size an image Block's `attrs` hold. A height is kept only beside a width, since Obsidian writes a size as `|300`
+ * or `|300x200` and has no way to name a height alone.
+ */
+export function imageSizeOf(attrs: Readonly<Record<string, unknown>> | undefined): ImageSize {
+  const width = imageDimension(attrs?.width);
+  return { width, height: width === null ? null : imageDimension(attrs?.height) };
+}
+
+/** A PDF page a file Block points at: a whole number from 1, else null. */
+export function pdfPage(value: unknown): number | null {
+  const number = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+  return typeof number === "number" && Number.isInteger(number) && number >= 1 && number <= maxPdfPage ? number : null;
+}
+
 const linkNames: ReadonlySet<string> = new Set(Object.values(noteLinkTypes));
 const attachmentNames: ReadonlySet<string> = new Set(Object.values(attachmentBlockTypes));
 

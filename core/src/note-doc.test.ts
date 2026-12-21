@@ -8,10 +8,13 @@ import {
   emptyNoteState,
   findInlineTags,
   hasUnappliedDependencies,
+  imageDimension,
+  imageSizeOf,
   isPropertyType,
   normalizePropertyKey,
   NoteDoc,
   noteLinkTypes,
+  pdfPage,
   propertyTypes,
   taskAttributes,
   taskMarkers,
@@ -323,6 +326,47 @@ describe("NoteDoc", () => {
     const note = new NoteDoc(emptyNoteState);
     expect(() => note.apply(new Uint8Array([1, 2, 3]))).toThrow();
     note.destroy();
+  });
+});
+
+describe("image sizes and PDF pages", () => {
+  it.each([
+    [300, 300],
+    ["300", 300],
+    [300.6, 301],
+    [1, 32],
+    [9000, 4096],
+    [0, null],
+    [-20, null],
+    ["", null],
+    ["wide", null],
+    [Number.NaN, null],
+    [Number.POSITIVE_INFINITY, null],
+    [null, null],
+    [true, null],
+  ])("keeps %j as a width or height of %j", (value, expected) => {
+    expect(imageDimension(value)).toBe(expected);
+  });
+
+  it("keeps a height only beside a width", () => {
+    expect(imageSizeOf({ width: 300, height: 200 })).toEqual({ width: 300, height: 200 });
+    expect(imageSizeOf({ width: 300 })).toEqual({ width: 300, height: null });
+    expect(imageSizeOf({ height: 200 })).toEqual({ width: null, height: null });
+    expect(imageSizeOf(undefined)).toEqual({ width: null, height: null });
+  });
+
+  it.each([
+    [1, 1],
+    ["12", 12],
+    [99_999, 99_999],
+    [100_000, null],
+    [0, null],
+    [2.5, null],
+    ["", null],
+    ["p3", null],
+    [null, null],
+  ])("reads PDF page %j as %j", (value, expected) => {
+    expect(pdfPage(value)).toBe(expected);
   });
 });
 

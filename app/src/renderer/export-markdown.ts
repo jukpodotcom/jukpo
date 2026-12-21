@@ -4,17 +4,20 @@ import { calloutOf } from "@jukpo/core/callout";
 import {
   attachmentBlockTypes,
   collectFootnoteItems,
+  imageSizeOf,
   noteLinkTypes,
   NoteDoc,
+  pdfPage,
   resolveFootnoteLabels,
   taskMarkers,
   taskStatusOf,
   type BlockJson,
   type FootnoteLabelResolver,
+  type ImageSize,
   type NoteProperty,
 } from "@jukpo/core/note-doc";
 import { isWebAddress, untitledPageTitle, type RefusedNoteEdit } from "../bridge";
-import { safeMarkdownFilename, sanitizeAttachmentFilename } from "../safe-extensions";
+import { inlineMediaKind, safeMarkdownFilename, sanitizeAttachmentFilename } from "../safe-extensions";
 
 type Mark = NonNullable<BlockJson["marks"]>[number];
 type RenderedPage = { title: string; properties: string; body: string };
@@ -170,7 +173,7 @@ function createRenderer(noteTitles?: ReadonlyMap<string, string>, footnotes?: Fo
       case attachmentBlockTypes.image:
         return image(node);
       case attachmentBlockTypes.file:
-        return `![[${wikiTarget(sanitizeAttachmentFilename(stringAttr(node, "name") ?? ""))}]]`;
+        return fileEmbed(node);
       case noteLinkTypes.block:
         return noteLink(node);
       default:
@@ -364,10 +367,24 @@ function plainText(nodes: readonly BlockJson[]): string {
 // An Attachment's bytes are not in the Page's state, so it becomes an Obsidian embed by name for the User to fill.
 function image(node: BlockJson): string {
   const alt = (stringAttr(node, "alt") ?? "").replace(/\s+/g, " ").trim();
+  const size = sizeSuffix(imageSizeOf(node.attrs));
   const src = stringAttr(node, "src");
-  if (isWebAddress(src)) return `![${escapeText(alt, false)}](${linkDestination(src)})`;
+  if (isWebAddress(src)) return `![${escapeText(alt, false)}${size}](${linkDestination(src)})`;
   const attachment = stringAttr(node, "attachment");
-  return attachment === undefined ? "" : `![[${wikiTarget(alt || attachment)}]]`;
+  return attachment === undefined ? "" : `![[${wikiTarget(alt || attachment)}${size}]]`;
+}
+
+// Obsidian reads a picture's size after a pipe, as `|300` for its width alone or `|300x200` for both sides.
+function sizeSuffix({ width, height }: ImageSize): string {
+  if (width === null) return "";
+  return height === null ? `|${width}` : `|${width}x${height}`;
+}
+
+// A PDF keeps the page its Block points at, which Obsidian opens it to.
+function fileEmbed(node: BlockJson): string {
+  const name = sanitizeAttachmentFilename(stringAttr(node, "name") ?? "");
+  const page = inlineMediaKind(name, stringAttr(node, "mime") ?? "") === "pdf" ? pdfPage(node.attrs?.page) : null;
+  return `![[${wikiTarget(name)}${page === null ? "" : `#page=${page}`}]]`;
 }
 
 function wikiTarget(name: string): string {

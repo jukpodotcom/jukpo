@@ -1,16 +1,18 @@
-// Pictures and other files in a Note: the image and file Blocks, and every way they get in, by pasting or dropping
-// files, pasting a bare image link on an empty line, or the "/" menu. A Note stores only an Attachment ID or a web
-// address, never a page-local URL, so the same Note renders on every Device; this module turns IDs into URLs.
+// Pictures and other files in a Note: the image and file Blocks, resized, played, or paged in place, and every way they
+// get in, by pasting or dropping files, pasting a bare image link on an empty line, or the "/" menu. A Note stores only
+// an Attachment ID or a web address, never a page-local URL, so the same Note renders on every Device; this module
+// turns IDs into URLs.
 import { Extension, mergeAttributes, Node, type Editor, type JSONContent } from "@tiptap/core";
 import { Image } from "@tiptap/extension-image";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, Selection } from "@tiptap/pm/state";
 import type { NodeView } from "@tiptap/pm/view";
 import { ATTACHMENT_MAX_BYTES } from "@jukpo/core/attachment";
+import { imageDimension, imageSizeOf, pdfPage, type ImageSize } from "@jukpo/core/note-doc";
 import { isUuid } from "@jukpo/core/protocol";
 import { mount, unmount } from "svelte";
 import type { AttachmentsBridge } from "../../bridge";
-import { isSafeOpenExtension } from "../../safe-extensions";
+import { inlineMediaKind, isSafeOpenExtension, type InlineMediaKind } from "../../safe-extensions";
 import Icon from "../workspace/Icon.svelte";
 import { parseImageFileLink, parseImageLink } from "./embeds";
 import { pinPosition, type Pin } from "./pins";
@@ -107,41 +109,169 @@ function altOf(node: ProseMirrorNode): string {
   return typeof alt === "string" ? alt : "";
 }
 
+function pictureFor(node: ProseMirrorNode): HTMLImageElement {
+  const image = document.createElement("img");
+  image.draggable = false;
+  image.alt = altOf(node);
+  return image;
+}
+
+// The strict policy allows no inline style, so a chosen size reaches the picture through its own HTML attributes.
+function sizePicture(image: HTMLImageElement, { width, height }: ImageSize): void {
+  if (width === null) image.removeAttribute("width");
+  else image.width = width;
+  if (height === null) image.removeAttribute("height");
+  else image.height = height;
+}
+
+type Resizer = {
+  /** The handle and Reset button, which go beside the picture once it shows. */
+  controls: readonly HTMLElement[];
+  /** Draws `node`'s size, and the controls only for an Editor. */
+  draw: (node: ProseMirrorNode) => void;
+  /** Whether `event` belongs to the controls, which the editor leaves alone. */
+  owns: (event: Event) => boolean;
+  destroy: () => void;
+};
+
+const resizeStep = 16;
+
+// Lets an Editor drag a picture's right edge to resize it, or step it with the arrow keys. A drag redraws only the
+// picture until release, which writes the width once; a Reader, even one demoted mid-drag, writes nothing.
+function pictureResizer(image: HTMLImageElement, editor: Editor, getPos: () => number | undefined): Resizer {
+  const handle = element("div", "image-resize");
+  handle.tabIndex = 0;
+  handle.setAttribute("role", "slider");
+  handle.setAttribute("aria-label", "Image width");
+  handle.setAttribute("aria-valuemin", "32");
+  handle.setAttribute("aria-valuemax", "4096");
+  const reset = document.createElement("button");
+  reset.type = "button";
+  reset.className = "image-reset";
+  reset.textContent = "Reset size";
+  reset.title = "Show the image at its own size";
+  let shown: ImageSize = { width: null, height: null };
+  let dragging: { startX: number; startWidth: number; widest: number; width: number } | undefined;
+
+  const shownWidth = () => shown.width ?? Math.round(image.getBoundingClientRect().width);
+  const write = (size: ImageSize) => {
+    const pos = getPos();
+    if (typeof pos !== "number" || !editor.isEditable) return;
+    if (size.width === shown.width && size.height === shown.height) return;
+    editor.view.dispatch(
+      editor.state.tr.setNodeAttribute(pos, "width", size.width).setNodeAttribute(pos, "height", size.height),
+    );
+  };
+  const drawControls = () => {
+    const editable = editor.isEditable;
+    handle.hidden = !editable;
+    reset.hidden = !editable || shown.width === null;
+  };
+  const describe = () => handle.setAttribute("aria-valuenow", String(shownWidth()));
+  const draw = (node: ProseMirrorNode) => {
+    shown = imageSizeOf(node.attrs);
+    if (dragging === undefined) sizePicture(image, shown);
+    drawControls();
+    describe();
+  };
+
+  const move = (event: PointerEvent) => {
+    if (dragging === undefined) return;
+    const dragged = dragging.startWidth + event.clientX - dragging.startX;
+    const wanted = imageDimension(Math.max(1, dragged)) ?? dragging.startWidth;
+    dragging.width = Math.min(wanted, dragging.widest);
+    sizePicture(image, { width: dragging.width, height: null });
+  };
+  const finish = (keep: boolean) => {
+    const ended = dragging;
+    dragging = undefined;
+    const owner = handle.ownerDocument;
+    owner.removeEventListener("pointermove", move);
+    owner.removeEventListener("pointerup", release);
+    owner.removeEventListener("pointercancel", cancel);
+    handle.classList.remove("dragging");
+    sizePicture(image, shown);
+    if (keep && ended !== undefined && ended.width !== ended.startWidth) write({ width: ended.width, height: null });
+  };
+  const release = () => finish(true);
+  const cancel = () => finish(false);
+
+  handle.addEventListener("pointerdown", (event) => {
+    if (!editor.isEditable || event.button !== 0 || dragging !== undefined) return;
+    event.preventDefault();
+    const room = handle.parentElement?.parentElement?.clientWidth ?? 0;
+    const startWidth = shownWidth();
+    dragging = { startX: event.clientX, startWidth, widest: room > 0 ? room : Infinity, width: startWidth };
+    handle.classList.add("dragging");
+    const owner = handle.ownerDocument;
+    owner.addEventListener("pointermove", move);
+    owner.addEventListener("pointerup", release);
+    owner.addEventListener("pointercancel", cancel);
+  });
+  handle.addEventListener("keydown", (event) => {
+    const step = event.key === "ArrowRight" ? resizeStep : event.key === "ArrowLeft" ? -resizeStep : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    const width = imageDimension(shownWidth() + step);
+    if (width !== null) write({ width, height: null });
+  });
+  reset.addEventListener("mousedown", (event) => event.preventDefault());
+  reset.addEventListener("click", () => write({ width: null, height: null }));
+  image.addEventListener("load", describe);
+  editor.on("update", drawControls);
+
+  return {
+    controls: [handle, reset],
+    draw,
+    owns: (event) =>
+      event.target instanceof globalThis.Node && (handle.contains(event.target) || reset.contains(event.target)),
+    destroy: () => {
+      editor.off("update", drawControls);
+      finish(false);
+    },
+  };
+}
+
 // An Attachment still on its way from the Server shows a placeholder until its URL resolves.
-function attachmentImageView(options: MediaOptions, node: ProseMirrorNode, attachment: string): NodeView {
-  const dom = document.createElement("img");
-  dom.draggable = false;
-  dom.alt = altOf(node);
-  dom.classList.add("arriving");
-  const arrived = () => dom.classList.remove("arriving");
-  dom.addEventListener("load", arrived);
-  dom.addEventListener("error", arrived);
+function attachmentImageView(
+  options: MediaOptions,
+  image: HTMLImageElement,
+  resizer: Resizer,
+  attachment: string,
+): NodeView {
+  const dom = element("div", "image-frame");
+  image.classList.add("arriving");
+  const arrived = () => image.classList.remove("arriving");
+  image.addEventListener("load", arrived);
+  image.addEventListener("error", arrived);
+  dom.append(image, ...resizer.controls);
   const stopLoading = loadWhenArrived(
     () => options.attachments.url(options.note.spaceId, attachment),
     options.watchNotes,
-    (url) => (dom.src = url),
+    (url) => (image.src = url),
   );
   return { dom, destroy: stopLoading };
 }
 
 // A web image is fetched only once the viewer asks, so opening a Note never tells a web host who read it or when, and
 // then without naming the page that showed it. `viewerLoaded` keeps the viewer's answer while the Note stays open.
-function webImageView(node: ProseMirrorNode, viewerLoaded: Set<string>): NodeView {
+function webImageView(
+  node: ProseMirrorNode,
+  image: HTMLImageElement,
+  resizer: Resizer,
+  viewerLoaded: Set<string>,
+): NodeView {
   const src = parseImageLink(String(node.attrs.src ?? ""));
   const dom = element("div", "web-image");
-  dom.contentEditable = "false";
   const show = (url: string) => {
-    const image = document.createElement("img");
-    image.draggable = false;
     image.referrerPolicy = "no-referrer";
-    image.alt = altOf(node);
     image.src = url;
-    dom.replaceChildren(image);
-    dom.classList.add("loaded");
+    dom.replaceChildren(image, ...resizer.controls);
+    dom.classList.add("loaded", "image-frame");
   };
   if (src !== undefined && viewerLoaded.has(src)) {
     show(src);
-    return { dom, ignoreMutation: () => true };
+    return { dom };
   }
 
   const iconSlot = element("span", "web-image-icon");
@@ -173,9 +303,13 @@ function webImageView(node: ProseMirrorNode, viewerLoaded: Set<string>): NodeVie
   return {
     dom,
     stopEvent: (event) => event.target instanceof globalThis.Node && load.contains(event.target),
-    ignoreMutation: () => true,
     destroy: forgetIcon,
   };
+}
+
+// A picture's size travels with it in copies, as plain `width` and `height` attributes any page reads.
+function pastedSize(element: HTMLElement): ImageSize {
+  return imageSizeOf({ width: element.getAttribute("width"), height: element.getAttribute("height") });
 }
 
 function noteImage(options: MediaOptions) {
@@ -189,6 +323,8 @@ function noteImage(options: MediaOptions) {
         parseHTML: (element: HTMLElement) => parseImageLink(element.getAttribute("src") ?? "") ?? null,
       },
       alt: { default: null },
+      width: { default: null, parseHTML: (element: HTMLElement) => pastedSize(element).width },
+      height: { default: null, parseHTML: (element: HTMLElement) => pastedSize(element).height },
     }),
     parseHTML: () => [
       {
@@ -202,29 +338,48 @@ function noteImage(options: MediaOptions) {
       const attachment: unknown = node.attrs.attachment;
       const src = parseImageLink(String(node.attrs.src ?? ""));
       const alt: unknown = node.attrs.alt;
+      const { width, height } = imageSizeOf(node.attrs);
       return [
         "img",
         mergeAttributes(
           isAttachmentId(attachment) ? { "data-attachment": attachment, "data-space": spaceId } : {},
           src === undefined ? {} : { src },
           typeof alt === "string" ? { alt } : {},
+          width === null ? {} : { width },
+          height === null ? {} : { height },
         ),
       ];
     },
     addInputRules: () => [],
-    addNodeView: () => (props) => {
-      const attachment: unknown = props.node.attrs.attachment;
-      const view = isAttachmentId(attachment)
-        ? attachmentImageView(options, props.node, attachment)
-        : webImageView(props.node, viewerLoaded);
-      return {
-        ...view,
-        // A different picture, or different words for it, draws afresh.
-        update: (updated) =>
-          updated.type === props.node.type &&
-          ["attachment", "src", "alt"].every((key) => updated.attrs[key] === props.node.attrs[key]),
-      };
-    },
+    addNodeView:
+      () =>
+      ({ node, editor, getPos }) => {
+        const attachment: unknown = node.attrs.attachment;
+        const image = pictureFor(node);
+        const resizer = pictureResizer(image, editor, getPos);
+        resizer.draw(node);
+        const view = isAttachmentId(attachment)
+          ? attachmentImageView(options, image, resizer, attachment)
+          : webImageView(node, image, resizer, viewerLoaded);
+        view.dom.contentEditable = "false";
+        return {
+          dom: view.dom,
+          stopEvent: (event) => resizer.owns(event) || (view.stopEvent?.(event) ?? false),
+          ignoreMutation: () => true,
+          // A different picture, or different words for it, draws afresh; a new size only resizes this one.
+          update: (updated) => {
+            const same =
+              updated.type === node.type &&
+              ["attachment", "src", "alt"].every((key) => updated.attrs[key] === node.attrs[key]);
+            if (same) resizer.draw(updated);
+            return same;
+          },
+          destroy: () => {
+            resizer.destroy();
+            view.destroy?.();
+          },
+        };
+      },
   }).configure({ inline: false, allowBase64: false });
 }
 
@@ -286,6 +441,14 @@ function fileCard(options: MediaOptions) {
         parseHTML: (el: HTMLElement) => Number(el.getAttribute("data-size")) || 0,
         renderHTML: (attributes: Record<string, unknown>) => ({ "data-size": attributes.size }),
       },
+      page: {
+        default: null,
+        parseHTML: (el: HTMLElement) => pdfPage(el.getAttribute("data-page")),
+        renderHTML: (attributes: Record<string, unknown>) => {
+          const page = pdfPage(attributes.page);
+          return page === null ? {} : { "data-page": page };
+        },
+      },
     }),
 
     parseHTML: () => [
@@ -311,11 +474,11 @@ function fileCard(options: MediaOptions) {
     },
 
     addNodeView() {
-      return ({ node }) => {
+      return ({ node, editor, getPos }) => {
         const attachment: unknown = node.attrs.attachment;
         const name = String(node.attrs.name) || "Untitled";
-        const pdf = node.attrs.mime === "application/pdf";
-        const dom = element("div", pdf ? "file-card pdf" : "file-card");
+        const kind = inlineMediaKind(name, String(node.attrs.mime));
+        const dom = element("div", kind === null ? "file-card" : `file-card ${kind}`);
         dom.dataset.type = "file";
         dom.contentEditable = "false";
 
@@ -334,48 +497,166 @@ function fileCard(options: MediaOptions) {
           event.stopPropagation();
           if (isAttachmentId(attachment)) saveCopy(attachment);
         });
-        row.append(icon, element("span", "file-name", name), element("span", "file-size", fileSize(node)), save);
+        const page = kind === "pdf" ? pdfPageControl(name, editor, getPos) : undefined;
+        row.append(icon, element("span", "file-name", name), element("span", "file-size", fileSize(node)));
+        if (page !== undefined) row.append(page.element);
+        row.append(save);
         dom.append(row);
+        page?.draw(node);
         const icons = [
-          mount(Icon, { target: icon, props: { name: "note", icon: pdf ? "file-text" : "file" } }),
+          mount(Icon, { target: icon, props: { name: "note", icon: fileIcons[kind ?? "file"] } }),
           mount(Icon, { target: save, props: { name: "note", icon: "download" } }),
         ];
 
-        const stopLoading =
-          pdf && isAttachmentId(attachment)
-            ? loadWhenArrived(
-                () => attachments.pdfThumbnailUrl(note.spaceId, attachment),
-                watchNotes,
-                (url) => {
-                  if (url === null) return;
-                  const page = document.createElement("img");
-                  page.className = "file-preview";
-                  page.alt = `First page of ${name}`;
-                  page.src = url;
-                  page.addEventListener("error", () => page.remove());
-                  dom.append(page);
-                },
-              )
-            : () => {};
-        dom.addEventListener("click", () => {
-          if (isAttachmentId(attachment)) openOrSave(attachment, name);
+        const player = kind === "audio" || kind === "video" ? playerFor(kind, name) : undefined;
+        const owns = (event: Event) =>
+          event.target instanceof globalThis.Node &&
+          (save.contains(event.target) || player?.contains(event.target) === true || page?.owns(event) === true);
+        const loadPreview = (): (() => void) => {
+          if (!isAttachmentId(attachment)) return () => {};
+          if (player !== undefined) {
+            return loadWhenArrived(
+              () => attachments.url(note.spaceId, attachment),
+              watchNotes,
+              (url) => {
+                player.src = url;
+                dom.append(player);
+              },
+            );
+          }
+          if (kind !== "pdf") return () => {};
+          return loadWhenArrived(
+            () => attachments.pdfThumbnailUrl(note.spaceId, attachment),
+            watchNotes,
+            (url) => {
+              if (url === null) return;
+              const preview = document.createElement("img");
+              preview.className = "file-preview";
+              preview.alt = `First page of ${name}`;
+              preview.src = url;
+              preview.addEventListener("error", () => preview.remove());
+              dom.append(preview);
+            },
+          );
+        };
+        const stopLoading = loadPreview();
+        dom.addEventListener("click", (event) => {
+          if (!owns(event) && isAttachmentId(attachment)) openOrSave(attachment, name);
         });
 
         return {
           dom,
-          stopEvent: (event) => event.target instanceof globalThis.Node && save.contains(event.target),
+          stopEvent: owns,
           ignoreMutation: () => true,
-          update: (updated) =>
-            updated.type === node.type &&
-            Object.keys(node.attrs).every((key) => updated.attrs[key] === node.attrs[key]),
+          // Another file draws afresh, but a new page only redraws its number, so a playing file plays on.
+          update: (updated) => {
+            const same =
+              updated.type === node.type &&
+              Object.keys(node.attrs).every((key) => key === "page" || updated.attrs[key] === node.attrs[key]);
+            if (same) page?.draw(updated);
+            return same;
+          },
           destroy: () => {
             stopLoading();
+            page?.destroy();
             for (const mounted of icons) void unmount(mounted);
           },
         };
       };
     },
   });
+}
+
+const fileIcons: Readonly<Record<InlineMediaKind | "file", string>> = {
+  pdf: "file-text",
+  audio: "music",
+  video: "film",
+  file: "file",
+};
+
+// Plays a sound or video Attachment in place from this Device's own copy, so playing it fetches nothing from the web.
+// A file the Device cannot play, such as one in a codec it lacks, drops its player and stays a card to open or save.
+function playerFor(kind: "audio" | "video", name: string): HTMLMediaElement {
+  const player = document.createElement(kind);
+  player.className = "file-player";
+  player.setAttribute("controls", "");
+  player.setAttribute("preload", "metadata");
+  if (kind === "video") player.setAttribute("playsinline", "");
+  player.setAttribute("aria-label", `Play ${name}`);
+  player.addEventListener("error", () => player.remove());
+  return player;
+}
+
+type PageControl = {
+  element: HTMLElement;
+  /** Draws `node`'s page, as a field for an Editor and as a badge, once set, for a Reader. */
+  draw: (node: ProseMirrorNode) => void;
+  /** Whether `event` belongs to the control, which the editor and the card's own click leave alone. */
+  owns: (event: Event) => boolean;
+  destroy: () => void;
+};
+
+// The page of a PDF a Note points at, as Obsidian's `#page=3` does. Only an Editor can change it, by typing a number
+// or clearing the field; a number that names no page puts back the one shown.
+function pdfPageControl(name: string, editor: Editor, getPos: () => number | undefined): PageControl {
+  const control = element("span", "file-page");
+  const field = element("label", "file-page-field", "p.");
+  const input = document.createElement("input");
+  input.className = "file-page-input";
+  input.type = "number";
+  input.min = "1";
+  input.step = "1";
+  input.inputMode = "numeric";
+  input.placeholder = "–";
+  input.setAttribute("aria-label", `Page of ${name}`);
+  field.append(input);
+  const badge = element("span", "file-page-badge");
+  control.append(field, badge);
+  let node: ProseMirrorNode | undefined;
+  let shown: number | null = null;
+
+  const showValue = () => (input.value = shown === null ? "" : String(shown));
+  const write = () => {
+    const pos = getPos();
+    const page = input.value.trim() === "" ? null : pdfPage(input.value);
+    const named = input.value.trim() === "" || page !== null;
+    if (typeof pos !== "number" || !editor.isEditable || !named || page === shown) {
+      showValue();
+      return;
+    }
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(pos, "page", page));
+  };
+  const draw = (updated: ProseMirrorNode) => {
+    node = updated;
+    shown = pdfPage(updated.attrs.page);
+    const editable = editor.isEditable;
+    field.hidden = !editable;
+    input.disabled = !editable;
+    badge.hidden = editable || shown === null;
+    badge.textContent = shown === null ? "" : `p. ${shown}`;
+    badge.title = shown === null ? "" : `Page ${shown} of ${name}`;
+    if (document.activeElement !== input) showValue();
+  };
+  const redraw = () => {
+    if (node !== undefined) draw(node);
+  };
+
+  input.addEventListener("change", write);
+  input.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== "Escape") return;
+    event.preventDefault();
+    if (event.key === "Escape") showValue();
+    input.blur();
+    editor.view.focus();
+  });
+  editor.on("update", redraw);
+
+  return {
+    element: control,
+    draw,
+    owns: (event) => event.target instanceof globalThis.Node && control.contains(event.target),
+    destroy: () => editor.off("update", redraw),
+  };
 }
 
 function fileSize(node: { attrs: Record<string, unknown> }): string {

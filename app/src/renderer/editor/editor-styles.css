@@ -577,12 +577,82 @@
   background: var(--accent-tint);
 }
 
-/* Images fill the line's width at most, keeping their shape. */
+/* Images fill the line's width at most, keeping their shape; one given both sides fits the picture inside them. */
 .ProseMirror img:not(.ProseMirror-separator):not(.file-preview) {
   display: block;
   max-width: 100%;
-  height: auto;
   border-radius: 8px;
+}
+
+.ProseMirror img[height]:not(.ProseMirror-separator) {
+  object-fit: contain;
+}
+
+/* A shown picture, with the handle on its right edge that resizes it and, once resized, the Reset size button. */
+.ProseMirror .image-frame {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.ProseMirror .image-resize {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 48px;
+  margin-top: -24px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.ProseMirror .image-resize::after {
+  width: 6px;
+  height: 40px;
+  content: "";
+  background: var(--bg);
+  border: 1px solid var(--bg-5);
+  border-radius: 3px;
+  box-shadow: var(--shadow);
+}
+
+.ProseMirror .image-resize:is(:hover, :focus-visible, .dragging)::after {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.ProseMirror .image-resize:focus-visible {
+  outline: none;
+}
+
+.ProseMirror .image-reset {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--tx);
+  background: var(--bg);
+  border: 1px solid var(--bg-4);
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+}
+
+.ProseMirror .image-reset:hover {
+  background: var(--bg-3);
+}
+
+.ProseMirror
+  .image-frame:not(:hover, :focus-within, .ProseMirror-selectednode)
+  :is(.image-resize:not(.dragging), .image-reset) {
+  opacity: 0;
+}
+
+.ProseMirror :is(.image-resize, .image-reset)[hidden] {
+  display: none;
 }
 
 .ProseMirror img.arriving {
@@ -661,8 +731,8 @@
   background: var(--bg-4);
 }
 
-.ProseMirror :is(img, .file-card, .web-image:not(.loaded)).ProseMirror-selectednode,
-.ProseMirror .web-image.loaded.ProseMirror-selectednode > img {
+.ProseMirror :is(.file-card, .web-image:not(.loaded)).ProseMirror-selectednode,
+.ProseMirror .image-frame.ProseMirror-selectednode > img {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -700,6 +770,76 @@
 
 .ProseMirror .file-card.pdf .file-icon {
   color: var(--ember-text);
+}
+
+.ProseMirror .file-card:is(.audio, .video) .file-icon {
+  color: var(--accent-text);
+}
+
+/* A sound or video plays under its name; a player that cannot play the file is taken away, leaving the plain card. */
+.ProseMirror .file-card.video {
+  max-width: 560px;
+}
+
+.ProseMirror .file-player {
+  display: block;
+  width: 100%;
+  cursor: auto;
+}
+
+.ProseMirror audio.file-player {
+  height: 40px;
+  padding: 0 8px 8px;
+}
+
+.ProseMirror video.file-player {
+  max-height: 360px;
+  background: #000;
+  border-top: 1px solid var(--bg-4);
+}
+
+/* The page a PDF points at: a small field for an Editor, a badge for a Reader. */
+.ProseMirror .file-page {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.ProseMirror .file-page-field {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--tx-4);
+  cursor: auto;
+}
+
+.ProseMirror .file-page-input {
+  width: 4.5em;
+  padding: 2px 6px;
+  font: inherit;
+  color: var(--tx);
+  background: var(--bg);
+  border: 1px solid var(--bg-4);
+  border-radius: 6px;
+}
+
+.ProseMirror .file-page-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.ProseMirror .file-page-badge {
+  padding: 1px 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ember-text);
+  background: var(--bg-3);
+  border-radius: 6px;
+}
+
+.ProseMirror :is(.file-page-field, .file-page-badge)[hidden] {
+  display: none;
 }
 
 .ProseMirror .file-name {
@@ -807,6 +947,28 @@
   .ProseMirror .file-save {
     width: 44px;
     height: 44px;
+  }
+
+  .ProseMirror .file-page-input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .ProseMirror .image-reset {
+    min-height: 44px;
+    padding: 4px 12px;
+  }
+
+  .ProseMirror .image-resize {
+    right: 0;
+    width: 44px;
+    height: 44px;
+    margin-top: -22px;
+  }
+
+  /* A tap leaves :hover behind, so a picture's controls show only while it is selected or being resized. */
+  .ProseMirror .image-frame:not(.ProseMirror-selectednode) :is(.image-resize:not(.dragging), .image-reset) {
+    visibility: hidden;
   }
 
   /* A tap leaves :hover behind, so pressing shows instead. */
