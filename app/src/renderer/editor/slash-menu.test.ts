@@ -34,6 +34,8 @@ describe("matchSlashItems", () => {
       "Code block",
       "Table",
       "Divider",
+      "Math block",
+      "Mermaid diagram",
       "Footnote",
       "Hidden comment",
       "Page",
@@ -73,6 +75,8 @@ describe("matchSlashItems", () => {
     expect(labels("todo")).toEqual(["Checklist"]);
     expect(labels("details")).toEqual(["Toggle"]);
     expect(labels("%%")).toEqual(["Hidden comment"]);
+    expect(labels("latex")).toEqual(["Math block"]);
+    expect(labels("flowchart")).toEqual(["Mermaid diagram"]);
   });
 
   it("needs every word to match", () => {
@@ -123,6 +127,8 @@ describe("insertableBlocks", () => {
       "Toggle",
       "Table",
       "Divider",
+      "Math block",
+      "Mermaid diagram",
       "Footnote",
       "Hidden comment",
       "Page",
@@ -135,6 +141,8 @@ describe("insertableBlocks", () => {
   it("offers no Callout, toggle, or Table inside a table cell", () => {
     expect(insertable(inTable)).toEqual([
       "Divider",
+      "Math block",
+      "Mermaid diagram",
       "Footnote",
       "Hidden comment",
       "Page",
@@ -150,6 +158,8 @@ describe("insertableBlocks", () => {
       "Toggle",
       "Table",
       "Divider",
+      "Math block",
+      "Mermaid diagram",
       "Hidden comment",
       "Image",
       "Image link",

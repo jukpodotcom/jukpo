@@ -326,6 +326,59 @@ describe("markdownToContent", () => {
     ]);
   });
 
+  it("makes math of $...$ in a line and $$...$$ as a Block, on its own lines or one", () => {
+    const math = (latex: string) => ({ type: "mathInline", attrs: { latex } });
+    const block = (latex: string) => ({ type: "mathBlock", attrs: { latex } });
+    const pasted = ["Area $\\pi r^2$ and $$x$$ here.", "", "$$", "\\sum_{i=1}^n i", "$$", "", "$$ E = mc^2 $$"];
+    expect(markdownToContent(pasted.join("\n"))).toEqual([
+      paragraph(text("Area "), math("\\pi r^2"), text(" and "), math("x"), text(" here.")),
+      block("\\sum_{i=1}^n i"),
+      block("E = mc^2"),
+    ]);
+  });
+
+  it("keeps LaTeX escapes that Markdown would otherwise take", () => {
+    expect(markdownToContent("Set $\\{a\\}\\,b_1*c*$ now")).toEqual([
+      paragraph(text("Set "), { type: "mathInline", attrs: { latex: "\\{a\\}\\,b_1*c*" } }, text(" now")),
+    ]);
+  });
+
+  it.each(["It costs $5 and $10 today.", "Pay $ 5 $ now", "Escaped \\$x\\$ stays"])(
+    "leaves dollars Obsidian reads as words in %j to the ordinary paste",
+    (pasted) => {
+      expect(markdownToContent(pasted)).toBeUndefined();
+    },
+  );
+
+  it("keeps dollars as words beside real Markdown", () => {
+    expect(markdownToContent("**Price:** $5 and $10 and $x$5")).toEqual([
+      paragraph(text("Price:", "bold"), text(" $5 and $10 and $x$5")),
+    ]);
+  });
+
+  it("makes no math in code, in a hidden comment, or in a hidden comment Block", () => {
+    expect(markdownToContent("`$x$` and %%$y$%%\n\n%%\n$$z$$\n%%\n\n```\n$$\nw\n$$\n```")).toEqual([
+      paragraph(text("$x$", "code"), text(" and "), text("$y$", "hiddenComment")),
+      { type: "hiddenCommentBlock", content: [paragraph(text("$$z$$"))] },
+      { type: "codeBlock", attrs: { language: null }, content: [text("$$\nw\n$$")] },
+    ]);
+  });
+
+  it("makes math in quotes, lists, and footnotes", () => {
+    expect(markdownToContent("> $$\n> a\n> $$\n\n- $b$\n\n[^1]: $$c$$")).toEqual([
+      { type: "blockquote", content: [{ type: "paragraph" }, { type: "mathBlock", attrs: { latex: "a" } }] },
+      {
+        type: "bulletList",
+        content: [{ type: "listItem", content: [paragraph({ type: "mathInline", attrs: { latex: "b" } })] }],
+      },
+      {
+        type: "footnoteDef",
+        attrs: { label: "1" },
+        content: [paragraph({ type: "mathInline", attrs: { latex: "c" } })],
+      },
+    ]);
+  });
+
   it("makes tables with a header row, filling short rows", () => {
     const cell = (type: string, words?: string) => ({
       type,
@@ -446,5 +499,17 @@ describe("pasting Markdown", () => {
     paste(editor, "# Title\n\n**world**");
     const types = editor.getJSON().content?.map((block) => block.type);
     expect(types).toContain("heading");
+  });
+
+  it("pastes math and a Mermaid diagram as Blocks the editor draws", () => {
+    const { editor } = noteEditor([line("")]);
+    paste(editor, "Mass $m$\n\n$$\nE = mc^2\n$$\n\n```mermaid\nflowchart LR\n  A --> B\n```");
+    expect(editor.getJSON().content?.slice(0, 3)).toEqual([
+      paragraph(text("Mass "), { type: "mathInline", attrs: { latex: "m" } }),
+      { type: "mathBlock", attrs: { latex: "E = mc^2" } },
+      { type: "codeBlock", attrs: { language: "mermaid" }, content: [text("flowchart LR\n  A --> B")] },
+    ]);
+    expect(editor.view.dom.querySelectorAll("math")).toHaveLength(2);
+    expect(editor.view.dom.querySelector(".mermaid-preview")).not.toBeNull();
   });
 });

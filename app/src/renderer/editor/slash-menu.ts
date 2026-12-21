@@ -177,6 +177,20 @@ const slashItems: readonly SlashItem[] = [
     insert: (chain) => chain.setHorizontalRule(),
   },
   {
+    label: "Math block",
+    icon: "sigma",
+    section: "Insert",
+    keywords: "latex equation formula katex tex $$",
+    insert: (chain) => chain.insertMathBlock(),
+  },
+  {
+    label: "Mermaid diagram",
+    icon: "workflow",
+    section: "Insert",
+    keywords: "chart flowchart graph sequence ```mermaid",
+    insert: (chain) => chain.setCodeBlock({ language: "mermaid" }),
+  },
+  {
     label: "Footnote",
     icon: "superscript",
     section: "Insert",

@@ -1,16 +1,18 @@
 // Pastes GitHub-flavored and Obsidian Markdown as the Blocks it describes, so a README, a chat answer, or a vault Page
-// arrives as headings, lists, tables, code, Callouts, toggles, footnotes, and hidden comments rather than as "#" and
-// "|" characters. Plain text with no Markdown in it, and any paste that brings its own HTML, keeps the editor's
+// arrives as headings, lists, tables, code, Callouts, toggles, footnotes, hidden comments, and math rather than as "#"
+// and "|" characters. Plain text with no Markdown in it, and any paste that brings its own HTML, keeps the editor's
 // ordinary paste. Hides the Markdown parser, how its tree maps to Blocks, and how those Blocks fit where they land.
 import { parseCalloutType, type CalloutFold } from "@jukpo/core/callout";
 import { imageSizeOf, taskAttributes, taskStatusOfMarker, type TaskStatus } from "@jukpo/core/note-doc";
 import { Extension, type JSONContent } from "@tiptap/core";
 import type { ContentMatch, NodeType, ResolvedPos } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
-import type { List, ListItem, Nodes, PhrasingContent, RootContent } from "mdast";
+import type { List, ListItem, Nodes, Paragraph, PhrasingContent, Root, RootContent, Text } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
+import { mathFromMarkdown, type InlineMath, type Math as MathBlock } from "mdast-util-math";
 import { gfm } from "micromark-extension-gfm";
+import { math } from "micromark-extension-math";
 import { isWebAddress } from "../../bridge";
 import { parseImageLink } from "./embeds";
 
@@ -40,12 +42,73 @@ const code: Mark = { type: "code" };
 const highlight: Mark = { type: "highlight" };
 const hiddenComment: Mark = { type: "hiddenComment" };
 
-function parse(markdown: string) {
-  return fromMarkdown(markdown, {
-    // Indented code is off, since pasted prose and code indent lines that were never meant as code blocks.
-    extensions: [gfm({ singleTilde: false }), { disable: { null: ["codeIndented"] } }],
-    mdastExtensions: [gfmFromMarkdown()],
+// Indented code is off, since pasted prose and code indent lines that were never meant as code blocks.
+const syntax = [gfm({ singleTilde: false }), { disable: { null: ["codeIndented"] } }];
+
+function parse(markdown: string): Root {
+  const tree = fromMarkdown(markdown, {
+    extensions: [...syntax, math()],
+    mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
   });
+  readMathAsObsidian(tree, markdown);
+  return tree;
+}
+
+// A hidden comment Block's words, read without math, so its "$" stay as the writer typed them.
+function parseHidden(markdown: string): Root {
+  return fromMarkdown(markdown, { extensions: syntax, mdastExtensions: [gfmFromMarkdown()] });
+}
+
+// micromark reads any "$...$" as math, but Obsidian only one that no space opens or closes and no digit follows, so a
+// price such as "$5 and $10" stays words; and a "$$...$$" alone in its paragraph is a math Block, as Obsidian draws it.
+function readMathAsObsidian(node: Nodes, markdown: string): void {
+  switch (node.type) {
+    case "root":
+      node.children = node.children.map((child) => (child.type === "paragraph" ? displayMath(child, markdown) : child));
+      break;
+    case "blockquote":
+    case "listItem":
+    case "footnoteDefinition":
+      node.children = node.children.map((child) => (child.type === "paragraph" ? displayMath(child, markdown) : child));
+      break;
+    case "paragraph":
+    case "heading":
+    case "tableCell":
+    case "emphasis":
+    case "strong":
+    case "delete":
+    case "link":
+    case "linkReference":
+      node.children = node.children.map((child) =>
+        child.type === "inlineMath" ? mathOrWords(child, markdown) : child,
+      );
+      break;
+  }
+  if ("children" in node) for (const child of node.children) readMathAsObsidian(child, markdown);
+}
+
+function sourceOf(node: Nodes, markdown: string): string | undefined {
+  const { start, end } = node.position ?? {};
+  return start?.offset === undefined || end?.offset === undefined
+    ? undefined
+    : markdown.slice(start.offset, end.offset);
+}
+
+function mathOrWords(node: InlineMath, markdown: string): InlineMath | Text {
+  const source = sourceOf(node, markdown);
+  if (source === undefined || source.startsWith("$$")) return node;
+  const inner = source.slice(1, -1);
+  const after = markdown.charAt(node.position?.end.offset ?? markdown.length);
+  const closes = /^\S/.test(inner) && /\S$/.test(inner) && !/\d/.test(after);
+  return closes ? node : { type: "text", value: source, position: node.position };
+}
+
+function displayMath(paragraph: Paragraph, markdown: string): Paragraph | MathBlock {
+  const [only, ...others] = paragraph.children.filter((child) => child.type !== "text" || child.value.trim() !== "");
+  if (only?.type !== "inlineMath" || others.length > 0 || sourceOf(only, markdown)?.startsWith("$$") !== true) {
+    return paragraph;
+  }
+  return { type: "math", value: only.value, position: paragraph.position };
 }
 
 /**
@@ -293,7 +356,7 @@ class Converter {
         const match = only?.type === "text" ? this.markerPattern.exec(only.value.trim()) : null;
         const hiddenBody = match?.[1] === undefined ? undefined : this.hiddenBlocks[Number(match[1])];
         if (hiddenBody !== undefined) {
-          const inner = hiddenBody.trim() === "" ? [] : this.blocks(parse(hiddenBody).children);
+          const inner = hiddenBody.trim() === "" ? [] : this.blocks(parseHidden(hiddenBody).children);
           const lines = linesOf(inner).filter((line) => line.content !== undefined);
           return [{ type: "hiddenCommentBlock", content: startingWithParagraph(lines) }];
         }
@@ -305,6 +368,8 @@ class Converter {
         return [{ type: "horizontalRule" }];
       case "code":
         return [{ type: "codeBlock", attrs: { language: node.lang ?? null }, content: text(node.value, []) }];
+      case "math":
+        return [{ type: "mathBlock", attrs: { latex: node.value } }];
       case "blockquote":
         return [this.quote(node.children)];
       case "list":
@@ -428,6 +493,10 @@ class Converter {
           ? text(`![${node.alt ?? ""}](${url})`, [...marks, hiddenComment])
           : image(url, node.alt, marks);
       }
+      case "inlineMath":
+        return commentState.open
+          ? text(`$${node.value}$`, [...marks, hiddenComment])
+          : [{ type: "mathInline", attrs: { latex: node.value } }];
       case "footnoteReference": {
         const label = node.label ?? node.identifier;
         return commentState.open
@@ -563,10 +632,12 @@ function htmlText(html: string): string {
 }
 
 // `blocks` as lines of text alone, for a Block that holds only lines, such as a footnote: a heading or code keeps its
-// words as a line, any other Block gives up the lines inside it, and an image or divider is dropped.
+// words as a line, math stays within a line, any other Block gives up the lines inside it, and an image or divider is
+// dropped.
 function linesOf(blocks: readonly JSONContent[]): JSONContent[] {
   return blocks.flatMap((block): JSONContent[] => {
     if (block.type === "paragraph") return [block];
+    if (block.type === "mathBlock") return [{ type: "paragraph", content: [{ ...block, type: "mathInline" }] }];
     if (block.type === "heading" || block.type === "codeBlock") {
       return [{ type: "paragraph", ...(block.content === undefined ? {} : { content: block.content }) }];
     }

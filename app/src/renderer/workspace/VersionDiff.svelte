@@ -53,11 +53,11 @@
     orderedList: "Numbered list",
     taskList: "Task list",
     taskItem: "Task",
-    mermaid: "Diagram",
     callout: "Callout",
     details: "Toggle",
     hiddenCommentBlock: "Hidden comment",
     footnoteDef: "Footnote",
+    mathBlock: "Math",
   };
 
   const taskStatusNames: Record<TaskStatus, string> = {
@@ -73,14 +73,12 @@
     if (block.type === "heading" && typeof block.attrs?.level === "number") {
       return `Heading ${block.attrs.level}`;
     }
+    if (block.type === "codeBlock" && block.attrs?.language === "mermaid") return "Mermaid diagram";
     return blockNames[block.type] ?? "Block";
   }
 
   function describeNonTextChange(before: BlockJson, after: BlockJson): string {
-    if (before.type !== after.type) return `${blockLabel(before)} → ${blockLabel(after)}`;
-    if (before.type === "heading" && before.attrs?.level !== after.attrs?.level) {
-      return `${blockLabel(before)} → ${blockLabel(after)}`;
-    }
+    if (blockLabel(before) !== blockLabel(after)) return `${blockLabel(before)} → ${blockLabel(after)}`;
     const [wasStatus, nowStatus] = [taskStatusOf(before.attrs), taskStatusOf(after.attrs)];
     if (before.type === "taskItem" && wasStatus !== nowStatus) {
       return `${taskStatusNames[wasStatus]} → ${taskStatusNames[nowStatus]}`;

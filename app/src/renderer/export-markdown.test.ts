@@ -250,8 +250,27 @@ describe("refusedEditsMarkdown single-page rendering", () => {
       ),
       node("hiddenCommentBlock", [paragraph(text("Draft"))]),
       node("footnoteDef", [paragraph(text("First."))], { label: "1" }),
+      paragraph(text("Costs $5 and "), { type: "mathInline", attrs: { latex: "\\frac{a}{b}" } }, text(" or $x$")),
+      { type: "mathBlock", attrs: { latex: "\\sum_{i=1}^n i\n\\{x\\}" } },
+      node("codeBlock", [text("flowchart LR\n  A --> B")], { language: "mermaid" }),
     ];
     expect(markdownToContent(body(...blocks))).toEqual(blocks);
+  });
+
+  it("writes math as Obsidian does, $ in a line and $$ around a Block", () => {
+    expect(
+      body(
+        paragraph(text("Area "), { type: "mathInline", attrs: { latex: "\\pi r^2" } }, text(".")),
+        { type: "mathBlock", attrs: { latex: "E = mc^2" } },
+        { type: "mathBlock", attrs: { latex: "" } },
+      ),
+    ).toBe("Area $\\pi r^2$.\n\n$$\nE = mc^2\n$$\n\n$$\n$$");
+  });
+
+  it("writes a Mermaid diagram as its fenced source", () => {
+    expect(body(node("codeBlock", [text("flowchart LR\n  A --> B")], { language: "mermaid" }))).toBe(
+      "```mermaid\nflowchart LR\n  A --> B\n```",
+    );
   });
 
   it("writes footnote references, inline footnotes, and definitions", () => {
@@ -418,6 +437,7 @@ describe("refusedEditsMarkdown single-page rendering", () => {
     expect(body(paragraph(text("Hello, world! It's #tagged; 5 - 3 = 2.")))).toBe(
       "Hello, world! It's #tagged; 5 - 3 = 2.",
     );
+    expect(body(paragraph(text("Pay $5, not $x$")))).toBe("Pay \\$5, not \\$x\\$");
   });
 
   it("preserves literal trailing hashes in the page title and heading blocks", () => {

@@ -439,6 +439,44 @@ describe("regression guards", () => {
     expect(count(mine, "footnoteDef")).toBe(1);
   });
 
+  it("never emits Yjs updates when a Reader views math and a Mermaid diagram, or is demoted mid-edit", async () => {
+    const { mine, theirs, theirDoc } = sharedNoteEditors([
+      { type: "paragraph", content: [{ type: "mathInline", attrs: { latex: "x^2" } }] },
+      { type: "mathBlock", attrs: { latex: "E = mc^2" } },
+      {
+        type: "codeBlock",
+        attrs: { language: "mermaid" },
+        content: [{ type: "text", text: "flowchart LR\n  A --> B" }],
+      },
+      line("after"),
+    ]);
+    // An Editor opens both LaTeX sources, then is demoted to Reader before typing into them.
+    only(theirs, ".math-inline .math-shown", HTMLElement).click();
+    const inlineSource = only(theirs, ".math-popover .math-source", HTMLTextAreaElement);
+    let updates = 0;
+    theirDoc.on("update", () => updates++);
+    theirs.setEditable(false);
+    expect(only(theirs, ".math-popover", HTMLElement).hidden).toBe(true);
+    inlineSource.value = "y";
+    inlineSource.dispatchEvent(new Event("input"));
+
+    only(theirs, ".math-block .math-shown", HTMLElement).click();
+    expect(only(theirs, ".math-editing", HTMLElement).hidden).toBe(true);
+    const blockSource = only(theirs, ".math-editing .math-source", HTMLTextAreaElement);
+    blockSource.value = "z";
+    blockSource.dispatchEvent(new Event("input"));
+
+    const diagram = only(theirs, ".mermaid-preview", HTMLElement);
+    await vi.waitFor(() => expect(diagram.dataset.state).toBe("drawn"), { timeout: 10_000 });
+    document.documentElement.dataset.scheme = "dark";
+    only(theirs, ".mermaid-diagram", HTMLImageElement).click();
+    delete document.documentElement.dataset.scheme;
+
+    expect(updates).toBe(0);
+    expect(mine.state.doc.child(0).child(0).attrs.latex).toBe("x^2");
+    expect(mine.state.doc.child(1).attrs.latex).toBe("E = mc^2");
+  });
+
   it("never emits Yjs updates when a Reader drags, steps, or resets an image, or types a PDF page", () => {
     const attachment = "0b6c1f7e-2d3a-4b5c-9d8e-1f2a3b4c5d6e";
     const { mine, theirs, theirDoc } = sharedNoteEditors([

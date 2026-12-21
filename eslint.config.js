@@ -151,8 +151,9 @@ export default defineConfig(
       ],
       "no-restricted-syntax": [
         "error",
+        // Mermaid, a large library no boundary forbids, loads only once a Page shows a diagram.
         {
-          selector: "ImportExpression",
+          selector: "ImportExpression:not([source.value='mermaid'])",
           message: "Use a static import in app/src/renderer so the boundary rule can check it.",
         },
       ],
