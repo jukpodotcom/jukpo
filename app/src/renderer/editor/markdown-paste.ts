@@ -28,7 +28,7 @@ const inlineSyntax = /==(?=\S)(?<highlight>.+?)(?<=\S)==|\^\[(?<note>[^\]\n]+)\]
 const commentFenceLine = /^([ \t]*(?:>[ \t]*)*)%%[ \t]*$/;
 const mathFenceLine = /^([ \t]*(?:>[ \t]*)*)\$\$[ \t]*$/;
 const singleLineMathBlock = /^([ \t]*(?:>[ \t]*)*)\$\$((?:\\\$|[^$\n])+)\$\$[ \t]*$/;
-const codeFenceOpen = /^(?:[ \t]|>[ \t]*|(?:[-+*]|\d+[.)])[ \t])*(`{3,}|~{3,})/;
+const codeFenceOpen = /^((?:[ \t]|>[ \t]*|(?:[-+*]|\d+[.)])[ \t]|\[\^[^\]\n]+\]:[ \t])*)(`{3,}|~{3,})/;
 const codeFenceClose = /^(?:[ \t]|>[ \t]*)*(`{3,}|~{3,})[ \t]*$/;
 const definitionLabelLine = /^(?:[ \t]|>[ \t]*|(?:[-+*]|\d+[.)])[ \t])*\[([^\]\n]+)\]:/;
 const definitionLabelStart = /^(?:[ \t]|>[ \t]*|(?:[-+*]|\d+[.)])[ \t])*\[/;
@@ -89,33 +89,62 @@ export function markdownToContent(markdown: string, at?: ResolvedPos): JSONConte
   return fitted(blocks, at.parent.isTextblock ? at.node(-1).type : at.parent.type);
 }
 
-type CodeFenceState = { char: string; len: number; quoteDepth: number };
+type CodeFenceState = { char: string; len: number; quoteDepth: number; minIndent: number };
 
 function quoteDepthOf(line: string): number {
-  const prefix = /^(?:[ \t]|>[ \t]*|(?:[-+*]|\d+[.)])[ \t])*/.exec(line)?.[0] ?? "";
+  const prefix = /^(?:[ \t]|>[ \t]*|(?:[-+*]|\d+[.)])[ \t]|\[\^[^\]\n]+\]:[ \t])*/.exec(line)?.[0] ?? "";
   return (prefix.match(/>/g) ?? []).length;
 }
 
-// Advances `fence` across `line`. Returns `{ fence, inCode }`: when a blockquote ends (`lineDepth < fence.quoteDepth`),
-// the fence closes immediately and `line` itself is checked for a new opening fence or parsed outside the code block.
+function leadingIndent(text: string): number {
+  let cols = 0;
+  for (const ch of text) {
+    if (ch === " ") cols += 1;
+    else if (ch === "\t") cols += 4 - (cols % 4);
+    else break;
+  }
+  return cols;
+}
+
+function fenceMinIndent(prefix: string, quoteDepth: number): number {
+  const afterQuote = stripQuotePrefix(prefix, quoteDepth);
+  if (/^[ \t]*\[\^[^\]\n]+\]:[ \t]/.test(afterQuote)) return 4;
+  if (/(?:^|[ \t])(?:[-+*]|\d+[.)])[ \t]/.test(afterQuote)) return afterQuote.length;
+  return 0;
+}
+
+// Advances `fence` across `line`. Returns `{ fence, inCode }`: when a blockquote, list item, or footnote container
+// ends, the fence closes immediately and `line` itself is checked for a new opening fence or parsed outside code.
 function stepCodeFence(
   line: string,
   fence: CodeFenceState | undefined,
 ): { fence: CodeFenceState | undefined; inCode: boolean; opened: boolean } {
   const depth = quoteDepthOf(line);
   if (fence !== undefined && depth >= fence.quoteDepth) {
-    if (depth === fence.quoteDepth) {
-      const closeFence = codeFenceClose.exec(line)?.[1];
-      if (closeFence !== undefined && closeFence.charAt(0) === fence.char && closeFence.length >= fence.len) {
-        return { fence: undefined, inCode: true, opened: false };
+    const afterQuote = stripQuotePrefix(line, fence.quoteDepth);
+    const dedented = fence.minIndent > 0 && afterQuote.trim() !== "" && leadingIndent(afterQuote) < fence.minIndent;
+    if (!dedented) {
+      if (depth === fence.quoteDepth) {
+        const closeFence = codeFenceClose.exec(line)?.[1];
+        if (closeFence !== undefined && closeFence.charAt(0) === fence.char && closeFence.length >= fence.len) {
+          return { fence: undefined, inCode: true, opened: false };
+        }
       }
+      return { fence, inCode: true, opened: false };
     }
-    return { fence, inCode: true, opened: false };
   }
-  const openFence = codeFenceOpen.exec(line)?.[1];
+  const openMatch = codeFenceOpen.exec(line);
+  const openFence = openMatch?.[2];
   if (openFence !== undefined) {
+    const prefix = openMatch?.[1] ?? "";
+    const openDepth = (prefix.match(/>/g) ?? []).length;
     return {
-      fence: { char: openFence.charAt(0), len: openFence.length, quoteDepth: depth },
+      fence: {
+        char: openFence.charAt(0),
+        len: openFence.length,
+        quoteDepth: openDepth,
+        minIndent: fenceMinIndent(prefix, openDepth),
+      },
       inCode: true,
       opened: true,
     };
