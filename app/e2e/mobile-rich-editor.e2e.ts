@@ -212,13 +212,11 @@ test.describe("Mobile rich Page editor", () => {
       await page.keyboard.type("Remember the passports");
       const callout = body.locator('[data-type="callout"]');
       await expect(callout).toContainText("Remember the passports");
-      const calloutIcon = callout.getByRole("button", { name: "Change callout icon" });
-      await expect(calloutIcon).toHaveText("💡");
-      await calloutIcon.tap();
-      const icons = page.getByRole("menu", { name: "Callout icons" });
-      await expectTouchSized(icons.getByRole("menuitem"));
-      await icons.getByRole("menuitem", { name: "⚠️" }).tap();
-      await expect(calloutIcon).toHaveText("⚠️");
+      await callout.getByRole("button", { name: "Callout type: Note" }).tap();
+      const types = page.getByRole("menu", { name: "Callout type" });
+      await expectTouchSized(types.getByRole("menuitemradio"));
+      await types.getByRole("menuitemradio", { name: "Warning" }).tap();
+      await expect(callout).toHaveAttribute("data-callout-type", "warning");
 
       await lastLine(page);
       await insert(page, "Table");
@@ -289,6 +287,78 @@ test.describe("Mobile rich Page editor", () => {
       await expect(bodyOf(page).locator("table tr")).toHaveCount(4);
       await pageLink.tap();
       await expect(page.getByLabel("Page title")).toHaveValue("Packing list");
+    });
+  });
+
+  test("adds folding Callouts, toggles, to-do statuses, marks, hidden comments, and footnotes by touch", async ({
+    startServer,
+  }) => {
+    await onPhone(startServer, async (page) => {
+      await newNote(page, "README");
+      const body = bodyOf(page);
+      await page.keyboard.type("H2O and Ctrl");
+
+      // Subscript and keys come from the touch toolbar.
+      await selectWord(page, "2");
+      await tool(page, "Subscript");
+      await expect(body.locator("sub")).toHaveText("2");
+      await selectWord(page, "Ctrl");
+      await tool(page, "Keyboard key");
+      await expect(body.locator("kbd")).toHaveText("Ctrl");
+
+      // A Callout's type menu also sets its fold, and its chevron folds it.
+      await lastLine(page);
+      await insert(page, "Callout");
+      await page.keyboard.type("Folded advice");
+      const callout = body.locator('[data-type="callout"]');
+      await callout.getByRole("button", { name: "Callout type: Note" }).tap();
+      await page
+        .getByRole("menu", { name: "Callout type" })
+        .getByRole("menuitemradio", { name: "Foldable, open" })
+        .tap();
+      await expectTouchSized(callout.getByRole("button", { name: "Collapse callout" }));
+      await callout.getByRole("button", { name: "Collapse callout" }).tap();
+      await expect(callout).toHaveAttribute("data-collapsed", "true");
+
+      await lastLine(page);
+      await insert(page, "Toggle");
+      await page.keyboard.type("Inside the toggle");
+      const toggle = body.locator('[data-type="details"]');
+      await toggle.getByLabel("Toggle summary").fill("Details");
+      await toggle.getByRole("button", { name: "Close toggle" }).tap();
+      await expect(body.getByText("Inside the toggle")).toBeHidden();
+
+      // A long press on a to-do's box opens its statuses.
+      await lastLine(page);
+      await page.keyboard.type("- [ ] Ferry times");
+      const box = body.locator('li[data-type="taskItem"] label');
+      await box.dispatchEvent("pointerdown", { pointerType: "touch", isPrimary: true });
+      const statuses = page.getByRole("menu", { name: "To-do status" });
+      await expect(statuses).toBeVisible();
+      await box.dispatchEvent("pointerup", { pointerType: "touch", isPrimary: true });
+      await expectTouchSized(statuses.getByRole("menuitemradio"));
+      await statuses.getByRole("menuitemradio", { name: "Question" }).tap();
+      await expect(body.locator('li[data-type="taskItem"]')).toHaveAttribute("data-task-status", "question");
+
+      await lastLine(page);
+      await insert(page, "Hidden comment");
+      await page.keyboard.type("Private draft");
+      await expect(body.locator(".hidden-comment-block")).toBeVisible();
+
+      await lastLine(page);
+      await page.keyboard.type("A claim");
+      await insert(page, "Footnote");
+      await page.keyboard.type("The source");
+      await expect(body.locator('[data-type="footnoteDef"]')).toContainText("The source");
+
+      // The Space's README card is read-only, so the hidden comment is gone from it.
+      await backToPersonal(page);
+      const readme = page.getByRole("region", { name: "README" });
+      await expect(readme).toContainText("A claim");
+      await expect(readme.getByText("Private draft")).toBeHidden();
+      await expect(readme.locator('li[data-task-status="question"]')).toHaveCount(1);
+      await expect(readme.locator('[data-type="callout"]')).toHaveAttribute("data-collapsed", "true");
+      await expectNoHorizontalOverflow(page);
     });
   });
 
