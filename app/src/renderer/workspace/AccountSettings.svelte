@@ -46,14 +46,12 @@
   const host = $derived(new URL(account.serverAddress).host);
   const avatar = $derived(initialOf(account.displayName, initialOf(account.username, "?")));
 
-  // Display name state.
   let nameDraft = $state(untrack(() => account.displayName));
   let lastSyncedName = untrack(() => account.displayName);
   let nameBusy = $state(false);
   let nameNotice = $state<string>();
   let nameProblem = $state<string>();
 
-  // Password change state.
   let passwordOpen = $state(false);
   let currentPassword = $state("");
   let nextPassword = $state("");
@@ -64,7 +62,6 @@
   let currentPasswordEl = $state<HTMLInputElement>();
   let changePasswordBtnEl = $state<HTMLButtonElement>();
 
-  // Recovery key rotation state.
   let recoveryOpen = $state(false);
   let recoveryWords = $state<string[]>([]);
   let recoverySaved = $state(false);
@@ -73,8 +70,10 @@
   let recoveryBusy = $state(false);
   let recoveryNotice = $state<string>();
   let recoveryProblem = $state<string>();
+  let recoveryPasswordEl = $state<HTMLInputElement>();
   let copyRecoveryBtnEl = $state<HTMLButtonElement>();
   let rotateRecoveryBtnEl = $state<HTMLButtonElement>();
+  let recoveryEpoch = 0;
 
   let loggingOut = $state(false);
   let logoutProblem = $state<string>();
@@ -97,7 +96,7 @@
 
   function describeUnlockFailure(result: Exclude<UnlockResult, { kind: "ok" }>): string {
     if (result.kind === "wrong-password") return "Current password is wrong.";
-    return `Too many attempts. Try again in ${waitWords(result.seconds)}.`;
+    return waitWords(result.seconds);
   }
 
   async function saveDisplayName(event: SubmitEvent): Promise<void> {
@@ -151,6 +150,7 @@
       if (destroyed) return;
       if (result.kind !== "ok") {
         passwordProblem = describeUnlockFailure(result);
+        void tick().then(() => currentPasswordEl?.focus());
         return;
       }
       currentPassword = "";
@@ -162,6 +162,7 @@
     } catch (error: unknown) {
       if (destroyed) return;
       passwordProblem = error instanceof Error ? error.message : String(error);
+      void tick().then(() => currentPasswordEl?.focus());
     } finally {
       if (!destroyed) passwordBusy = false;
     }
@@ -184,6 +185,7 @@
   }
 
   function startRecoveryRotation(): void {
+    recoveryEpoch++;
     recoveryWords = newRecoveryWords();
     recoverySaved = false;
     recoveryCopied = false;
@@ -195,6 +197,7 @@
   }
 
   function cancelRecoveryRotation(): void {
+    recoveryEpoch++;
     recoveryOpen = false;
     recoveryWords = [];
     recoverySaved = false;
@@ -205,10 +208,16 @@
   }
 
   async function copyRecoveryWords(): Promise<void> {
+    const epoch = recoveryEpoch;
+    const text = recoveryWords.join(" ");
+    recoveryCopied = false;
+    recoveryProblem = undefined;
     try {
-      await navigator.clipboard.writeText(recoveryWords.join(" "));
+      await navigator.clipboard.writeText(text);
+      if (destroyed || epoch !== recoveryEpoch) return;
       recoveryCopied = true;
     } catch {
+      if (destroyed || epoch !== recoveryEpoch) return;
       recoveryProblem = "Couldn't copy to clipboard. Write the 12 words down instead.";
     }
   }
@@ -239,6 +248,7 @@
       if (destroyed) return;
       if (result.kind !== "ok") {
         recoveryProblem = describeUnlockFailure(result);
+        void tick().then(() => recoveryPasswordEl?.focus());
         return;
       }
       recoveryPassword = "";
@@ -251,6 +261,7 @@
     } catch (error: unknown) {
       if (destroyed) return;
       recoveryProblem = error instanceof Error ? error.message : String(error);
+      void tick().then(() => recoveryPasswordEl?.focus());
     } finally {
       if (!destroyed) recoveryBusy = false;
     }
@@ -340,19 +351,20 @@
               bind:this={currentPasswordEl}
               type="password"
               autocomplete="current-password"
+              disabled={passwordBusy}
               bind:value={currentPassword}
             />
           </label>
           <div class="field">
             <label class="field">
               <span>New password</span>
-              <input type="password" autocomplete="new-password" bind:value={nextPassword} />
+              <input type="password" autocomplete="new-password" disabled={passwordBusy} bind:value={nextPassword} />
             </label>
             <span class="hint">{PASSWORD_HINT}</span>
           </div>
           <label class="field">
             <span>Confirm new password</span>
-            <input type="password" autocomplete="new-password" bind:value={confirmPassword} />
+            <input type="password" autocomplete="new-password" disabled={passwordBusy} bind:value={confirmPassword} />
           </label>
           {#if passwordProblem !== undefined}<p class="alert" role="alert">{passwordProblem}</p>{/if}
           <div class="form-actions">
@@ -397,12 +409,18 @@
             </button>
           </div>
           <label class="check">
-            <input type="checkbox" bind:checked={recoverySaved} />
+            <input type="checkbox" disabled={recoveryBusy} bind:checked={recoverySaved} />
             <span>I have saved these 12 words in a safe place.</span>
           </label>
           <label class="field">
             <span>Current password</span>
-            <input type="password" autocomplete="current-password" bind:value={recoveryPassword} />
+            <input
+              bind:this={recoveryPasswordEl}
+              type="password"
+              autocomplete="current-password"
+              disabled={recoveryBusy}
+              bind:value={recoveryPassword}
+            />
           </label>
           {#if recoveryProblem !== undefined}<p class="alert" role="alert">{recoveryProblem}</p>{/if}
           <div class="form-actions">

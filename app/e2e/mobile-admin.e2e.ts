@@ -52,7 +52,7 @@ async function setUpAsAda(page: Page, server: RunningServer, name: string): Prom
   await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
 }
 
-async function openSettings(page: Page): Promise<Locator> {
+async function openAccounts(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: "Accounts", exact: true }).click();
   const settings = page.getByRole("dialog", { name: "Accounts" });
   await expect(settings).toBeVisible();
@@ -60,7 +60,7 @@ async function openSettings(page: Page): Promise<Locator> {
 }
 
 async function openManageServer(page: Page): Promise<Locator> {
-  const settings = await openSettings(page);
+  const settings = await openAccounts(page);
   await settings.getByRole("button", { name: "Manage server" }).click();
   await expect(settings.getByRole("heading", { name: "Invites" })).toBeVisible();
   return settings;
@@ -103,7 +103,7 @@ async function logIn(page: Page, server: RunningServer, member: Member, serverNa
 }
 
 async function logOut(page: Page, username: string): Promise<void> {
-  const settings = await openSettings(page);
+  const settings = await openAccounts(page);
   await settings.getByRole("button", { name: new RegExp(`@${username}\\b`) }).click();
   await settings.getByRole("button", { name: "Log out" }).click();
   await expect(page.getByRole("heading", { name: "Connect your server" })).toBeVisible();
@@ -123,7 +123,7 @@ test.describe("Mobile server admin", () => {
       try {
         await setUpAsAda(admin.page, server, "Workshop");
 
-        let settings = await openSettings(admin.page);
+        let settings = await openAccounts(admin.page);
         await expectNoOverflow(admin.page);
         await settings.getByRole("button", { name: /@ada\b/ }).click();
         await expect(settings.getByRole("heading", { name: "Ada Lovelace" })).toBeVisible();
@@ -184,7 +184,7 @@ test.describe("Mobile server admin", () => {
         await newcomer.page.getByRole("button", { name: "Paste another link" }).click();
         await joinOnPhone(newcomer.page, kept, sam);
 
-        let samSettings = await openSettings(newcomer.page);
+        let samSettings = await openAccounts(newcomer.page);
         await expect(samSettings.getByRole("button", { name: "Manage server" })).toHaveCount(0);
         await expect(samSettings.getByText("Admin", { exact: true })).toHaveCount(0);
         await samSettings.getByRole("button", { name: /@sam\b/ }).click();
@@ -246,7 +246,7 @@ test.describe("Mobile server admin", () => {
         await expect(settings).toBeVisible();
 
         // Keep Sam's account pane open while Ada deletes Sam, verifying the 7-day undo notice appears live.
-        samSettings = await openSettings(newcomer.page);
+        samSettings = await openAccounts(newcomer.page);
         await samSettings.getByRole("button", { name: /@sam\b/ }).click();
         await expect(samSettings.getByText("Connected to Atelier")).toBeVisible();
 
@@ -444,13 +444,13 @@ test.describe("Mobile server admin", () => {
         const { page } = phone;
         await joinOnPhone(page, await root.invite(), ada);
         await root.act("ada", "make-admin");
-        let settings = await openSettings(page);
+        let settings = await openAccounts(page);
         await settings.getByRole("button", { name: "Add a server" }).click();
         await joinOnPhone(page, await root.invite(), bea);
         await root.act("bea", "make-admin");
 
         // Opening Manage server from Bea's Account detail executes as Bea, not Ada.
-        settings = await openSettings(page);
+        settings = await openAccounts(page);
         await settings.getByRole("button", { name: /@bea\b/ }).click();
         await expect(settings.getByRole("heading", { name: "Bea Okafor" })).toBeVisible();
         await expect(settings.evaluate((el) => el.scrollWidth <= el.clientWidth)).resolves.toBe(true);

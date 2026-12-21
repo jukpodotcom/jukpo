@@ -27,14 +27,19 @@ export type ServerMetadataDeps = {
   onChanged?: () => void;
 };
 
-type OriginOrder = { seq: number; serverNameApplied: number; userApplied: Map<string, number> };
+type OriginOrder = {
+  seq: number;
+  serverNameApplied: number;
+  displayNameApplied: Map<string, number>;
+  roleApplied: Map<string, number>;
+};
 
 export function createServerMetadata({ vault, store, onChanged }: ServerMetadataDeps): ServerMetadata {
   const orders = new Map<string, OriginOrder>();
   const orderOf = (origin: string): OriginOrder => {
     let order = orders.get(origin);
     if (order === undefined) {
-      order = { seq: 0, serverNameApplied: 0, userApplied: new Map() };
+      order = { seq: 0, serverNameApplied: 0, displayNameApplied: new Map(), roleApplied: new Map() };
       orders.set(origin, order);
     }
     return order;
@@ -68,8 +73,10 @@ export function createServerMetadata({ vault, store, onChanged }: ServerMetadata
       for (const account of accounts) {
         const person = byUserId.get(account.userId);
         if (person === undefined) continue;
-        if (account.displayName !== person.displayName || account.role !== person.role) {
-          await store.accounts.updateSyncState(account.id, { displayName: person.displayName, role: person.role });
+        const nextDisplayName = person.displayName ?? account.displayName;
+        const nextRole = person.role ?? account.role;
+        if (account.displayName !== nextDisplayName || account.role !== nextRole) {
+          await store.accounts.updateSyncState(account.id, { displayName: nextDisplayName, role: nextRole });
           changed = true;
         }
       }
@@ -97,9 +104,59 @@ export function createServerMetadata({ vault, store, onChanged }: ServerMetadata
     if (serverName !== undefined) order.serverNameApplied = Math.max(order.serverNameApplied, seq);
     if (users !== undefined) {
       for (const user of users) {
-        order.userApplied.set(user.id, Math.max(order.userApplied.get(user.id) ?? 0, seq));
+        if (user.displayName !== undefined) {
+          order.displayNameApplied.set(user.id, Math.max(order.displayNameApplied.get(user.id) ?? 0, seq));
+        }
+        if (user.role !== undefined) {
+          order.roleApplied.set(user.id, Math.max(order.roleApplied.get(user.id) ?? 0, seq));
+        }
       }
     }
+  }
+
+  function freshFields(
+    order: OriginOrder,
+    seq: number,
+    users: readonly DirectoryPersonMetadata[] | undefined,
+    skipDisplayName?: ReadonlySet<string>,
+    skipRole?: ReadonlySet<string>,
+  ): DirectoryPersonMetadata[] {
+    if (users === undefined) return [];
+    const result: DirectoryPersonMetadata[] = [];
+    for (const user of users) {
+      const displayName =
+        user.displayName !== undefined &&
+        !skipDisplayName?.has(user.id) &&
+        seq >= (order.displayNameApplied.get(user.id) ?? 0)
+          ? user.displayName
+          : undefined;
+      const role =
+        user.role !== undefined && !skipRole?.has(user.id) && seq >= (order.roleApplied.get(user.id) ?? 0)
+          ? user.role
+          : undefined;
+      if (displayName !== undefined || role !== undefined) {
+        result.push({
+          id: user.id,
+          username: user.username,
+          ...(displayName !== undefined ? { displayName } : {}),
+          ...(role !== undefined ? { role } : {}),
+        });
+      }
+    }
+    return result;
+  }
+
+  function mergeUsers(
+    primary: readonly DirectoryPersonMetadata[] | undefined,
+    secondary: readonly DirectoryPersonMetadata[],
+  ): DirectoryPersonMetadata[] | undefined {
+    const byId = new Map<string, DirectoryPersonMetadata>();
+    for (const user of secondary) byId.set(user.id, user);
+    for (const user of primary ?? []) {
+      const existing = byId.get(user.id);
+      byId.set(user.id, existing === undefined ? user : { ...existing, ...user });
+    }
+    return byId.size > 0 ? [...byId.values()] : undefined;
   }
 
   return {
@@ -112,8 +169,8 @@ export function createServerMetadata({ vault, store, onChanged }: ServerMetadata
         const order = orderOf(ticket.origin);
         const serverName =
           snapshot.serverName !== undefined && ticket.seq >= order.serverNameApplied ? snapshot.serverName : undefined;
-        const freshUsers = snapshot.users?.filter((user) => ticket.seq >= (order.userApplied.get(user.id) ?? 0));
-        const users = freshUsers !== undefined && freshUsers.length > 0 ? freshUsers : undefined;
+        const freshUsers = freshFields(order, ticket.seq, snapshot.users);
+        const users = freshUsers.length > 0 ? freshUsers : undefined;
         if (serverName === undefined && users === undefined) return;
         const changed = await persist(ticket.origin, serverName, users);
         advance(order, ticket.seq, serverName, users);
@@ -127,19 +184,22 @@ export function createServerMetadata({ vault, store, onChanged }: ServerMetadata
       return serialized(async () => {
         const writtenServerName = snapshot.serverName;
         const writtenUsers = snapshot.users;
-        const writtenUserIds = new Set(writtenUsers?.map((user) => user.id));
+        const writtenDisplayNames = new Set(
+          writtenUsers?.filter((user) => user.displayName !== undefined).map((user) => user.id),
+        );
+        const writtenRoles = new Set(writtenUsers?.filter((user) => user.role !== undefined).map((user) => user.id));
         const extraServerName =
           writtenServerName === undefined &&
           piggybacked?.snapshot.serverName !== undefined &&
           piggybacked.ticket.seq >= order.serverNameApplied
             ? piggybacked.snapshot.serverName
             : undefined;
-        const extraUsers = piggybacked?.snapshot.users?.filter(
-          (user) => !writtenUserIds.has(user.id) && piggybacked.ticket.seq >= (order.userApplied.get(user.id) ?? 0),
-        );
+        const extraUsers =
+          piggybacked === undefined
+            ? []
+            : freshFields(order, piggybacked.ticket.seq, piggybacked.snapshot.users, writtenDisplayNames, writtenRoles);
         const serverName = writtenServerName ?? extraServerName;
-        const combinedUsers = [...(writtenUsers ?? []), ...(extraUsers ?? [])];
-        const users = combinedUsers.length > 0 ? combinedUsers : undefined;
+        const users = mergeUsers(writtenUsers, extraUsers);
         if (serverName === undefined && users === undefined) return;
         const changed = await persist(origin, serverName, users);
         advance(order, seq, writtenServerName, writtenUsers);

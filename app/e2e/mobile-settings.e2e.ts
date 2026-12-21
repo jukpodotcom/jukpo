@@ -6,8 +6,19 @@ import { confirmRecoveryKey } from "./recovery";
 const mobileViewport = { width: 390, height: 844 };
 
 async function assertNoHorizontalOverflow(page: Page): Promise<void> {
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-  expect(overflow).toBe(false);
+  const overflow = await page.evaluate(() => {
+    const failures: string[] = [];
+    if (document.documentElement.scrollWidth > window.innerWidth) {
+      failures.push(`document:${document.documentElement.scrollWidth}>${window.innerWidth}`);
+    }
+    for (const el of document.querySelectorAll<HTMLElement>('[role="dialog"], [role="dialog"] .body, .account')) {
+      if (el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1) {
+        failures.push(`${el.className || el.tagName}:${el.scrollWidth}>${el.clientWidth}`);
+      }
+    }
+    return failures;
+  });
+  expect(overflow).toEqual([]);
 }
 
 async function setUpOnPhone(page: Page, origin: string, server: RunningServer): Promise<void> {
@@ -52,7 +63,6 @@ test.describe("Mobile App Settings and Account management", () => {
 
           await setUpOnPhone(page, bundle.origin, server);
 
-          // App Settings is separate from Accounts and hides Desktop-only Page width.
           await page.getByRole("button", { name: "Settings", exact: true }).click();
           const appSettings = page.getByRole("dialog", { name: "Settings" });
           await expect(appSettings).toBeVisible();
@@ -72,7 +82,6 @@ test.describe("Mobile App Settings and Account management", () => {
           await appSettings.getByRole("button", { name: "Close" }).click();
           await expect(appSettings).toBeHidden();
 
-          // Reload and verify preferences persist.
           await page.reload();
           await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
           await expect(root).toHaveAttribute("data-theme", "catppuccin");
@@ -80,7 +89,6 @@ test.describe("Mobile App Settings and Account management", () => {
           await expect(root).toHaveAttribute("data-accent", "fern");
           await expect(root).toHaveAttribute("data-editor-size", "small");
 
-          // Open Accounts and update Display name, Password, and Recovery key.
           await page.getByRole("button", { name: "Accounts", exact: true }).click();
           const accounts = page.getByRole("dialog", { name: "Accounts" });
           await expect(accounts).toBeVisible();
@@ -92,6 +100,7 @@ test.describe("Mobile App Settings and Account management", () => {
           await expect(accounts.getByText("Display name saved.")).toBeVisible();
 
           await accounts.getByRole("button", { name: "Change password" }).click();
+          await assertNoHorizontalOverflow(page);
           await accounts.getByLabel("Current password").fill("mobile-first-123");
           await accounts.getByLabel("New password", { exact: true }).fill("mobile-second-456");
           await accounts.getByLabel("Confirm new password").fill("mobile-second-456");
@@ -99,22 +108,26 @@ test.describe("Mobile App Settings and Account management", () => {
           await expect(accounts.getByText("Password updated.")).toBeVisible();
 
           await accounts.getByRole("button", { name: "Rotate recovery key" }).click();
-          await expect(accounts.getByRole("list", { name: "New recovery key" }).getByRole("listitem")).toHaveCount(12);
+          const wordItems = accounts.getByRole("list", { name: "New recovery key" }).getByRole("listitem");
+          await expect(wordItems).toHaveCount(12);
+          const rotatedWords = (await wordItems.locator(".mono").allTextContents()).map((w) => w.trim());
           await assertNoHorizontalOverflow(page);
           await accounts.getByLabel("I have saved these 12 words in a safe place.").check();
           await accounts.getByLabel("Current password").fill("mobile-second-456");
           await accounts.getByRole("button", { name: "Replace recovery key" }).click();
           await expect(accounts.getByText("Recovery key replaced.")).toBeVisible();
 
-          // Log out and log back in with the updated password.
           await accounts.getByRole("button", { name: "Log out" }).click();
           await expect(page.getByRole("heading", { name: "Connect your server" })).toBeVisible();
           await page.getByLabel("Server address or invite link").fill(server.origin);
           await page.getByRole("button", { name: "Connect to Server" }).click();
           await page.getByRole("button", { name: "Log in to Pocket Studio" }).click();
           await page.getByLabel("Username").fill("ada");
-          await page.getByLabel("Password").fill("mobile-second-456");
-          await page.getByRole("button", { name: "Log in" }).click();
+          await page.getByRole("button", { name: "Forgot password?" }).click();
+          await page.getByLabel("Recovery key").fill(rotatedWords.join(" "));
+          await page.getByLabel("New password", { exact: true }).fill("mobile-recovered-789");
+          await page.getByLabel("Confirm new password").fill("mobile-recovered-789");
+          await page.getByRole("button", { name: "Reset password" }).click();
           await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
           await expect(page.getByText("Ada Byron")).toBeVisible();
           await assertNoHorizontalOverflow(page);

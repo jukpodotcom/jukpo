@@ -58,9 +58,8 @@
             {:else if scheme.id === "light"}
               <svg class="pill-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                 <circle cx="12" cy="12" r="4" />
-                <path
-                  d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"
-                />
+                <path d="M12 2v2m0 16v2M2 12h2m16 0h2" />
+                <path d="M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" />
               </svg>
             {:else}
               <svg class="pill-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -119,13 +118,14 @@
       <fieldset class="swatch-row" aria-label="Accent">
         {#each ACCENTS as accent (accent.id)}
           {@const chosen = current.accent === accent.id}
+          {@const isDefault = accent.id === "default"}
           <label
             class="accent-opt"
             class:chosen
             title={accent.name}
-            data-theme={accent.swatch === undefined ? current.theme : undefined}
-            data-scheme={accent.swatch === undefined && current.scheme !== "system" ? current.scheme : undefined}
-            style:--swatch-ring={accent.swatch ?? "var(--accent)"}
+            data-theme={isDefault ? current.theme : undefined}
+            data-scheme={isDefault && current.scheme !== "system" ? current.scheme : undefined}
+            data-accent={isDefault ? undefined : accent.id}
           >
             <input
               class="sr-only"
@@ -135,11 +135,7 @@
               checked={chosen}
               onchange={() => themeChoice.choose({ accent: accent.id })}
             />
-            {#if accent.swatch === undefined}
-              <span class="swatch auto" aria-hidden="true"></span>
-            {:else}
-              <span class="swatch" style:background={accent.swatch} aria-hidden="true"></span>
-            {/if}
+            <span class="swatch" class:auto={isDefault} aria-hidden="true"></span>
             <span class="sr-only">{accent.name}</span>
           </label>
         {/each}
@@ -443,6 +439,7 @@
     width: 28px;
     height: 28px;
     border-radius: 50%;
+    background: var(--accent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tx) 12%, transparent);
     transition: box-shadow 180ms ease;
   }
@@ -450,13 +447,13 @@
   .accent-opt.chosen .swatch {
     box-shadow:
       0 0 0 2.5px var(--bg-2),
-      0 0 0 4.5px var(--swatch-ring);
+      0 0 0 4.5px var(--accent);
   }
 
   .picker.mobile .accent-opt.chosen .swatch {
     box-shadow:
       0 0 0 2.5px var(--bg),
-      0 0 0 4.5px var(--swatch-ring);
+      0 0 0 4.5px var(--accent);
   }
 
   .swatch.auto {

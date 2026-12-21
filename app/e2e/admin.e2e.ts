@@ -29,7 +29,7 @@ async function setUpAsAda(page: Page, server: RunningServer, name: string): Prom
   await expect(page.getByRole("navigation", { name: "Space sidebar" })).toBeVisible();
 }
 
-async function openSettings(page: Page): Promise<Locator> {
+async function openAccounts(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: "Accounts", exact: true }).click();
   const settings = page.getByRole("dialog", { name: "Accounts" });
   await expect(settings).toBeVisible();
@@ -37,7 +37,7 @@ async function openSettings(page: Page): Promise<Locator> {
 }
 
 async function openManageServer(page: Page): Promise<Locator> {
-  const settings = await openSettings(page);
+  const settings = await openAccounts(page);
   await settings.getByRole("navigation").getByRole("button", { name: "Manage server" }).click();
   await expect(settings.getByRole("heading", { name: "Invites" })).toBeVisible();
   return settings;
@@ -78,7 +78,7 @@ async function logIn(page: Page, server: RunningServer, member: Member, serverNa
 }
 
 async function logOut(page: Page): Promise<void> {
-  const settings = await openSettings(page);
+  const settings = await openAccounts(page);
   await settings.getByRole("button", { name: "Log out" }).click();
   await expect(page.getByRole("heading", { name: "Connect your server" })).toBeVisible();
 }
@@ -96,7 +96,7 @@ test.describe("Desktop server admin", () => {
       const { page } = first;
       await setUpAsAda(page, server, "Workshop");
 
-      let settings = await openSettings(page);
+      let settings = await openAccounts(page);
       await expect(settings.getByRole("heading", { name: "Ada Lovelace" })).toBeVisible();
       await expect(settings.getByText("Connected to Workshop")).toBeVisible();
       await settings.getByRole("button", { name: "Manage server" }).last().click();
@@ -149,7 +149,7 @@ test.describe("Desktop server admin", () => {
       await expect(newcomer.page.getByRole("alert")).toContainText("This invite no longer works.");
       await newcomer.page.getByRole("button", { name: "Paste another link" }).click();
       await joinWithInvite(newcomer.page, kept, sam);
-      let samSettings = await openSettings(newcomer.page);
+      let samSettings = await openAccounts(newcomer.page);
       await expect(samSettings.getByRole("heading", { name: "Sam Rivera" })).toBeVisible();
       await expect(samSettings.getByRole("button", { name: "Manage server" })).toHaveCount(0);
       await expect(samSettings.getByText("Admin", { exact: true })).toHaveCount(0);
@@ -202,7 +202,7 @@ test.describe("Desktop server admin", () => {
       await expect(confirm).toBeHidden();
       await expect(settings).toBeVisible();
 
-      samSettings = await openSettings(newcomer.page);
+      samSettings = await openAccounts(newcomer.page);
       await expect(samSettings.getByText("Connected to Atelier")).toBeVisible();
 
       await chooseUserAction(admin.page, settings, "Sam Rivera", "Delete");
@@ -276,7 +276,7 @@ test.describe("Desktop server admin", () => {
       await expect(reopened.getByRole("button", { name: "Manage server" })).toHaveCount(0);
       await expect(reopened.getByRole("heading", { name: "Ada Lovelace" })).toBeVisible();
       await adaApp.page.keyboard.press("Escape");
-      const adaAgain = await openSettings(adaApp.page);
+      const adaAgain = await openAccounts(adaApp.page);
       await expect(adaAgain.getByRole("button", { name: "Manage server" })).toHaveCount(0);
 
       for (const app of apps) expect(app.errors).toEqual([]);

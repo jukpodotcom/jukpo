@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import { rememberOpener, scheduleFocusReturn } from "../focus-return";
+  import { rememberOpener, scheduleFocusReturn, trapModalKeydown } from "../focus-return";
   import { themeChoice } from "../theme-choice.svelte";
   import Icon from "./Icon.svelte";
   import ThemePicker from "./ThemePicker.svelte";
@@ -34,37 +34,9 @@
       resetTimer = undefined;
     }, 1600);
   }
-
-  function handleKeydown(event: KeyboardEvent): void {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      onclose();
-      return;
-    }
-    if (event.key !== "Tab" || dialogEl === undefined) return;
-    const focusables = [
-      ...dialogEl.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), input:not([disabled], [type="radio"]:not(:checked)), [tabindex]:not([tabindex="-1"])',
-      ),
-    ];
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
-    if (first === undefined || last === undefined) return;
-    const active = document.activeElement;
-    if (!dialogEl.contains(active)) {
-      event.preventDefault();
-      (event.shiftKey ? last : first).focus();
-    } else if (event.shiftKey && (active === first || active === dialogEl)) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && active === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  }
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
+<svelte:window onkeydown={(event) => trapModalKeydown(event, dialogEl, onclose)} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div

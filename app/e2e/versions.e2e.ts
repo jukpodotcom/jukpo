@@ -173,4 +173,33 @@ test.describe("Page Version history", () => {
       for (const app of apps) await app.close();
     }
   });
+
+  test("shows a connection notice in Version history when the Server is unreachable", async ({ startServer }) => {
+    const server = await startServer();
+    const admin = await setUpServerAdmin(server);
+    const device = await launchApp();
+    try {
+      const { page } = device;
+      await joinWithInvite(page, await admin.invite(), ada);
+      await createSpace(page, "Studio");
+      await writePlan(page);
+
+      const history = await openHistory(page);
+      await history.getByRole("button", { name: "Save version" }).click();
+      await expect(history.getByRole("option")).toHaveCount(1);
+      await expect(history.getByText(/Not connected to/)).toHaveCount(0);
+
+      await server.stop();
+      await expect(
+        history.getByText(
+          "Not connected to Studio House — showing versions saved on this device. " +
+            "Full history will sync when reconnected.",
+        ),
+      ).toBeVisible({ timeout: 15_000 });
+      await expect(history.getByRole("option")).toHaveCount(1);
+      expect(device.errors).toEqual([]);
+    } finally {
+      await device.close();
+    }
+  });
 });

@@ -107,6 +107,16 @@ test.describe("Mobile Page Version history", () => {
         await expect(readerHistory.getByRole("button", { name: "Restore this version" })).toHaveCount(0);
         await expectNoOverflow(reader.page);
 
+        await server.stop();
+        const notice =
+          "Not connected to Studio House — showing versions saved on this device. " +
+          "Full history will sync when reconnected.";
+        await expect(readerHistory.getByText(notice)).toBeVisible({ timeout: 15_000 });
+        await expectNoOverflow(reader.page);
+        await readerHistory.getByRole("button", { name: "Versions", exact: true }).click();
+        await expect(readerHistory.getByText(notice)).toBeVisible();
+        await expectNoOverflow(reader.page);
+
         expect(owner.errors).toEqual([]);
         expect(reader.errors).toEqual([]);
       } finally {

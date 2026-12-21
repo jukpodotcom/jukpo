@@ -32,24 +32,29 @@ test.describe("Desktop App Settings and Account management", () => {
       const { page } = first;
       await setUpAsAda(page, server);
 
-      // Create a Page so we can verify computed editor font size changes live.
       await page.getByRole("button", { name: "Write your first page" }).click();
       const body = page.getByRole("textbox", { name: "Page body" });
       await expect(body).toBeVisible();
       expect(await body.evaluate((el) => getComputedStyle(el).fontSize)).toBe("14px");
 
-      // App Settings opens via Cmd/Ctrl+, and is separate from Accounts.
+      const settingsBtn = page.getByRole("button", { name: "Settings", exact: true });
+      await settingsBtn.focus();
       await page.keyboard.press("ControlOrMeta+Comma");
       const appSettings = page.getByRole("dialog", { name: "Settings" });
       await expect(appSettings).toBeVisible();
+
+      for (let i = 0; i < 12; i++) {
+        await page.keyboard.press("Tab");
+        const inside = await appSettings.evaluate((el) => el.contains(document.activeElement));
+        expect(inside).toBe(true);
+      }
+
       await appSettings.getByText("Dark", { exact: true }).click();
       await appSettings.getByText("Nord", { exact: true }).click();
       const autoSwatch = appSettings.locator(".swatch.auto");
       const nordDefaultBg = await autoSwatch.evaluate((el) => getComputedStyle(el).backgroundImage);
-      // Nord Dark's default accent is #88c0d0 (rgb(136, 192, 208)), even on a light OS.
       expect(nordDefaultBg).toContain("rgb(136, 192, 208)");
       await appSettings.getByRole("radio", { name: "Delft" }).check({ force: true });
-      // Theme default swatch keeps the theme's own dark accent even when another accent is selected.
       expect(await autoSwatch.evaluate((el) => getComputedStyle(el).backgroundImage)).toBe(nordDefaultBg);
       await appSettings.getByText("Wide", { exact: true }).click();
       await appSettings.getByText("Large", { exact: true }).click();
@@ -63,21 +68,25 @@ test.describe("Desktop App Settings and Account management", () => {
 
       await page.keyboard.press("Escape");
       await expect(appSettings).toBeHidden();
+      await expect(settingsBtn).toBeFocused();
       expect(await body.evaluate((el) => getComputedStyle(el).fontSize)).toBe("17px");
 
-      // Open Accounts dialog separately and update Display name, Password, and Recovery key.
       await page.getByRole("button", { name: "Accounts", exact: true }).click();
       const accounts = page.getByRole("dialog", { name: "Accounts" });
       await expect(accounts).toBeVisible();
 
       const displayNameInput = accounts.getByLabel("Display name");
       await expect(displayNameInput).toHaveValue("Ada Lovelace");
+      await displayNameInput.fill("");
+      await accounts.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(accounts.getByText("Display name saved.")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Account (ada)" })).toBeVisible();
+
       await displayNameInput.fill("Ada Byron");
       await accounts.getByRole("button", { name: "Save", exact: true }).click();
       await expect(accounts.getByText("Display name saved.")).toBeVisible();
       await expect(accounts.getByRole("heading", { name: "Ada Byron" })).toBeVisible();
 
-      // Password change: reject wrong current password, then succeed with real password.
       await accounts.getByRole("button", { name: "Change password" }).click();
       await accounts.getByLabel("Current password").fill("wrong-password-1");
       await accounts.getByLabel("New password", { exact: true }).fill("second-pass-456");
@@ -89,15 +98,15 @@ test.describe("Desktop App Settings and Account management", () => {
       await accounts.getByRole("button", { name: "Update password" }).click();
       await expect(accounts.getByText("Password updated.")).toBeVisible();
 
-      // Recovery key rotation using the new password.
       await accounts.getByRole("button", { name: "Rotate recovery key" }).click();
-      await expect(accounts.getByRole("list", { name: "New recovery key" }).getByRole("listitem")).toHaveCount(12);
+      const wordItems = accounts.getByRole("list", { name: "New recovery key" }).getByRole("listitem");
+      await expect(wordItems).toHaveCount(12);
+      const rotatedWords = (await wordItems.locator(".mono").allTextContents()).map((w) => w.trim());
       await accounts.getByLabel("I have saved these 12 words in a safe place.").check();
       await accounts.getByLabel("Current password").fill("second-pass-456");
       await accounts.getByRole("button", { name: "Replace recovery key" }).click();
       await expect(accounts.getByText("Recovery key replaced.")).toBeVisible();
 
-      // Restart with the same userData and confirm preferences + updated display name persist.
       expect(first.errors).toEqual([]);
       await first.close({ keepUserData: true });
 
@@ -115,7 +124,6 @@ test.describe("Desktop App Settings and Account management", () => {
         await expect(restartedRoot).toHaveAttribute("data-page-width", "wide");
         await expect(restartedRoot).toHaveAttribute("data-editor-size", "large");
 
-        // Reset to defaults restores Flynt + system + default accent/width/size.
         await restartedPage.keyboard.press("ControlOrMeta+Comma");
         const reopenedSettings = restartedPage.getByRole("dialog", { name: "Settings" });
         await reopenedSettings.getByRole("button", { name: "Reset to defaults" }).click();
@@ -127,7 +135,6 @@ test.describe("Desktop App Settings and Account management", () => {
         await expect(restartedRoot).not.toHaveAttribute("data-editor-size");
         await restartedPage.keyboard.press("Escape");
 
-        // Log out and log back in with the new password.
         await restartedPage.getByRole("button", { name: "Accounts", exact: true }).click();
         const reopened = restartedPage.getByRole("dialog", { name: "Accounts" });
         await reopened.getByRole("button", { name: "Log out" }).click();
@@ -137,8 +144,11 @@ test.describe("Desktop App Settings and Account management", () => {
         await restartedPage.getByRole("button", { name: "Connect to Server" }).click();
         await restartedPage.getByRole("button", { name: "Log in to Studio" }).click();
         await restartedPage.getByLabel("Username").fill("ada");
-        await restartedPage.getByLabel("Password").fill("second-pass-456");
-        await restartedPage.getByRole("button", { name: "Log in" }).click();
+        await restartedPage.getByRole("button", { name: "Forgot password?" }).click();
+        await restartedPage.getByLabel("Recovery key").fill(rotatedWords.join(" "));
+        await restartedPage.getByLabel("New password", { exact: true }).fill("recovered-pass-789");
+        await restartedPage.getByLabel("Confirm new password").fill("recovered-pass-789");
+        await restartedPage.getByRole("button", { name: "Reset password" }).click();
         await expect(restartedPage.getByRole("button", { name: "Account (Ada Byron)" })).toBeVisible();
         expect(restarted.errors).toEqual([]);
       } finally {

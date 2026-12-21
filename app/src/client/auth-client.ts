@@ -99,20 +99,28 @@ export function createAuthClient({
   metadata = createServerMetadata({ vault }),
 }: AuthClientDeps): AuthClient {
   const originWrites = new Map<string, Promise<unknown>>();
-  function serializeOriginWrite<T>(origin: string, task: () => Promise<T>): Promise<T> {
-    const previous = originWrites.get(origin) ?? Promise.resolve();
+  const credentialWrites = new Map<string, Promise<unknown>>();
+
+  function serializeKeyed<T>(queues: Map<string, Promise<unknown>>, key: string, task: () => Promise<T>): Promise<T> {
+    const previous = queues.get(key) ?? Promise.resolve();
     const run = previous.then(task, task);
     const done = run.then(
       () => {
-        if (originWrites.get(origin) === done) originWrites.delete(origin);
+        if (queues.get(key) === done) queues.delete(key);
       },
       () => {
-        if (originWrites.get(origin) === done) originWrites.delete(origin);
+        if (queues.get(key) === done) queues.delete(key);
       },
     );
-    originWrites.set(origin, done);
+    queues.set(key, done);
     return run;
   }
+
+  const serializeOriginWrite = <T>(origin: string, task: () => Promise<T>): Promise<T> =>
+    serializeKeyed(originWrites, origin, task);
+
+  const serializeAccountCredential = <T>(origin: string, username: string, task: () => Promise<T>): Promise<T> =>
+    serializeKeyed(credentialWrites, `${origin}\0${username}`, task);
 
   async function call(
     origin: string,
@@ -163,7 +171,8 @@ export function createAuthClient({
     return call(origin, method, route, body, token);
   }
 
-  type WriteScope = { kind: "server-name" } | { kind: "user"; username: string };
+  type WriteScope =
+    { kind: "server-name" } | { kind: "display-name"; username: string } | { kind: "user"; username: string };
 
   async function parseAndSyncDirectory(
     origin: string,
@@ -185,6 +194,15 @@ export function createAuthClient({
         { serverName: directory.serverName },
         { ticket, snapshot: { users: directory.users } },
       );
+    } else if (mutated.kind === "display-name") {
+      // Only the caller's Display name was mutated; role and serverName stay ordered by dispatch time.
+      const target = directory.users
+        .filter((user) => user.username === mutated.username)
+        .map((user) => ({ id: user.id, username: user.username, displayName: user.displayName }));
+      await metadata.applyWrite(origin, target.length > 0 ? { users: target } : {}, {
+        ticket,
+        snapshot: { serverName: directory.serverName, users: directory.users },
+      });
     } else {
       const target = directory.users.filter((user) => user.username === mutated.username);
       const others = directory.users.filter((user) => user.username !== mutated.username);
@@ -469,35 +487,37 @@ export function createAuthClient({
         return { kind: "ok" };
       },
 
-      async changePassword(
+      changePassword(
         origin: string,
         username: string,
         currentPassword: string,
         newPassword: string,
       ): Promise<UnlockResult> {
-        const unlocked = await unlockKeys(origin, username, currentPassword);
-        if (unlocked.kind !== "ok") return unlocked;
-        let login: Awaited<ReturnType<typeof deriveLoginKeys>> | undefined;
-        try {
-          login = await deriveLoginKeys(newPassword, unlocked.salt);
-          const wrappedKeys = encodeBase64(await wrapUserKeys(unlocked.keys, login.keyEncryptionKey));
-          const body: PasswordBody = {
-            proof: unlocked.proof,
-            newProof: encodeBase64(login.authKey),
-            wrappedKeys,
-          };
-          const answer = await asUser(origin, username, "POST", "/me/password", body);
-          if (answer.status !== 204) return parseExpectedRefusal(origin, answer, ["wrong-password"]);
-          await vault.rewrap(origin, username, { salt: encodeBase64(unlocked.salt), wrappedKeys });
-          return { kind: "ok" };
-        } finally {
-          login?.authKey.fill(0);
-          login?.keyEncryptionKey.fill(0);
-          zeroUserKeys(unlocked.keys);
-        }
+        return serializeAccountCredential(origin, username, async () => {
+          const unlocked = await unlockKeys(origin, username, currentPassword);
+          if (unlocked.kind !== "ok") return unlocked;
+          let login: Awaited<ReturnType<typeof deriveLoginKeys>> | undefined;
+          try {
+            login = await deriveLoginKeys(newPassword, unlocked.salt);
+            const wrappedKeys = encodeBase64(await wrapUserKeys(unlocked.keys, login.keyEncryptionKey));
+            const body: PasswordBody = {
+              proof: unlocked.proof,
+              newProof: encodeBase64(login.authKey),
+              wrappedKeys,
+            };
+            const answer = await asUser(origin, username, "POST", "/me/password", body);
+            if (answer.status !== 204) return parseExpectedRefusal(origin, answer, ["wrong-password"]);
+            await vault.rewrap(origin, username, { salt: encodeBase64(unlocked.salt), wrappedKeys });
+            return { kind: "ok" };
+          } finally {
+            login?.authKey.fill(0);
+            login?.keyEncryptionKey.fill(0);
+            zeroUserKeys(unlocked.keys);
+          }
+        });
       },
 
-      async replaceRecoveryKey(
+      replaceRecoveryKey(
         origin: string,
         username: string,
         password: string,
@@ -505,25 +525,27 @@ export function createAuthClient({
       ): Promise<UnlockResult> {
         assertOrigin(origin);
         if (!isRecoveryWords(words)) {
-          throw new RangeError("Recovery key must contain exactly 12 words.");
+          return Promise.reject(new RangeError("Recovery key must contain exactly 12 words."));
         }
-        const unlocked = await unlockKeys(origin, username, password);
-        if (unlocked.kind !== "ok") return unlocked;
-        let recovery: Awaited<ReturnType<typeof deriveRecoveryKeys>> | undefined;
-        try {
-          recovery = await deriveRecoveryKeys(words.join(" "), unlocked.salt);
-          const body: RecoveryKeyBody = {
-            proof: unlocked.proof,
-            recoveryProof: encodeBase64(recovery.authKey),
-            recoveryWrappedKeys: encodeBase64(await wrapUserKeys(unlocked.keys, recovery.keyEncryptionKey)),
-          };
-          const answer = await asUser(origin, username, "POST", "/me/recovery-key", body);
-          return answer.status === 204 ? { kind: "ok" } : parseExpectedRefusal(origin, answer, ["wrong-password"]);
-        } finally {
-          recovery?.authKey.fill(0);
-          recovery?.keyEncryptionKey.fill(0);
-          zeroUserKeys(unlocked.keys);
-        }
+        return serializeAccountCredential(origin, username, async () => {
+          const unlocked = await unlockKeys(origin, username, password);
+          if (unlocked.kind !== "ok") return unlocked;
+          let recovery: Awaited<ReturnType<typeof deriveRecoveryKeys>> | undefined;
+          try {
+            recovery = await deriveRecoveryKeys(words.join(" "), unlocked.salt);
+            const body: RecoveryKeyBody = {
+              proof: unlocked.proof,
+              recoveryProof: encodeBase64(recovery.authKey),
+              recoveryWrappedKeys: encodeBase64(await wrapUserKeys(unlocked.keys, recovery.keyEncryptionKey)),
+            };
+            const answer = await asUser(origin, username, "POST", "/me/recovery-key", body);
+            return answer.status === 204 ? { kind: "ok" } : parseExpectedRefusal(origin, answer, ["wrong-password"]);
+          } finally {
+            recovery?.authKey.fill(0);
+            recovery?.keyEncryptionKey.fill(0);
+            zeroUserKeys(unlocked.keys);
+          }
+        });
       },
 
       async createInvite(origin: string, username: string): Promise<CreatedInvite> {
@@ -579,7 +601,7 @@ export function createAuthClient({
           const body: DisplayNameBody = { displayName };
           const answer = await asUser(origin, username, "POST", "/me/display-name", body);
           if (answer.status === 200) {
-            return parseAndSyncDirectory(origin, answer, ticket, { kind: "user", username });
+            return parseAndSyncDirectory(origin, answer, ticket, { kind: "display-name", username });
           }
           const refused = parseRefusal(answer.json)?.error;
           throwSignedInRefusal(origin, refused);

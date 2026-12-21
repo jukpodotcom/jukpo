@@ -87,9 +87,8 @@
   let iconTarget = $state.raw<{ item: TreeItem; current: string | null; at: { x: number; y: number } } | undefined>(
     undefined,
   );
-  type AccountsDialogState = { open: false } | { open: true; initial?: SettingsTab };
-  let accountsDialog = $state.raw<AccountsDialogState>({ open: false });
-  let appSettingsOpen = $state(false);
+  type SettingsModal = { kind: "accounts"; initial?: SettingsTab } | { kind: "app-settings" };
+  let settingsModal = $state.raw<SettingsModal | undefined>(undefined);
   let showSearch = $state(false);
   let showTrash = $state(false);
   // The Page whose Version history is open, named by ID so it closes once the Page is gone.
@@ -199,8 +198,7 @@
     if (versionsTarget === undefined) versionsOf = undefined;
   });
   const covered = $derived(
-    accountsDialog.open ||
-      appSettingsOpen ||
+    settingsModal !== undefined ||
       showSearch ||
       showTrash ||
       spaceDialog !== undefined ||
@@ -313,14 +311,12 @@
 
   function openAccounts(initial?: SettingsTab): void {
     nav.close();
-    appSettingsOpen = false;
-    accountsDialog = { open: true, initial };
+    settingsModal = { kind: "accounts", initial };
   }
 
   function openAppSettings(): void {
     nav.close();
-    accountsDialog = { open: false };
-    appSettingsOpen = true;
+    settingsModal = { kind: "app-settings" };
   }
 
   // Runs a shortcut that applies to the workspace as it stands, and says whether it did.
@@ -391,8 +387,7 @@
       toastPage === undefined ||
       nav.isOpen ||
       versionsTarget !== undefined ||
-      accountsDialog.open ||
-      appSettingsOpen ||
+      settingsModal !== undefined ||
       showTrash ||
       showSearch
     ) {
@@ -1050,19 +1045,17 @@
 
 <UndoToast toast={undoToast} />
 
-{#if accountsDialog.open}
+{#if settingsModal?.kind === "accounts"}
   <SettingsDialog
     {bridge}
     catalog={catalog.entries}
-    initial={accountsDialog.initial}
+    initial={settingsModal.initial}
     {onadd}
     {onaccountschange}
-    onclose={() => (accountsDialog = { open: false })}
+    onclose={() => (settingsModal = undefined)}
   />
-{/if}
-
-{#if appSettingsOpen}
-  <AppSettingsDialog layout="desktop" onclose={() => (appSettingsOpen = false)} />
+{:else if settingsModal?.kind === "app-settings"}
+  <AppSettingsDialog layout="desktop" onclose={() => (settingsModal = undefined)} />
 {/if}
 
 <Tooltip />

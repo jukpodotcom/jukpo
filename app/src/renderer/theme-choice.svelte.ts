@@ -24,16 +24,16 @@ export type ThemeScheme = "system" | "light" | "dark";
 
 /** Accent override; `default` uses the chosen theme family's own accent. */
 export const ACCENTS = [
-  { id: "default", name: "Theme default", swatch: undefined },
-  { id: "amber", name: "Amber", swatch: "#c69f2a" },
-  { id: "clay", name: "Clay", swatch: "#ba6836" },
-  { id: "rose", name: "Rose", swatch: "#c03054" },
-  { id: "plum", name: "Plum", swatch: "#b43c7c" },
-  { id: "iris", name: "Iris", swatch: "#603cb4" },
-  { id: "delft", name: "Delft", swatch: "#427bae" },
-  { id: "teal", name: "Teal", swatch: "#48a8a0" },
-  { id: "fern", name: "Fern", swatch: "#60a848" },
-  { id: "moss", name: "Moss", swatch: "#93ae42" },
+  { id: "default", name: "Theme default" },
+  { id: "amber", name: "Amber" },
+  { id: "clay", name: "Clay" },
+  { id: "rose", name: "Rose" },
+  { id: "plum", name: "Plum" },
+  { id: "iris", name: "Iris" },
+  { id: "delft", name: "Delft" },
+  { id: "teal", name: "Teal" },
+  { id: "fern", name: "Fern" },
+  { id: "moss", name: "Moss" },
 ] as const;
 
 export type AccentId = (typeof ACCENTS)[number]["id"];
@@ -140,31 +140,27 @@ export function createThemeChoice(storage: ThemeStorage | undefined, root: Theme
     };
   });
 
+  function apply(next: ThemeSetting): void {
+    value = next;
+    show(root, next);
+    notify?.();
+    try {
+      storage?.setItem(THEME_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota or restriction errors; the theme still shows until the app restarts.
+    }
+  }
+
   return {
     get current() {
       subscribe();
       return value;
     },
     choose(patch) {
-      const next: ThemeSetting = { ...value, ...patch };
-      value = next;
-      show(root, next);
-      notify?.();
-      try {
-        storage?.setItem(THEME_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // Ignore storage quota or restriction errors; the theme still shows until the app restarts.
-      }
+      apply({ ...value, ...patch });
     },
     reset() {
-      value = { ...DEFAULT_SETTING };
-      show(root, value);
-      notify?.();
-      try {
-        storage?.setItem(THEME_STORAGE_KEY, JSON.stringify(value));
-      } catch {
-        // Ignore storage quota or restriction errors.
-      }
+      apply({ ...DEFAULT_SETTING });
     },
   };
 }
