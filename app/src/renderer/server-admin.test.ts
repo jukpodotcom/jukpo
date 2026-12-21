@@ -124,11 +124,6 @@ describe("resolveSettingsTab", () => {
     });
   });
 
-  it("keeps Appearance open whatever Accounts there are", () => {
-    expect(resolveSettingsTab({ kind: "appearance" }, catalog, new Map())).toEqual({ kind: "appearance" });
-    expect(resolveSettingsTab({ kind: "appearance" }, [], new Map())).toEqual({ kind: "appearance" });
-  });
-
   it("keeps a Server's pane while an Account manages it, then shows that Server's Account", () => {
     const tab = { kind: "server", serverAddress: home } as const;
     expect(resolveSettingsTab(tab, catalog, new Map())).toEqual(tab);

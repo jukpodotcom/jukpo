@@ -4,9 +4,9 @@ import { launchApp } from "./launch";
 import { test } from "./real-server";
 import { confirmRecoveryKey } from "./recovery";
 
-async function openSettings(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  const settings = page.getByRole("dialog", { name: "Settings" });
+async function openAccounts(page: Page): Promise<Locator> {
+  await page.getByRole("button", { name: "Accounts", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "Accounts" });
   await expect(settings).toBeVisible();
   return settings;
 }
@@ -72,7 +72,7 @@ test.describe("Desktop onboarding and auth flows", () => {
         // Step 4: Recovery key save + confirmation -> lands in Desktop workspace with Personal space bootstrapped.
         adminRecoveryWords = await confirmRecoveryKey(page);
         await expect(page.getByRole("navigation", { name: "Space sidebar" })).toBeVisible();
-        const settings = await openSettings(page);
+        const settings = await openAccounts(page);
         await expect(settings.getByText("@ada").first()).toBeVisible();
         await expect(settings.getByRole("group", { name: "Workshop" })).toBeVisible();
         expect(device1.errors).toEqual([]);
@@ -85,7 +85,7 @@ test.describe("Desktop onboarding and auth flows", () => {
         relaunched = await launchApp(device1.userData);
         const { page } = relaunched;
         await expect(page.getByRole("navigation", { name: "Space sidebar" })).toBeVisible();
-        const settings = await openSettings(page);
+        const settings = await openAccounts(page);
         await expect(settings.getByRole("group", { name: "Workshop" })).toBeVisible();
 
         await settings.getByRole("navigation").getByRole("button", { name: "Manage server" }).click();
@@ -123,7 +123,7 @@ test.describe("Desktop onboarding and auth flows", () => {
 
       await confirmRecoveryKey(page);
       await expect(page.getByRole("navigation", { name: "Space sidebar" })).toBeVisible();
-      const samSettings = await openSettings(page);
+      const samSettings = await openAccounts(page);
       await expect(samSettings.getByText("@sam").first()).toBeVisible();
       await expect(samSettings.getByRole("group", { name: "Workshop" })).toBeVisible();
       await expect(samSettings.getByRole("button", { name: "Manage server" })).toHaveCount(0);
@@ -137,7 +137,7 @@ test.describe("Desktop onboarding and auth flows", () => {
       await page.getByRole("button", { name: "Back to your accounts" }).click();
 
       // Log out Sam, then test LogIn + RecoverPassword as Ada.
-      await (await openSettings(page)).getByRole("button", { name: "Log out" }).click();
+      await (await openAccounts(page)).getByRole("button", { name: "Log out" }).click();
       await expect(page.getByRole("heading", { name: "Connect your server" })).toBeVisible();
 
       await page.getByLabel("Server address or invite link").fill(server.origin);
@@ -153,7 +153,7 @@ test.describe("Desktop onboarding and auth flows", () => {
       await page.getByLabel("Password").fill("first-password-123");
       await page.getByRole("button", { name: "Log in" }).click();
       await expect(page.getByRole("navigation", { name: "Space sidebar" })).toBeVisible();
-      const adaLoginSettings = await openSettings(page);
+      const adaLoginSettings = await openAccounts(page);
       await expect(adaLoginSettings.getByText("@ada").first()).toBeVisible();
       await expect(adaLoginSettings.getByRole("group", { name: "Workshop" })).toBeVisible();
       await adaLoginSettings.getByRole("button", { name: "Log out" }).click();
@@ -173,7 +173,7 @@ test.describe("Desktop onboarding and auth flows", () => {
       await page.getByLabel("Recovery key").fill(adminRecoveryWords.join(" "));
       await page.getByRole("button", { name: "Reset password" }).click();
       await expect(page.getByRole("navigation", { name: "Space sidebar" })).toBeVisible();
-      const adaResetSettings = await openSettings(page);
+      const adaResetSettings = await openAccounts(page);
       await expect(adaResetSettings.getByText("@ada").first()).toBeVisible();
       await expect(adaResetSettings.getByRole("group", { name: "Workshop" })).toBeVisible();
 
@@ -190,7 +190,7 @@ test.describe("Desktop onboarding and auth flows", () => {
       await page.getByLabel("Password").fill("recovered-password-456");
       await page.getByRole("button", { name: "Log in" }).click();
       await expect(page.getByRole("navigation", { name: "Space sidebar" })).toBeVisible();
-      const adaFinalSettings = await openSettings(page);
+      const adaFinalSettings = await openAccounts(page);
       await expect(adaFinalSettings.getByText("@ada").first()).toBeVisible();
       await expect(adaFinalSettings.getByRole("group", { name: "Workshop" })).toBeVisible();
 

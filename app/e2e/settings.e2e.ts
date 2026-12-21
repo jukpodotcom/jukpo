@@ -1,0 +1,162 @@
+import { rm } from "node:fs/promises";
+import { expect, type Page } from "@playwright/test";
+import { launchApp } from "./launch";
+import { test, type RunningServer } from "./real-server";
+import { confirmRecoveryKey } from "./recovery";
+
+async function setUpAsAda(page: Page, server: RunningServer): Promise<void> {
+  await page.getByLabel("Server address or invite link").fill(server.origin);
+  await page.getByRole("button", { name: "Connect to Server" }).click();
+  await page.getByLabel("Setup code").fill(server.setupCode);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("Server name").fill("Studio");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("Username").fill("ada");
+  await page.getByLabel("Display name (optional)").fill("Ada Lovelace");
+  await page.getByLabel("Password", { exact: true }).fill("first-pass-123");
+  await page.getByLabel("Confirm password").fill("first-pass-123");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await confirmRecoveryKey(page);
+  await expect(page.getByRole("navigation", { name: "Space sidebar" })).toBeVisible();
+}
+
+test.describe("Desktop App Settings and Account management", () => {
+  test("persists appearance preferences across restarts and updates profile and security settings", async ({
+    startServer,
+  }) => {
+    test.setTimeout(120_000);
+    const server = await startServer();
+    const first = await launchApp();
+    let userData = first.userData;
+    try {
+      const { page } = first;
+      await setUpAsAda(page, server);
+
+      await page.getByRole("button", { name: "Write your first page" }).click();
+      const body = page.getByRole("textbox", { name: "Page body" });
+      await expect(body).toBeVisible();
+      expect(await body.evaluate((el) => getComputedStyle(el).fontSize)).toBe("14px");
+
+      const settingsBtn = page.getByRole("button", { name: "Settings", exact: true });
+      await settingsBtn.focus();
+      await page.keyboard.press("ControlOrMeta+Comma");
+      const appSettings = page.getByRole("dialog", { name: "Settings" });
+      await expect(appSettings).toBeVisible();
+
+      for (let i = 0; i < 12; i++) {
+        await page.keyboard.press("Tab");
+        const inside = await appSettings.evaluate((el) => el.contains(document.activeElement));
+        expect(inside).toBe(true);
+      }
+
+      await appSettings.getByText("Dark", { exact: true }).click();
+      await appSettings.getByText("Nord", { exact: true }).click();
+      const autoSwatch = appSettings.locator(".swatch.auto");
+      const nordDefaultBg = await autoSwatch.evaluate((el) => getComputedStyle(el).backgroundImage);
+      expect(nordDefaultBg).toContain("rgb(136, 192, 208)");
+      await appSettings.getByRole("radio", { name: "Delft" }).check({ force: true });
+      expect(await autoSwatch.evaluate((el) => getComputedStyle(el).backgroundImage)).toBe(nordDefaultBg);
+      await appSettings.getByText("Wide", { exact: true }).click();
+      await appSettings.getByText("Large", { exact: true }).click();
+
+      const root = page.locator("html");
+      await expect(root).toHaveAttribute("data-theme", "nord");
+      await expect(root).toHaveAttribute("data-scheme", "dark");
+      await expect(root).toHaveAttribute("data-accent", "delft");
+      await expect(root).toHaveAttribute("data-page-width", "wide");
+      await expect(root).toHaveAttribute("data-editor-size", "large");
+
+      await page.keyboard.press("Escape");
+      await expect(appSettings).toBeHidden();
+      await expect(settingsBtn).toBeFocused();
+      expect(await body.evaluate((el) => getComputedStyle(el).fontSize)).toBe("17px");
+
+      await page.getByRole("button", { name: "Accounts", exact: true }).click();
+      const accounts = page.getByRole("dialog", { name: "Accounts" });
+      await expect(accounts).toBeVisible();
+
+      const displayNameInput = accounts.getByLabel("Display name");
+      await expect(displayNameInput).toHaveValue("Ada Lovelace");
+      await displayNameInput.fill("");
+      await accounts.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(accounts.getByText("Display name saved.")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Account (ada)" })).toBeVisible();
+
+      await displayNameInput.fill("Ada Byron");
+      await accounts.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(accounts.getByText("Display name saved.")).toBeVisible();
+      await expect(accounts.getByRole("heading", { name: "Ada Byron" })).toBeVisible();
+
+      await accounts.getByRole("button", { name: "Change password" }).click();
+      await accounts.getByLabel("Current password").fill("wrong-password-1");
+      await accounts.getByLabel("New password", { exact: true }).fill("second-pass-456");
+      await accounts.getByLabel("Confirm new password").fill("second-pass-456");
+      await accounts.getByRole("button", { name: "Update password" }).click();
+      await expect(accounts.getByText("Current password is wrong.")).toBeVisible();
+
+      await accounts.getByLabel("Current password").fill("first-pass-123");
+      await accounts.getByRole("button", { name: "Update password" }).click();
+      await expect(accounts.getByText("Password updated.")).toBeVisible();
+
+      await accounts.getByRole("button", { name: "Rotate recovery key" }).click();
+      const wordItems = accounts.getByRole("list", { name: "New recovery key" }).getByRole("listitem");
+      await expect(wordItems).toHaveCount(12);
+      const rotatedWords = (await wordItems.locator(".mono").allTextContents()).map((w) => w.trim());
+      await accounts.getByLabel("I have saved these 12 words in a safe place.").check();
+      await accounts.getByLabel("Current password").fill("second-pass-456");
+      await accounts.getByRole("button", { name: "Replace recovery key" }).click();
+      await expect(accounts.getByText("Recovery key replaced.")).toBeVisible();
+
+      expect(first.errors).toEqual([]);
+      await first.close({ keepUserData: true });
+
+      const restarted = await launchApp(userData);
+      userData = restarted.userData;
+      try {
+        const restartedPage = restarted.page;
+        await expect(restartedPage.getByRole("navigation", { name: "Space sidebar" })).toBeVisible();
+        await expect(restartedPage.getByRole("button", { name: "Account (Ada Byron)" })).toBeVisible();
+
+        const restartedRoot = restartedPage.locator("html");
+        await expect(restartedRoot).toHaveAttribute("data-theme", "nord");
+        await expect(restartedRoot).toHaveAttribute("data-scheme", "dark");
+        await expect(restartedRoot).toHaveAttribute("data-accent", "delft");
+        await expect(restartedRoot).toHaveAttribute("data-page-width", "wide");
+        await expect(restartedRoot).toHaveAttribute("data-editor-size", "large");
+
+        await restartedPage.keyboard.press("ControlOrMeta+Comma");
+        const reopenedSettings = restartedPage.getByRole("dialog", { name: "Settings" });
+        await reopenedSettings.getByRole("button", { name: "Reset to defaults" }).click();
+        await expect(reopenedSettings.getByRole("button", { name: "Defaults restored" })).toBeVisible();
+        await expect(restartedRoot).toHaveAttribute("data-theme", "flynt");
+        await expect(restartedRoot).not.toHaveAttribute("data-scheme");
+        await expect(restartedRoot).not.toHaveAttribute("data-accent");
+        await expect(restartedRoot).not.toHaveAttribute("data-page-width");
+        await expect(restartedRoot).not.toHaveAttribute("data-editor-size");
+        await restartedPage.keyboard.press("Escape");
+
+        await restartedPage.getByRole("button", { name: "Accounts", exact: true }).click();
+        const reopened = restartedPage.getByRole("dialog", { name: "Accounts" });
+        await reopened.getByRole("button", { name: "Log out" }).click();
+        await expect(restartedPage.getByRole("heading", { name: "Connect your server" })).toBeVisible();
+
+        await restartedPage.getByLabel("Server address or invite link").fill(server.origin);
+        await restartedPage.getByRole("button", { name: "Connect to Server" }).click();
+        await restartedPage.getByRole("button", { name: "Log in to Studio" }).click();
+        await restartedPage.getByLabel("Username").fill("ada");
+        await restartedPage.getByRole("button", { name: "Forgot password?" }).click();
+        await restartedPage.getByLabel("Recovery key").fill(rotatedWords.join(" "));
+        await restartedPage.getByLabel("New password", { exact: true }).fill("recovered-pass-789");
+        await restartedPage.getByLabel("Confirm new password").fill("recovered-pass-789");
+        await restartedPage.getByRole("button", { name: "Reset password" }).click();
+        await expect(restartedPage.getByRole("button", { name: "Account (Ada Byron)" })).toBeVisible();
+        expect(restarted.errors).toEqual([]);
+      } finally {
+        await restarted.close();
+      }
+    } finally {
+      await first.close().catch(() => {});
+      await rm(userData, { recursive: true, force: true });
+    }
+  });
+});

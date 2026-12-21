@@ -1,12 +1,10 @@
-<!-- Unified Desktop Settings: signed-in Accounts grouped by Server and ManageServer for Admins. -->
+<!-- Desktop Accounts & Server management: signed-in Accounts grouped by Server and ManageServer for Admins. -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { initialOf, type Account, type AccountCatalog, type Bridge } from "../../bridge";
-  import { rememberOpener, scheduleFocusReturn } from "../focus-return";
-  import { describeConnection } from "../format";
+  import { rememberOpener, scheduleFocusReturn, trapModalKeydown } from "../focus-return";
   import {
     adminAccountFor,
-    formatShortDate,
     groupCatalogByServer,
     managesServer,
     personDisplayName,
@@ -14,9 +12,9 @@
     type SettingsTab,
   } from "../server-admin";
   import { createSettingsDirectories } from "../settings-directories.svelte";
+  import AccountSettings from "./AccountSettings.svelte";
   import Icon from "./Icon.svelte";
   import ManageServer from "./ManageServer.svelte";
-  import ThemePicker from "./ThemePicker.svelte";
 
   let {
     bridge,
@@ -80,7 +78,11 @@
     problem = undefined;
     // Each pane opens at its top, not where the previous one was scrolled to.
     paneBody?.scrollTo({ top: 0 });
-    if (next.kind === "appearance") return;
+    void tick().then(() => {
+      if (dialogEl !== undefined && !dialogEl.contains(document.activeElement)) {
+        dialogEl.focus();
+      }
+    });
     if (next.kind === "account") {
       const target = catalog.find((entry) => entry.accountId === next.accountId);
       if (target !== undefined) void dirs.load(target);
@@ -106,39 +108,11 @@
     }
   }
 
-  function handleKeydown(event: KeyboardEvent): void {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      onclose();
-      return;
-    }
-    if (event.key !== "Tab" || dialogEl === undefined) return;
-    const focusables = [
-      ...dialogEl.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), input:not([disabled], [type="radio"]:not(:checked)), [tabindex]:not([tabindex="-1"])',
-      ),
-    ];
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
-    if (first === undefined || last === undefined) return;
-    const active = document.activeElement;
-    if (!dialogEl.contains(active)) {
-      event.preventDefault();
-      (event.shiftKey ? last : first).focus();
-    } else if (event.shiftKey && (active === first || active === dialogEl)) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && active === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  }
-
   const hostOf = (origin: string): string => new URL(origin).host;
   const avatarOf = (account: Account): string => initialOf(account.displayName, initialOf(account.username, "?"));
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
+<svelte:window onkeydown={(event) => trapModalKeydown(event, dialogEl, onclose)} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div
@@ -147,19 +121,9 @@
     if (event.target === event.currentTarget) onclose();
   }}
 >
-  <div bind:this={dialogEl} class="dialog" role="dialog" aria-modal="true" aria-label="Settings" tabindex="-1">
-    <nav class="nav" aria-label="Settings sections">
-      <h2 class="nav-title">Settings</h2>
-      <button
-        type="button"
-        class="nav-item"
-        class:active={shown?.kind === "appearance"}
-        aria-current={shown?.kind === "appearance" ? "page" : undefined}
-        onclick={() => show({ kind: "appearance" })}
-      >
-        <Icon name="appearance" />
-        <span class="nav-name">Appearance</span>
-      </button>
+  <div bind:this={dialogEl} class="dialog" role="dialog" aria-modal="true" aria-label="Accounts" tabindex="-1">
+    <nav class="nav" aria-label="Accounts and servers">
+      <h2 class="nav-title">Accounts</h2>
       {#each groups as group (group.serverAddress)}
         {@const groupAdmin = adminAccountFor(group, dirs.ready)}
         <div class="group" role="group" aria-label={group.serverName}>
@@ -210,10 +174,7 @@
     <section class="pane">
       <header class="pane-head">
         <div class="pane-titles">
-          {#if shown?.kind === "appearance"}
-            <h2>Appearance</h2>
-            <p class="pane-sub">Theme for this device</p>
-          {:else if shownEntry !== undefined}
+          {#if shownEntry !== undefined}
             <h2>{personDisplayName(shownEntry.account)}</h2>
             <p class="pane-sub">{shownEntry.account.serverName} · {hostOf(shownEntry.account.serverAddress)}</p>
           {:else if shownGroup !== undefined && shownAdmin !== undefined}
@@ -234,50 +195,26 @@
           <p class="alert" role="alert">{problem}</p>
         {/if}
 
-        {#if shown?.kind === "appearance"}
-          <ThemePicker />
-        {:else if shownEntry !== undefined}
+        {#if shownEntry !== undefined}
           {@const entry = shownEntry}
           {@const account = entry.account}
           {@const directory = dirs.ready.get(entry.accountId)}
-          {@const connection = describeConnection(entry.connection, account.serverName)}
           {@const admin = managesServer(entry, dirs.ready)}
-          <div class="account">
-            <div class="identity">
-              <span class="avatar" aria-hidden="true">{avatarOf(account)}</span>
-              <div class="who">
-                <strong class="who-name">{personDisplayName(account)}</strong>
-                <span class="sub">@{account.username}</span>
-              </div>
-              {#if admin}<span class="tag admin">Admin</span>{/if}
-            </div>
-            <dl class="facts">
-              <dt>Server</dt>
-              <dd>{account.serverName} <span class="mono host">{hostOf(account.serverAddress)}</span></dd>
-              <dt>Status</dt>
-              <dd><span class="dot {connection.tone}" aria-hidden="true"></span>{connection.statusLabel}</dd>
-            </dl>
-            {#if directory?.kind === "deleted"}
-              <p class="warning notice" role="status">
-                An admin deleted this account. They can undo it until {formatShortDate(directory.heldUntil)}.
-              </p>
-            {/if}
-            <div class="account-actions">
-              {#if admin}
-                <button
-                  type="button"
-                  class="secondary"
-                  onclick={() =>
-                    show({ kind: "server", serverAddress: account.serverAddress, accountId: entry.accountId })}
-                >
-                  Manage server
-                </button>
-              {/if}
-              <button type="button" class="quiet logout" disabled={busy} onclick={() => void logOut(account)}>
-                Log out
-              </button>
-            </div>
-          </div>
+          {#key entry.accountId}
+            <AccountSettings
+              layout="desktop"
+              {bridge}
+              {entry}
+              {directory}
+              {admin}
+              onmanage={admin
+                ? () => show({ kind: "server", serverAddress: account.serverAddress, accountId: entry.accountId })
+                : undefined}
+              onbeginaction={(acting) => dirs.beginAction(acting)}
+              ondirectory={(ticket, next) => dirs.applySelf(ticket, next)}
+              onlogout={logOut}
+            />
+          {/key}
         {:else if shownAdmin !== undefined}
           {@const admin = shownAdmin}
           {@const state = dirs.states.get(admin.accountId) ?? { kind: "loading" }}
@@ -491,126 +428,5 @@
   .alert {
     margin: 0;
     overflow-wrap: anywhere;
-  }
-
-  .account {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-  }
-
-  .identity {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-
-  .avatar {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 40px;
-    height: 40px;
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--tx);
-    background: var(--bg-4);
-    border-radius: 50%;
-  }
-
-  .who {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-
-  .who-name {
-    overflow: hidden;
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--tx);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .sub {
-    font-size: 12px;
-    color: var(--tx-3);
-  }
-
-  .tag {
-    flex: none;
-    margin-left: auto;
-    padding: 2px 8px;
-    font-size: 11.5px;
-    font-weight: 500;
-    border-radius: 5px;
-  }
-
-  .tag.admin {
-    color: var(--accent-text);
-    background: var(--accent-tint);
-  }
-
-  .facts {
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    gap: 8px 16px;
-    margin: 0;
-    padding: 12px 14px;
-    background: var(--bg-3);
-    border-radius: 8px;
-  }
-
-  .facts dt {
-    color: var(--tx-3);
-  }
-
-  .facts dd {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-    margin: 0;
-    overflow-wrap: anywhere;
-    color: var(--tx);
-  }
-
-  .host {
-    overflow: hidden;
-    font-size: 11.5px;
-    color: var(--tx-4);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .dot {
-    flex: none;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-  }
-
-  .dot.ok {
-    background: var(--moss-text);
-  }
-
-  .dot.pending {
-    background: var(--accent);
-  }
-
-  .dot.error {
-    background: var(--ember-text);
-  }
-
-  .account-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .logout {
-    margin-left: auto;
   }
 </style>

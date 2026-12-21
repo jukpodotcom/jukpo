@@ -5,6 +5,7 @@
   import { catalogOrder } from "../catalog-order.svelte";
   import { describeConnection } from "../format";
   import type { OpenNotes } from "../open-notes";
+  import { personDisplayName } from "../server-admin";
   import { spaceBadgeFor } from "../space-access";
   import { createTouchDrag } from "../touch-drag.svelte";
   import { contentsSummary } from "../tree";
@@ -24,6 +25,7 @@
     onopenrecent,
     oncreatespace,
     onspaceoptions,
+    onaccounts,
     onsettings,
     onerror,
   }: {
@@ -36,6 +38,7 @@
     onopenrecent: (accountId: string, spaceId: string, noteId: string) => void;
     oncreatespace: (entry: AccountCatalog) => void;
     onspaceoptions: (accountId: string, space: SpaceSummary) => void;
+    onaccounts: () => void;
     onsettings: () => void;
     onerror: (error: unknown) => void;
   } = $props();
@@ -134,7 +137,7 @@
       {
         kind: "account",
         accountId: entry.accountId,
-        displayName: entry.account.displayName,
+        displayName: personDisplayName(entry.account),
         serverName: entry.account.serverName,
       },
       head instanceof HTMLElement ? head : null,
@@ -143,6 +146,9 @@
 </script>
 
 <MobileBar>
+  <button type="button" aria-label="Accounts" title="Accounts" onclick={onaccounts}>
+    <Icon name="person" />
+  </button>
   <button type="button" aria-label="Settings" title="Settings" onclick={onsettings}>
     <Icon name="settings" />
   </button>
@@ -167,7 +173,7 @@
         dropTarget.accountId === entry.accountId &&
         dropTarget.position === "after"}
       data-group-account-id={entry.accountId}
-      aria-label="{entry.account.displayName} on {entry.account.serverName}"
+      aria-label="{personDisplayName(entry.account)} on {entry.account.serverName}"
     >
       <div class="group-head">
         <div
@@ -186,7 +192,7 @@
             {:else}
               <span class="dot {status.tone}" aria-hidden="true"></span>
             {/if}
-            <span class="who-label">{entry.account.displayName}</span>
+            <span class="who-label">{personDisplayName(entry.account)}</span>
           </span>
           <span class="who-server">{entry.account.serverName}</span>
           {#if entry.connection !== "connected"}

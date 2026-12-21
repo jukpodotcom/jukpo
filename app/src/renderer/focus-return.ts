@@ -32,3 +32,31 @@ function openerOf(element: Element): Element | null {
   }
   return null;
 }
+
+const FOCUSABLE =
+  'button:not([disabled]), input:not([disabled], [type="radio"]:not(:checked)), [tabindex]:not([tabindex="-1"])';
+
+/** Handles Escape dismissal and Tab focus wrapping for modal dialogs. */
+export function trapModalKeydown(event: KeyboardEvent, dialog: HTMLElement | undefined, onclose: () => void): void {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    onclose();
+    return;
+  }
+  if (event.key !== "Tab" || dialog === undefined) return;
+  const focusables = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)];
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  if (first === undefined || last === undefined) return;
+  const active = document.activeElement;
+  if (!dialog.contains(active)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  } else if (event.shiftKey && (active === first || active === dialog)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && active === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}

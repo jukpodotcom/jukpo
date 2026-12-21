@@ -22,6 +22,7 @@
   import { createUndoToast } from "../undo-toast.svelte";
   import { createWorkspaceController, type ActiveSpace } from "../workspace.svelte";
   import ActionSheet from "./ActionSheet.svelte";
+  import AppSettingsDialog from "./AppSettingsDialog.svelte";
   import type { MenuAction } from "./ContextMenu.svelte";
   import DeleteSpaceDialog from "./DeleteSpaceDialog.svelte";
   import EditSpaceDialog from "./EditSpaceDialog.svelte";
@@ -114,7 +115,8 @@
   // The Space dialog open, named by IDs so it follows the catalog and closes once its action no longer applies.
   let spaceDialog = $state.raw<{ accountId: string; spaceId: string; action: SpaceAction } | undefined>(undefined);
   let iconTarget = $state.raw<{ item: TreeItem; current: string | null } | undefined>(undefined);
-  let settings = $state.raw<{ open: false } | { open: true; initial?: SettingsTab }>({ open: false });
+  type SettingsModal = { kind: "accounts"; initial?: SettingsTab } | { kind: "app-settings" };
+  let settingsModal = $state.raw<SettingsModal | undefined>(undefined);
   let showTrash = $state(false);
   let showVersions = $state(false);
   const undoToast = createUndoToast();
@@ -185,7 +187,7 @@
     if (dialogTarget === undefined) spaceDialog = undefined;
   });
   const covered = $derived(
-    settings.open ||
+    settingsModal !== undefined ||
       searchTarget !== undefined ||
       showTrash ||
       sheet !== undefined ||
@@ -493,13 +495,13 @@
     },
   };
 
-  function openSettings(initial?: SettingsTab): void {
+  function openSettingsModal(next: SettingsModal): void {
     searchTarget = undefined;
     showTrash = false;
     spaceDialog = undefined;
     sheet = undefined;
     iconTarget = undefined;
-    settings = { open: true, initial };
+    settingsModal = next;
   }
 
   function dismissBanner(): void {
@@ -523,7 +525,7 @@
     {/if}
   {/snippet}
 
-  <div class="workspace-shell" inert={settings.open}>
+  <div class="workspace-shell" inert={settingsModal !== undefined}>
     {#if view.kind === "spaces"}
       <MobileSpaces
         catalog={catalog.entries}
@@ -535,7 +537,8 @@
         onopenrecent={(accountId, spaceId, noteId) => void openRecentPage(accountId, spaceId, noteId)}
         oncreatespace={askNewSpace}
         onspaceoptions={showSpaceOptions}
-        onsettings={() => openSettings()}
+        onaccounts={() => openSettingsModal({ kind: "accounts" })}
+        onsettings={() => openSettingsModal({ kind: "app-settings" })}
         onerror={(error) => workspace.reportError(error)}
       />
     {:else if view.kind === "locked"}
@@ -660,7 +663,11 @@
           <button
             type="button"
             class="inline-action"
-            onclick={() => openSettings({ kind: "account", accountId: connectionAlert.accountId })}
+            onclick={() =>
+              openSettingsModal({
+                kind: "accounts",
+                initial: { kind: "account", accountId: connectionAlert.accountId },
+              })}
           >
             Account settings
           </button>
@@ -753,6 +760,8 @@
           page={targetPage}
           title={note.title}
           {canEdit}
+          connection={active.entry.connection}
+          serverName={active.entry.account.serverName}
           flush={() => openNotes.flushNote(targetPage.accountId, targetPage.spaceId, targetPage.noteId)}
           pageTitle={(noteId) =>
             noteDisplayTitle(workspace.items.notes.find((each) => each.id === noteId)?.title ?? "")}
@@ -809,15 +818,17 @@
     {/if}
   </div>
 
-  {#if settings.open}
+  {#if settingsModal?.kind === "accounts"}
     <MobileSettings
       {bridge}
       catalog={catalog.entries}
-      initial={settings.initial}
+      initial={settingsModal.initial}
       {onadd}
       {onaccountschange}
-      onclose={() => (settings = { open: false })}
+      onclose={() => (settingsModal = undefined)}
     />
+  {:else if settingsModal?.kind === "app-settings"}
+    <AppSettingsDialog layout="mobile" onclose={() => (settingsModal = undefined)} />
   {/if}
 </div>
 

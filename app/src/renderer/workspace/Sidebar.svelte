@@ -2,6 +2,7 @@
 <script lang="ts">
   import type { Account, ConnectionState, FolderSummary, NoteSummary, SpaceSummary, TreeItem } from "../../bridge";
   import { describeConnection, roleLabels } from "../format";
+  import { personDisplayName } from "../server-admin";
   import { spaceCapabilities } from "../space-access";
   import type { SplitEdge } from "../split-layout";
   import type { OpenMode } from "../tabs";
@@ -215,11 +216,11 @@
     <button
       type="button"
       class="who"
-      aria-label="Account ({account.displayName})"
+      aria-label="Account ({personDisplayName(account)})"
       {@attach tooltip("Account settings")}
       onclick={onaccount}
     >
-      <span class="who-name">{account.displayName}</span>
+      <span class="who-name">{personDisplayName(account)}</span>
       <span class="who-meta">{account.serverName} · {roleLabels[space.role]}</span>
     </button>
     {#if spaceActions.length > 0}
@@ -231,7 +232,7 @@
         {@attach tooltip("Space options")}
         onclick={openSpaceOptions}
       >
-        <Icon name="settings" />
+        <Icon name="more" />
       </button>
     {/if}
   </footer>

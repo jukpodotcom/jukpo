@@ -13,6 +13,7 @@
   import type { SettingsTab } from "../server-admin";
   import { createWorkspaceController } from "../workspace.svelte";
   import { modKeyLabel, tooltip } from "../tooltip.svelte";
+  import AppSettingsDialog from "./AppSettingsDialog.svelte";
   import CommentsPanel from "./CommentsPanel.svelte";
   import DeleteSpaceDialog from "./DeleteSpaceDialog.svelte";
   import { desktopShortcut, type DesktopShortcut } from "./desktop-shortcuts";
@@ -86,8 +87,8 @@
   let iconTarget = $state.raw<{ item: TreeItem; current: string | null; at: { x: number; y: number } } | undefined>(
     undefined,
   );
-  type SettingsState = { open: false } | { open: true; initial?: SettingsTab };
-  let settings = $state.raw<SettingsState>({ open: false });
+  type SettingsModal = { kind: "accounts"; initial?: SettingsTab } | { kind: "app-settings" };
+  let settingsModal = $state.raw<SettingsModal | undefined>(undefined);
   let showSearch = $state(false);
   let showTrash = $state(false);
   // The Page whose Version history is open, named by ID so it closes once the Page is gone.
@@ -197,7 +198,7 @@
     if (versionsTarget === undefined) versionsOf = undefined;
   });
   const covered = $derived(
-    settings.open ||
+    settingsModal !== undefined ||
       showSearch ||
       showTrash ||
       spaceDialog !== undefined ||
@@ -308,15 +309,20 @@
     if (shortcut !== undefined && runShortcut(shortcut)) event.preventDefault();
   }
 
-  function openSettings(initial?: SettingsTab): void {
+  function openAccounts(initial?: SettingsTab): void {
     nav.close();
-    settings = { open: true, initial };
+    settingsModal = { kind: "accounts", initial };
+  }
+
+  function openAppSettings(): void {
+    nav.close();
+    settingsModal = { kind: "app-settings" };
   }
 
   // Runs a shortcut that applies to the workspace as it stands, and says whether it did.
   function runShortcut(shortcut: DesktopShortcut): boolean {
     if (shortcut.kind === "settings") {
-      openSettings();
+      openAppSettings();
       return true;
     }
     if (shortcut.kind === "enter-space") {
@@ -381,7 +387,7 @@
       toastPage === undefined ||
       nav.isOpen ||
       versionsTarget !== undefined ||
-      settings.open ||
+      settingsModal !== undefined ||
       showTrash ||
       showSearch
     ) {
@@ -423,7 +429,7 @@
           ondismiss: () => workspace.spaces.dismissVanished(),
         }}
     connection={connectionAlerts}
-    onsettings={(accountId) => openSettings({ kind: "account", accountId })}
+    onsettings={(accountId) => openAccounts({ kind: "account", accountId })}
   />
 {/snippet}
 
@@ -459,7 +465,8 @@
       void workspace.spaces.create(accountId, name);
     }}
     onspaceaction={(accountId, space, action) => openSpaceDialog(accountId, space.id, action)}
-    onsettings={() => openSettings()}
+    onaccounts={() => openAccounts()}
+    onsettings={() => openAppSettings()}
   />
 
   {#if workspace.active !== undefined && workspace.sidebar.open}
@@ -507,7 +514,7 @@
           : undefined}
         ondragnote={(noteId) => drop.dragNote(noteId)}
         onspaceaction={(action) => openSpaceDialog(active.entry.accountId, active.space.id, action)}
-        onaccount={() => openSettings({ kind: "account", accountId: active.entry.accountId })}
+        onaccount={() => openAccounts({ kind: "account", accountId: active.entry.accountId })}
         onsearch={() => {
           nav.close();
           searchFolderId = undefined;
@@ -1004,6 +1011,8 @@
       page={targetPage}
       title={note.title}
       canEdit={spaceCapabilities(active.space).canEdit}
+      connection={active.entry.connection}
+      serverName={active.entry.account.serverName}
       flush={() => openNotes.flushNote(targetPage.accountId, targetPage.spaceId, targetPage.noteId)}
       pageTitle={(noteId) => noteInfo(noteId).title}
       onrestored={(undo) => {
@@ -1036,15 +1045,17 @@
 
 <UndoToast toast={undoToast} />
 
-{#if settings.open}
+{#if settingsModal?.kind === "accounts"}
   <SettingsDialog
     {bridge}
     catalog={catalog.entries}
-    initial={settings.initial}
+    initial={settingsModal.initial}
     {onadd}
     {onaccountschange}
-    onclose={() => (settings = { open: false })}
+    onclose={() => (settingsModal = undefined)}
   />
+{:else if settingsModal?.kind === "app-settings"}
+  <AppSettingsDialog layout="desktop" onclose={() => (settingsModal = undefined)} />
 {/if}
 
 <Tooltip />
@@ -1162,12 +1173,12 @@
   }
 
   .note-sheet {
-    max-width: 680px;
+    max-width: var(--page-max-width, 680px);
     margin: 0 auto;
   }
 
   .page-stage > .note-sheet {
-    flex: 1 1 680px;
+    flex: 1 1 var(--page-max-width, 680px);
     min-width: 0;
     margin: 0;
   }

@@ -488,6 +488,22 @@
   --on-accent: #1a1512;
 }
 
+[data-page-width="wide"] {
+  --page-max-width: 960px;
+}
+
+[data-page-width="full"] {
+  --page-max-width: 100%;
+}
+
+[data-editor-size="small"] {
+  --editor-font-size: 12px;
+}
+
+[data-editor-size="large"] {
+  --editor-font-size: 17px;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

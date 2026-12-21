@@ -37,7 +37,7 @@ export type Session = {
   keys: UserKeys;
 };
 
-export type DirectoryPersonMetadata = { id: string; username: string; displayName: string; role: Role };
+export type DirectoryPersonMetadata = { id: string; username: string; displayName?: string; role?: Role };
 
 export type ServerMetadataUpdate = {
   serverName?: string;

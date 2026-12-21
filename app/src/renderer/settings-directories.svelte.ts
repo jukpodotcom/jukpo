@@ -15,6 +15,7 @@ export type SettingsDirectories = {
   load(entry: AccountCatalog): Promise<string | undefined>;
   beginAction(acting: ActingAccount): DirectoryActionTicket;
   apply(ticket: DirectoryActionTicket, next: ServerDirectory): void;
+  applySelf(ticket: DirectoryActionTicket, next: ServerDirectory): void;
   refresh(acting: ActingAccount): Promise<string | undefined>;
   startPolling(getTargets: () => readonly AccountCatalog[]): () => void;
 };
@@ -120,6 +121,18 @@ export function createSettingsDirectories(
     }
   }
 
+  function applySelf(ticket: DirectoryActionTicket, next: ServerDirectory): void {
+    const acting = getCatalog().find((entry) => entry.accountId === ticket.accountId);
+    if (acting === undefined) return;
+    if ((serverVersions[ticket.serverAddress] ?? 0) > ticket.startedSeq) {
+      void load(acting);
+      return;
+    }
+    const appliedVersion = nextVersion(acting.accountId);
+    serverVersions[ticket.serverAddress] = Math.max(serverVersions[ticket.serverAddress] ?? 0, appliedVersion);
+    states.set(acting.accountId, { kind: "ready", directory: next });
+  }
+
   function refresh(target: ActingAccount): Promise<string | undefined> {
     const acting = getCatalog().find((entry) => entry.accountId === target.accountId);
     if (acting !== undefined && managesServer(acting, ready)) return load(acting);
@@ -174,6 +187,7 @@ export function createSettingsDirectories(
     load,
     beginAction,
     apply,
+    applySelf,
     refresh,
     startPolling,
   };

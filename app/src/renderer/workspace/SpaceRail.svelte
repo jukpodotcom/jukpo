@@ -2,6 +2,7 @@
 <script lang="ts">
   import type { AccountCatalog, SpaceSummary } from "../../bridge";
   import { catalogOrder } from "../catalog-order.svelte";
+  import { personDisplayName } from "../server-admin";
   import { TOOLTIP_SHOW_DELAY_MS } from "../tooltip.svelte";
   import { spaceBadgeFor } from "../space-access";
   import ContextMenu from "./ContextMenu.svelte";
@@ -18,6 +19,7 @@
     onenter,
     oncreatespace,
     onspaceaction,
+    onaccounts,
     onsettings,
   }: {
     catalog: readonly AccountCatalog[];
@@ -28,6 +30,7 @@
     onenter: (accountId: string, spaceId: string) => void;
     oncreatespace: (accountId: string, name: string) => void;
     onspaceaction: (accountId: string, space: SpaceSummary, action: SpaceAction) => void;
+    onaccounts: () => void;
     onsettings: () => void;
   } = $props();
 
@@ -122,7 +125,7 @@
       name: space.name,
       detail: [
         catalog.length > 1
-          ? `${entry.account.displayName} · ${entry.account.serverName}`
+          ? `${personDisplayName(entry.account)} · ${entry.account.serverName}`
           : `${space.noteCount} ${space.noteCount === 1 ? "page" : "pages"}`,
         ...(badge === undefined ? [] : [badge.label]),
       ].join(" · "),
@@ -309,7 +312,7 @@
           class:drop-before={dropAccountAt?.accountId === entry.accountId && dropAccountAt.pos === "before"}
           class:drop-after={dropAccountAt?.accountId === entry.accountId && dropAccountAt.pos === "after"}
           role="group"
-          aria-label="{entry.account.displayName} on {entry.account.serverName}"
+          aria-label="{personDisplayName(entry.account)} on {entry.account.serverName}"
           draggable={canDragGroup}
           ondragstart={(event) => startGroupDrag(event, entry.accountId)}
           ondragover={(event) => dragOverGroup(event, entry.accountId)}
@@ -333,7 +336,7 @@
               type="button"
               class="group-handle"
               class:with-sep={groupIndex > 0}
-              aria-label="Reorder {entry.account.displayName} on {entry.account.serverName}"
+              aria-label="Reorder {personDisplayName(entry.account)} on {entry.account.serverName}"
               draggable={canDragGroup}
               ondragstart={(event) => startGroupDrag(event, entry.accountId)}
               ondragend={() => {
@@ -343,7 +346,7 @@
               onpointerenter={(event) =>
                 showTip(
                   tipForAction(
-                    `${entry.account.displayName} · ${entry.account.serverName} (drag to reorder)`,
+                    `${personDisplayName(entry.account)} · ${entry.account.serverName} (drag to reorder)`,
                     event.currentTarget,
                   ),
                 )}
@@ -351,7 +354,7 @@
               onfocus={(event) =>
                 showTip(
                   tipForAction(
-                    `${entry.account.displayName} · ${entry.account.serverName} (Alt+↑/↓)`,
+                    `${personDisplayName(entry.account)} · ${entry.account.serverName} (Alt+↑/↓)`,
                     event.currentTarget,
                   ),
                 )}
@@ -433,22 +436,39 @@
       {/if}
     </div>
 
-    <button
-      type="button"
-      class="icon settings-btn"
-      aria-label="Settings"
-      aria-keyshortcuts={mac ? "Meta+Comma" : "Control+Comma"}
-      onpointerenter={(event) => showTip(tipForAction("Settings", event.currentTarget, `${command},`))}
-      onpointerleave={() => hideTip()}
-      onfocus={(event) => showTip(tipForAction("Settings", event.currentTarget, `${command},`))}
-      onblur={() => clearTip()}
-      onclick={() => {
-        clearTip();
-        onsettings();
-      }}
-    >
-      <Icon name="settings" />
-    </button>
+    <div class="rail-footer">
+      <button
+        type="button"
+        class="icon"
+        aria-label="Accounts"
+        onpointerenter={(event) => showTip(tipForAction("Accounts", event.currentTarget))}
+        onpointerleave={() => hideTip()}
+        onfocus={(event) => showTip(tipForAction("Accounts", event.currentTarget))}
+        onblur={() => clearTip()}
+        onclick={() => {
+          clearTip();
+          onaccounts();
+        }}
+      >
+        <Icon name="person" />
+      </button>
+      <button
+        type="button"
+        class="icon"
+        aria-label="Settings"
+        aria-keyshortcuts={mac ? "Meta+Comma" : "Control+Comma"}
+        onpointerenter={(event) => showTip(tipForAction("Settings", event.currentTarget, `${command},`))}
+        onpointerleave={() => hideTip()}
+        onfocus={(event) => showTip(tipForAction("Settings", event.currentTarget, `${command},`))}
+        onblur={() => clearTip()}
+        onclick={() => {
+          clearTip();
+          onsettings();
+        }}
+      >
+        <Icon name="settings" />
+      </button>
+    </div>
   </div>
 </aside>
 
@@ -489,7 +509,7 @@
             <select id="rail-new-space-account" class="account-select" bind:value={namingAccountId}>
               {#each catalog as entry (entry.accountId)}
                 <option value={entry.accountId}>
-                  {entry.account.displayName} (@{entry.account.username} · {entry.account.serverName})
+                  {personDisplayName(entry.account)} (@{entry.account.username} · {entry.account.serverName})
                 </option>
               {/each}
             </select>
@@ -789,7 +809,11 @@
     background: color-mix(in srgb, var(--tx) 6%, transparent);
   }
 
-  .settings-btn {
+  .rail-footer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
     margin-top: auto;
     margin-bottom: 8px;
   }

@@ -48,6 +48,8 @@ const bridge: Bridge = {
     createInvite: (origin, username) => invoke("accounts", "createInvite", origin, username),
     revokeInvite: (origin, username, token) => invoke("accounts", "revokeInvite", origin, username, token),
     serverDirectory: (origin, username) => invoke("accounts", "serverDirectory", origin, username),
+    changeDisplayName: (origin, username, displayName) =>
+      invoke("accounts", "changeDisplayName", origin, username, displayName),
     renameServer: (origin, username, name) => invoke("accounts", "renameServer", origin, username, name),
     changeUser: (origin, username, targetUsername, change) =>
       invoke("accounts", "changeUser", origin, username, targetUsername, change),

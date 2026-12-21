@@ -5,6 +5,7 @@
   import { waitWords } from "./credentials";
   import Mark from "./Mark.svelte";
   import RecoveryKey from "./RecoveryKey.svelte";
+  import { personDisplayName } from "./server-admin";
   import Steps from "./Steps.svelte";
 
   let {
@@ -60,7 +61,7 @@
     }
     if (state.kind === "too-many-tries") return waitWords(state.seconds);
     if (state.kind === "unreachable") return state.message;
-    const who = state.invitedBy === null ? " an admin" : ` ${state.invitedBy.displayName}`;
+    const who = state.invitedBy === null ? " an admin" : ` ${personDisplayName(state.invitedBy)}`;
     if (state.kind === "expired") return `This invite expired. Ask${who} for a new one.`;
     if (state.kind === "used")
       return `This invite has already been used. Invites work once, so ask${who} for a new one.`;
@@ -107,7 +108,7 @@
       <p class="lead" role="status" aria-live="polite">Checking the invite…</p>
     {:else if lookup.kind === "open"}
       <span class="badge">
-        {lookup.invitedBy === null ? "Invited as an admin" : `Invited by ${lookup.invitedBy.displayName}`}
+        {lookup.invitedBy === null ? "Invited as an admin" : `Invited by ${personDisplayName(lookup.invitedBy)}`}
       </span>
       <p class="lead">
         Your pages are end-to-end encrypted on this device before syncing with {displayServerName}.

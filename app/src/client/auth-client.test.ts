@@ -534,4 +534,163 @@ describe("Server admin calls", () => {
     await delayedRename;
     expect((await vault.list())[0]).toMatchObject({ serverName: "Atelier", role: "user" });
   });
+
+  it("updates display name via /me/display-name and syncs local Account metadata", async () => {
+    const { fetch, calls } = recording((pathname) => {
+      if (pathname === "/me/display-name") {
+        return jsonResponse({
+          state: "user",
+          serverName: "Studio",
+          users: [person("11111111-1111-4111-8111-111111111111", "ada", "Ada Byron", "admin")],
+          deleted: [],
+          invites: [],
+        });
+      }
+      return jsonResponse({ error: "bad-request", message: "unexpected" }, 400);
+    });
+    const { client, vault, changes } = await signedIn(fetch);
+
+    const updated = await client.accounts.changeDisplayName(origin, "ada", "Ada Byron");
+    expect(calls).toEqual([
+      {
+        method: "POST",
+        path: "/me/display-name",
+        body: { displayName: "Ada Byron" },
+        auth: "Bearer tok-ada",
+      },
+    ]);
+    expect(updated.kind).toBe("user");
+    expect(await vault.list()).toEqual([
+      { serverAddress: origin, serverName: "Studio", username: "ada", displayName: "Ada Byron", role: "admin" },
+    ]);
+    expect(changes()).toBe(1);
+  });
+
+  it("does not let a delayed changeDisplayName revert a newer demotion from serverDirectory", async () => {
+    const secrets = memorySecrets();
+    const vault = createSessionVault(secrets);
+    await vault.keep({
+      origin,
+      serverName: "Workshop",
+      username: "ada",
+      displayName: "Ada",
+      role: "admin",
+      token: "tok-ada",
+      userId: "11111111-1111-4111-8111-111111111111",
+      keys: "AAAA",
+      salt: "BBBB",
+      wrappedKeys: "CCCC",
+    });
+    let releaseDisplay: (() => void) | undefined;
+    let markStarted: (() => void) | undefined;
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    const fetch: HttpClient = async (url) => {
+      const { pathname } = new URL(url);
+      if (pathname === "/me/display-name") {
+        markStarted?.();
+        await new Promise<void>((resolve) => {
+          releaseDisplay = resolve;
+        });
+        return jsonResponse({
+          state: "user",
+          serverName: "Workshop",
+          users: [person("11111111-1111-4111-8111-111111111111", "ada", "Ada Byron", "admin")],
+          deleted: [],
+          invites: [],
+        });
+      }
+      if (pathname === "/people") return jsonResponse(people("Workshop", "user"));
+      return jsonResponse({ error: "bad-request", message: "no" }, 400);
+    };
+
+    const client = createAuthClient({ secrets, fetch, vault });
+    const delayedDisplay = client.accounts.changeDisplayName(origin, "ada", "Ada Byron");
+    await started;
+    await client.accounts.serverDirectory(origin, "ada");
+    expect((await vault.list())[0]).toMatchObject({ role: "user" });
+    releaseDisplay?.();
+    await delayedDisplay;
+    expect((await vault.list())[0]).toMatchObject({ displayName: "Ada Byron", role: "user" });
+  });
+
+  it("serializes concurrent password change and recovery rotation to preserve the offline password", async () => {
+    const secrets = memorySecrets();
+    const vault = createSessionVault(secrets);
+    let storedSalt = "";
+    let storedProof = "";
+    let storedWrapped = "";
+    let unlockCalls = 0;
+    let releaseFirstUnlock: (() => void) | undefined;
+    let markFirstUnlock: (() => void) | undefined;
+    const firstUnlockStarted = new Promise<void>((resolve) => {
+      markFirstUnlock = resolve;
+    });
+
+    const fetch: HttpClient = async (url, init) => {
+      const { pathname } = new URL(url);
+      const raw: unknown = typeof init.body === "string" ? JSON.parse(init.body) : {};
+      const field = (key: string): string =>
+        typeof raw === "object" && raw !== null && key in raw ? String(Reflect.get(raw, key)) : "";
+      if (pathname === "/setup") {
+        storedSalt = field("salt");
+        storedProof = field("proof");
+        storedWrapped = field("wrappedKeys");
+        return jsonResponse({
+          token: "tok-1",
+          userId: "11111111-1111-4111-8111-111111111111",
+          serverName: "Studio",
+          displayName: "Ada",
+          role: "admin",
+        });
+      }
+      if (pathname === "/users/ada/salt") return jsonResponse({ salt: storedSalt });
+      if (pathname === "/me/unlock") {
+        unlockCalls++;
+        if (unlockCalls === 1) {
+          markFirstUnlock?.();
+          await new Promise<void>((resolve) => {
+            releaseFirstUnlock = resolve;
+          });
+        }
+        if (field("proof") !== storedProof) {
+          return jsonResponse({ error: "wrong-password", message: "wrong password" }, 401);
+        }
+        return jsonResponse({ wrappedKeys: storedWrapped });
+      }
+      if (pathname === "/me/password") {
+        if (field("proof") !== storedProof) {
+          return jsonResponse({ error: "wrong-password", message: "wrong password" }, 401);
+        }
+        storedProof = field("newProof");
+        storedWrapped = field("wrappedKeys");
+        return new Response(null, { status: 204, headers: { [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) } });
+      }
+      if (pathname === "/me/recovery-key") {
+        if (field("proof") !== storedProof) {
+          return jsonResponse({ error: "wrong-password", message: "wrong password" }, 401);
+        }
+        return new Response(null, { status: 204, headers: { [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) } });
+      }
+      return jsonResponse({ error: "bad-request", message: "unexpected" }, 400);
+    };
+
+    const client = createAuthClient({ secrets, fetch, vault });
+    await client.servers.setUp(origin, {
+      setupCode: "CODE",
+      serverName: "Studio",
+      admin: { username: "ada", displayName: "Ada", password: "old-password-123", recoveryKey: newRecoveryWords() },
+    });
+
+    const passwordChange = client.accounts.changePassword(origin, "ada", "old-password-123", "new-password-456");
+    await firstUnlockStarted;
+    const recoveryRotation = client.accounts.replaceRecoveryKey(origin, "ada", "old-password-123", newRecoveryWords());
+    releaseFirstUnlock?.();
+
+    expect(await passwordChange).toEqual({ kind: "ok" });
+    expect(await recoveryRotation).toEqual({ kind: "wrong-password" });
+    expect(await vault.isPassword(origin, "ada", "new-password-456")).toBe(true);
+    expect(await vault.isPassword(origin, "ada", "old-password-123")).toBe(false);
+  });
 });

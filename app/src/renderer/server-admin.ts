@@ -4,9 +4,7 @@ import type { AccountCatalog, Person, ServerDirectory, ServerUser, UserChange } 
 export type ServerGroup = { serverAddress: string; serverName: string; entries: AccountCatalog[] };
 
 export type SettingsTab =
-  | { kind: "account"; accountId: string }
-  | { kind: "server"; serverAddress: string; accountId?: string }
-  | { kind: "appearance" };
+  { kind: "account"; accountId: string } | { kind: "server"; serverAddress: string; accountId?: string };
 
 export type DirectoryState =
   | { kind: "loading" }
@@ -61,7 +59,6 @@ export function resolveSettingsTab(
   catalog: readonly AccountCatalog[],
   directories: DirectoriesByAccountId,
 ): SettingsTab | undefined {
-  if (tab?.kind === "appearance") return tab;
   const first = catalog[0];
   if (first === undefined) return undefined;
   const fallback: SettingsTab = { kind: "account", accountId: first.accountId };

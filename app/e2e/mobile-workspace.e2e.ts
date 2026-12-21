@@ -208,9 +208,9 @@ test.describe("Mobile workspace navigation shell", () => {
       const spaceNames = page.locator("section.group ul.list li.row .name");
       await expect(spaceNames).toHaveText(["Research", "Personal"]);
 
-      // Settings → Add a server → back keeps the workspace as it was.
-      await page.getByRole("button", { name: "Settings" }).click();
-      await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Add a server" }).click();
+      // Accounts → Add a server → back keeps the workspace as it was.
+      await page.getByRole("button", { name: "Accounts" }).click();
+      await page.getByRole("dialog", { name: "Accounts" }).getByRole("button", { name: "Add a server" }).click();
       await expect(page.getByRole("heading", { name: "Add a server" })).toBeVisible();
       await page.getByRole("button", { name: "Back to your accounts" }).click();
       await expect(research).toBeVisible();
