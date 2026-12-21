@@ -248,6 +248,19 @@ describe("markdownToContent", () => {
     expect(markdownToContent("%%secret **bold**%%")).toEqual([
       paragraph(text("secret ", "hiddenComment"), text("bold", "bold", "hiddenComment")),
     ]);
+    expect(markdownToContent("This %%is 20% off%% today")).toEqual([
+      paragraph(text("This "), text("is 20% off", "hiddenComment"), text(" today")),
+    ]);
+    expect(markdownToContent("Shown %%note `secret`%% end")).toEqual([
+      paragraph(text("Shown "), text("note `secret`", "hiddenComment"), text(" end")),
+    ]);
+    expect(markdownToContent("Shown %%note ^[secret] [^1] ![img](https://example.com/a.png)%% end")).toEqual([
+      paragraph(
+        text("Shown "),
+        text("note ^[secret] [^1] ![img](https://example.com/a.png)", "hiddenComment"),
+        text(" end"),
+      ),
+    ]);
     expect(markdownToContent("%%\nFirst *draft*\n\nSecond\n%%\n\nAfter")).toEqual([
       {
         type: "hiddenCommentBlock",

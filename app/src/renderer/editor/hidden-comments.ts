@@ -24,7 +24,7 @@ const HiddenComment = Mark.create({
     0,
   ],
   addInputRules() {
-    return [markInputRule({ find: /%%([^%\n]+)%%$/, type: this.type })];
+    return [markInputRule({ find: /%%((?:[^%\n]|%(?!%))+)%%$/, type: this.type })];
   },
 });
 

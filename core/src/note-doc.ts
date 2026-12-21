@@ -56,18 +56,25 @@ export function resolveFootnoteLabels(items: readonly FootnoteItem[]): FootnoteL
     byId.set(item.id, take(preferred));
   }
 
+  const resolvedDefs = new Set<string>();
   for (const item of items) {
     if (item.kind !== "def" || item.id === null) continue;
     const raw = normalizeFootnoteLabel(item.label);
     const resolved = byId.get(item.id);
-    if (resolved !== undefined && !firstDefByRaw.has(raw)) firstDefByRaw.set(raw, resolved);
+    if (resolved !== undefined) {
+      resolvedDefs.add(resolved);
+      if (!firstDefByRaw.has(raw)) firstDefByRaw.set(raw, resolved);
+    }
   }
 
   return {
     labelOf(item) {
       if (item.id !== null) return byId.get(item.id) ?? normalizeFootnoteLabel(item.label);
       const raw = normalizeFootnoteLabel(item.label);
-      if (item.kind === "ref" && !manualDefs.has(raw)) return firstDefByRaw.get(raw) ?? raw;
+      if (item.kind === "ref" && !manualDefs.has(raw)) {
+        if (resolvedDefs.has(raw)) return raw;
+        return firstDefByRaw.get(raw) ?? raw;
+      }
       return raw;
     },
   };
@@ -873,7 +880,7 @@ function ownText(node: Y.XmlElement, titleOf?: (noteId: string) => string | unde
     .map((child) => {
       if (child instanceof Y.XmlText) return plainRuns(child);
       if (!(child instanceof Y.XmlElement)) return "";
-      if (nestedListNames.has(child.nodeName)) return "";
+      if (nestedListNames.has(child.nodeName) || child.nodeName === "hiddenCommentBlock") return "";
       if (linkNames.has(child.nodeName)) {
         const id: unknown = child.getAttribute("note");
         return typeof id === "string" ? ` ${titleOf?.(id) ?? ""} ` : " ";

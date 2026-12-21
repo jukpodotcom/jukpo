@@ -5,7 +5,15 @@
 <script lang="ts">
   import { calloutOf } from "@jukpo/core/callout";
   import { blockText } from "@jukpo/core/versions";
-  import { taskStatusOf, type BlockJson, type NoteProperty, type TaskStatus } from "@jukpo/core/note-doc";
+  import {
+    collectFootnoteItems,
+    resolveFootnoteLabels,
+    taskStatusOf,
+    type BlockJson,
+    type FootnoteLabelResolver,
+    type NoteProperty,
+    type TaskStatus,
+  } from "@jukpo/core/note-doc";
   import type { TextChange, VersionDiff } from "../../bridge";
   import { isUnchanged } from "../version-history.svelte";
 
@@ -88,8 +96,27 @@
     return "Formatting or attributes changed";
   }
 
-  function shownText(block: BlockJson): { text: string; named: boolean } {
-    const text = blockText(block);
+  const beforeFootnotes = $derived(
+    resolveFootnoteLabels(
+      collectFootnoteItems(
+        diff.blocks.flatMap((change) =>
+          change.kind === "changed" ? [change.before] : change.kind === "added" ? [] : [change.block],
+        ),
+      ),
+    ),
+  );
+  const afterFootnotes = $derived(
+    resolveFootnoteLabels(
+      collectFootnoteItems(
+        diff.blocks.flatMap((change) =>
+          change.kind === "changed" ? [change.after] : change.kind === "removed" ? [] : [change.block],
+        ),
+      ),
+    ),
+  );
+
+  function shownText(block: BlockJson, footnotes: FootnoteLabelResolver): { text: string; named: boolean } {
+    const text = blockText(block, footnotes);
     return text.trim() === "" ? { text: blockNames[block.type] ?? "Empty block", named: true } : { text, named: false };
   }
 
@@ -165,7 +192,7 @@
     {#each blockChanges as change, index (index)}
       {#if change.kind === "changed"}
         {@const hasTextDiff = change.text.some((run) => run.kind !== "equal")}
-        {@const shown = shownText(change.after)}
+        {@const shown = shownText(change.after, afterFootnotes)}
         <p class="block changed {change.after.type}" class:named={!hasTextDiff && shown.named}>
           {#if hasTextDiff}
             {@render runs(change.text)}
@@ -175,7 +202,7 @@
           {/if}
         </p>
       {:else}
-        {@const shown = shownText(change.block)}
+        {@const shown = shownText(change.block, change.kind === "removed" ? beforeFootnotes : afterFootnotes)}
         <p class="block {change.kind} {change.block.type}" class:named={shown.named}>
           {#if change.kind === "added"}
             <ins>{shown.text}</ins>

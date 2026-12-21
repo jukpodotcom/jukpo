@@ -333,8 +333,8 @@ describe("footnotes", () => {
     expect(words.readOnly).toBe(true);
   });
 
-  it("keeps concurrent footnote insertions distinct and navigates each reference to its own definition", () => {
-    const { alice, bob, sync } = disconnectedNoteEditors([line("Alpha Beta")]);
+  it("keeps concurrent footnote insertions distinct, navigates by id, and lets manual [^2] re-cite the merged second one", () => {
+    const { alice, bob, sync } = disconnectedNoteEditors([line("Alpha"), line("Beta")]);
     alice.commands.setTextSelection(after(alice, "Alpha"));
     alice.commands.insertFootnote();
     typeText(alice, "Alice note");
@@ -348,6 +348,32 @@ describe("footnotes", () => {
     expect(alice.state.selection.$from.node(-1).textContent).toBe("Alice note");
     buttons[1]?.click();
     expect(alice.state.selection.$from.node(-1).textContent).toBe("Bob note");
+
+    // Re-citing the merged second footnote by typing [^2] navigates to Bob's definition without renumbering.
+    alice.commands.setTextSelection(after(alice, "Beta"));
+    typeText(alice, " again[^2]");
+    const updatedButtons = alice.view.dom.querySelectorAll<HTMLButtonElement>(".footnote-ref");
+    expect(Array.from(updatedButtons, (btn) => btn.textContent)).toEqual(["1", "2", "2"]);
+    updatedButtons[2]?.click();
+    expect(alice.state.selection.$from.node(-1).textContent).toBe("Bob note");
+  });
+
+  it("offers to add a missing definition when an id-backed footnote's definition was deleted", () => {
+    const { editor } = noteEditor([
+      {
+        type: "paragraph",
+        content: [
+          { type: "footnoteRef", attrs: { label: "1", id: "fn-a" } },
+          { type: "footnoteRef", attrs: { label: "1", id: "fn-b" } },
+        ],
+      },
+      { type: "footnoteDef", attrs: { label: "1", id: "fn-a" }, content: [line("Only A")] },
+    ]);
+    const [, orphan] = editor.view.dom.querySelectorAll<HTMLButtonElement>(".footnote-ref");
+    orphan?.click();
+    const menu = orphan?.parentElement?.querySelector<HTMLElement>('.block-menu[aria-label="Footnote"]');
+    expect(menu?.hidden).toBe(false);
+    expect(menu?.textContent).toContain("Add footnote [^2]");
   });
 
   it("parses malformed footnoteDef HTML without .footnote-body safely", () => {
@@ -485,5 +511,21 @@ describe("regression guards", () => {
     expect(editor.getText()).toBe("x");
     const firstRun = editor.getJSON().content?.[0]?.content?.[0];
     expect(firstRun?.marks).toEqual([{ type: "superscript" }]);
+  });
+
+  it("handles inline code and single percent signs inside hidden comments without throwing", () => {
+    const { editor } = noteEditor([empty]);
+    editor.commands.setTextSelection(1);
+    paste(editor, "Shown %%note `secret`%% end");
+    expect(editor.getText()).toBe("Shown note `secret` end");
+
+    editor.commands.setContent({ type: "doc", content: [empty] });
+    editor.commands.setTextSelection(1);
+    typeText(editor, "This %%is 20% off%% today");
+    expect(editor.getJSON().content?.[0]?.content).toEqual([
+      { type: "text", text: "This " },
+      { type: "text", text: "is 20% off", marks: [{ type: "hiddenComment" }] },
+      { type: "text", text: " today" },
+    ]);
   });
 });

@@ -433,6 +433,7 @@ describe("NoteDoc searchText", () => {
             attrs: { checked: false, status: "todo" },
             content: [
               paragraph(text("Ship "), { type: "text", text: "internally", marks: [{ type: "hiddenComment" }] }),
+              { type: "hiddenCommentBlock", content: [paragraph(text("Hidden detail"))] },
             ],
           },
         ],

@@ -118,7 +118,7 @@ function hasMarkdown(tree: Nodes, markdown: string): boolean {
     if (node.type === "text") {
       found ||=
         new RegExp(inlineSyntax.source).test(node.value) ||
-        /%%[^%\n]+%%/.test(node.value) ||
+        /%%(?:[^%\n]|%(?!%))+%%/.test(node.value) ||
         /^%%[ \t]*$/m.test(node.value);
       return;
     }
@@ -325,12 +325,12 @@ class Converter {
   }
 
   private inline(node: RootContent, marks: readonly Mark[], commentState: CommentSpanState): JSONContent[] {
-    const active = commentState.open ? [...marks, hiddenComment] : marks;
     switch (node.type) {
       case "text":
         return syntaxTextWithComments(node.value.replace(/\n/g, " "), marks, commentState);
       case "inlineCode":
-        return text(node.value, commentState.open ? [code, hiddenComment] : [code]);
+        // ProseMirror's code mark excludes other marks, so inline code inside a hidden comment stays hidden text.
+        return commentState.open ? text(`\`${node.value}\``, [hiddenComment]) : text(node.value, [code]);
       case "strong":
         return this.inlines(node.children, [...marks, { type: "bold" }], commentState);
       case "emphasis":
@@ -344,11 +344,21 @@ class Converter {
       case "linkReference":
         return this.linked(this.links.get(node.identifier) ?? "", node.children, marks, commentState);
       case "image":
-        return image(node.url, node.alt, active);
-      case "imageReference":
-        return image(this.links.get(node.identifier) ?? "", node.alt, active);
-      case "footnoteReference":
-        return [{ type: "footnoteRef", attrs: { label: node.label ?? node.identifier } }];
+        return commentState.open
+          ? text(`![${node.alt ?? ""}](${node.url})`, [...marks, hiddenComment])
+          : image(node.url, node.alt, marks);
+      case "imageReference": {
+        const url = this.links.get(node.identifier) ?? "";
+        return commentState.open
+          ? text(`![${node.alt ?? ""}](${url})`, [...marks, hiddenComment])
+          : image(url, node.alt, marks);
+      }
+      case "footnoteReference": {
+        const label = node.label ?? node.identifier;
+        return commentState.open
+          ? text(`[^${label}]`, [...marks, hiddenComment])
+          : [{ type: "footnoteRef", attrs: { label } }];
+      }
       default:
         return "children" in node ? this.inlines(node.children, marks, commentState) : [];
     }
@@ -550,10 +560,12 @@ function syntaxTextWithComments(value: string, marks: readonly Mark[], commentSt
 }
 
 function syntaxText(value: string, marks: readonly Mark[]): JSONContent[] {
+  const hidden = marks.some((mark) => mark.type === "hiddenComment");
   const pieces: JSONContent[] = [];
   let from = 0;
   for (const match of value.matchAll(inlineSyntax)) {
     const { highlight: lit, note, label } = match.groups ?? {};
+    if (hidden && (note !== undefined || label !== undefined)) continue;
     pieces.push(...text(value.slice(from, match.index), marks));
     if (lit !== undefined) pieces.push(...text(lit, [...marks, highlight]));
     else if (note !== undefined) pieces.push({ type: "footnoteRef", attrs: { inline: true, content: note } });

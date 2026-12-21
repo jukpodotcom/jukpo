@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { encodeUtf8 } from "./bytes";
-import { emptyNoteState, NoteDoc, type BlockJson } from "./note-doc";
+import { collectFootnoteItems, emptyNoteState, NoteDoc, resolveFootnoteLabels, type BlockJson } from "./note-doc";
 import {
   blockText,
   decodeVersionPayload,
@@ -497,5 +497,21 @@ describe("diffVersionSnapshot", () => {
       { kind: "added", text: " jumps" },
     ]);
     expect(diffText("", "")).toEqual([]);
+  });
+
+  it("renders disambiguated footnote labels in blockText when given a document resolver", () => {
+    const blocks: BlockJson[] = [
+      {
+        type: "paragraph",
+        content: [
+          { type: "footnoteRef", attrs: { label: "1", id: "fn-a" } },
+          { type: "footnoteRef", attrs: { label: "1", id: "fn-b" } },
+        ],
+      },
+      { type: "footnoteDef", attrs: { label: "1", id: "fn-a" }, content: [paragraph("First")] },
+      { type: "footnoteDef", attrs: { label: "1", id: "fn-b" }, content: [paragraph("Second")] },
+    ];
+    const resolver = resolveFootnoteLabels(collectFootnoteItems(blocks));
+    expect(blocks.map((block) => blockText(block, resolver))).toEqual(["[^1][^2]", "[^1]: First", "[^2]: Second"]);
   });
 });

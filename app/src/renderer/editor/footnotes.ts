@@ -50,20 +50,22 @@ function resolvedLabel(doc: ProseMirrorNode, node: ProseMirrorNode): string {
   return labelResolver(doc).labelOf({ kind, label, id: idOf(node) });
 }
 
-/** The position of the definition Block matching `id` (when given) or `label`, if the Page has one. */
-function definitionAt(doc: ProseMirrorNode, label: string, id?: string | null): number | undefined {
-  let byLabel: number | undefined;
-  let byId: number | undefined;
+/**
+ * The position of the definition Block matching `id` (exact match when `id` is set) or the resolved display label
+ * `displayLabel` (for manual ID-less references), if the Page has one.
+ */
+function definitionAt(doc: ProseMirrorNode, displayLabel: string, id?: string | null): number | undefined {
+  let found: number | undefined;
   doc.descendants((node, pos) => {
-    if (node.type.name !== definitionName) return true;
-    if (id !== undefined && id !== null && id !== "" && idOf(node) === id) {
-      byId = pos;
+    if (found !== undefined || node.type.name !== definitionName) return found === undefined;
+    if (id !== undefined && id !== null && id !== "") {
+      if (idOf(node) === id) found = pos;
       return false;
     }
-    if (byLabel === undefined && node.attrs.label === label) byLabel = pos;
-    return true;
+    if (resolvedLabel(doc, node) === displayLabel) found = pos;
+    return false;
   });
-  return byId ?? byLabel;
+  return found;
 }
 
 // One more than the highest numbered footnote, so a new one never takes a label already used.
@@ -247,13 +249,13 @@ const FootnoteRef = Node.create({
         }
         if (typeof label !== "string") return;
         const id = idOf(shown);
-        const definition = definitionAt(editor.state.doc, label, id);
+        const display = resolvedLabel(editor.state.doc, shown);
+        const definition = definitionAt(editor.state.doc, display, id);
         if (definition !== undefined) {
           showDefinition(editor, definition);
           return;
         }
         if (!editor.isEditable) return;
-        const display = resolvedLabel(editor.state.doc, shown);
         missing.toggle([
           [
             {
@@ -261,12 +263,13 @@ const FootnoteRef = Node.create({
               checked: false,
               pick: () => {
                 if (!editor.isEditable) return;
-                const existing = definitionAt(editor.state.doc, label, id);
+                const currentDisplay = resolvedLabel(editor.state.doc, shown);
+                const existing = definitionAt(editor.state.doc, currentDisplay, id);
                 if (existing !== undefined) {
                   showDefinition(editor, existing);
                   return;
                 }
-                editor.view.dispatch(addDefinition(editor.state.tr, label, id));
+                editor.view.dispatch(addDefinition(editor.state.tr, currentDisplay, id));
                 editor.view.focus();
               },
             },
