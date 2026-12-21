@@ -138,8 +138,9 @@ export const Callout = Node.create({
         if (typeof pos !== "number" || !editor.isEditable) return;
         const { tr } = editor.state;
         for (const [name, value] of Object.entries(attributes)) tr.setNodeAttribute(pos, name, value);
-        if (collapsing) relocateSelectionOutside(tr, pos, shown.nodeSize);
+        const relocated = collapsing && relocateSelectionOutside(tr, pos, shown.nodeSize);
         editor.view.dispatch(tr);
+        if (relocated) editor.view.focus();
       };
 
       const draw = () => {

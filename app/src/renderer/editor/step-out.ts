@@ -27,15 +27,22 @@ export function stepOutKeys(box: string): Record<string, KeyboardShortcutCommand
   };
 }
 
-/** Moves the selection outside `[pos, pos + nodeSize]` when it sits inside a box that is being collapsed. */
-export function relocateSelectionOutside(tr: Transaction, pos: number, nodeSize: number): Transaction {
+/**
+ * Moves the selection outside `[pos, pos + nodeSize]` when it sits inside a box that is being collapsed.
+ * Returns true when the selection was relocated, so callers can sync DOM focus and avoid a caretless selection.
+ */
+export function relocateSelectionOutside(tr: Transaction, pos: number, nodeSize: number): boolean {
   const { from, to } = tr.selection;
   const end = pos + nodeSize;
-  if (from <= pos || to >= end) return tr;
+  if (from <= pos || to >= end) return false;
   const after = end <= tr.doc.content.size ? Selection.near(tr.doc.resolve(end), 1) : undefined;
-  if (after !== undefined && after.from >= end) return tr.setSelection(after);
+  if (after !== undefined && after.from >= end) {
+    tr.setSelection(after);
+    return true;
+  }
   const before = Selection.near(tr.doc.resolve(pos), -1);
-  return tr.setSelection(before);
+  tr.setSelection(before);
+  return true;
 }
 
 /** Tracks Reader-local collapsed state for a foldable Block, resetting whenever editability or saved state changes. */
