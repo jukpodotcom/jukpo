@@ -159,4 +159,27 @@ describe("math Block", () => {
     const { editor } = noteEditor([mathBlock("E = mc^2")]);
     expect(editor.getText()).toContain("$$\nE = mc^2\n$$");
   });
+
+  it("strips inline style attributes KaTeX emits for \\pmb and \\fcolorbox", () => {
+    const { editor } = noteEditor([mathBlock("\\pmb{x} + \\fcolorbox{red}{yellow}{y}")]);
+    expect(editor.view.dom.querySelector(".math-block .math-shown math")).not.toBeNull();
+    expect(editor.view.dom.querySelector("[style]")).toBeNull();
+  });
+
+  it("does not convert $x$ inside typed %%...%% hidden comments or escaped opening \\$", () => {
+    const { editor } = noteEditor([{ type: "paragraph" }]);
+    editor.commands.setTextSelection(1);
+    typeText(editor, "%%draft $x$%%");
+    expect(editor.getJSON().content?.[0]?.content).toEqual([
+      { type: "text", text: "draft $x$", marks: [{ type: "hiddenComment" }] },
+    ]);
+
+    editor.commands.setContent({ type: "doc", content: [{ type: "paragraph" }] });
+    editor.commands.setTextSelection(1);
+    typeText(editor, "\\$x$ and $\\text{price: \\$5}$");
+    expect(editor.getJSON().content?.[0]?.content).toEqual([
+      { type: "text", text: "\\$x$ and " },
+      { type: "mathInline", attrs: { latex: "\\text{price: \\$5}" } },
+    ]);
+  });
 });

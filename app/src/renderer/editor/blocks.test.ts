@@ -450,7 +450,7 @@ describe("regression guards", () => {
       },
       line("after"),
     ]);
-    // An Editor opens both LaTeX sources, then is demoted to Reader before typing into them.
+    // An Editor opens inline math, then is demoted to Reader before typing into it.
     only(theirs, ".math-inline .math-shown", HTMLElement).click();
     const inlineSource = only(theirs, ".math-popover .math-source", HTMLTextAreaElement);
     let updates = 0;
@@ -460,15 +460,23 @@ describe("regression guards", () => {
     inlineSource.value = "y";
     inlineSource.dispatchEvent(new Event("input"));
 
+    // Demote again while block math is open to verify block demotion closes and rejects input.
+    theirs.setEditable(true);
     only(theirs, ".math-block .math-shown", HTMLElement).click();
-    expect(only(theirs, ".math-editing", HTMLElement).hidden).toBe(true);
     const blockSource = only(theirs, ".math-editing .math-source", HTMLTextAreaElement);
+    expect(only(theirs, ".math-editing", HTMLElement).hidden).toBe(false);
+    theirs.setEditable(false);
+    expect(only(theirs, ".math-editing", HTMLElement).hidden).toBe(true);
     blockSource.value = "z";
     blockSource.dispatchEvent(new Event("input"));
 
     const diagram = only(theirs, ".mermaid-preview", HTMLElement);
     await vi.waitFor(() => expect(diagram.dataset.state).toBe("drawn"), { timeout: 10_000 });
+    const lightSrc = only(theirs, ".mermaid-diagram", HTMLImageElement).src;
     document.documentElement.dataset.scheme = "dark";
+    await vi.waitFor(() => expect(only(theirs, ".mermaid-diagram", HTMLImageElement).src).not.toBe(lightSrc), {
+      timeout: 10_000,
+    });
     only(theirs, ".mermaid-diagram", HTMLImageElement).click();
     delete document.documentElement.dataset.scheme;
 

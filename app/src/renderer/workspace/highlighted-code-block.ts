@@ -112,7 +112,6 @@ function languagePickerView({ node, editor, getPos }: NodeViewRendererProps, cla
   };
   const showEditable = (): void => {
     picker.disabled = !editor.isEditable;
-    chevron.style.display = editor.isEditable ? "" : "none";
   };
   show();
   showEditable();

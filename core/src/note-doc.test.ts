@@ -488,6 +488,37 @@ describe("NoteDoc searchText", () => {
     note.destroy();
   });
 
+  it("includes inline math LaTeX in task labels so tasks with distinct formulas stay distinct", () => {
+    const note = new NoteDoc(emptyNoteState);
+    note.blocks = [
+      {
+        type: "taskList",
+        content: [
+          {
+            type: "taskItem",
+            attrs: { checked: false, status: "todo" },
+            content: [paragraph(text("Solve "), { type: "mathInline", attrs: { latex: "x" } })],
+          },
+          {
+            type: "taskItem",
+            attrs: { checked: false, status: "todo" },
+            content: [paragraph(text("Solve "), { type: "mathInline", attrs: { latex: "y" } })],
+          },
+        ],
+      },
+    ];
+    expect(note.tasks()).toEqual([
+      { index: 0, text: "Solve x", checked: false },
+      { index: 1, text: "Solve y", checked: false },
+    ]);
+    expect(note.setTaskChecked(0, true, { expectedText: "Solve y" })).toBe(true);
+    expect(note.tasks()).toEqual([
+      { index: 0, text: "Solve x", checked: false },
+      { index: 1, text: "Solve y", checked: true },
+    ]);
+    note.destroy();
+  });
+
   it("reads linked Pages as their titles, and images and files as their captions and names", () => {
     const found = searchTextOf(
       [

@@ -80,8 +80,11 @@ export function mermaidPreview(): MermaidPreview {
   let destroyed = false;
 
   const draw = async () => {
-    timer = undefined;
-    if (source === undefined) return;
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    if (destroyed || source === undefined) return;
     const asked = ++latest;
     try {
       const { svg, width, height } = await drawing(source, scheme);
@@ -125,6 +128,8 @@ export function mermaidPreview(): MermaidPreview {
       if (next === source) return;
       const first = source === undefined;
       source = next;
+      // Invalidate any in-flight render immediately so an older result cannot land during the debounce window.
+      latest += 1;
       if (first) void draw();
       else drawSoon();
     },

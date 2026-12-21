@@ -454,6 +454,23 @@ describe("markdownToContent", () => {
     ]);
   });
 
+  it("keeps currency, unclosed display fences, escaped dollars, and hidden math delimiters intact", () => {
+    expect(markdownToContent("Pay $5 for $x$")).toEqual([
+      paragraph(text("Pay $5 for "), { type: "mathInline", attrs: { latex: "x" } }),
+    ]);
+    expect(markdownToContent("$5 and **bold** for $10")).toEqual([
+      paragraph(text("$5 and "), text("bold", "bold"), text(" for $10")),
+    ]);
+    expect(markdownToContent("$\\text{price: \\$5}$ and \\$x$")).toEqual([
+      paragraph({ type: "mathInline", attrs: { latex: "\\text{price: \\$5}" } }, text(" and $x$")),
+    ]);
+    expect(markdownToContent("$$ Budget\n\n# Heading")).toEqual([
+      paragraph(text("$$ Budget")),
+      { type: "heading", attrs: { level: 1 }, content: [text("Heading")] },
+    ]);
+    expect(markdownToContent("%%$$x$$%%")).toEqual([paragraph(text("$$x$$", "hiddenComment"))]);
+  });
+
   it("drops raw HTML and comments, keeping keys, subscript, and superscript as marks", () => {
     expect(
       markdownToContent(

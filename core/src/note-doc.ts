@@ -916,6 +916,10 @@ function ownText(node: Y.XmlElement, titleOf?: (noteId: string) => string | unde
       if (child instanceof Y.XmlText) return plainRuns(child);
       if (!(child instanceof Y.XmlElement)) return "";
       if (nestedListNames.has(child.nodeName) || child.nodeName === "hiddenCommentBlock") return "";
+      if (child.nodeName === "mathInline" || child.nodeName === "mathBlock") {
+        const latex: unknown = child.getAttribute("latex");
+        return typeof latex === "string" ? ` ${latex} ` : " ";
+      }
       if (linkNames.has(child.nodeName)) {
         const id: unknown = child.getAttribute("note");
         return typeof id === "string" ? ` ${titleOf?.(id) ?? ""} ` : " ";

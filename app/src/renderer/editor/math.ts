@@ -32,8 +32,11 @@ function drawMath(target: HTMLElement, latex: string, display: "inline" | "block
       strict: false,
       trust: false,
     });
+    // KaTeX can emit inline `style` attributes for commands like `\pmb` and `\fcolorbox`; strip them before DOMPurify
+    // parses the markup so Chromium's strict `style-src 'self'` CSP never sees an inline style.
+    const unstyled = markup.replace(/ style="[^"]*"/g, "");
     // KaTeX's annotation keeps the LaTeX beside the MathML, for copying and screen readers; MathML never shows it.
-    const mathMl = DOMPurify.sanitize(markup, {
+    const mathMl = DOMPurify.sanitize(unstyled, {
       USE_PROFILES: { mathMl: true },
       ADD_TAGS: ["semantics", "annotation"],
       FORBID_ATTR: ["style"],
@@ -52,6 +55,12 @@ function drawMath(target: HTMLElement, latex: string, display: "inline" | "block
 function latexOf(node: ProseMirrorNode): string {
   const latex: unknown = node.attrs.latex;
   return typeof latex === "string" ? latex : "";
+}
+
+function trailingBackslashes(text: string): number {
+  let count = 0;
+  for (let i = text.length - 1; i >= 0 && text.charAt(i) === "\\"; i--) count++;
+  return count;
 }
 
 const latexAttribute = {
@@ -112,10 +121,18 @@ const MathInline = Node.create({
   addInputRules() {
     return [
       new InputRule({
-        // A space never opens or closes it, so a price such as "$5 or $ 6" stays words, and "$$" opens a math Block.
-        find: /(?<!\$)\$([^\s$](?:[^$\n]*[^\s$])?)\$$/,
+        // A space never opens or closes it, so a price such as "$5 or $ 6" stays words, `\$` inside math stays literal,
+        // and "$$" opens a math Block. Suppressed inside hidden comments (`%%...%%`) or escaped opening `\$`.
+        find: /(?<!\$)\$([^\s$](?:(?:\\\$|[^$\n])*[^\s$])?)\$$/,
         handler: ({ state, range, match }) => {
-          state.tr.replaceWith(range.from, range.to, this.type.create({ latex: match[1] }));
+          const $from = state.doc.resolve(range.from);
+          if ($from.marks().some((mark) => mark.type.name === "hiddenComment")) return null;
+          const prefix = $from.parent.textBetween(0, $from.parentOffset, "\0", "\0");
+          if (trailingBackslashes(prefix) % 2 === 1) return null;
+          if ((prefix.match(/%%/g) ?? []).length % 2 === 1) return null;
+          const latex = match[1] ?? "";
+          if (trailingBackslashes(latex) % 2 === 1) return null;
+          state.tr.replaceWith(range.from, range.to, this.type.create({ latex }));
         },
       }),
     ];
