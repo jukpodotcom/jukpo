@@ -5,9 +5,6 @@ import { PluginKey } from "@tiptap/pm/state";
 import type { SuggestionOptions } from "@tiptap/suggestion";
 import { typedMenu } from "./typed-menu";
 
-/** A box a Block can sit in; boxes never nest, except a Table inside a Callout. */
-type Box = "callout" | "table";
-
 /** A style the Block holding the cursor can take; `icon` names a Lucide icon. */
 export type TextStyle = {
   label: string;
@@ -15,8 +12,8 @@ export type TextStyle = {
   keywords: string;
   apply: (chain: ChainedCommands) => ChainedCommands;
   isActive: (editor: Editor) => boolean;
-  /** The box this style wraps the Blocks in, if any. */
-  box?: Box;
+  /** Set on a style that wraps the Blocks in a box, which a table cell cannot hold. */
+  boxed?: true;
 };
 
 /** One row of the "/" menu. */
@@ -26,8 +23,8 @@ export type SlashItem = {
   section: "Basic blocks" | "Insert" | "Media";
   keywords: string;
   insert: (chain: ChainedCommands) => ChainedCommands;
-  /** The box this row adds, which the menu leaves out where it cannot go. */
-  box?: Box;
+  /** Set on a row that adds a box, which the menu leaves out of a table cell. */
+  boxed?: true;
   /** Set on a row that adds inline content, such as a link, which a code block's plain text cannot hold. */
   inline?: true;
 };
@@ -85,10 +82,19 @@ const blockquote: TextStyle = {
 const callout: TextStyle = {
   label: "Callout",
   icon: "lightbulb",
-  keywords: "tip note warning info box emoji",
+  keywords: "tip note warning info box admonition",
   apply: (chain) => chain.setCallout(),
   isActive: (editor) => editor.isActive("callout"),
-  box: "callout",
+  boxed: true,
+};
+
+const toggle: TextStyle = {
+  label: "Toggle",
+  icon: "list-collapse",
+  keywords: "details collapsible fold summary disclosure",
+  apply: (chain) => chain.setDetails(),
+  isActive: (editor) => editor.isActive("details"),
+  boxed: true,
 };
 
 const codeBlock: TextStyle = {
@@ -107,6 +113,7 @@ export const textStyles: readonly TextStyle[] = [
   checklist,
   blockquote,
   callout,
+  toggle,
   codeBlock,
 ];
 
@@ -118,6 +125,7 @@ const stylePrecedence: readonly TextStyle[] = [
   orderedList,
   blockquote,
   callout,
+  toggle,
 ];
 
 /** The style of the Block holding the cursor; plain Text when none matches more closely. */
@@ -125,15 +133,14 @@ export function currentTextStyle(editor: Editor): TextStyle {
   return stylePrecedence.find((style) => style.isActive(editor)) ?? paragraph;
 }
 
-// Whether `box` can go at the cursor: nothing boxed goes in a table cell, and a Callout never goes in a Callout.
-function boxFits(editor: Pick<Editor, "isActive">, box: Box | undefined): boolean {
-  if (box === undefined) return true;
-  return !editor.isActive("table") && !(box === "callout" && editor.isActive("callout"));
+// Whether a style or row can go at the cursor: nothing boxed goes in a table cell.
+function fits(editor: Pick<Editor, "isActive">, boxed: true | undefined): boolean {
+  return boxed === undefined || !editor.isActive("table");
 }
 
 /** The styles the selected Blocks can be turned into where they are. */
 export function textStylesAt(editor: Pick<Editor, "isActive">): TextStyle[] {
-  return textStyles.filter((style) => boxFits(editor, style.box));
+  return textStyles.filter((style) => fits(editor, style.boxed));
 }
 
 /**
@@ -141,7 +148,7 @@ export function textStylesAt(editor: Pick<Editor, "isActive">): TextStyle[] {
  * that cannot go where the Blocks are changes nothing.
  */
 export function turnInto(editor: Editor, style: TextStyle): void {
-  if (!boxFits(editor, style.box)) return;
+  if (!fits(editor, style.boxed)) return;
   style.apply(editor.chain().focus().clearNodes()).run();
 }
 
@@ -152,7 +159,7 @@ const slashItems: readonly SlashItem[] = [
     section: "Basic blocks",
     keywords: style.keywords,
     insert: style.apply,
-    box: style.box,
+    boxed: style.boxed,
   })),
   {
     label: "Table",
@@ -160,7 +167,7 @@ const slashItems: readonly SlashItem[] = [
     section: "Insert",
     keywords: "grid rows columns",
     insert: (chain) => chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }),
-    box: "table",
+    boxed: true,
   },
   {
     label: "Divider",
@@ -168,6 +175,21 @@ const slashItems: readonly SlashItem[] = [
     section: "Insert",
     keywords: "hr rule line separator",
     insert: (chain) => chain.setHorizontalRule(),
+  },
+  {
+    label: "Footnote",
+    icon: "superscript",
+    section: "Insert",
+    keywords: "reference citation source endnote",
+    insert: (chain) => chain.insertFootnote(),
+    inline: true,
+  },
+  {
+    label: "Hidden comment",
+    icon: "eye-off",
+    section: "Insert",
+    keywords: "%% private author remark",
+    insert: (chain) => chain.setHiddenCommentBlock(),
   },
   {
     label: "Page",
@@ -204,7 +226,7 @@ const slashItems: readonly SlashItem[] = [
 export function matchSlashItems(query: string, editor: Pick<Editor, "isActive">): SlashItem[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   return slashItems.filter((item) => {
-    if (!boxFits(editor, item.box) || (item.inline && editor.isActive("codeBlock"))) return false;
+    if (!fits(editor, item.boxed) || (item.inline && editor.isActive("codeBlock"))) return false;
     const haystack = `${item.label} ${item.keywords}`.toLowerCase();
     return words.every((word) => haystack.includes(word));
   });
@@ -212,10 +234,10 @@ export function matchSlashItems(query: string, editor: Pick<Editor, "isActive">)
 
 /**
  * The "/" menu rows that add a Block rather than restyle text, for a touch insert sheet beside a formatting toolbar:
- * Callout, then the Insert and Media rows, each only where it fits at `editor`'s cursor.
+ * the boxes, then the Insert and Media rows, each only where it fits at `editor`'s cursor.
  */
 export function insertableBlocks(editor: Pick<Editor, "isActive">): SlashItem[] {
-  return matchSlashItems("", editor).filter((item) => item.section !== "Basic blocks" || item.label === callout.label);
+  return matchSlashItems("", editor).filter((item) => item.section !== "Basic blocks" || item.boxed === true);
 }
 
 type SlashMenuOptions = { render: SuggestionOptions<SlashItem>["render"] };

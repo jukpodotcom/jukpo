@@ -74,14 +74,54 @@
   border-bottom: 2px dashed var(--comment-amber);
 }
 
-/* Callout: its icon, then its Blocks, on a soft panel. */
+/* Callout: a header with its type's icon, title, and fold chevron, then its Blocks, tinted in its type's color. */
 .ProseMirror [data-type="callout"] {
+  --callout-color: var(--delft-text);
   position: relative;
-  display: flex;
-  gap: 10px;
-  padding: 12px 16px 12px 12px;
-  background: var(--bg-2);
+  padding: 8px 14px 10px 10px;
+  background: color-mix(in srgb, var(--callout-color) 9%, var(--bg));
   border-radius: 8px;
+}
+
+.ProseMirror [data-callout-type="abstract"],
+.ProseMirror [data-callout-type="tip"] {
+  --callout-color: var(--code-type);
+}
+
+.ProseMirror [data-callout-type="success"] {
+  --callout-color: var(--moss-text);
+}
+
+.ProseMirror [data-callout-type="question"],
+.ProseMirror [data-callout-type="warning"] {
+  --callout-color: var(--clay-text);
+}
+
+.ProseMirror [data-callout-type="failure"],
+.ProseMirror [data-callout-type="danger"],
+.ProseMirror [data-callout-type="bug"] {
+  --callout-color: var(--ember-text);
+}
+
+.ProseMirror [data-callout-type="example"] {
+  --callout-color: var(--code-keyword);
+}
+
+.ProseMirror [data-callout-type="quote"] {
+  --callout-color: var(--tx-4);
+}
+
+.ProseMirror .callout-header,
+.ProseMirror .details-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+}
+
+.ProseMirror .callout-header {
+  color: var(--callout-color);
+  font-weight: 600;
 }
 
 .ProseMirror .callout-icon {
@@ -91,59 +131,329 @@
   width: 28px;
   height: 28px;
   padding: 0;
-  font-size: 17px;
-  line-height: 1;
+  color: inherit;
   background: none;
   border-radius: 6px;
 }
 
+.ProseMirror .callout-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
 .ProseMirror[contenteditable="true"] .callout-icon:hover {
+  background: color-mix(in srgb, var(--callout-color) 14%, transparent);
+}
+
+.ProseMirror .callout-icon:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.ProseMirror .callout-title,
+.ProseMirror .details-summary {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 4px;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  outline: none;
+}
+
+.ProseMirror .callout-title::placeholder {
+  color: inherit;
+  opacity: 1;
+}
+
+.ProseMirror .details-summary::placeholder {
+  color: var(--tx-5);
+}
+
+.ProseMirror .callout-title:disabled,
+.ProseMirror .details-summary:disabled {
+  color: inherit;
+  opacity: 1;
+}
+
+.ProseMirror .callout-fold,
+.ProseMirror .details-toggle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border-radius: 5px;
+}
+
+.ProseMirror .callout-fold[hidden] {
+  display: none;
+}
+
+/* A chevron drawn in CSS, pointing down while open and right while folded. */
+.ProseMirror .callout-fold::before,
+.ProseMirror .details-toggle::before {
+  width: 6px;
+  height: 6px;
+  content: "";
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-1px) rotate(45deg);
+  transition: transform 120ms ease;
+}
+
+.ProseMirror [data-collapsed="true"] > .callout-header > .callout-fold::before,
+.ProseMirror [data-open="false"] > .details-header > .details-toggle::before {
+  transform: rotate(-45deg);
+}
+
+.ProseMirror .callout-fold:hover,
+.ProseMirror .details-toggle:hover {
   background: var(--bg-3);
 }
 
-.ProseMirror:not([contenteditable="true"]) .callout-icon {
-  cursor: default;
-}
-
 .ProseMirror .callout-content {
-  flex: 1;
   min-width: 0;
-  padding-top: 2px;
+  padding: 2px 0 0 4px;
+  color: var(--tx-2);
+  font-weight: normal;
 }
 
-.ProseMirror .callout-content > * + * {
+.ProseMirror .callout-content > * + *,
+.ProseMirror .details-content > * + * {
   margin-top: 0.6em;
 }
 
-.ProseMirror .callout-picker {
+.ProseMirror [data-collapsed="true"] > .callout-content,
+.ProseMirror [data-open="false"] > .details-content {
+  display: none;
+}
+
+/* Toggle: a chevron and its summary, then its Blocks indented under the summary. */
+.ProseMirror [data-type="details"] {
+  position: relative;
+}
+
+.ProseMirror .details-header {
+  margin-left: -4px;
+  font-weight: 600;
+  color: var(--tx);
+}
+
+.ProseMirror .details-toggle {
+  color: var(--tx-3);
+}
+
+.ProseMirror .details-content {
+  padding-left: 24px;
+}
+
+/* The menu a Block's own control opens, such as a Callout's type picker or a to-do's statuses. */
+.ProseMirror .block-menu {
   position: absolute;
-  top: 44px;
-  left: 8px;
   z-index: 5;
-  display: grid;
-  grid-template-columns: repeat(5, 32px);
-  gap: 2px;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  max-height: 320px;
   padding: 4px;
+  overflow-y: auto;
+  font-size: 13px;
+  font-weight: normal;
+  line-height: 1.4;
+  color: var(--tx-2);
+  white-space: normal;
+  text-decoration: none;
   background: var(--bg);
   border: 1px solid var(--bg-4);
   border-radius: 9px;
   box-shadow: var(--dialog-shadow);
 }
 
-.ProseMirror .callout-picker[hidden] {
+.ProseMirror .block-menu[hidden] {
   display: none;
 }
 
-.ProseMirror .callout-picker button {
-  height: 32px;
-  padding: 0;
-  font-size: 17px;
+.ProseMirror .block-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 8px;
+  color: inherit;
+  text-align: left;
   background: none;
   border-radius: 6px;
 }
 
-.ProseMirror .callout-picker button:hover {
+.ProseMirror .block-menu button:hover {
+  color: var(--tx);
   background: var(--bg-3);
+}
+
+.ProseMirror .block-menu button[aria-checked="true"] {
+  color: var(--accent-text);
+  background: var(--accent-tint);
+}
+
+.ProseMirror .block-menu-icon {
+  display: grid;
+}
+
+.ProseMirror .block-menu-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.ProseMirror .block-menu [role="separator"] {
+  display: block;
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--bg-4);
+}
+
+.ProseMirror .callout-header > .block-menu {
+  top: 40px;
+  left: 6px;
+}
+
+.ProseMirror li[data-type="taskItem"] {
+  position: relative;
+}
+
+.ProseMirror li[data-type="taskItem"] > .block-menu {
+  top: 1.7em;
+  left: 0;
+}
+
+/* Keys, sub- and superscript, which Markdown writes as inline HTML. */
+.ProseMirror kbd {
+  padding: 0 5px;
+  font-family: var(--mono);
+  font-size: 0.85em;
+  color: var(--tx);
+  background: var(--bg-2);
+  border: 1px solid var(--bg-4);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+}
+
+.ProseMirror sub,
+.ProseMirror sup {
+  font-size: 0.75em;
+  line-height: 0;
+}
+
+/* Hidden comments show, muted and dashed, only while the Page is edited; a Reader and print never see them. */
+.ProseMirror .hidden-comment {
+  color: var(--tx-4);
+  border-bottom: 1px dashed var(--tx-5);
+}
+
+.ProseMirror .hidden-comment-block {
+  padding: 6px 10px;
+  color: var(--tx-4);
+  border: 1px dashed var(--bg-5);
+  border-radius: 6px;
+}
+
+.ProseMirror .hidden-comment-block > * + * {
+  margin-top: 0.6em;
+}
+
+.ProseMirror:not([contenteditable="true"]) .hidden-comment,
+.ProseMirror:not([contenteditable="true"]) .hidden-comment-block {
+  display: none;
+}
+
+@media print {
+  .ProseMirror .hidden-comment,
+  .ProseMirror .hidden-comment-block {
+    display: none;
+  }
+}
+
+/* Footnotes: a raised label that finds its definition or shows its words, and definitions with their label. */
+.ProseMirror [data-type="footnoteRef"] {
+  position: relative;
+}
+
+.ProseMirror .footnote-ref {
+  padding: 0 2px;
+  font-size: 0.72em;
+  font-weight: 600;
+  line-height: 1;
+  vertical-align: super;
+  color: var(--accent-text);
+  background: none;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.ProseMirror .footnote-ref:hover {
+  background: var(--accent-tint);
+}
+
+.ProseMirror .footnote-popover,
+.ProseMirror [data-type="footnoteRef"] > .block-menu {
+  top: 1.5em;
+  left: 0;
+}
+
+.ProseMirror .footnote-popover {
+  position: absolute;
+  z-index: 5;
+  display: block;
+  width: 260px;
+  padding: 6px;
+  white-space: normal;
+  background: var(--bg);
+  border: 1px solid var(--bg-4);
+  border-radius: 9px;
+  box-shadow: var(--dialog-shadow);
+}
+
+.ProseMirror .footnote-popover[hidden] {
+  display: none;
+}
+
+.ProseMirror .footnote-text {
+  display: block;
+  width: 100%;
+  padding: 4px 6px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--tx);
+  resize: vertical;
+  background: var(--bg-2);
+  border: 1px solid var(--bg-4);
+  border-radius: 6px;
+}
+
+.ProseMirror [data-type="footnoteDef"] {
+  display: flex;
+  gap: 8px;
+  font-size: 0.92em;
+  color: var(--tx-3);
+}
+
+.ProseMirror .footnote-label {
+  flex: none;
+  padding-top: 0.15em;
+  font-family: var(--mono);
+  font-size: 0.85em;
+  color: var(--accent-text);
+  user-select: none;
+}
+
+.ProseMirror .footnote-body {
+  flex: 1;
+  min-width: 0;
 }
 
 /* Table: fills the Note's width, scrolls sideways once its columns outgrow it, and keeps room for the table bar. */
@@ -461,21 +771,32 @@
 
 /* On a touch screen every control inside a Block is at least a fingertip wide. */
 @media (pointer: coarse) {
-  .ProseMirror .callout-icon {
-    width: 36px;
-    height: 36px;
-    margin: -4px 0 -4px -4px;
-    font-size: 19px;
-  }
-
-  .ProseMirror .callout-picker {
-    grid-template-columns: repeat(5, 44px);
-    max-width: calc(100% - 16px);
-  }
-
-  .ProseMirror .callout-picker button {
+  .ProseMirror .callout-icon,
+  .ProseMirror .callout-fold,
+  .ProseMirror .details-toggle {
+    width: 44px;
     height: 44px;
-    font-size: 20px;
+  }
+
+  .ProseMirror .callout-header,
+  .ProseMirror .details-header {
+    margin: -8px 0 -8px -8px;
+  }
+
+  .ProseMirror .callout-header > .block-menu {
+    top: 44px;
+  }
+
+  .ProseMirror .block-menu {
+    max-width: calc(100vw - 32px);
+  }
+
+  .ProseMirror .block-menu button {
+    min-height: 44px;
+  }
+
+  .ProseMirror .footnote-ref {
+    padding: 2px 4px;
   }
 
   .ProseMirror .file-row {
@@ -552,8 +873,7 @@
 }
 
 .note-editor.embed .note-body .ProseMirror code,
-.note-editor.embed .note-body .ProseMirror .code-block-wrap,
-.note-editor.embed .note-body .ProseMirror [data-type="callout"] {
+.note-editor.embed .note-body .ProseMirror .code-block-wrap {
   background: var(--bg-3);
 }
 
@@ -653,9 +973,53 @@
   min-width: 0;
 }
 
-.note-editor .note-body .ProseMirror ul[data-type="taskList"] > li[data-checked="true"] > div {
+.note-editor .note-body .ProseMirror ul[data-type="taskList"] > li[data-checked="true"] > div,
+.note-editor .note-body .ProseMirror ul[data-type="taskList"] > li[data-task-status="cancelled"] > div {
   color: var(--tx-4);
   text-decoration: line-through;
+}
+
+/* A cancelled or question to-do draws its own box: a dash, or a question mark, in place of a tick. */
+.note-editor .note-body .ProseMirror li[data-task-status="cancelled"] > label,
+.note-editor .note-body .ProseMirror li[data-task-status="question"] > label {
+  position: relative;
+}
+
+.note-editor .note-body .ProseMirror li[data-task-status="cancelled"] > label > input,
+.note-editor .note-body .ProseMirror li[data-task-status="question"] > label > input {
+  appearance: none;
+  display: block;
+  background: var(--bg);
+  border: 1.5px solid var(--tx-4);
+  border-radius: 3px;
+}
+
+.note-editor .note-body .ProseMirror li[data-task-status="question"] > label > input {
+  border-color: var(--clay-text);
+}
+
+.note-editor .note-body .ProseMirror li[data-task-status="cancelled"] > label::after {
+  position: absolute;
+  top: calc(50% - 0.75px);
+  right: 4px;
+  left: 4px;
+  height: 1.5px;
+  content: "";
+  background: var(--tx-4);
+  pointer-events: none;
+}
+
+.note-editor .note-body .ProseMirror li[data-task-status="question"] > label::after {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--clay-text);
+  content: "?";
+  pointer-events: none;
 }
 
 .note-editor .note-body .ProseMirror input[type="checkbox"] {

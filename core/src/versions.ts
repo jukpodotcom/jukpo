@@ -2,7 +2,17 @@
 // each signed `version` record seals (N9), and the diff that compares a saved snapshot with the Page as it is now.
 import { decodeUtf8, encodeUtf8 } from "./bytes";
 import { sealOverheadBytes } from "./cipher";
-import { parseNoteProperty, type BlockJson, type NoteProperty } from "./note-doc";
+import { calloutOf } from "./callout";
+import {
+  collectFootnoteItems,
+  parseNoteProperty,
+  resolveFootnoteLabels,
+  taskStatusOf,
+  type BlockJson,
+  type FootnoteLabelResolver,
+  type NoteProperty,
+  type TaskStatus,
+} from "./note-doc";
 import { hasExactKeys, isPlainObject } from "./protocol";
 import { canonicalJson, commonSubsequence } from "./sequence-diff";
 
@@ -162,6 +172,8 @@ export function diffVersionSnapshot(before: VersionSnapshot, after: VersionSnaps
 }
 
 function diffBlocks(before: readonly BlockJson[], after: readonly BlockJson[]): BlockChange[] {
+  const beforeFootnotes = resolveFootnoteLabels(collectFootnoteItems(before));
+  const afterFootnotes = resolveFootnoteLabels(collectFootnoteItems(after));
   const changes: BlockChange[] = [];
   const pairs = commonSubsequence(before.map(canonicalJson), after.map(canonicalJson));
   const ends: [number, number][] = [...pairs, [before.length, after.length]];
@@ -175,7 +187,12 @@ function diffBlocks(before: readonly BlockJson[], after: readonly BlockJson[]): 
       const was = removed[k];
       const now = added[k];
       if (k < paired && was !== undefined && now !== undefined && was.type === now.type) {
-        changes.push({ kind: "changed", before: was, after: now, text: diffText(blockText(was), blockText(now)) });
+        changes.push({
+          kind: "changed",
+          before: was,
+          after: now,
+          text: diffText(blockText(was, beforeFootnotes), blockText(now, afterFootnotes)),
+        });
       } else {
         if (was !== undefined) changes.push({ kind: "removed", block: was });
         if (now !== undefined) changes.push({ kind: "added", block: now });
@@ -230,19 +247,54 @@ export function diffText(before: string, after: string): TextChange[] {
   return changes;
 }
 
-/** A Block's text as the diff compares it, with child Blocks on separate lines and ☑/☐ prefixes on checklist items. */
-export function blockText(block: BlockJson): string {
+const taskBoxes: Readonly<Record<TaskStatus, string>> = { todo: "☐", done: "☑", cancelled: "⊟", question: "⍰" };
+
+/**
+ * A Block's text as the diff compares it, with child Blocks on separate lines, a box showing each to-do's status, a
+ * Callout's or toggle's title as its first line, and each footnote as Markdown writes it.
+ */
+export function blockText(block: BlockJson, footnotes?: FootnoteLabelResolver): string {
   if (block.text !== undefined) return block.text;
+  if (block.type === "footnoteRef") return footnoteText(block.attrs, footnotes);
   const parts: string[] = [];
   for (const child of block.content ?? []) {
-    const text = blockText(child);
+    const text = blockText(child, footnotes);
     const isInline = child.type === "text" || child.content === undefined;
     if (parts.length > 0 && !isInline) parts.push("\n");
     parts.push(text);
   }
   const joined = parts.join("");
-  if (block.type === "taskItem") {
-    return `${block.attrs?.checked === true ? "☑" : "☐"} ${joined}`;
+  switch (block.type) {
+    case "taskItem":
+      return `${taskBoxes[taskStatusOf(block.attrs)]} ${joined}`;
+    case "callout":
+      return withHeading(calloutOf(block.attrs).title, joined);
+    case "details":
+      return withHeading(stringAttr(block.attrs, "summary"), joined);
+    case "footnoteDef": {
+      const raw = stringAttr(block.attrs, "label");
+      const rawId = stringAttr(block.attrs, "id");
+      const label = footnotes ? footnotes.labelOf({ kind: "def", label: raw, id: rawId || null }) : raw;
+      return `[^${label}]: ${joined}`;
+    }
+    default:
+      return joined;
   }
-  return joined;
+}
+
+function withHeading(heading: string, body: string): string {
+  return heading === "" ? body : `${heading}\n${body}`;
+}
+
+function footnoteText(attrs: BlockJson["attrs"], footnotes?: FootnoteLabelResolver): string {
+  if (attrs?.inline === true) return `^[${stringAttr(attrs, "content")}]`;
+  const raw = stringAttr(attrs, "label");
+  const rawId = stringAttr(attrs, "id");
+  const label = footnotes ? footnotes.labelOf({ kind: "ref", label: raw, id: rawId || null }) : raw;
+  return `[^${label}]`;
+}
+
+function stringAttr(attrs: BlockJson["attrs"], name: string): string {
+  const value = attrs?.[name];
+  return typeof value === "string" ? value : "";
 }

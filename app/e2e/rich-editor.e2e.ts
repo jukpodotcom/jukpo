@@ -153,10 +153,11 @@ test.describe("Desktop rich Page editor", () => {
       await page.keyboard.type("Remember the passports");
       const callout = body.locator('[data-type="callout"]');
       await expect(callout).toContainText("Remember the passports");
-      await expect(callout.getByRole("button", { name: "Change callout icon" })).toHaveText("💡");
-      await callout.getByRole("button", { name: "Change callout icon" }).click();
-      await page.getByRole("menu", { name: "Callout icons" }).getByRole("menuitem", { name: "⚠️" }).click();
-      await expect(callout.getByRole("button", { name: "Change callout icon" })).toHaveText("⚠️");
+      await expect(callout).toHaveAttribute("data-callout-type", "note");
+      await callout.getByRole("button", { name: "Callout type: Note" }).click();
+      await page.getByRole("menu", { name: "Callout type" }).getByRole("menuitemradio", { name: "Warning" }).click();
+      await expect(callout).toHaveAttribute("data-callout-type", "warning");
+      await expect(callout.getByLabel("Callout title")).toHaveAttribute("placeholder", "Warning");
 
       await lastLine(page);
       await slash(page, "table", "Table");
@@ -290,12 +291,125 @@ test.describe("Desktop rich Page editor", () => {
       await expect(body.locator('ul[data-type="taskList"] > li')).toHaveCount(2);
       await expect(body.locator('ul[data-type="taskList"] > li[data-checked="true"] > div')).toHaveText("Passport");
       const callout = body.locator('[data-type="callout"]');
-      await expect(callout.getByRole("button", { name: "Change callout icon" })).toHaveText("💡");
+      await expect(callout).toHaveAttribute("data-callout-type", "tip");
       await expect(callout.locator("strong")).toHaveText("clothes");
       await expect(body.locator("table th")).toHaveText(["Day", "Place"]);
       await expect(body.locator("table td")).toHaveText(["1", "Lisbon"]);
       await expect(body.locator("pre code")).toHaveText("echo hi");
       await expect(body.getByLabel("Code language")).toHaveValue("bash");
+    });
+  });
+
+  test("writes typed, folding, nested Callouts, toggles, to-do statuses, keys, hidden comments, and footnotes", async ({
+    startServer,
+  }) => {
+    await withApp(startServer, async ({ page }) => {
+      await newNote(page, "README");
+      const body = bodyOf(page);
+
+      // A Callout takes its type and fold from its menu, a title in its header, and another Callout inside it.
+      await slash(page, "call", "Callout");
+      await page.keyboard.type("Outer words");
+      const outer = body.locator('[data-type="callout"]').first();
+      const types = page.getByRole("menu", { name: "Callout type" });
+      await outer.getByRole("button", { name: "Callout type: Note" }).click();
+      await types.getByRole("menuitemradio", { name: "Danger" }).click();
+      await expect(outer).toHaveAttribute("data-callout-type", "danger");
+      await outer.getByRole("button", { name: "Callout type: Danger" }).click();
+      await types.getByRole("menuitemradio", { name: "Foldable, open" }).click();
+      await outer.getByLabel("Callout title").fill("Heads up");
+      await body.getByText("Outer words").click();
+      await page.keyboard.press("End");
+      await page.keyboard.press("Enter");
+      await slash(page, "call", "Callout");
+      await page.keyboard.type("Inner words");
+      await expect(outer.locator('[data-type="callout"]')).toContainText("Inner words");
+      await outer.getByRole("button", { name: "Collapse callout" }).click();
+      await expect(outer).toHaveAttribute("data-collapsed", "true");
+      await expect(body.getByText("Outer words")).toBeHidden();
+
+      // A toggle opens from ">>> " and folds its Blocks under its summary.
+      await lastLine(page);
+      await page.keyboard.type(">>> Folded words");
+      const toggle = body.locator('[data-type="details"]');
+      await toggle.getByLabel("Toggle summary").fill("More");
+      await toggle.getByRole("button", { name: "Close toggle" }).click();
+      await expect(toggle).toHaveAttribute("data-open", "false");
+      await expect(body.getByText("Folded words")).toBeHidden();
+
+      // To-dos take Obsidian's statuses as typed, from a right-click on the box, and done from a tick.
+      await lastLine(page);
+      await page.keyboard.type("- [-] Call the ferry");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("[?] Rent a car");
+      const toDos = body.locator('li[data-type="taskItem"]');
+      await expect(toDos.nth(0)).toHaveAttribute("data-task-status", "cancelled");
+      await expect(toDos.nth(1)).toHaveAttribute("data-task-status", "question");
+      await toDos.nth(1).getByRole("checkbox").click({ button: "right" });
+      await page.getByRole("menu", { name: "To-do status" }).getByRole("menuitemradio", { name: "Done" }).click();
+      await expect(toDos.nth(1)).toHaveAttribute("data-checked", "true");
+      await toDos.nth(0).getByRole("checkbox").click();
+      await expect(toDos.nth(0)).toHaveAttribute("data-task-status", "done");
+
+      // Keys and superscript come from the selection bar's More formatting.
+      await lastLine(page);
+      await page.keyboard.type("Press Ctrl for x2 now");
+      const bubble = page.getByRole("toolbar", { name: "Selection formatting" });
+      await selectWord(page, "Ctrl");
+      await bubble.getByRole("button", { name: "More formatting" }).click();
+      await bubble.getByRole("button", { name: "Keyboard key" }).click();
+      await expect(body.locator("kbd")).toHaveText("Ctrl");
+      await bubble.getByRole("button", { name: "More formatting" }).click();
+      await expect(bubble.getByRole("button", { name: "Superscript" })).toBeHidden();
+      await selectWord(page, "x2");
+      await bubble.getByRole("button", { name: "More formatting" }).click();
+      await bubble.getByRole("button", { name: "Superscript" }).click();
+      await expect(body.locator("sup")).toHaveText("x2");
+
+      // A hidden comment shows, muted, while the Page is edited.
+      await body.getByText("now").click();
+      await page.keyboard.press("End");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("Shown %%only mine%% words");
+      await expect(body.locator(".hidden-comment")).toHaveText("only mine");
+      await expect(body.locator(".hidden-comment")).toBeVisible();
+
+      // A footnote numbers itself and adds its definition; an inline one keeps its words in a popover.
+      await body.getByText("Shown").click();
+      await page.keyboard.press("End");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("A claim ");
+      await slash(page, "foot", "Footnote");
+      await page.keyboard.type("The source");
+      const definition = body.locator('[data-type="footnoteDef"]');
+      await expect(definition).toContainText("[^1]");
+      await expect(definition).toContainText("The source");
+      await lastLine(page);
+      await page.keyboard.type("Aside^[a quiet note]");
+      await body.getByRole("button", { name: "Inline footnote" }).click();
+      await expect(page.getByRole("dialog", { name: "Footnote" }).getByLabel("Footnote text")).toHaveValue(
+        "a quiet note",
+      );
+      await page.keyboard.press("Escape");
+      await body.getByRole("button", { name: "Footnote 1" }).click();
+      await page.keyboard.type("See ");
+      await expect(definition).toContainText("See The source");
+
+      // The overview's README is read-only: hidden comments are gone, and folding is the viewer's own.
+      await sidebarOf(page).getByRole("button", { name: "Open Personal overview" }).click();
+      const readme = page.getByRole("region", { name: "README" });
+      await expect(readme).toContainText("Shown");
+      await expect(readme.getByText("only mine")).toBeHidden();
+      const shownCallout = readme.locator('[data-type="callout"]').first();
+      await expect(shownCallout).toHaveAttribute("data-collapsed", "true");
+      await expect(shownCallout.getByLabel("Callout title").first()).toBeDisabled();
+      await shownCallout.getByRole("button", { name: "Expand callout" }).click();
+      await expect(readme.getByText("Outer words")).toBeVisible();
+      await expect(readme.locator('li[data-task-status="done"]')).toHaveCount(2);
+
+      await sidebarOf(page).getByRole("button", { name: "README", exact: true }).click();
+      await expect(bodyOf(page).locator('[data-type="callout"]').first()).toHaveAttribute("data-collapsed", "true");
+      await expect(bodyOf(page).locator(".hidden-comment")).toBeVisible();
     });
   });
 

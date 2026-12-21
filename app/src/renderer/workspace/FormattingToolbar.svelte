@@ -151,6 +151,11 @@
             mark("Highlight", "highlighter", "highlight"),
             { label: "Link", icon: "link", ...opensLink("web link"), active: (editor) => editor.isActive("link") },
           ],
+          [
+            mark("Keyboard key", "keyboard", "kbd"),
+            mark("Subscript", "subscript", "subscript"),
+            mark("Superscript", "superscript", "superscript"),
+          ],
           blocks,
         ],
   );

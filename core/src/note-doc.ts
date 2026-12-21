@@ -3,6 +3,96 @@ import * as Y from "yjs";
 import { canonicalJson, commonSubsequence } from "./sequence-diff";
 import type { VersionSnapshot } from "./versions";
 
+/** One footnote reference or definition used for deterministic label assignment across editor, export, and diff. */
+export type FootnoteItem = {
+  kind: "ref" | "def";
+  label: string;
+  id: string | null;
+};
+
+/** Resolves the display/export label of any footnote reference or definition in one Page. */
+export type FootnoteLabelResolver = {
+  labelOf: (item: FootnoteItem) => string;
+};
+
+/** Normalizes a footnote label to what Obsidian accepts: no whitespace, brackets, or carets. */
+export function normalizeFootnoteLabel(raw: string): string {
+  return raw.replace(/[\s[\]^]+/g, "-") || "note";
+}
+
+/**
+ * Deterministically resolves footnote labels for a Page so concurrent `[^1]` inserts with distinct `id`s never collide,
+ * while manually re-citing `[^1]` (with no `id`) still targets the existing definition and never renumbers it.
+ */
+export function resolveFootnoteLabels(items: readonly FootnoteItem[]): FootnoteLabelResolver {
+  const byId = new Map<string, string>();
+  const manualDefs = new Set<string>();
+  const firstDefByRaw = new Map<string, string>();
+  const used = new Set<string>();
+  let nextNum = 1;
+
+  for (const item of items) {
+    if (item.kind === "def" && item.id === null) {
+      const normalized = normalizeFootnoteLabel(item.label);
+      manualDefs.add(normalized);
+      used.add(normalized);
+    }
+  }
+
+  const take = (preferred: string): string => {
+    if (preferred !== "" && !used.has(preferred)) {
+      used.add(preferred);
+      return preferred;
+    }
+    while (used.has(String(nextNum))) nextNum++;
+    const assigned = String(nextNum);
+    used.add(assigned);
+    return assigned;
+  };
+
+  for (const item of items) {
+    if (item.id === null || byId.has(item.id)) continue;
+    const preferred = item.label === "" ? "" : normalizeFootnoteLabel(item.label);
+    byId.set(item.id, take(preferred));
+  }
+
+  const resolvedDefs = new Set<string>();
+  for (const item of items) {
+    if (item.kind !== "def" || item.id === null) continue;
+    const raw = normalizeFootnoteLabel(item.label);
+    const resolved = byId.get(item.id);
+    if (resolved !== undefined) {
+      resolvedDefs.add(resolved);
+      if (!firstDefByRaw.has(raw)) firstDefByRaw.set(raw, resolved);
+    }
+  }
+
+  return {
+    labelOf(item) {
+      if (item.id !== null) return byId.get(item.id) ?? normalizeFootnoteLabel(item.label);
+      const raw = normalizeFootnoteLabel(item.label);
+      if (item.kind === "ref" && !manualDefs.has(raw)) {
+        if (resolvedDefs.has(raw)) return raw;
+        return firstDefByRaw.get(raw) ?? raw;
+      }
+      return raw;
+    },
+  };
+}
+
+/** Collects all non-inline footnote references and definitions in `blocks` in document order. */
+export function collectFootnoteItems(blocks: readonly BlockJson[], out: FootnoteItem[] = []): FootnoteItem[] {
+  for (const block of blocks) {
+    if ((block.type === "footnoteRef" && block.attrs?.inline !== true) || block.type === "footnoteDef") {
+      const rawLabel = typeof block.attrs?.label === "string" ? block.attrs.label : "";
+      const rawId = typeof block.attrs?.id === "string" && block.attrs.id !== "" ? block.attrs.id : null;
+      out.push({ kind: block.type === "footnoteRef" ? "ref" : "def", label: rawLabel, id: rawId });
+    }
+    if (block.content !== undefined) collectFootnoteItems(block.content, out);
+  }
+  return out;
+}
+
 /** Encoded state of a Note with no title and no Blocks. */
 export const emptyNoteState: Uint8Array = Y.encodeStateAsUpdate(new Y.Doc());
 
@@ -63,6 +153,40 @@ export type NoteTask = {
   text: string;
   checked: boolean;
 };
+
+/**
+ * Where a to-do stands. Only `done` is checked, so everything that counts checked to-dos, such as `note_tasks`, counts
+ * a cancelled or open question to-do as still open.
+ */
+export type TaskStatus = "todo" | "done" | "cancelled" | "question";
+
+/** The character Obsidian writes between a to-do's brackets for each status, as in `- [?] `. */
+export const taskMarkers: Readonly<Record<TaskStatus, string>> = {
+  todo: " ",
+  done: "x",
+  cancelled: "-",
+  question: "?",
+};
+
+/** The status a to-do's bracket character stands for, `X` included; undefined for one that is not a status. */
+export function taskStatusOfMarker(marker: string): TaskStatus | undefined {
+  const statuses: readonly TaskStatus[] = ["todo", "done", "cancelled", "question"];
+  return marker === "X" ? "done" : statuses.find((status) => taskMarkers[status] === marker);
+}
+
+/** The `taskItem` attributes for `status`, keeping `checked` for Devices and indexes that know only checked or not. */
+export function taskAttributes(status: TaskStatus): { checked: boolean; status: TaskStatus } {
+  return { checked: status === "done", status };
+}
+
+/**
+ * The status a `taskItem`'s `attrs` hold. `checked` wins, so a Device that only knows checked or not can still tick a
+ * cancelled to-do done, and a to-do unticked there is open again rather than its old status.
+ */
+export function taskStatusOf(attrs: Readonly<Record<string, unknown>> | undefined): TaskStatus {
+  if (attrs?.checked === true || attrs?.checked === "true") return "done";
+  return attrs?.status === "cancelled" || attrs?.status === "question" ? attrs.status : "todo";
+}
 
 /** Supported Obsidian-compatible Page property types stored in `Y.Map("properties")`. */
 export const propertyTypes = ["text", "number", "checkbox", "date", "list", "tags", "page"] as const;
@@ -469,7 +593,7 @@ export class NoteDoc {
    * Sets the `checked` state of the `index`-th to-do item in document order.
    * When `expectedText` is given, verifies the item matches it (falling back to a unique matching item with the
    * opposite checked state if concurrent edits shifted indices) so a stale index never toggles the wrong task.
-   * Returns true if a matching item existed and its checked state changed.
+   * Returns true if a matching item existed and its checked state changed, its status becoming done or open with it.
    */
   setTaskChecked(
     index: number,
@@ -493,8 +617,10 @@ export class NoteDoc {
     if (item === undefined) return false;
     if (isTaskChecked(item) === checked) return false;
     const attributes: Y.XmlElement<Record<string, NonNullable<unknown>>> = item;
+    const set = taskAttributes(checked ? "done" : "todo");
     this.#doc.transact(() => {
-      attributes.setAttribute("checked", checked);
+      attributes.setAttribute("checked", set.checked);
+      attributes.setAttribute("status", set.status);
     });
     return true;
   }
@@ -697,12 +823,14 @@ const captionAttribute: ReadonlyMap<string, string> = new Map([
 ]);
 
 // Every Block element starts a line; a Page link, block or inline, reads as its title within the line around it.
+// Author hidden comments stay out of search and task labels, as Obsidian hides them in Reading View.
 function searchableText(node: Y.XmlFragment | Y.XmlElement, titleOf: (noteId: string) => string | undefined): string {
   return node
     .toArray()
     .map((child) => {
       if (child instanceof Y.XmlText) return plainRuns(child);
       if (!(child instanceof Y.XmlElement)) return "";
+      if (child.nodeName === "hiddenCommentBlock") return "";
       if (linkNames.has(child.nodeName)) {
         const id: unknown = child.getAttribute("note");
         return typeof id === "string" ? ` ${titleOf(id) ?? ""} ` : " ";
@@ -715,8 +843,15 @@ function searchableText(node: Y.XmlFragment | Y.XmlElement, titleOf: (noteId: st
 }
 
 function plainRuns(text: Y.XmlText): string {
-  const delta: { insert: unknown }[] = text.toDelta();
-  return delta.map(({ insert }) => (typeof insert === "string" ? insert : "")).join("");
+  const delta: { insert: unknown; attributes?: Record<string, unknown> }[] = text.toDelta();
+  return delta
+    .filter(({ attributes }) => !isHiddenCommentAttr(attributes?.hiddenComment))
+    .map(({ insert }) => (typeof insert === "string" ? insert : ""))
+    .join("");
+}
+
+function isHiddenCommentAttr(value: unknown): boolean {
+  return value !== undefined && value !== null && value !== false;
 }
 
 const nestedListNames: ReadonlySet<string> = new Set(["taskList", "bulletList", "orderedList"]);
@@ -732,8 +867,7 @@ function collectTaskElements(node: Y.XmlFragment | Y.XmlElement): Y.XmlElement[]
 }
 
 function isTaskChecked(item: Y.XmlElement): boolean {
-  const value: unknown = item.getAttribute("checked");
-  return value === true || value === "true";
+  return taskStatusOf({ checked: item.getAttribute("checked") }) === "done";
 }
 
 function taskItemText(node: Y.XmlElement, titleOf?: (noteId: string) => string | undefined): string {
@@ -746,7 +880,7 @@ function ownText(node: Y.XmlElement, titleOf?: (noteId: string) => string | unde
     .map((child) => {
       if (child instanceof Y.XmlText) return plainRuns(child);
       if (!(child instanceof Y.XmlElement)) return "";
-      if (nestedListNames.has(child.nodeName)) return "";
+      if (nestedListNames.has(child.nodeName) || child.nodeName === "hiddenCommentBlock") return "";
       if (linkNames.has(child.nodeName)) {
         const id: unknown = child.getAttribute("note");
         return typeof id === "string" ? ` ${titleOf?.(id) ?? ""} ` : " ";

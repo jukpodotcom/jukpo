@@ -93,12 +93,20 @@ describe("markdownToContent", () => {
       { type: "bulletList", content: [item("d")] },
       { type: "orderedList", attrs: { start: 3 }, content: [item("e")] },
     ]);
-    expect(markdownToContent("- [x] done\n- [ ] to do")).toEqual([
+    const toDo = (status: string, words: string) => ({
+      type: "taskItem",
+      attrs: { checked: status === "done", status },
+      content: [paragraph(text(words))],
+    });
+    expect(markdownToContent("- [x] done\n- [ ] to do\n- [-] dropped\n- [?] unsure\n- [X] also")).toEqual([
       {
         type: "taskList",
         content: [
-          { type: "taskItem", attrs: { checked: true }, content: [paragraph(text("done"))] },
-          { type: "taskItem", attrs: { checked: false }, content: [paragraph(text("to do"))] },
+          toDo("done", "done"),
+          toDo("todo", "to do"),
+          toDo("cancelled", "dropped"),
+          toDo("question", "unsure"),
+          toDo("done", "also"),
         ],
       },
     ]);
@@ -107,7 +115,7 @@ describe("markdownToContent", () => {
   it("keeps every to-do's box in a list mixing to-dos and bullets, in order", () => {
     const toDo = (checked: boolean, words: string) => ({
       type: "taskItem",
-      attrs: { checked },
+      attrs: { checked, status: checked ? "done" : "todo" },
       content: [paragraph(text(words))],
     });
     const bullet = (words: string) => ({ type: "listItem", content: [paragraph(text(words))] });
@@ -137,15 +145,185 @@ describe("markdownToContent", () => {
         content: [paragraph(text("outer")), { type: "blockquote", content: [paragraph(text("inner"))] }],
       },
     ]);
-    const callout = (icon: string, ...content: object[]) => ({ type: "callout", attrs: { icon }, content });
+    const callout = (calloutType: string, ...content: object[]) => ({
+      type: "callout",
+      attrs: { calloutType, title: "", fold: null },
+      content,
+    });
     expect(markdownToContent("> [!TIP]\n> Use **this**.")).toEqual([
-      callout("💡", paragraph(text("Use "), text("this", "bold"), text("."))),
+      callout("tip", paragraph(text("Use "), text("this", "bold"), text("."))),
     ]);
-    expect(markdownToContent("> [!note]")).toEqual([callout("ℹ️", { type: "paragraph" })]);
-    const icons = ["WARNING", "IMPORTANT", "CAUTION"].map(
-      (kind) => markdownToContent(`> [!${kind}]\n> x`)?.[0]?.attrs?.icon,
+    expect(markdownToContent("> [!note]")).toEqual([callout("note", { type: "paragraph" })]);
+    const types = ["WARNING", "IMPORTANT", "CAUTION"].map(
+      (kind) => markdownToContent(`> [!${kind}]\n> x`)?.[0]?.attrs?.calloutType,
     );
-    expect(icons).toEqual(["⚠️", "❗", "🔥"]);
+    expect(types).toEqual(["warning", "tip", "warning"]);
+  });
+
+  it("makes Obsidian callouts with their type, title, and fold, nested in each other", () => {
+    expect(markdownToContent("> [!faq]- Why **not**?\n> Because.\n>\n> > [!example]+\n> > Inner")).toEqual([
+      {
+        type: "callout",
+        attrs: { calloutType: "question", title: "Why not?", fold: "closed" },
+        content: [
+          paragraph(text("Because.")),
+          {
+            type: "callout",
+            attrs: { calloutType: "example", title: "", fold: "open" },
+            content: [paragraph(text("Inner"))],
+          },
+        ],
+      },
+    ]);
+    const aliased = [
+      "summary",
+      "tldr",
+      "hint",
+      "check",
+      "done",
+      "help",
+      "attention",
+      "fail",
+      "missing",
+      "error",
+      "cite",
+    ];
+    expect(aliased.map((name) => markdownToContent(`> [!${name}]\n> x`)?.[0]?.attrs?.calloutType)).toEqual([
+      "abstract",
+      "abstract",
+      "tip",
+      "success",
+      "success",
+      "question",
+      "warning",
+      "failure",
+      "failure",
+      "danger",
+      "quote",
+    ]);
+    expect(markdownToContent("> [!recipe]\n> Bake")?.[0]?.attrs).toEqual({
+      calloutType: "note",
+      title: "Recipe",
+      fold: null,
+    });
+  });
+
+  it("makes toggles of <details>, written over several Blocks or on one line, and nested", () => {
+    const toggle = (summary: string, open: boolean, ...content: object[]) => ({
+      type: "details",
+      attrs: { summary, open },
+      content,
+    });
+    expect(
+      markdownToContent(
+        "<details open>\n<summary>Steps &amp; <b>notes</b></summary>\n\n- one\n\n" +
+          "<details>\n<summary>Inner</summary>\n\n" +
+          "Deep\n\n</details>\n\n</details>\n\nAfter",
+      ),
+    ).toEqual([
+      toggle(
+        "Steps & notes",
+        true,
+        { type: "bulletList", content: [{ type: "listItem", content: [paragraph(text("one"))] }] },
+        toggle("Inner", false, paragraph(text("Deep"))),
+      ),
+      paragraph(text("After")),
+    ]);
+    expect(markdownToContent("<details><summary>Short</summary>Body **here**</details>")).toEqual([
+      toggle("Short", false, paragraph(text("Body "), text("here", "bold"))),
+    ]);
+    expect(markdownToContent("<details><summary>A</summary>B</details>\nAfter")).toEqual([
+      toggle("A", false, paragraph(text("B"))),
+      paragraph(text("After")),
+    ]);
+    expect(
+      markdownToContent("<details><summary>A</summary>One</details>\n<details open><summary>B</summary>Two</details>"),
+    ).toEqual([toggle("A", false, paragraph(text("One"))), toggle("B", true, paragraph(text("Two")))]);
+  });
+
+  it("makes hidden comments of %% inline, across nested formatting, and as a Block", () => {
+    expect(markdownToContent("Shown %%secret%% words")).toEqual([
+      paragraph(text("Shown "), text("secret", "hiddenComment"), text(" words")),
+    ]);
+    expect(markdownToContent("%%secret **bold**%%")).toEqual([
+      paragraph(text("secret ", "hiddenComment"), text("bold", "bold", "hiddenComment")),
+    ]);
+    expect(markdownToContent("This %%is 20% off%% today")).toEqual([
+      paragraph(text("This "), text("is 20% off", "hiddenComment"), text(" today")),
+    ]);
+    expect(markdownToContent("Shown %%note `secret`%% end")).toEqual([
+      paragraph(text("Shown "), text("note `secret`", "hiddenComment"), text(" end")),
+    ]);
+    expect(markdownToContent("Shown %%note ^[secret] [^1] ![img](https://example.com/a.png)%% end")).toEqual([
+      paragraph(
+        text("Shown "),
+        text("note ^[secret] [^1] ![img](https://example.com/a.png)", "hiddenComment"),
+        text(" end"),
+      ),
+    ]);
+    expect(markdownToContent("%%\nFirst *draft*\n\nSecond\n%%\n\nAfter")).toEqual([
+      {
+        type: "hiddenCommentBlock",
+        content: [paragraph(text("First "), text("draft", "italic")), paragraph(text("Second"))],
+      },
+      paragraph(text("After")),
+    ]);
+    expect(markdownToContent("%%\n- [ ] secret task\n%%\n\nAfter")).toEqual([
+      { type: "hiddenCommentBlock", content: [paragraph(text("secret task"))] },
+      paragraph(text("After")),
+    ]);
+    expect(markdownToContent("<details open>\n<summary>S</summary>\n\n%%\nsecret\n%%\n\n</details>")).toEqual([
+      {
+        type: "details",
+        attrs: { summary: "S", open: true },
+        content: [{ type: "hiddenCommentBlock", content: [paragraph(text("secret"))] }],
+      },
+    ]);
+    expect(markdownToContent("> [!note]\n> %%\n> one\n>\n> two\n> %%")).toEqual([
+      {
+        type: "callout",
+        attrs: { calloutType: "note", title: "", fold: null },
+        content: [
+          { type: "paragraph" },
+          { type: "hiddenCommentBlock", content: [paragraph(text("one")), paragraph(text("two"))] },
+        ],
+      },
+    ]);
+    expect(markdownToContent("- ```md\n  %%\n  sample\n  %%\n  ```")).toEqual([
+      {
+        type: "bulletList",
+        content: [
+          {
+            type: "listItem",
+            content: [
+              { type: "paragraph" },
+              { type: "codeBlock", attrs: { language: "md" }, content: [text("%%\nsample\n%%")] },
+            ],
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("keeps mutually exclusive subscript and superscript marks apart when nested", () => {
+    expect(markdownToContent("<sub><sup>x</sup></sub> and <sup><sub>y</sub></sup>")).toEqual([
+      paragraph(text("x", "superscript"), text(" and "), text("y", "subscript")),
+    ]);
+  });
+
+  it("makes footnotes of [^label], ^[words], and their definitions", () => {
+    expect(markdownToContent("See [^1], [^nota], and ^[an aside].\n\n[^1]: First.\n\n    More.")).toEqual([
+      paragraph(
+        text("See "),
+        { type: "footnoteRef", attrs: { label: "1" } },
+        text(", "),
+        { type: "footnoteRef", attrs: { label: "nota" } },
+        text(", and "),
+        { type: "footnoteRef", attrs: { inline: true, content: "an aside" } },
+        text("."),
+      ),
+      { type: "footnoteDef", attrs: { label: "1" }, content: [paragraph(text("First.")), paragraph(text("More."))] },
+    ]);
   });
 
   it("makes tables with a header row, filling short rows", () => {
@@ -200,22 +378,30 @@ describe("markdownToContent", () => {
     ]);
   });
 
-  it("drops raw HTML and comments, keeping keys as inline code", () => {
+  it("drops raw HTML and comments, keeping keys, subscript, and superscript as marks", () => {
     expect(
       markdownToContent(
         '# Keys\n\n<!-- hidden -->\n\n<iframe src="https://evil.example"></iframe>\n\n' +
-          "Press <kbd>Ctrl</kbd> and H<sub>2</sub>O",
+          "Press <kbd>Ctrl</kbd> and H<sub>2</sub>O, <span>x</span><sup>**2**</sup>",
       ),
     ).toEqual([
       { type: "heading", attrs: { level: 1 }, content: [text("Keys")] },
-      paragraph(text("Press "), text("Ctrl", "code"), text(" and H2O")),
+      paragraph(
+        text("Press "),
+        text("Ctrl", "kbd"),
+        text(" and H"),
+        text("2", "subscript"),
+        text("O, x"),
+        text("2", "superscript", "bold"),
+      ),
     ]);
+    expect(markdownToContent("H<sub>2</sub>O")).toEqual([paragraph(text("H"), text("2", "subscript"), text("O"))]);
   });
 
   it("ends a key left open with the line it is in", () => {
     expect(markdownToContent("# Keys\n\nPress <kbd>Ctrl\n\nThen **save** it")).toEqual([
       { type: "heading", attrs: { level: 1 }, content: [text("Keys")] },
-      paragraph(text("Press "), text("Ctrl", "code")),
+      paragraph(text("Press "), text("Ctrl", "kbd")),
       paragraph(text("Then "), text("save", "bold"), text(" it")),
     ]);
   });

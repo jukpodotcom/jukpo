@@ -13,6 +13,10 @@ import {
   NoteDoc,
   noteLinkTypes,
   propertyTypes,
+  taskAttributes,
+  taskMarkers,
+  taskStatusOf,
+  taskStatusOfMarker,
   type BlockJson,
 } from "./note-doc";
 
@@ -239,6 +243,53 @@ describe("NoteDoc", () => {
     synced.destroy();
   });
 
+  it("counts only a done to-do as checked, and makes a ticked or unticked one done or open", () => {
+    const note = new NoteDoc(emptyNoteState);
+    const toDo = (attrs: Record<string, unknown>, words: string): BlockJson => ({
+      type: "taskItem",
+      attrs,
+      content: [{ type: "paragraph", content: [{ type: "text", text: words }] }],
+    });
+    note.blocks = [
+      {
+        type: "taskList",
+        content: [
+          toDo(taskAttributes("cancelled"), "Dropped"),
+          toDo(taskAttributes("question"), "Unsure"),
+          toDo(taskAttributes("done"), "Done"),
+        ],
+      },
+    ];
+    expect(note.tasks().map((task) => task.checked)).toEqual([false, false, true]);
+    expect(note.setTaskChecked(0, true, { expectedText: "Dropped" })).toBe(true);
+    expect(note.setTaskChecked(2, false, { expectedText: "Done" })).toBe(true);
+    const statuses = (note.blocks[0]?.content ?? []).map((item) => taskStatusOf(item.attrs));
+    expect(statuses).toEqual(["done", "question", "todo"]);
+    note.destroy();
+  });
+
+  it("reads a to-do's status, letting checked win, and its Markdown marker", () => {
+    expect(taskStatusOf(undefined)).toBe("todo");
+    expect(taskStatusOf({ checked: true, status: "cancelled" })).toBe("done");
+    expect(taskStatusOf({ checked: false, status: "done" })).toBe("todo");
+    expect(taskStatusOf({ checked: false, status: "question" })).toBe("question");
+    expect(taskStatusOf({ checked: "true" })).toBe("done");
+    expect(["todo", "done", "cancelled", "question"].map((status) => taskMarkers[taskStatusOf({ status })])).toEqual([
+      " ",
+      " ",
+      "-",
+      "?",
+    ]);
+    expect([" ", "x", "X", "-", "?", "/"].map(taskStatusOfMarker)).toEqual([
+      "todo",
+      "done",
+      "done",
+      "cancelled",
+      "question",
+      undefined,
+    ]);
+  });
+
   it("notifies onEdit only for local changes and onUpdate for both local and applied updates", () => {
     const here = new NoteDoc(emptyNoteState);
     const there = new NoteDoc(emptyNoteState);
@@ -367,6 +418,30 @@ describe("NoteDoc searchText", () => {
         "\n",
       ),
     );
+  });
+
+  it("omits author hidden comments from searchText and task labels", () => {
+    const note = new NoteDoc(emptyNoteState);
+    note.blocks = [
+      paragraph(text("Visible "), { type: "text", text: "secret note", marks: [{ type: "hiddenComment" }] }),
+      { type: "hiddenCommentBlock", content: [paragraph(text("Private draft"))] },
+      {
+        type: "taskList",
+        content: [
+          {
+            type: "taskItem",
+            attrs: { checked: false, status: "todo" },
+            content: [
+              paragraph(text("Ship "), { type: "text", text: "internally", marks: [{ type: "hiddenComment" }] }),
+              { type: "hiddenCommentBlock", content: [paragraph(text("Hidden detail"))] },
+            ],
+          },
+        ],
+      },
+    ];
+    expect(note.searchText(() => undefined)).toBe("Visible\nShip");
+    expect(note.tasks()).toEqual([{ index: 0, text: "Ship", checked: false }]);
+    note.destroy();
   });
 
   it("reads linked Pages as their titles, and images and files as their captions and names", () => {

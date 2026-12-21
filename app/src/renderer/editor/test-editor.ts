@@ -85,7 +85,21 @@ export function sharedNoteEditors(
   const { editor: mine, menu } = buildEditor(myDoc.getXmlFragment("body"), [], links, media);
   const theirs = buildEditor(theirDoc.getXmlFragment("body"), [], {}, {}).editor;
   mine.commands.setContent({ type: "doc", content });
-  return { mine, theirs, menu };
+  return { mine, theirs, menu, myDoc, theirDoc };
+}
+
+/** Two collaborative editors seeded from the same state that sync only when `sync()` is called. */
+export function disconnectedNoteEditors(content: JSONContent[]) {
+  const [aliceDoc, bobDoc] = [new Y.Doc(), new Y.Doc()];
+  const alice = buildEditor(aliceDoc.getXmlFragment("body"), [], {}, {}).editor;
+  alice.commands.setContent({ type: "doc", content });
+  Y.applyUpdate(bobDoc, Y.encodeStateAsUpdate(aliceDoc));
+  const bob = buildEditor(bobDoc.getXmlFragment("body"), [], {}, {}).editor;
+  const sync = () => {
+    Y.applyUpdate(aliceDoc, Y.encodeStateAsUpdate(bobDoc));
+    Y.applyUpdate(bobDoc, Y.encodeStateAsUpdate(aliceDoc));
+  };
+  return { alice, bob, aliceDoc, bobDoc, sync };
 }
 
 function buildEditor(
@@ -182,4 +196,15 @@ export function after(editor: Editor, words: string): number {
   });
   if (found === undefined) throw new Error(`No "${words}" in the body.`);
   return found;
+}
+
+/** Types `text` at `editor`'s cursor a character at a time, so its input rules run as they do for a writer. */
+export function typeText(editor: Editor, text: string): void {
+  for (const char of text) {
+    const { view } = editor;
+    const { from, to } = view.state.selection;
+    const typed = () => view.state.tr.insertText(char, from, to);
+    const handled = view.someProp("handleTextInput", (handle) => handle(view, from, to, char, typed));
+    if (handled !== true) view.dispatch(typed());
+  }
 }
