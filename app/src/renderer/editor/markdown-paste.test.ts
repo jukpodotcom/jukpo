@@ -468,6 +468,19 @@ describe("markdownToContent", () => {
       paragraph(text("$$ Budget")),
       { type: "heading", attrs: { level: 1 }, content: [text("Heading")] },
     ]);
+    expect(markdownToContent("$$\n\n```latex\n$$\na+b\n$$\n```")).toEqual([
+      paragraph(text("$$")),
+      { type: "codeBlock", attrs: { language: "latex" }, content: [text("$$\na+b\n$$")] },
+    ]);
+    expect(markdownToContent("Text^[solve $x$] and ==solve $x$==")).toEqual([
+      paragraph(
+        text("Text"),
+        { type: "footnoteRef", attrs: { inline: true, content: "solve $x$" } },
+        text(" and "),
+        text("solve ", "highlight"),
+        { type: "mathInline", attrs: { latex: "x" } },
+      ),
+    ]);
     expect(markdownToContent("%%$$x$$%%")).toEqual([paragraph(text("$$x$$", "hiddenComment"))]);
     expect(markdownToContent("Pay $5 %%secret=$x$%%")).toEqual([
       paragraph(text("Pay $5 "), text("secret=$x$", "hiddenComment")),

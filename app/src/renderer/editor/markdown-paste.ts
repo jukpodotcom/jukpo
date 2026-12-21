@@ -146,7 +146,7 @@ function extractProtectedSyntax(markdown: string): ExtractedContent {
       if (openComment !== null) {
         const prefix = openComment[1] ?? "";
         const quoteDepth = (prefix.match(/>/g) ?? []).length;
-        const close = findClosingFence(lines, i + 1, commentFenceLine, quoteDepth);
+        const close = findClosingFence(lines, i + 1, commentFenceLine, quoteDepth, false);
         if (close !== -1) {
           const inner = lines.slice(i + 1, close).map((innerLine) => stripQuotePrefix(innerLine, quoteDepth));
           const id = hiddenBlocks.length;
@@ -160,7 +160,7 @@ function extractProtectedSyntax(markdown: string): ExtractedContent {
       if (openMath !== null) {
         const prefix = openMath[1] ?? "";
         const quoteDepth = (prefix.match(/>/g) ?? []).length;
-        const close = findClosingFence(lines, i + 1, mathFenceLine, quoteDepth);
+        const close = findClosingFence(lines, i + 1, mathFenceLine, quoteDepth, true);
         if (close !== -1) {
           const inner = lines.slice(i + 1, close).map((innerLine) => stripQuotePrefix(innerLine, quoteDepth));
           const latex = inner.join("\n").trim();
@@ -310,9 +310,33 @@ function hasFollowingComment(lines: readonly string[], lineIndex: number, fromOf
   return false;
 }
 
-function findClosingFence(lines: readonly string[], from: number, pattern: RegExp, quoteDepth: number): number {
+function findClosingFence(
+  lines: readonly string[],
+  from: number,
+  pattern: RegExp,
+  quoteDepth: number,
+  stopAtCodeFence: boolean,
+): number {
+  let fenceChar = "";
+  let fenceLen = 0;
   for (let j = from; j < lines.length; j++) {
-    const candidate = pattern.exec(lines[j] ?? "");
+    const line = lines[j] ?? "";
+    if (fenceChar !== "") {
+      const closeFence = codeFenceClose.exec(line)?.[1];
+      if (closeFence !== undefined && closeFence.charAt(0) === fenceChar && closeFence.length >= fenceLen) {
+        fenceChar = "";
+        fenceLen = 0;
+      }
+      continue;
+    }
+    const openFence = codeFenceOpen.exec(line)?.[1];
+    if (openFence !== undefined) {
+      if (stopAtCodeFence) return -1;
+      fenceChar = openFence.charAt(0);
+      fenceLen = openFence.length;
+      continue;
+    }
+    const candidate = pattern.exec(line);
     if (candidate !== null && ((candidate[1] ?? "").match(/>/g) ?? []).length === quoteDepth) return j;
   }
   return -1;
@@ -999,29 +1023,31 @@ class Converter {
   }
 
   private textWithMath(value: string, marks: readonly Mark[], commentState: CommentSpanState): JSONContent[] {
+    return syntaxTextWithComments(
+      value,
+      marks,
+      commentState,
+      (piece, pieceMarks) => this.expandMathText(piece, pieceMarks),
+      (raw) => this.restore(raw),
+    );
+  }
+
+  private expandMathText(value: string, marks: readonly Mark[]): JSONContent[] {
     if (this.extracted.mathInlines.length === 0 || !value.includes(this.extracted.markerPrefix)) {
-      return syntaxTextWithComments(value, marks, commentState);
+      return text(value, marks);
+    }
+    if (marks.some((mark) => mark.type === "hiddenComment" || mark.type === "link")) {
+      return text(this.restore(value), marks);
     }
     const pieces: JSONContent[] = [];
     let from = 0;
     for (const match of value.matchAll(this.inlineMathTokenPattern)) {
-      if (match.index > from) {
-        pieces.push(...syntaxTextWithComments(value.slice(from, match.index), marks, commentState));
-      }
+      if (match.index > from) pieces.push(...text(value.slice(from, match.index), marks));
       const entry = this.extracted.mathInlines[Number(match[1])];
-      if (entry !== undefined) {
-        const insideLink = marks.some((mark) => mark.type === "link");
-        pieces.push(
-          ...(commentState.open
-            ? text(entry.raw, [...marks, hiddenComment])
-            : insideLink
-              ? text(entry.raw, marks)
-              : [{ type: "mathInline", attrs: { latex: entry.latex } }]),
-        );
-      }
+      if (entry !== undefined) pieces.push({ type: "mathInline", attrs: { latex: entry.latex } });
       from = match.index + match[0].length;
     }
-    if (from < value.length) pieces.push(...syntaxTextWithComments(value.slice(from), marks, commentState));
+    if (from < value.length) pieces.push(...text(value.slice(from), marks));
     return pieces;
   }
 
@@ -1182,17 +1208,32 @@ function text(value: string, marks: readonly Mark[]): JSONContent[] {
 
 // `value` with the syntax GitHub leaves as text but Obsidian reads: "==words==" highlighted, "%%words%%" hidden (even
 // across nested formatting nodes), and "^[words]" and "[^label]" as footnotes.
-function syntaxTextWithComments(value: string, marks: readonly Mark[], commentState: CommentSpanState): JSONContent[] {
+function syntaxTextWithComments(
+  value: string,
+  marks: readonly Mark[],
+  commentState: CommentSpanState,
+  emitText: (piece: string, pieceMarks: readonly Mark[]) => JSONContent[],
+  restoreRaw: (raw: string) => string,
+): JSONContent[] {
   const pieces: JSONContent[] = [];
   let cursor = 0;
   while (cursor < value.length) {
     const delimiter = value.indexOf("%%", cursor);
     if (delimiter === -1 || (!commentState.open && commentState.remainingPairs <= 0)) {
-      pieces.push(...syntaxText(value.slice(cursor), commentState.open ? [...marks, hiddenComment] : marks));
+      pieces.push(
+        ...syntaxText(value.slice(cursor), commentState.open ? [...marks, hiddenComment] : marks, emitText, restoreRaw),
+      );
       break;
     }
     if (delimiter > cursor) {
-      pieces.push(...syntaxText(value.slice(cursor, delimiter), commentState.open ? [...marks, hiddenComment] : marks));
+      pieces.push(
+        ...syntaxText(
+          value.slice(cursor, delimiter),
+          commentState.open ? [...marks, hiddenComment] : marks,
+          emitText,
+          restoreRaw,
+        ),
+      );
     }
     if (commentState.open) {
       commentState.open = false;
@@ -1205,20 +1246,26 @@ function syntaxTextWithComments(value: string, marks: readonly Mark[], commentSt
   return pieces;
 }
 
-function syntaxText(value: string, marks: readonly Mark[]): JSONContent[] {
+function syntaxText(
+  value: string,
+  marks: readonly Mark[],
+  emitText: (piece: string, pieceMarks: readonly Mark[]) => JSONContent[],
+  restoreRaw: (raw: string) => string,
+): JSONContent[] {
   const hidden = marks.some((mark) => mark.type === "hiddenComment");
   const pieces: JSONContent[] = [];
   let from = 0;
   for (const match of value.matchAll(inlineSyntax)) {
     const { highlight: lit, note, label } = match.groups ?? {};
     if (hidden && (note !== undefined || label !== undefined)) continue;
-    pieces.push(...text(value.slice(from, match.index), marks));
-    if (lit !== undefined) pieces.push(...text(lit, [...marks, highlight]));
-    else if (note !== undefined) pieces.push({ type: "footnoteRef", attrs: { inline: true, content: note } });
-    else if (label !== undefined) pieces.push({ type: "footnoteRef", attrs: { label } });
+    pieces.push(...emitText(value.slice(from, match.index), marks));
+    if (lit !== undefined) pieces.push(...emitText(lit, [...marks, highlight]));
+    else if (note !== undefined)
+      pieces.push({ type: "footnoteRef", attrs: { inline: true, content: restoreRaw(note) } });
+    else if (label !== undefined) pieces.push({ type: "footnoteRef", attrs: { label: restoreRaw(label) } });
     from = match.index + match[0].length;
   }
-  pieces.push(...text(value.slice(from), marks));
+  pieces.push(...emitText(value.slice(from), marks));
   return pieces;
 }
 
