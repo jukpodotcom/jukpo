@@ -203,16 +203,17 @@ describe("math Block", () => {
       { type: "paragraph", content: [{ type: "text", text: "$$  draft", marks: [{ type: "hiddenComment" }] }] },
     ]);
 
-    // Typing `Pay $5 ($x$)` or `Pay $5 (total=$x$)` must keep currency literal and turn `$x$` into math.
+    // Typing `Pay $5 ($x$)` or `Pay $5 (total=$x$)` must keep currency literal while `$5 + x'$` stays math.
     editor.commands.setContent({ type: "doc", content: [{ type: "paragraph" }] });
     editor.commands.setTextSelection(1);
-    typeText(editor, "Pay $5 ($x$) and $5 (total=$y$)");
+    typeText(editor, "Pay $5 ($x$) and $5 (total=$y$) and $5 + x'$");
     expect(editor.getJSON().content?.[0]?.content).toEqual([
       { type: "text", text: "Pay $5 (" },
       { type: "mathInline", attrs: { latex: "x" } },
       { type: "text", text: ") and $5 (total=" },
       { type: "mathInline", attrs: { latex: "y" } },
-      { type: "text", text: ")" },
+      { type: "text", text: ") and " },
+      { type: "mathInline", attrs: { latex: "5 + x'" } },
     ]);
 
     editor.commands.setContent({ type: "doc", content: [{ type: "paragraph" }] });

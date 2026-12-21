@@ -104,6 +104,7 @@ function extractProtectedSyntax(markdown: string): ExtractedContent {
   let fenceLen = 0;
   let inInlineComment = false;
   let codeSpanTicks = 0;
+  let labelEnd: { line: number; col: number } | undefined;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
@@ -120,6 +121,7 @@ function extractProtectedSyntax(markdown: string): ExtractedContent {
     if (openFence !== undefined) {
       inInlineComment = false;
       codeSpanTicks = 0;
+      labelEnd = undefined;
       fenceChar = openFence.charAt(0);
       fenceLen = openFence.length;
       out.push(line);
@@ -128,10 +130,17 @@ function extractProtectedSyntax(markdown: string): ExtractedContent {
     if (isBlankQuoteLine(line)) {
       inInlineComment = false;
       codeSpanTicks = 0;
+      labelEnd = undefined;
       out.push(line);
       continue;
     }
-    if (!inInlineComment && codeSpanTicks === 0) {
+    if (labelEnd !== undefined && i < labelEnd.line) {
+      out.push(line);
+      continue;
+    }
+    const startOffset = labelEnd !== undefined && i === labelEnd.line ? labelEnd.col + 1 : 0;
+    if (labelEnd !== undefined && i === labelEnd.line) labelEnd = undefined;
+    if (!inInlineComment && codeSpanTicks === 0 && startOffset === 0) {
       const openComment = commentFenceLine.exec(line);
       if (openComment !== null) {
         const prefix = openComment[1] ?? "";
@@ -179,6 +188,7 @@ function extractProtectedSyntax(markdown: string): ExtractedContent {
     const processed = extractInlineMathFromLine(
       lines,
       i,
+      startOffset,
       inInlineComment,
       codeSpanTicks,
       mathInlines,
@@ -188,6 +198,7 @@ function extractProtectedSyntax(markdown: string): ExtractedContent {
     );
     inInlineComment = processed.inComment;
     codeSpanTicks = processed.codeTicks;
+    labelEnd = processed.labelEnd;
     out.push(processed.text);
   }
   return { text: out.join("\n"), hiddenBlocks, mathBlocks, mathInlines, markerPrefix };
@@ -323,13 +334,14 @@ function trailingBackslashes(text: string): number {
 function extractInlineMathFromLine(
   lines: readonly string[],
   lineIndex: number,
+  startOffset: number,
   initialInComment: boolean,
   initialCodeTicks: number,
   mathInlines: { latex: string; raw: string }[],
   mathInlineIds: Map<string, number>,
   definedLabels: ReadonlySet<string>,
   markerPrefix: string,
-): { text: string; inComment: boolean; codeTicks: number } {
+): { text: string; inComment: boolean; codeTicks: number; labelEnd?: { line: number; col: number } } {
   const line = lines[lineIndex] ?? "";
   if (initialCodeTicks === 0 && !line.includes("$") && !line.includes("%%") && !line.includes("`")) {
     return { text: line, inComment: initialInComment, codeTicks: 0 };
@@ -343,13 +355,13 @@ function extractInlineMathFromLine(
     }
     return `${markerPrefix}I${id}END`;
   };
-  let result = "";
-  let i = 0;
+  let result = startOffset > 0 ? line.slice(0, startOffset) : "";
+  let i = startOffset;
   let inComment = initialInComment;
   let codeTicks = initialCodeTicks;
 
   // Keep link and footnote definition labels (`[$x$]: ...`, `> [$x$]: ...`, `[^$x$]: ...`) literal so matching works.
-  if (!inComment && codeTicks === 0) {
+  if (startOffset === 0 && !inComment && codeTicks === 0) {
     const defLabel = definitionLabelLine.exec(line);
     if (defLabel !== null) {
       result += defLabel[0];
@@ -407,7 +419,7 @@ function extractInlineMathFromLine(
         const multi = findMultilineBracketLabel(lines, lineIndex, i);
         if (multi !== undefined && definedLabels.has(normalizeRefLabel(multi.inside))) {
           result += line.slice(i);
-          return { text: result, inComment, codeTicks };
+          return { text: result, inComment, codeTicks, labelEnd: { line: multi.endLine, col: multi.endCol } };
         }
       }
     }
@@ -533,7 +545,7 @@ function findMatchingBracket(line: string, openIndex: number): number {
 
 function isCurrencyFragment(latex: string): boolean {
   if (!/^\d+(?:[.,]\d+)*\s/.test(latex)) return false;
-  if (/[([{"'*_~=:,]$/.test(latex)) return true;
+  if (/[([{=:,]$/.test(latex) || /[\s([{]["'*_~]$/.test(latex)) return true;
   let parens = 0;
   for (const ch of latex) {
     if (ch === "(") parens++;
@@ -553,7 +565,7 @@ function findMultilineBracketLabel(
   lines: readonly string[],
   lineIndex: number,
   openIndex: number,
-): { inside: string; afterBracket: string } | undefined {
+): { inside: string; afterBracket: string; endLine: number; endCol: number } | undefined {
   let depth = 0;
   const parts: string[] = [];
   for (let j = lineIndex; j < lines.length; j++) {
@@ -571,7 +583,7 @@ function findMultilineBracketLabel(
         depth--;
         if (depth === 0) {
           parts.push(candidate.slice(j === lineIndex ? openIndex + 1 : 0, i));
-          return { inside: parts.join("\n"), afterBracket: candidate.charAt(i + 1) };
+          return { inside: parts.join("\n"), afterBracket: candidate.charAt(i + 1), endLine: j, endCol: i };
         }
       }
     }
