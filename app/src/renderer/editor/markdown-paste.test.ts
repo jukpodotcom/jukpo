@@ -510,6 +510,46 @@ describe("markdownToContent", () => {
       paragraph(text("Footnote"), { type: "footnoteRef", attrs: { label: "1" } }),
       { type: "footnoteDef", attrs: { label: "1" }, content: [paragraph(text("$$x$$"))] },
     ]);
+    expect(markdownToContent("Footnote[^1]\n\n[^1]:~~~md\n    $$x$$\n    ~~~")).toEqual([
+      paragraph(text("Footnote"), { type: "footnoteRef", attrs: { label: "1" } }),
+      { type: "footnoteDef", attrs: { label: "1" }, content: [paragraph(text("$$x$$"))] },
+    ]);
+    expect(markdownToContent("- > ~~~\n  > $$x$$\n  > ~~~")).toEqual([
+      {
+        type: "bulletList",
+        content: [
+          {
+            type: "listItem",
+            content: [
+              { type: "paragraph" },
+              {
+                type: "blockquote",
+                content: [
+                  { type: "paragraph" },
+                  { type: "codeBlock", attrs: { language: null }, content: [text("$$x$$")] },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+    expect(markdownToContent("- item\n  ~~~\n  a\n~~~\n$$x$$\n~~~")).toEqual([
+      {
+        type: "bulletList",
+        content: [
+          {
+            type: "listItem",
+            content: [paragraph(text("item")), { type: "codeBlock", attrs: { language: null }, content: [text("a")] }],
+          },
+        ],
+      },
+      { type: "codeBlock", attrs: { language: null }, content: [text("$$x$$")] },
+    ]);
+    expect(markdownToContent("%%\n- item\n  ~~~\n  draft\n%%\n\nvisible")).toEqual([
+      { type: "hiddenCommentBlock", content: [paragraph(text("item")), paragraph(text("draft"))] },
+      paragraph(text("visible")),
+    ]);
     expect(markdownToContent("Text^[solve $x$] and ==solve $x$==")).toEqual([
       paragraph(
         text("Text"),

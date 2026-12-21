@@ -28,10 +28,6 @@ const inlineSyntax = /==(?=\S)(?<highlight>.+?)(?<=\S)==|\^\[(?<note>[^\]\n]+)\]
 const commentFenceLine = /^([ \t]*(?:>[ \t]*)*)%%[ \t]*$/;
 const mathFenceLine = /^([ \t]*(?:>[ \t]*)*)\$\$[ \t]*$/;
 const singleLineMathBlock = /^([ \t]*(?:>[ \t]*)*)\$\$((?:\\\$|[^$\n])+)\$\$[ \t]*$/;
-const codeFenceOpen = /^((?:[ \t]|>[ \t]*|(?:[-+*]|\d+[.)])[ \t]|\[\^[^\]\n]+\]:[ \t])*)(`{3,}|~{3,})/;
-const codeFenceClose = /^(?:[ \t]|>[ \t]*)*(`{3,}|~{3,})[ \t]*$/;
-const definitionLabelLine = /^(?:[ \t]|>[ \t]*|(?:[-+*]|\d+[.)])[ \t])*\[([^\]\n]+)\]:/;
-const definitionLabelStart = /^(?:[ \t]|>[ \t]*|(?:[-+*]|\d+[.)])[ \t])*\[/;
 const detailsOpening = /^<details(?:\s[^>]*)?>/i;
 const detailsTag = /<(\/?)details\b[^>]*>/gi;
 const summaryTag = /^\s*<summary(?:\s[^>]*)?>([\s\S]*?)<\/summary\s*>/i;
@@ -89,96 +85,55 @@ export function markdownToContent(markdown: string, at?: ResolvedPos): JSONConte
   return fitted(blocks, at.parent.isTextblock ? at.node(-1).type : at.parent.type);
 }
 
-type CodeFenceState = { char: string; len: number; quoteDepth: number; minIndent: number };
-
-function quoteDepthOf(line: string): number {
-  const prefix = /^(?:[ \t]|>[ \t]*|(?:[-+*]|\d+[.)])[ \t]|\[\^[^\]\n]+\]:[ \t])*/.exec(line)?.[0] ?? "";
-  return (prefix.match(/>/g) ?? []).length;
-}
-
-function leadingIndent(text: string): number {
-  let cols = 0;
-  for (const ch of text) {
-    if (ch === " ") cols += 1;
-    else if (ch === "\t") cols += 4 - (cols % 4);
-    else break;
-  }
-  return cols;
-}
-
-function fenceMinIndent(prefix: string, quoteDepth: number): number {
-  const afterQuote = stripQuotePrefix(prefix, quoteDepth);
-  if (/^[ \t]*\[\^[^\]\n]+\]:[ \t]/.test(afterQuote)) return 4;
-  if (/(?:^|[ \t])(?:[-+*]|\d+[.)])[ \t]/.test(afterQuote)) return afterQuote.length;
-  return 0;
-}
-
-// Advances `fence` across `line`. Returns `{ fence, inCode }`: when a blockquote, list item, or footnote container
-// ends, the fence closes immediately and `line` itself is checked for a new opening fence or parsed outside code.
-function stepCodeFence(
-  line: string,
-  fence: CodeFenceState | undefined,
-): { fence: CodeFenceState | undefined; inCode: boolean; opened: boolean } {
-  const depth = quoteDepthOf(line);
-  if (fence !== undefined && depth >= fence.quoteDepth) {
-    const afterQuote = stripQuotePrefix(line, fence.quoteDepth);
-    const dedented = fence.minIndent > 0 && afterQuote.trim() !== "" && leadingIndent(afterQuote) < fence.minIndent;
-    if (!dedented) {
-      if (depth === fence.quoteDepth) {
-        const closeFence = codeFenceClose.exec(line)?.[1];
-        if (closeFence !== undefined && closeFence.charAt(0) === fence.char && closeFence.length >= fence.len) {
-          return { fence: undefined, inCode: true, opened: false };
+// Uses the Markdown parser itself to find exact fenced/indented code lines and link definitions (including inside
+// blockquotes, lists, and footnotes), rather than reimplementing CommonMark container rules with regexes.
+function inspectMarkdownStructure(markdown: string): {
+  codeLines: ReadonlySet<number>;
+  definitionLines: ReadonlySet<number>;
+  definedLabels: ReadonlySet<string>;
+} {
+  const codeLines = new Set<number>();
+  const definitionLines = new Set<number>();
+  const definedLabels = new Set<string>();
+  visit(parse(markdown), (node) => {
+    if (node.type === "code" && node.position !== undefined) {
+      for (let line = node.position.start.line - 1; line <= node.position.end.line - 1; line++) {
+        codeLines.add(line);
+      }
+    } else if (node.type === "definition") {
+      definedLabels.add(node.identifier);
+      if (node.position !== undefined) {
+        for (let line = node.position.start.line - 1; line <= node.position.end.line - 1; line++) {
+          definitionLines.add(line);
         }
       }
-      return { fence, inCode: true, opened: false };
     }
-  }
-  const openMatch = codeFenceOpen.exec(line);
-  const openFence = openMatch?.[2];
-  if (openFence !== undefined) {
-    const prefix = openMatch?.[1] ?? "";
-    const openDepth = (prefix.match(/>/g) ?? []).length;
-    return {
-      fence: {
-        char: openFence.charAt(0),
-        len: openFence.length,
-        quoteDepth: openDepth,
-        minIndent: fenceMinIndent(prefix, openDepth),
-      },
-      inCode: true,
-      opened: true,
-    };
-  }
-  return { fence: undefined, inCode: false, opened: false };
+  });
+  return { codeLines, definitionLines, definedLabels };
 }
 
 // Replaces fenced `%%` hidden blocks, paired `$$` display math blocks, and valid Obsidian `$...$` inline math spans
-// outside code fences, inline code, and `%% ... %%` comments with unique placeholders before Markdown parsing.
+// outside code fences, link definitions, inline code, and `%% ... %%` comments with unique placeholders before parsing.
 function extractProtectedSyntax(markdown: string): ExtractedContent {
   let markerPrefix = "JUKPOTOKEN";
   while (markdown.includes(markerPrefix)) markerPrefix += "X";
   const lines = markdown.split(/\r?\n/);
+  const { codeLines, definitionLines, definedLabels } = inspectMarkdownStructure(markdown);
   const out: string[] = [];
   const hiddenBlocks: string[] = [];
   const mathBlocks: string[] = [];
   const mathInlines: { latex: string; raw: string }[] = [];
   const mathInlineIds = new Map<string, number>();
-  const definedLabels = collectDefinedLabels(lines);
-  let fence: CodeFenceState | undefined;
   let inInlineComment = false;
   let codeSpanTicks = 0;
   let labelEnd: { line: number; col: number } | undefined;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
-    const fenced = stepCodeFence(line, fence);
-    fence = fenced.fence;
-    if (fenced.inCode) {
-      if (fenced.opened) {
-        inInlineComment = false;
-        codeSpanTicks = 0;
-        labelEnd = undefined;
-      }
+    if (codeLines.has(i) || definitionLines.has(i)) {
+      inInlineComment = false;
+      codeSpanTicks = 0;
+      labelEnd = undefined;
       out.push(line);
       continue;
     }
@@ -200,7 +155,7 @@ function extractProtectedSyntax(markdown: string): ExtractedContent {
       if (openComment !== null) {
         const prefix = openComment[1] ?? "";
         const quoteDepth = (prefix.match(/>/g) ?? []).length;
-        const close = findClosingFence(lines, i + 1, commentFenceLine, quoteDepth, false);
+        const close = findClosingFence(lines, i + 1, commentFenceLine, quoteDepth, codeLines, false);
         if (close !== -1) {
           const inner = lines.slice(i + 1, close).map((innerLine) => stripQuotePrefix(innerLine, quoteDepth));
           const id = hiddenBlocks.length;
@@ -214,7 +169,7 @@ function extractProtectedSyntax(markdown: string): ExtractedContent {
       if (openMath !== null) {
         const prefix = openMath[1] ?? "";
         const quoteDepth = (prefix.match(/>/g) ?? []).length;
-        const close = findClosingFence(lines, i + 1, mathFenceLine, quoteDepth, true);
+        const close = findClosingFence(lines, i + 1, mathFenceLine, quoteDepth, codeLines, true);
         if (close !== -1) {
           const inner = lines.slice(i + 1, close).map((innerLine) => stripQuotePrefix(innerLine, quoteDepth));
           const latex = inner.join("\n").trim();
@@ -246,6 +201,7 @@ function extractProtectedSyntax(markdown: string): ExtractedContent {
       startOffset,
       inInlineComment,
       codeSpanTicks,
+      codeLines,
       mathInlines,
       mathInlineIds,
       definedLabels,
@@ -263,28 +219,6 @@ function normalizeRefLabel(label: string): string {
   return label.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-function collectDefinedLabels(lines: readonly string[]): ReadonlySet<string> {
-  const labels = new Set<string>();
-  let fence: CodeFenceState | undefined;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i] ?? "";
-    const fenced = stepCodeFence(line, fence);
-    fence = fenced.fence;
-    if (fenced.inCode) continue;
-    const match = definitionLabelLine.exec(line);
-    if (match?.[1] !== undefined) {
-      labels.add(normalizeRefLabel(match[1]));
-      continue;
-    }
-    const startMatch = definitionLabelStart.exec(line);
-    if (startMatch !== null) {
-      const multi = findMultilineBracketLabel(lines, i, startMatch[0].length - 1);
-      if (multi !== undefined && multi.afterBracket === ":") labels.add(normalizeRefLabel(multi.inside));
-    }
-  }
-  return labels;
-}
-
 function startsWithHttpUrl(line: string, at: number): boolean {
   const head = line.slice(at, at + 8).toLowerCase();
   return head.startsWith("https://") || head.startsWith("http://");
@@ -294,10 +228,15 @@ function isBlankQuoteLine(line: string): boolean {
   return line.replace(/^[ \t]*(?:>[ \t]*)*/, "").trim() === "";
 }
 
-function hasFollowingTicks(lines: readonly string[], lineIndex: number, count: number): boolean {
+function hasFollowingTicks(
+  lines: readonly string[],
+  lineIndex: number,
+  count: number,
+  codeLines: ReadonlySet<number>,
+): boolean {
   for (let j = lineIndex + 1; j < lines.length; j++) {
     const candidate = lines[j] ?? "";
-    if (isBlankQuoteLine(candidate) || codeFenceOpen.test(candidate)) return false;
+    if (isBlankQuoteLine(candidate) || codeLines.has(j)) return false;
     if (findClosingTicks(candidate, 0, count) !== -1) return true;
   }
   return false;
@@ -308,6 +247,7 @@ function scanCommentInLine(
   lineIndex: number,
   fromOffset: number,
   initialCodeTicks: number,
+  codeLines: ReadonlySet<number>,
 ): { found: boolean; codeTicks: number } {
   const line = lines[lineIndex] ?? "";
   let i = fromOffset;
@@ -328,7 +268,7 @@ function scanCommentInLine(
         i = close + ticks;
         continue;
       }
-      if (hasFollowingTicks(lines, lineIndex, ticks)) return { found: false, codeTicks: ticks };
+      if (hasFollowingTicks(lines, lineIndex, ticks, codeLines)) return { found: false, codeTicks: ticks };
       i += ticks;
       continue;
     }
@@ -340,13 +280,18 @@ function scanCommentInLine(
   return { found: false, codeTicks };
 }
 
-function hasFollowingComment(lines: readonly string[], lineIndex: number, fromOffset: number): boolean {
-  let step = scanCommentInLine(lines, lineIndex, fromOffset, 0);
+function hasFollowingComment(
+  lines: readonly string[],
+  lineIndex: number,
+  fromOffset: number,
+  codeLines: ReadonlySet<number>,
+): boolean {
+  let step = scanCommentInLine(lines, lineIndex, fromOffset, 0, codeLines);
   if (step.found) return true;
   for (let j = lineIndex + 1; j < lines.length; j++) {
     const candidate = lines[j] ?? "";
-    if (isBlankQuoteLine(candidate) || codeFenceOpen.test(candidate)) return false;
-    step = scanCommentInLine(lines, j, 0, step.codeTicks);
+    if (isBlankQuoteLine(candidate) || codeLines.has(j)) return false;
+    step = scanCommentInLine(lines, j, 0, step.codeTicks, codeLines);
     if (step.found) return true;
   }
   return false;
@@ -357,18 +302,15 @@ function findClosingFence(
   from: number,
   pattern: RegExp,
   quoteDepth: number,
+  codeLines: ReadonlySet<number>,
   stopAtCodeFence: boolean,
 ): number {
-  let fence: CodeFenceState | undefined;
   for (let j = from; j < lines.length; j++) {
-    const line = lines[j] ?? "";
-    const fenced = stepCodeFence(line, fence);
-    fence = fenced.fence;
-    if (fenced.inCode) {
-      if (stopAtCodeFence && fenced.opened) return -1;
+    if (codeLines.has(j)) {
+      if (stopAtCodeFence) return -1;
       continue;
     }
-    const candidate = pattern.exec(line);
+    const candidate = pattern.exec(lines[j] ?? "");
     if (candidate !== null && ((candidate[1] ?? "").match(/>/g) ?? []).length === quoteDepth) return j;
   }
   return -1;
@@ -403,6 +345,7 @@ function extractInlineMathFromLine(
   startOffset: number,
   initialInComment: boolean,
   initialCodeTicks: number,
+  codeLines: ReadonlySet<number>,
   mathInlines: { latex: string; raw: string }[],
   mathInlineIds: Map<string, number>,
   definedLabels: ReadonlySet<string>,
@@ -432,26 +375,6 @@ function extractInlineMathFromLine(
   let inComment = initialInComment;
   let codeTicks = initialCodeTicks;
 
-  // Keep link and footnote definition labels (`[$x$]: ...`, `> [$x$]: ...`, `[^$x$]: ...`) literal so matching works.
-  if (startOffset === 0 && !inComment && codeTicks === 0) {
-    const defLabel = definitionLabelLine.exec(line);
-    if (defLabel !== null) {
-      result += defLabel[0];
-      i = defLabel[0].length;
-    } else {
-      const defStart = definitionLabelStart.exec(line);
-      if (defStart !== null) {
-        const openIndex = defStart[0].length - 1;
-        if (findMatchingBracket(line, openIndex) === -1) {
-          const multi = findMultilineBracketLabel(lines, lineIndex, openIndex);
-          if (multi !== undefined && multi.afterBracket === ":") {
-            return { text: line, inComment, codeTicks, labelEnd: { line: multi.endLine, col: multi.endCol + 1 } };
-          }
-        }
-      }
-    }
-  }
-
   while (i < line.length) {
     if (codeTicks > 0) {
       const close = findClosingTicks(line, i, codeTicks);
@@ -474,7 +397,7 @@ function extractInlineMathFromLine(
         i = close + ticks;
         continue;
       }
-      if (hasFollowingTicks(lines, lineIndex, ticks)) {
+      if (hasFollowingTicks(lines, lineIndex, ticks, codeLines)) {
         result += line.slice(i);
         return { text: result, inComment, codeTicks: ticks };
       }
@@ -499,7 +422,7 @@ function extractInlineMathFromLine(
         continue;
       }
       if (closeBracket === -1) {
-        const multi = findMultilineBracketLabel(lines, lineIndex, i);
+        const multi = findMultilineBracketLabel(lines, lineIndex, i, codeLines);
         if (multi !== undefined && definedLabels.has(normalizeRefLabel(multi.inside))) {
           result += line.slice(i);
           return { text: result, inComment, codeTicks, labelEnd: { line: multi.endLine, col: multi.endCol } };
@@ -532,7 +455,7 @@ function extractInlineMathFromLine(
         i += 2;
         continue;
       }
-      if (hasFollowingComment(lines, lineIndex, i + 2)) {
+      if (hasFollowingComment(lines, lineIndex, i + 2, codeLines)) {
         inComment = true;
         result += "%%";
         i += 2;
@@ -541,7 +464,7 @@ function extractInlineMathFromLine(
     }
     if (!inComment && line.charAt(i) === "$" && trailingBackslashes(line.slice(0, i)) % 2 === 0) {
       if (line.charAt(i + 1) === "$") {
-        const close = findUnescapedDollars(lines, lineIndex, i + 2, true, definedLabels);
+        const close = findUnescapedDollars(lines, lineIndex, i + 2, true, codeLines, definedLabels);
         if (close !== -1) {
           const latex = line.slice(i + 2, close).trim();
           if (latex !== "" && !latex.includes("%%")) {
@@ -556,7 +479,7 @@ function extractInlineMathFromLine(
       }
       const nextChar = line.charAt(i + 1);
       if (nextChar !== "" && !/\s/.test(nextChar)) {
-        const close = findUnescapedDollars(lines, lineIndex, i + 1, false, definedLabels);
+        const close = findUnescapedDollars(lines, lineIndex, i + 1, false, codeLines, definedLabels);
         if (close !== -1) {
           const prevChar = line.charAt(close - 1);
           const afterChar = line.charAt(close + 1);
@@ -648,12 +571,13 @@ function findMultilineBracketLabel(
   lines: readonly string[],
   lineIndex: number,
   openIndex: number,
+  codeLines: ReadonlySet<number>,
 ): { inside: string; afterBracket: string; endLine: number; endCol: number } | undefined {
   let depth = 0;
   const parts: string[] = [];
   for (let j = lineIndex; j < lines.length; j++) {
     const candidate = lines[j] ?? "";
-    if (j > lineIndex && (isBlankQuoteLine(candidate) || codeFenceOpen.test(candidate))) return undefined;
+    if (j > lineIndex && (isBlankQuoteLine(candidate) || codeLines.has(j))) return undefined;
     const continuationOffset = j > lineIndex ? (/^[ \t]*(?:>[ \t]*)*/.exec(candidate)?.[0].length ?? 0) : 0;
     const start = j === lineIndex ? openIndex : continuationOffset;
     for (let i = start; i < candidate.length; i++) {
@@ -681,6 +605,7 @@ function findUnescapedDollars(
   lineIndex: number,
   from: number,
   double: boolean,
+  codeLines: ReadonlySet<number>,
   definedLabels: ReadonlySet<string>,
 ): number {
   const line = lines[lineIndex] ?? "";
@@ -705,7 +630,7 @@ function findUnescapedDollars(
           return -1;
         }
       } else if (hasUnescapedDollar(line.slice(i + 1))) {
-        const multi = findMultilineBracketLabel(lines, lineIndex, i);
+        const multi = findMultilineBracketLabel(lines, lineIndex, i, codeLines);
         if (
           multi !== undefined &&
           (multi.afterBracket === "(" ||
