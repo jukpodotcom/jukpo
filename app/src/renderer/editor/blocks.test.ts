@@ -333,7 +333,7 @@ describe("footnotes", () => {
     expect(words.readOnly).toBe(true);
   });
 
-  it("keeps concurrent footnote insertions distinct, navigates by id, and lets manual [^2] re-cite the merged second one", () => {
+  it("keeps concurrent footnotes distinct and preserves manual [^2] across later inserts", () => {
     const { alice, bob, sync } = disconnectedNoteEditors([line("Alpha"), line("Beta")]);
     alice.commands.setTextSelection(after(alice, "Alpha"));
     alice.commands.insertFootnote();
@@ -355,6 +355,15 @@ describe("footnotes", () => {
     const updatedButtons = alice.view.dom.querySelectorAll<HTMLButtonElement>(".footnote-ref");
     expect(Array.from(updatedButtons, (btn) => btn.textContent)).toEqual(["1", "2", "2"]);
     updatedButtons[2]?.click();
+    expect(alice.state.selection.$from.node(-1).textContent).toBe("Bob note");
+
+    // Inserting a new footnote before Beta gets [^3] and never steals [^2] from Bob's definition.
+    alice.commands.setTextSelection(1);
+    alice.commands.insertFootnote();
+    typeText(alice, "Third note");
+    const afterInsert = alice.view.dom.querySelectorAll<HTMLButtonElement>(".footnote-ref");
+    expect(Array.from(afterInsert, (btn) => btn.textContent)).toEqual(["3", "1", "2", "2"]);
+    afterInsert[3]?.click();
     expect(alice.state.selection.$from.node(-1).textContent).toBe("Bob note");
   });
 

@@ -68,13 +68,14 @@ function definitionAt(doc: ProseMirrorNode, displayLabel: string, id?: string | 
   return found;
 }
 
-// One more than the highest numbered footnote, so a new one never takes a label already used.
+// One more than the highest displayed footnote number, so a new one never steals a merged footnote's number.
 function nextLabel(doc: ProseMirrorNode): string {
   let highest = 0;
   doc.descendants((node) => {
-    const label: unknown = node.attrs.label;
-    const named = node.type.name === refName || node.type.name === definitionName;
-    if (named && typeof label === "string" && /^\d+$/.test(label)) highest = Math.max(highest, Number(label));
+    const named = (node.type.name === refName && node.attrs.inline !== true) || node.type.name === definitionName;
+    if (!named) return;
+    const label = resolvedLabel(doc, node);
+    if (/^\d+$/.test(label)) highest = Math.max(highest, Number(label));
   });
   return String(highest + 1);
 }

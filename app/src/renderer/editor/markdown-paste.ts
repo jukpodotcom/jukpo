@@ -330,7 +330,7 @@ class Converter {
         return syntaxTextWithComments(node.value.replace(/\n/g, " "), marks, commentState);
       case "inlineCode":
         // ProseMirror's code mark excludes other marks, so inline code inside a hidden comment stays hidden text.
-        return commentState.open ? text(`\`${node.value}\``, [hiddenComment]) : text(node.value, [code]);
+        return commentState.open ? text(`\`${node.value}\``, [...marks, hiddenComment]) : text(node.value, [code]);
       case "strong":
         return this.inlines(node.children, [...marks, { type: "bold" }], commentState);
       case "emphasis":
