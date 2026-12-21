@@ -420,6 +420,29 @@ describe("NoteDoc searchText", () => {
     );
   });
 
+  it("omits author hidden comments from searchText and task labels", () => {
+    const note = new NoteDoc(emptyNoteState);
+    note.blocks = [
+      paragraph(text("Visible "), { type: "text", text: "secret note", marks: [{ type: "hiddenComment" }] }),
+      { type: "hiddenCommentBlock", content: [paragraph(text("Private draft"))] },
+      {
+        type: "taskList",
+        content: [
+          {
+            type: "taskItem",
+            attrs: { checked: false, status: "todo" },
+            content: [
+              paragraph(text("Ship "), { type: "text", text: "internally", marks: [{ type: "hiddenComment" }] }),
+            ],
+          },
+        ],
+      },
+    ];
+    expect(note.searchText(() => undefined)).toBe("Visible\nShip");
+    expect(note.tasks()).toEqual([{ index: 0, text: "Ship", checked: false }]);
+    note.destroy();
+  });
+
   it("reads linked Pages as their titles, and images and files as their captions and names", () => {
     const found = searchTextOf(
       [

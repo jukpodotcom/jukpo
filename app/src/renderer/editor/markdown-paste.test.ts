@@ -232,11 +232,21 @@ describe("markdownToContent", () => {
     expect(markdownToContent("<details><summary>Short</summary>Body **here**</details>")).toEqual([
       toggle("Short", false, paragraph(text("Body "), text("here", "bold"))),
     ]);
+    expect(markdownToContent("<details><summary>A</summary>B</details>\nAfter")).toEqual([
+      toggle("A", false, paragraph(text("B"))),
+      paragraph(text("After")),
+    ]);
+    expect(
+      markdownToContent("<details><summary>A</summary>One</details>\n<details open><summary>B</summary>Two</details>"),
+    ).toEqual([toggle("A", false, paragraph(text("One"))), toggle("B", true, paragraph(text("Two")))]);
   });
 
-  it("makes hidden comments of %% inline and of a Block between %% lines", () => {
+  it("makes hidden comments of %% inline, across nested formatting, and as a Block", () => {
     expect(markdownToContent("Shown %%secret%% words")).toEqual([
       paragraph(text("Shown "), text("secret", "hiddenComment"), text(" words")),
+    ]);
+    expect(markdownToContent("%%secret **bold**%%")).toEqual([
+      paragraph(text("secret ", "hiddenComment"), text("bold", "bold", "hiddenComment")),
     ]);
     expect(markdownToContent("%%\nFirst *draft*\n\nSecond\n%%\n\nAfter")).toEqual([
       {
@@ -244,6 +254,12 @@ describe("markdownToContent", () => {
         content: [paragraph(text("First "), text("draft", "italic")), paragraph(text("Second"))],
       },
       paragraph(text("After")),
+    ]);
+  });
+
+  it("keeps mutually exclusive subscript and superscript marks apart when nested", () => {
+    expect(markdownToContent("<sub><sup>x</sup></sub> and <sup><sub>y</sub></sup>")).toEqual([
+      paragraph(text("x", "superscript"), text(" and "), text("y", "subscript")),
     ]);
   });
 

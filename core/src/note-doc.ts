@@ -733,12 +733,14 @@ const captionAttribute: ReadonlyMap<string, string> = new Map([
 ]);
 
 // Every Block element starts a line; a Page link, block or inline, reads as its title within the line around it.
+// Author hidden comments stay out of search and task labels, as Obsidian hides them in Reading View.
 function searchableText(node: Y.XmlFragment | Y.XmlElement, titleOf: (noteId: string) => string | undefined): string {
   return node
     .toArray()
     .map((child) => {
       if (child instanceof Y.XmlText) return plainRuns(child);
       if (!(child instanceof Y.XmlElement)) return "";
+      if (child.nodeName === "hiddenCommentBlock") return "";
       if (linkNames.has(child.nodeName)) {
         const id: unknown = child.getAttribute("note");
         return typeof id === "string" ? ` ${titleOf(id) ?? ""} ` : " ";
@@ -751,8 +753,15 @@ function searchableText(node: Y.XmlFragment | Y.XmlElement, titleOf: (noteId: st
 }
 
 function plainRuns(text: Y.XmlText): string {
-  const delta: { insert: unknown }[] = text.toDelta();
-  return delta.map(({ insert }) => (typeof insert === "string" ? insert : "")).join("");
+  const delta: { insert: unknown; attributes?: Record<string, unknown> }[] = text.toDelta();
+  return delta
+    .filter(({ attributes }) => !isHiddenCommentAttr(attributes?.hiddenComment))
+    .map(({ insert }) => (typeof insert === "string" ? insert : ""))
+    .join("");
+}
+
+function isHiddenCommentAttr(value: unknown): boolean {
+  return value !== undefined && value !== null && value !== false;
 }
 
 const nestedListNames: ReadonlySet<string> = new Set(["taskList", "bulletList", "orderedList"]);

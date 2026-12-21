@@ -3,7 +3,7 @@
 // while an Editor's choice is saved in the Page.
 import { isNodeActive, mergeAttributes, Node, wrappingInputRule } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
-import { stepOutKeys } from "./step-out";
+import { createCollapseState, relocateSelectionOutside, stepOutKeys } from "./step-out";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -100,22 +100,20 @@ export const Details = Node.create({
       dom.append(header, content);
 
       let shown = node;
-      // A Reader opens or closes only their own view, starting from how the Page was saved.
-      let readerOpen: { saved: boolean; open: boolean } | undefined;
+      const collapse = createCollapseState();
       const savedOpen = () => shown.attrs.open !== false;
 
-      const write = (name: string, value: unknown) => {
+      const write = (name: string, value: unknown, collapsing = false) => {
         const pos = getPos();
         if (typeof pos !== "number" || !editor.isEditable) return;
-        editor.view.dispatch(editor.state.tr.setNodeAttribute(pos, name, value));
+        const tr = editor.state.tr.setNodeAttribute(pos, name, value);
+        if (collapsing) relocateSelectionOutside(tr, pos, shown.nodeSize);
+        editor.view.dispatch(tr);
       };
 
       const draw = () => {
         const editable = editor.isEditable;
-        if (editable || readerOpen?.saved !== savedOpen()) {
-          readerOpen = editable ? undefined : { saved: savedOpen(), open: savedOpen() };
-        }
-        const open = readerOpen?.open ?? savedOpen();
+        const open = !collapse.sync(editable, !savedOpen());
         dom.dataset.open = String(open);
         toggle.setAttribute("aria-expanded", String(open));
         toggle.setAttribute("aria-label", open ? "Close toggle" : "Open toggle");
@@ -126,12 +124,12 @@ export const Details = Node.create({
 
       toggle.addEventListener("mousedown", (event) => event.preventDefault());
       toggle.addEventListener("click", () => {
-        if (readerOpen === undefined) {
-          write("open", !savedOpen());
+        if (collapse.toggleReader()) {
+          draw();
           return;
         }
-        readerOpen.open = !readerOpen.open;
-        draw();
+        const nextOpen = !savedOpen();
+        write("open", nextOpen, !nextOpen);
       });
       summary.addEventListener("input", () => write("summary", summary.value));
       summary.addEventListener("keydown", (event) => {

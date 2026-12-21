@@ -106,6 +106,7 @@ export const ToDo = TaskItem.extend({
 
       let shown = node;
       let longPress: number | undefined;
+      let clearPressedLong: number | undefined;
       let pressedLong = false;
 
       const write = (status: TaskStatus) => {
@@ -116,12 +117,26 @@ export const ToDo = TaskItem.extend({
         editor.view.dispatch(tr);
       };
 
+      const visibleWords = () => {
+        const first = shown.firstChild;
+        if (first === null) return "";
+        let text = "";
+        first.descendants((child) => {
+          if (child.isText && !child.marks.some((mark) => mark.type.name === "hiddenComment")) {
+            text += child.text ?? "";
+          }
+          return child.type.name !== "hiddenCommentBlock";
+        });
+        return text.trim();
+      };
+
       const draw = () => {
         const status = taskStatusOf(shown.attrs);
         item.dataset.checked = String(status === "done");
         item.dataset.taskStatus = status;
         checkbox.checked = status === "done";
-        const words = shown.firstChild?.textContent || "empty task item";
+        if (!editor.isEditable) menu.close();
+        const words = visibleWords() || "empty task item";
         const named = status === "cancelled" || status === "question" ? ` (${status})` : "";
         checkbox.setAttribute("aria-label", `Task item checkbox for ${words}${named}`);
       };
@@ -129,7 +144,7 @@ export const ToDo = TaskItem.extend({
       const openMenu = () => {
         if (!editor.isEditable) return;
         const status = taskStatusOf(shown.attrs);
-        menu.toggle([
+        menu.open([
           statusChoices.map((choice) => ({
             ...choice,
             checked: choice.status === status,
@@ -141,6 +156,13 @@ export const ToDo = TaskItem.extend({
       const stopPress = () => {
         window.clearTimeout(longPress);
         longPress = undefined;
+        if (pressedLong) {
+          window.clearTimeout(clearPressedLong);
+          clearPressedLong = window.setTimeout(() => {
+            pressedLong = false;
+            clearPressedLong = undefined;
+          }, 0);
+        }
       };
 
       checkbox.addEventListener("mousedown", (event) => event.preventDefault());
@@ -161,6 +183,9 @@ export const ToDo = TaskItem.extend({
       });
       box.addEventListener("pointerdown", (event) => {
         if (event.pointerType !== "touch" || !editor.isEditable) return;
+        pressedLong = false;
+        window.clearTimeout(clearPressedLong);
+        clearPressedLong = undefined;
         stopPress();
         longPress = window.setTimeout(() => {
           longPress = undefined;
@@ -169,6 +194,7 @@ export const ToDo = TaskItem.extend({
         }, longPressMs);
       });
       for (const end of ["pointerup", "pointercancel", "pointerleave"] as const) box.addEventListener(end, stopPress);
+      editor.on("update", draw);
       draw();
 
       return {
@@ -183,7 +209,9 @@ export const ToDo = TaskItem.extend({
           return true;
         },
         destroy: () => {
+          editor.off("update", draw);
           stopPress();
+          window.clearTimeout(clearPressedLong);
           menu.close();
         },
       };

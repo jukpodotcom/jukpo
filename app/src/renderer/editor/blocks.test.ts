@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { Editor, JSONContent } from "@tiptap/core";
 import { describe, expect, it, vi } from "vitest";
-import { after, noteEditor, paste, typeText } from "./test-editor";
+import { after, disconnectedNoteEditors, noteEditor, paste, sharedNoteEditors, typeText } from "./test-editor";
 
 vi.mock("svelte", () => ({ mount: () => ({}), unmount: () => undefined }));
 vi.mock("../workspace/Icon.svelte", () => ({ default: () => undefined }));
@@ -287,8 +287,8 @@ describe("footnotes", () => {
     editor.commands.setTextSelection(1);
     typeText(editor, "See[^nota] and^[an aside]");
     expect(refs(editor)).toEqual([
-      { label: "nota", inline: false, content: "" },
-      { label: "", inline: true, content: "an aside" },
+      { label: "nota", id: null, inline: false, content: "" },
+      { label: "", id: null, inline: true, content: "an aside" },
     ]);
   });
 
@@ -328,8 +328,147 @@ describe("footnotes", () => {
     const words = only(editor, ".footnote-text", HTMLTextAreaElement);
     words.value = "An aside";
     words.dispatchEvent(new Event("input"));
-    expect(refs(editor)).toEqual([{ label: "", inline: true, content: "An aside" }]);
+    expect(refs(editor)).toEqual([{ label: "", id: null, inline: true, content: "An aside" }]);
     editor.setEditable(false);
     expect(words.readOnly).toBe(true);
+  });
+
+  it("keeps concurrent footnote insertions distinct and navigates each reference to its own definition", () => {
+    const { alice, bob, sync } = disconnectedNoteEditors([line("Alpha Beta")]);
+    alice.commands.setTextSelection(after(alice, "Alpha"));
+    alice.commands.insertFootnote();
+    typeText(alice, "Alice note");
+    bob.commands.setTextSelection(after(bob, "Beta"));
+    bob.commands.insertFootnote();
+    typeText(bob, "Bob note");
+    sync();
+    const buttons = alice.view.dom.querySelectorAll<HTMLButtonElement>(".footnote-ref");
+    expect(Array.from(buttons, (btn) => btn.textContent)).toEqual(["1", "2"]);
+    buttons[0]?.click();
+    expect(alice.state.selection.$from.node(-1).textContent).toBe("Alice note");
+    buttons[1]?.click();
+    expect(alice.state.selection.$from.node(-1).textContent).toBe("Bob note");
+  });
+
+  it("parses malformed footnoteDef HTML without .footnote-body safely", () => {
+    const { editor } = noteEditor([empty]);
+    editor.commands.setTextSelection(1);
+    paste(editor, "Recovered", '<div data-type="footnoteDef" data-label="9"><p>Recovered</p></div>');
+    expect(count(editor, "footnoteDef")).toBe(1);
+    expect(editor.getText()).toContain("Recovered");
+  });
+});
+
+describe("regression guards", () => {
+  it("never emits Yjs updates when a Reader folds, toggles, inspects footnotes, or is demoted mid-menu", () => {
+    const { mine, theirs, theirDoc } = sharedNoteEditors([
+      {
+        type: "callout",
+        attrs: { calloutType: "tip", title: "Tip", fold: "open" },
+        content: [line("Inside callout")],
+      },
+      { type: "details", attrs: { summary: "More", open: true }, content: [line("Inside toggle")] },
+      {
+        type: "paragraph",
+        content: [
+          { type: "footnoteRef", attrs: { label: "1" } },
+          { type: "footnoteRef", attrs: { label: "missing" } },
+          { type: "footnoteRef", attrs: { inline: true, content: "aside" } },
+        ],
+      },
+      { type: "footnoteDef", attrs: { label: "1" }, content: [line("Body")] },
+    ]);
+
+    // Open the missing-footnote menu as Editor, then demote to Reader before clicking Add.
+    const [, missingRef, inlineRef] = theirs.view.dom.querySelectorAll<HTMLButtonElement>(".footnote-ref");
+    missingRef?.click();
+    const addButton = theirs.view.dom.querySelector<HTMLButtonElement>('.block-menu[aria-label="Footnote"] button');
+    expect(addButton).not.toBeNull();
+    let updates = 0;
+    theirDoc.on("update", () => updates++);
+    theirs.setEditable(false);
+    addButton?.click();
+
+    // Fold callout, close toggle, jump to footnote, open inline footnote popover as Reader.
+    only(theirs, ".callout-fold", HTMLButtonElement).click();
+    only(theirs, ".details-toggle", HTMLButtonElement).click();
+    theirs.view.dom.querySelectorAll<HTMLButtonElement>(".footnote-ref")[0]?.click();
+    inlineRef?.click();
+
+    expect(updates).toBe(0);
+    expect(count(mine, "footnoteDef")).toBe(1);
+  });
+
+  it("opens a closed Callout on Enter in title and relocates cursor out when collapsing", () => {
+    const { editor } = noteEditor([
+      {
+        type: "callout",
+        attrs: { calloutType: "note", title: "Closed", fold: "closed" },
+        content: [line("Body")],
+      },
+      line("After"),
+    ]);
+    const title = only(editor, ".callout-title", HTMLInputElement);
+    title.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    expect(editor.getJSON().content?.[0]?.attrs?.fold).toBe("open");
+    expect(editor.state.selection.$from.parent.textContent).toBe("Body");
+
+    only(editor, ".callout-fold", HTMLButtonElement).click();
+    expect(editor.getJSON().content?.[0]?.attrs?.fold).toBe("closed");
+    expect(editor.state.selection.$from.parent.textContent).toBe("After");
+  });
+
+  it("keeps to-do aria-label free of hidden comments and opens status menu idempotently on touch", () => {
+    vi.useFakeTimers();
+    try {
+      const { editor } = noteEditor([
+        {
+          type: "taskList",
+          content: [
+            {
+              type: "taskItem",
+              attrs: { checked: false, status: "todo" },
+              content: [
+                {
+                  type: "paragraph",
+                  content: [
+                    { type: "text", text: "Public " },
+                    { type: "text", text: "secret", marks: [{ type: "hiddenComment" }] },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ]);
+      const box = only(editor, 'li[data-type="taskItem"] > label', HTMLLabelElement);
+      const checkbox = only(editor, 'li[data-type="taskItem"] input[type="checkbox"]', HTMLInputElement);
+      expect(checkbox.getAttribute("aria-label")).toBe("Task item checkbox for Public");
+
+      // Long-press followed by native contextmenu must keep the menu open, not toggle it shut.
+      box.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      const touchDown = new Event("pointerdown", { bubbles: true });
+      Object.defineProperty(touchDown, "pointerType", { value: "touch" });
+      box.dispatchEvent(touchDown);
+      vi.advanceTimersByTime(550);
+      box.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+      const menu = editor.view.dom.querySelector<HTMLElement>('.block-menu[aria-label="To-do status"]');
+      expect(menu?.hidden).toBe(false);
+
+      // Finishing the long press without a click must not swallow a later tap.
+      box.dispatchEvent(new Event("pointerup", { bubbles: true }));
+      vi.advanceTimersByTime(10);
+      checkbox.click();
+      expect(editor.state.doc.firstChild?.firstChild?.attrs.status).toBe("done");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("pastes nested <sub><sup>x</sup></sub> into a real editor without throwing", () => {
+    const { editor } = noteEditor([empty]);
+    editor.commands.setTextSelection(1);
+    paste(editor, "<sub><sup>x</sup></sub>");
+    expect(editor.getText()).toBe("x");
   });
 });

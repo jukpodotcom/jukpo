@@ -10,6 +10,8 @@ export type BlockMenuItem = { label: string; icon?: string; checked: boolean; pi
 export type BlockMenu = {
   /** The menu, for the node view to place inside its Block beside the control that opens it. */
   readonly element: HTMLElement;
+  /** Shows `groups` of choices, with a line between groups, keeping the menu open if it shows already. */
+  open: (groups: readonly (readonly BlockMenuItem[])[]) => void;
   /** Shows `groups` of choices, with a line between groups, or closes the menu if it shows already. */
   toggle: (groups: readonly (readonly BlockMenuItem[])[]) => void;
   /** Closes the menu, as a node view must when its Block goes. */
@@ -70,24 +72,32 @@ export function blockMenu(label: string, block: HTMLElement): BlockMenu {
     return button;
   }
 
+  function open(groups: readonly (readonly BlockMenuItem[])[]): void {
+    clear();
+    groups.forEach((group, index) => {
+      if (index > 0) {
+        const line = document.createElement("span");
+        line.setAttribute("role", "separator");
+        element.append(line);
+      }
+      element.append(...group.map(choice));
+    });
+    if (element.hidden) {
+      element.hidden = false;
+      document.addEventListener("mousedown", pressedOutside);
+      document.addEventListener("keydown", escaped);
+    }
+  }
+
   return {
     element,
+    open,
     toggle: (groups) => {
       if (!element.hidden) {
         close();
         return;
       }
-      groups.forEach((group, index) => {
-        if (index > 0) {
-          const line = document.createElement("span");
-          line.setAttribute("role", "separator");
-          element.append(line);
-        }
-        element.append(...group.map(choice));
-      });
-      element.hidden = false;
-      document.addEventListener("mousedown", pressedOutside);
-      document.addEventListener("keydown", escaped);
+      open(groups);
     },
     close,
   };

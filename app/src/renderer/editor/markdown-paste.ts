@@ -22,8 +22,7 @@ const calloutFolds: Readonly<Record<string, CalloutFold>> = { "+": "open", "-": 
 // A Markdown to-do status GitHub does not know, such as "[-] " or "[?] ", left at the start of a bullet's words.
 const statusMarker = /^\[([-?])\][ \t]+/;
 // Inline syntax Markdown leaves as text but Obsidian reads: highlights, hidden comments, and footnotes.
-const inlineSyntax =
-  /==(?=\S)(?<highlight>.+?)(?<=\S)==|%%(?<comment>[^%\n]+?)%%|\^\[(?<note>[^\]\n]+)\]|\[\^(?<label>[\w-]+)\]/g;
+const inlineSyntax = /==(?=\S)(?<highlight>.+?)(?<=\S)==|\^\[(?<note>[^\]\n]+)\]|\[\^(?<label>[\w-]+)\]/g;
 // A hidden comment Block opens and closes with a line holding only "%%".
 const commentOpening = /^%%[ \t]*(?:\n|$)/;
 const commentClosing = /(?:^|\n)[ \t]*%%$/;
@@ -32,6 +31,7 @@ const detailsTag = /<(\/?)details\b[^>]*>/gi;
 const summaryTag = /^\s*<summary(?:\s[^>]*)?>([\s\S]*?)<\/summary\s*>/i;
 // The inline HTML tags kept as marks; any other HTML is dropped.
 const htmlMarks: Readonly<Record<string, string>> = { kbd: "kbd", sub: "subscript", sup: "superscript" };
+const excludedMarks: Readonly<Record<string, string>> = { subscript: "superscript", superscript: "subscript" };
 const htmlMarkTag = /^<(\/?)(kbd|sub|sup)(?:\s[^>]*)?>$/i;
 const htmlEntities: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " };
 
@@ -116,7 +116,10 @@ function hasMarkdown(tree: Nodes, markdown: string): boolean {
       return;
     }
     if (node.type === "text") {
-      found ||= new RegExp(inlineSyntax.source).test(node.value) || /^%%[ \t]*$/m.test(node.value);
+      found ||=
+        new RegExp(inlineSyntax.source).test(node.value) ||
+        /%%[^%\n]+%%/.test(node.value) ||
+        /^%%[ \t]*$/m.test(node.value);
       return;
     }
     if (node.type === "link" && isBareAddress(node, markdown)) return;
@@ -157,22 +160,41 @@ class Converter {
     const summary = summaryTag.exec(rest);
     if (summary !== null) rest = rest.slice(summary[0].length);
     const attrs = { summary: htmlText(summary?.[1] ?? ""), open: /\sopen\b/i.test(tag[0]) };
-    const toggle = (content: JSONContent[], next: number): Spanned => ({
-      blocks: [{ type: "details", attrs, content: content.length > 0 ? content : [{ type: "paragraph" }] }],
+    const toggle = (content: JSONContent[], trailing: string, next: number): Spanned => ({
+      blocks: [
+        { type: "details", attrs, content: content.length > 0 ? content : [{ type: "paragraph" }] },
+        ...this.markdown(trailing),
+      ],
       next,
     });
     const inline = followDetails(rest, 1);
-    if (inline.closed !== undefined) return toggle(this.markdown(rest.slice(0, inline.closed)), index + 1);
+    if (inline.closed !== undefined) {
+      return toggle(
+        this.markdown(rest.slice(0, inline.closed)),
+        rest.slice(inline.closedEnd ?? inline.closed),
+        index + 1,
+      );
+    }
     let depth = inline.depth;
     let end = index + 1;
+    let closeBefore = "";
+    let closeAfter = "";
     for (; end < nodes.length; end++) {
       const node = nodes[end];
       if (node?.type !== "html") continue;
       const followed = followDetails(node.value, depth);
-      if (followed.closed !== undefined) break;
+      if (followed.closed !== undefined) {
+        closeBefore = node.value.slice(0, followed.closed);
+        closeAfter = node.value.slice(followed.closedEnd ?? followed.closed);
+        break;
+      }
       depth = followed.depth;
     }
-    return toggle([...this.markdown(rest), ...this.blocks(nodes.slice(index + 1, end))], end + 1);
+    return toggle(
+      [...this.markdown(rest), ...this.blocks(nodes.slice(index + 1, end)), ...this.markdown(closeBefore)],
+      closeAfter,
+      end + 1,
+    );
   }
 
   // The hidden comment Block a "%%" line opens at `nodes[index]`, up to the paragraph a "%%" line closes.
@@ -286,7 +308,11 @@ class Converter {
       if (line.length > 0) blocks.push({ ...shell, content: line });
       line = [];
     };
-    for (const piece of this.inlines(children, [])) {
+    const commentState: CommentSpanState = {
+      open: false,
+      remainingPairs: Math.floor(countCommentDelimiters(children) / 2),
+    };
+    for (const piece of this.inlines(children, [], commentState)) {
       if (piece.type === "image") {
         endLine();
         blocks.push(piece);
@@ -298,38 +324,43 @@ class Converter {
     return blocks.length > 0 ? blocks : [shell];
   }
 
-  private inline(node: RootContent, marks: readonly Mark[]): JSONContent[] {
+  private inline(node: RootContent, marks: readonly Mark[], commentState: CommentSpanState): JSONContent[] {
+    const active = commentState.open ? [...marks, hiddenComment] : marks;
     switch (node.type) {
       case "text":
-        return syntaxText(node.value.replace(/\n/g, " "), marks);
+        return syntaxTextWithComments(node.value.replace(/\n/g, " "), marks, commentState);
       case "inlineCode":
-        return text(node.value, [code]);
+        return text(node.value, commentState.open ? [code, hiddenComment] : [code]);
       case "strong":
-        return this.inlines(node.children, [...marks, { type: "bold" }]);
+        return this.inlines(node.children, [...marks, { type: "bold" }], commentState);
       case "emphasis":
-        return this.inlines(node.children, [...marks, { type: "italic" }]);
+        return this.inlines(node.children, [...marks, { type: "italic" }], commentState);
       case "delete":
-        return this.inlines(node.children, [...marks, { type: "strike" }]);
+        return this.inlines(node.children, [...marks, { type: "strike" }], commentState);
       case "break":
         return [{ type: "hardBreak" }];
       case "link":
-        return this.linked(node.url, node.children, marks);
+        return this.linked(node.url, node.children, marks, commentState);
       case "linkReference":
-        return this.linked(this.links.get(node.identifier) ?? "", node.children, marks);
+        return this.linked(this.links.get(node.identifier) ?? "", node.children, marks, commentState);
       case "image":
-        return image(node.url, node.alt, marks);
+        return image(node.url, node.alt, active);
       case "imageReference":
-        return image(this.links.get(node.identifier) ?? "", node.alt, marks);
+        return image(this.links.get(node.identifier) ?? "", node.alt, active);
       case "footnoteReference":
         return [{ type: "footnoteRef", attrs: { label: node.label ?? node.identifier } }];
       default:
-        return "children" in node ? this.inlines(node.children, marks) : [];
+        return "children" in node ? this.inlines(node.children, marks, commentState) : [];
     }
   }
 
   // Words between <kbd>, <sub>, or <sup> and its closing tag take that mark; a tag left open ends with the run of words
-  // it is in.
-  private inlines(nodes: readonly RootContent[], marks: readonly Mark[]): JSONContent[] {
+  // it is in. Mutually exclusive marks (`subscript` and `superscript`) replace each other rather than stacking.
+  private inlines(
+    nodes: readonly RootContent[],
+    marks: readonly Mark[],
+    commentState: CommentSpanState,
+  ): JSONContent[] {
     let tagged: Mark[] = [];
     return nodes.flatMap((node) => {
       if (node.type === "html") {
@@ -340,14 +371,19 @@ class Converter {
         if (tag?.[1] === "") tagged.push({ type: mark });
         return [];
       }
-      return this.inline(node, [...marks, ...tagged]);
+      return this.inline(node, mergeMarks(marks, tagged), commentState);
     });
   }
 
   // Only an `https:` link stays a link; any other shows its words alone.
-  private linked(url: string, children: readonly PhrasingContent[], marks: readonly Mark[]): JSONContent[] {
+  private linked(
+    url: string,
+    children: readonly PhrasingContent[],
+    marks: readonly Mark[],
+    commentState: CommentSpanState,
+  ): JSONContent[] {
     const link = isWebAddress(url) ? [{ type: "link", attrs: { href: url } }] : [];
-    return this.inlines(children, [...marks, ...link]);
+    return this.inlines(children, [...marks, ...link], commentState);
   }
 }
 
@@ -417,15 +453,36 @@ function trimmed(paragraph: Paragraph, side: "start" | "end", fence: RegExp): Pa
   return { ...paragraph, children };
 }
 
-// Follows <details> tags through `raw` from `depth` open toggles; `closed` is where the outermost one closes, if it
-// does.
-function followDetails(raw: string, depth: number): { depth: number; closed?: number } {
+// Follows <details> tags through `raw` from `depth` open toggles; `closed` and `closedEnd` bound the outermost closing
+// tag when it closes.
+function followDetails(raw: string, depth: number): { depth: number; closed?: number; closedEnd?: number } {
   let open = depth;
   for (const tag of raw.matchAll(detailsTag)) {
     open += tag[1] === "/" ? -1 : 1;
-    if (open === 0) return { depth: open, closed: tag.index };
+    if (open === 0) return { depth: open, closed: tag.index, closedEnd: tag.index + tag[0].length };
   }
   return { depth: open };
+}
+
+type CommentSpanState = { open: boolean; remainingPairs: number };
+
+function countCommentDelimiters(nodes: readonly Nodes[]): number {
+  let count = 0;
+  for (const node of nodes) {
+    if (node.type === "text") count += (node.value.match(/%%/g) ?? []).length;
+    else if (node.type !== "inlineCode" && "children" in node) count += countCommentDelimiters(node.children);
+  }
+  return count;
+}
+
+function mergeMarks(base: readonly Mark[], added: readonly Mark[]): Mark[] {
+  let result = [...base];
+  for (const mark of added) {
+    const conflict = excludedMarks[mark.type];
+    result = result.filter((existing) => existing.type !== mark.type && existing.type !== conflict);
+    result.push(mark);
+  }
+  return result;
 }
 
 // The words HTML such as a toggle's summary shows.
@@ -467,16 +524,38 @@ function text(value: string, marks: readonly Mark[]): JSONContent[] {
   return [{ type: "text", text: value, ...(marks.length > 0 ? { marks: [...marks] } : {}) }];
 }
 
-// `value` with the syntax GitHub leaves as text but Obsidian reads: "==words==" highlighted, "%%words%%" hidden, and
-// "^[words]" and "[^label]" as footnotes.
+// `value` with the syntax GitHub leaves as text but Obsidian reads: "==words==" highlighted, "%%words%%" hidden (even
+// across nested formatting nodes), and "^[words]" and "[^label]" as footnotes.
+function syntaxTextWithComments(value: string, marks: readonly Mark[], commentState: CommentSpanState): JSONContent[] {
+  const pieces: JSONContent[] = [];
+  let cursor = 0;
+  while (cursor < value.length) {
+    const delimiter = value.indexOf("%%", cursor);
+    if (delimiter === -1 || (!commentState.open && commentState.remainingPairs <= 0)) {
+      pieces.push(...syntaxText(value.slice(cursor), commentState.open ? [...marks, hiddenComment] : marks));
+      break;
+    }
+    if (delimiter > cursor) {
+      pieces.push(...syntaxText(value.slice(cursor, delimiter), commentState.open ? [...marks, hiddenComment] : marks));
+    }
+    if (commentState.open) {
+      commentState.open = false;
+    } else {
+      commentState.open = true;
+      commentState.remainingPairs--;
+    }
+    cursor = delimiter + 2;
+  }
+  return pieces;
+}
+
 function syntaxText(value: string, marks: readonly Mark[]): JSONContent[] {
   const pieces: JSONContent[] = [];
   let from = 0;
   for (const match of value.matchAll(inlineSyntax)) {
-    const { highlight: lit, comment, note, label } = match.groups ?? {};
+    const { highlight: lit, note, label } = match.groups ?? {};
     pieces.push(...text(value.slice(from, match.index), marks));
     if (lit !== undefined) pieces.push(...text(lit, [...marks, highlight]));
-    else if (comment !== undefined) pieces.push(...text(comment, [...marks, hiddenComment]));
     else if (note !== undefined) pieces.push({ type: "footnoteRef", attrs: { inline: true, content: note } });
     else if (label !== undefined) pieces.push({ type: "footnoteRef", attrs: { label } });
     from = match.index + match[0].length;

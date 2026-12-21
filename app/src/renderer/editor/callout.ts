@@ -7,7 +7,7 @@ import { TextSelection } from "@tiptap/pm/state";
 import { mount, unmount } from "svelte";
 import Icon from "../workspace/Icon.svelte";
 import { blockMenu } from "./block-menu";
-import { stepOutKeys } from "./step-out";
+import { createCollapseState, relocateSelectionOutside, stepOutKeys } from "./step-out";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -131,14 +131,14 @@ export const Callout = Node.create({
 
       let shown = node;
       let icon: { type: CalloutType; view: ReturnType<typeof mount> } | undefined;
-      // A Reader folds only their own view, starting from the fold the Page was saved with.
-      let readerFold: { saved: CalloutFold; collapsed: boolean } | undefined;
+      const collapse = createCollapseState();
 
-      const write = (attributes: Record<string, unknown>) => {
+      const write = (attributes: Record<string, unknown>, collapsing = false) => {
         const pos = getPos();
         if (typeof pos !== "number" || !editor.isEditable) return;
         const { tr } = editor.state;
         for (const [name, value] of Object.entries(attributes)) tr.setNodeAttribute(pos, name, value);
+        if (collapsing) relocateSelectionOutside(tr, pos, shown.nodeSize);
         editor.view.dispatch(tr);
       };
 
@@ -146,10 +146,8 @@ export const Callout = Node.create({
         const callout = calloutOf(shown.attrs);
         const label = calloutTypeLabel(callout.type);
         const editable = editor.isEditable;
-        if (editable || readerFold?.saved !== callout.fold) {
-          readerFold = editable ? undefined : { saved: callout.fold, collapsed: callout.fold === "closed" };
-        }
-        const collapsed = readerFold?.collapsed ?? callout.fold === "closed";
+        if (!editable) menu.close();
+        const collapsed = collapse.sync(editable, callout.fold === "closed");
         dom.dataset.calloutType = callout.type;
         dom.dataset.fold = callout.fold ?? "none";
         dom.dataset.collapsed = String(collapsed);
@@ -185,7 +183,7 @@ export const Callout = Node.create({
           foldChoices.map(({ label, fold }) => ({
             label,
             checked: fold === callout.fold,
-            pick: () => write({ fold }),
+            pick: () => write({ fold }, fold === "closed"),
           })),
         ]);
       });
@@ -195,17 +193,19 @@ export const Callout = Node.create({
         if ((event.key !== "Enter" && event.key !== "ArrowDown") || typeof pos !== "number") return;
         event.preventDefault();
         const { state } = editor;
-        editor.view.dispatch(state.tr.setSelection(TextSelection.near(state.doc.resolve(pos + 1))));
+        const closed = calloutOf(shown.attrs).fold === "closed";
+        const tr = closed && editor.isEditable ? state.tr.setNodeAttribute(pos, "fold", "open") : state.tr;
+        editor.view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(pos + 1))));
         editor.view.focus();
       });
       title.addEventListener("blur", draw);
       foldButton.addEventListener("mousedown", (event) => event.preventDefault());
       foldButton.addEventListener("click", () => {
-        if (readerFold !== undefined) {
-          readerFold.collapsed = !readerFold.collapsed;
+        if (collapse.toggleReader()) {
           draw();
         } else {
-          write({ fold: calloutOf(shown.attrs).fold === "closed" ? "open" : "closed" });
+          const next = calloutOf(shown.attrs).fold === "closed" ? "open" : "closed";
+          write({ fold: next }, next === "closed");
         }
       });
       editor.on("update", draw);

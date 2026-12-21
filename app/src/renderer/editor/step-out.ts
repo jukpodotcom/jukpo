@@ -1,6 +1,7 @@
-// How the writer leaves a box of lines, such as a Callout or a toggle, as they would a list: Backspace at the start of
-// its first line, or Enter on its empty last line, lifts that line out of the box.
+// How the writer leaves or folds a box of lines, such as a Callout or a toggle: Backspace/Enter step out of the box,
+// collapsing relocates an enclosed cursor outside it, and Readers keep local fold state without writing to Yjs.
 import type { Editor, KeyboardShortcutCommand } from "@tiptap/core";
+import { Selection, type Transaction } from "@tiptap/pm/state";
 
 /** The Backspace and Enter shortcuts that step out of the box named `box`. */
 export function stepOutKeys(box: string): Record<string, KeyboardShortcutCommand> {
@@ -22,6 +23,38 @@ export function stepOutKeys(box: string): Record<string, KeyboardShortcutCommand
       const { parent } = line.$from;
       if (parent.type.name !== "paragraph" || parent.content.size > 0) return false;
       return editor.commands.lift(box);
+    },
+  };
+}
+
+/** Moves the selection outside `[pos, pos + nodeSize]` when it sits inside a box that is being collapsed. */
+export function relocateSelectionOutside(tr: Transaction, pos: number, nodeSize: number): Transaction {
+  const { from, to } = tr.selection;
+  const end = pos + nodeSize;
+  if (from <= pos || to >= end) return tr;
+  const after = end <= tr.doc.content.size ? Selection.near(tr.doc.resolve(end), 1) : undefined;
+  if (after !== undefined && after.from >= end) return tr.setSelection(after);
+  const before = Selection.near(tr.doc.resolve(pos), -1);
+  return tr.setSelection(before);
+}
+
+/** Tracks Reader-local collapsed state for a foldable Block, resetting whenever editability or saved state changes. */
+export function createCollapseState(): {
+  sync: (editable: boolean, savedCollapsed: boolean) => boolean;
+  toggleReader: () => boolean;
+} {
+  let reader: { saved: boolean; collapsed: boolean } | undefined;
+  return {
+    sync(editable, savedCollapsed) {
+      if (editable || reader?.saved !== savedCollapsed) {
+        reader = editable ? undefined : { saved: savedCollapsed, collapsed: savedCollapsed };
+      }
+      return reader?.collapsed ?? savedCollapsed;
+    },
+    toggleReader() {
+      if (reader === undefined) return false;
+      reader.collapsed = !reader.collapsed;
+      return true;
     },
   };
 }

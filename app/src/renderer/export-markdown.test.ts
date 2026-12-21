@@ -268,6 +268,16 @@ describe("refusedEditsMarkdown single-page rendering", () => {
     ).toBe("See[^1] and^[an \\[aside\\]]\n\n[^1]: First.\n\n    More.");
   });
 
+  it("disambiguates concurrent footnotes that share a label but have distinct ids", () => {
+    expect(
+      body(
+        paragraph(text("A"), footnote({ label: "1", id: "fn-a" }), text(" B"), footnote({ label: "1", id: "fn-b" })),
+        node("footnoteDef", [paragraph(text("From A"))], { label: "1", id: "fn-a" }),
+        node("footnoteDef", [paragraph(text("From B"))], { label: "1", id: "fn-b" }),
+      ),
+    ).toBe("A[^1] B[^2]\n\n[^1]: From A\n\n[^2]: From B");
+  });
+
   it("fences code with its language, lengthening the fence past backticks inside", () => {
     expect(body(node("codeBlock", [text("const a = 1;\n*b*")], { language: "ts" }))).toBe(
       "```ts\nconst a = 1;\n*b*\n```",

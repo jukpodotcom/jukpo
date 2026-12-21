@@ -19,18 +19,67 @@ declare module "@tiptap/core" {
 const refName = "footnoteRef";
 const definitionName = "footnoteDef";
 
-function stringAttribute(element: HTMLElement, name: string): string {
-  return element.getAttribute(name) ?? "";
+function idOf(node: ProseMirrorNode): string | null {
+  const id: unknown = node.attrs.id;
+  return typeof id === "string" && id !== "" ? id : null;
 }
 
-/** The position of the definition Block labelled `label`, if the Page has one. */
-function definitionAt(doc: ProseMirrorNode, label: string): number | undefined {
-  let found: number | undefined;
-  doc.descendants((node, pos) => {
-    if (found === undefined && node.type.name === definitionName && node.attrs.label === label) found = pos;
-    return found === undefined;
+/** Deterministically assigns display labels to ID-backed footnotes so concurrent `[^1]` inserts never collide. */
+function footnoteLabelsById(doc: ProseMirrorNode): ReadonlyMap<string, string> {
+  const byId = new Map<string, string>();
+  const used = new Set<string>();
+  let nextNum = 1;
+  const take = (preferred: string): string => {
+    if (preferred !== "" && !used.has(preferred)) {
+      used.add(preferred);
+      return preferred;
+    }
+    while (used.has(String(nextNum))) nextNum++;
+    const assigned = String(nextNum);
+    used.add(assigned);
+    return assigned;
+  };
+  // Reserve manual (ID-less) labels first so generated footnotes never steal a named or manually typed label.
+  doc.descendants((node) => {
+    if (node.type.name !== refName && node.type.name !== definitionName) return true;
+    if (node.attrs.inline === true) return true;
+    if (idOf(node) === null && typeof node.attrs.label === "string" && node.attrs.label !== "") {
+      used.add(node.attrs.label);
+    }
+    return true;
   });
-  return found;
+  doc.descendants((node) => {
+    if (node.type.name !== refName && node.type.name !== definitionName) return true;
+    if (node.attrs.inline === true) return true;
+    const id = idOf(node);
+    if (id === null || byId.has(id)) return true;
+    const preferred = typeof node.attrs.label === "string" ? node.attrs.label : "";
+    byId.set(id, take(preferred));
+    return true;
+  });
+  return byId;
+}
+
+function resolvedLabel(doc: ProseMirrorNode, node: ProseMirrorNode): string {
+  const id = idOf(node);
+  if (id !== null) return footnoteLabelsById(doc).get(id) ?? shownLabel(node);
+  return shownLabel(node);
+}
+
+/** The position of the definition Block matching `id` (when given) or `label`, if the Page has one. */
+function definitionAt(doc: ProseMirrorNode, label: string, id?: string | null): number | undefined {
+  let byLabel: number | undefined;
+  let byId: number | undefined;
+  doc.descendants((node, pos) => {
+    if (node.type.name !== definitionName) return true;
+    if (id !== undefined && id !== null && id !== "" && idOf(node) === id) {
+      byId = pos;
+      return false;
+    }
+    if (byLabel === undefined && node.attrs.label === label) byLabel = pos;
+    return true;
+  });
+  return byId ?? byLabel;
 }
 
 // One more than the highest numbered footnote, so a new one never takes a label already used.
@@ -45,7 +94,7 @@ function nextLabel(doc: ProseMirrorNode): string {
 }
 
 // Adds an empty definition of `label` after the Page's last one, or at its end, and puts the cursor in it.
-function addDefinition(tr: Transaction, label: string): Transaction {
+function addDefinition(tr: Transaction, label: string, id: string | null = null): Transaction {
   const { doc } = tr;
   const { schema } = doc.type;
   const definition = schema.nodes[definitionName];
@@ -58,7 +107,7 @@ function addDefinition(tr: Transaction, label: string): Transaction {
   const last = doc.lastChild;
   const endsEmpty = last !== null && last.type === line && last.content.size === 0;
   if (at === doc.content.size && endsEmpty) at -= last.nodeSize;
-  tr.insert(at, definition.create({ label }, line.create()));
+  tr.insert(at, definition.create({ label, id }, line.create()));
   return tr.setSelection(TextSelection.create(tr.doc, at + 2)).scrollIntoView();
 }
 
@@ -71,7 +120,9 @@ function showDefinition(editor: Editor, pos: number): void {
     return;
   }
   const shown = view.nodeDOM(pos);
-  if (shown instanceof HTMLElement) shown.scrollIntoView({ block: "center" });
+  if (shown instanceof HTMLElement && typeof shown.scrollIntoView === "function") {
+    shown.scrollIntoView({ block: "center" });
+  }
 }
 
 const FootnoteRef = Node.create({
@@ -85,8 +136,14 @@ const FootnoteRef = Node.create({
     return {
       label: {
         default: "",
-        parseHTML: (element) => stringAttribute(element, "data-label"),
+        parseHTML: (element) => element.getAttribute("data-label") ?? "",
         renderHTML: (attributes) => ({ "data-label": attributes.label }),
+      },
+      id: {
+        default: null,
+        parseHTML: (element) => element.getAttribute("data-footnote-id"),
+        renderHTML: (attributes) =>
+          typeof attributes.id === "string" && attributes.id !== "" ? { "data-footnote-id": attributes.id } : {},
       },
       inline: {
         default: false,
@@ -95,7 +152,7 @@ const FootnoteRef = Node.create({
       },
       content: {
         default: "",
-        parseHTML: (element) => stringAttribute(element, "data-content"),
+        parseHTML: (element) => element.getAttribute("data-content") ?? "",
         renderHTML: (attributes) => (attributes.content === "" ? {} : { "data-content": attributes.content }),
       },
     };
@@ -120,7 +177,9 @@ const FootnoteRef = Node.create({
         () =>
         ({ state, tr, dispatch }) => {
           const label = nextLabel(state.doc);
-          if (dispatch !== undefined) addDefinition(tr.replaceSelectionWith(this.type.create({ label })), label);
+          const id = crypto.randomUUID();
+          if (dispatch !== undefined)
+            addDefinition(tr.replaceSelectionWith(this.type.create({ label, id })), label, id);
           return true;
         },
     };
@@ -162,12 +221,14 @@ const FootnoteRef = Node.create({
       let shown = node;
 
       const draw = () => {
-        const { label, inline, content } = shown.attrs;
-        button.textContent = shownLabel(shown);
-        button.setAttribute("aria-label", inline === true ? "Inline footnote" : `Footnote ${String(label)}`);
+        const { inline, content } = shown.attrs;
+        const label = inline === true ? "*" : resolvedLabel(editor.state.doc, shown);
+        button.textContent = label;
+        button.setAttribute("aria-label", inline === true ? "Inline footnote" : `Footnote ${label}`);
         button.setAttribute("aria-haspopup", inline === true ? "dialog" : "menu");
         button.setAttribute("aria-expanded", String(!popover.hidden));
         text.readOnly = !editor.isEditable;
+        if (!editor.isEditable) missing.close();
         if (document.activeElement !== text) text.value = typeof content === "string" ? content : "";
       };
 
@@ -201,7 +262,8 @@ const FootnoteRef = Node.create({
           return;
         }
         if (typeof label !== "string") return;
-        const definition = definitionAt(editor.state.doc, label);
+        const id = idOf(shown);
+        const definition = definitionAt(editor.state.doc, label, id);
         if (definition !== undefined) {
           showDefinition(editor, definition);
           return;
@@ -213,7 +275,13 @@ const FootnoteRef = Node.create({
               label: `Add footnote [^${label}]`,
               checked: false,
               pick: () => {
-                editor.view.dispatch(addDefinition(editor.state.tr, label));
+                if (!editor.isEditable) return;
+                const existing = definitionAt(editor.state.doc, label, id);
+                if (existing !== undefined) {
+                  showDefinition(editor, existing);
+                  return;
+                }
+                editor.view.dispatch(addDefinition(editor.state.tr, label, id));
                 editor.view.focus();
               },
             },
@@ -264,14 +332,36 @@ const FootnoteDef = Node.create({
     return {
       label: {
         default: "",
-        parseHTML: (element) => stringAttribute(element, "data-label"),
+        parseHTML: (element) => element.getAttribute("data-label") ?? "",
         renderHTML: (attributes) => ({ "data-label": attributes.label }),
+      },
+      id: {
+        default: null,
+        parseHTML: (element) => element.getAttribute("data-footnote-id"),
+        renderHTML: (attributes) =>
+          typeof attributes.id === "string" && attributes.id !== "" ? { "data-footnote-id": attributes.id } : {},
       },
     };
   },
 
   parseHTML() {
-    return [{ tag: `div[data-type="${definitionName}"]`, contentElement: ".footnote-body" }];
+    return [
+      {
+        tag: `div[data-type="${definitionName}"]`,
+        contentElement: (node) => {
+          if (!(node instanceof HTMLElement)) return document.createElement("div");
+          const body = node.querySelector(":scope > .footnote-body");
+          if (body instanceof HTMLElement) return body;
+          const fallback = document.createElement("div");
+          for (const child of node.childNodes) {
+            if (!(child instanceof HTMLElement && child.classList.contains("footnote-label"))) {
+              fallback.append(child.cloneNode(true));
+            }
+          }
+          return fallback;
+        },
+      },
+    ];
   },
 
   renderHTML({ node, HTMLAttributes }) {
@@ -285,6 +375,39 @@ const FootnoteDef = Node.create({
 
   addKeyboardShortcuts() {
     return stepOutKeys(this.name);
+  },
+
+  addNodeView() {
+    return ({ node, editor }) => {
+      const dom = document.createElement("div");
+      dom.dataset.type = definitionName;
+      const badge = document.createElement("span");
+      badge.className = "footnote-label";
+      badge.contentEditable = "false";
+      const body = document.createElement("div");
+      body.className = "footnote-body";
+      dom.append(badge, body);
+      let shown = node;
+      const draw = () => {
+        const label = resolvedLabel(editor.state.doc, shown);
+        dom.dataset.label = label;
+        badge.textContent = `[^${label}]`;
+      };
+      editor.on("update", draw);
+      draw();
+      return {
+        dom,
+        contentDOM: body,
+        ignoreMutation: (mutation) => mutation.type !== "selection" && !body.contains(mutation.target),
+        update: (updated) => {
+          if (updated.type !== node.type) return false;
+          shown = updated;
+          draw();
+          return true;
+        },
+        destroy: () => editor.off("update", draw),
+      };
+    };
   },
 });
 
