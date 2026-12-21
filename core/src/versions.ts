@@ -2,7 +2,8 @@
 // each signed `version` record seals (N9), and the diff that compares a saved snapshot with the Page as it is now.
 import { decodeUtf8, encodeUtf8 } from "./bytes";
 import { sealOverheadBytes } from "./cipher";
-import { parseNoteProperty, type BlockJson, type NoteProperty } from "./note-doc";
+import { calloutOf } from "./callout";
+import { parseNoteProperty, taskStatusOf, type BlockJson, type NoteProperty, type TaskStatus } from "./note-doc";
 import { hasExactKeys, isPlainObject } from "./protocol";
 import { canonicalJson, commonSubsequence } from "./sequence-diff";
 
@@ -230,9 +231,15 @@ export function diffText(before: string, after: string): TextChange[] {
   return changes;
 }
 
-/** A Block's text as the diff compares it, with child Blocks on separate lines and ☑/☐ prefixes on checklist items. */
+const taskBoxes: Readonly<Record<TaskStatus, string>> = { todo: "☐", done: "☑", cancelled: "⊟", question: "⍰" };
+
+/**
+ * A Block's text as the diff compares it, with child Blocks on separate lines, a box showing each to-do's status, a
+ * Callout's or toggle's title as its first line, and each footnote as Markdown writes it.
+ */
 export function blockText(block: BlockJson): string {
   if (block.text !== undefined) return block.text;
+  if (block.type === "footnoteRef") return footnoteText(block.attrs);
   const parts: string[] = [];
   for (const child of block.content ?? []) {
     const text = blockText(child);
@@ -241,8 +248,27 @@ export function blockText(block: BlockJson): string {
     parts.push(text);
   }
   const joined = parts.join("");
-  if (block.type === "taskItem") {
-    return `${block.attrs?.checked === true ? "☑" : "☐"} ${joined}`;
+  switch (block.type) {
+    case "taskItem":
+      return `${taskBoxes[taskStatusOf(block.attrs)]} ${joined}`;
+    case "callout":
+      return withHeading(calloutOf(block.attrs).title, joined);
+    case "details":
+      return withHeading(stringAttr(block.attrs, "summary"), joined);
+    default:
+      return joined;
   }
-  return joined;
+}
+
+function withHeading(heading: string, body: string): string {
+  return heading === "" ? body : `${heading}\n${body}`;
+}
+
+function footnoteText(attrs: BlockJson["attrs"]): string {
+  return attrs?.inline === true ? `^[${stringAttr(attrs, "content")}]` : `[^${stringAttr(attrs, "label")}]`;
+}
+
+function stringAttr(attrs: BlockJson["attrs"], name: string): string {
+  const value = attrs?.[name];
+  return typeof value === "string" ? value : "";
 }

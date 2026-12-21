@@ -64,6 +64,40 @@ export type NoteTask = {
   checked: boolean;
 };
 
+/**
+ * Where a to-do stands. Only `done` is checked, so everything that counts checked to-dos, such as `note_tasks`, counts
+ * a cancelled or open question to-do as still open.
+ */
+export type TaskStatus = "todo" | "done" | "cancelled" | "question";
+
+/** The character Obsidian writes between a to-do's brackets for each status, as in `- [?] `. */
+export const taskMarkers: Readonly<Record<TaskStatus, string>> = {
+  todo: " ",
+  done: "x",
+  cancelled: "-",
+  question: "?",
+};
+
+/** The status a to-do's bracket character stands for, `X` included; undefined for one that is not a status. */
+export function taskStatusOfMarker(marker: string): TaskStatus | undefined {
+  const statuses: readonly TaskStatus[] = ["todo", "done", "cancelled", "question"];
+  return marker === "X" ? "done" : statuses.find((status) => taskMarkers[status] === marker);
+}
+
+/** The `taskItem` attributes for `status`, keeping `checked` for Devices and indexes that know only checked or not. */
+export function taskAttributes(status: TaskStatus): { checked: boolean; status: TaskStatus } {
+  return { checked: status === "done", status };
+}
+
+/**
+ * The status a `taskItem`'s `attrs` hold. `checked` wins, so a Device that only knows checked or not can still tick a
+ * cancelled to-do done, and a to-do unticked there is open again rather than its old status.
+ */
+export function taskStatusOf(attrs: Readonly<Record<string, unknown>> | undefined): TaskStatus {
+  if (attrs?.checked === true || attrs?.checked === "true") return "done";
+  return attrs?.status === "cancelled" || attrs?.status === "question" ? attrs.status : "todo";
+}
+
 /** Supported Obsidian-compatible Page property types stored in `Y.Map("properties")`. */
 export const propertyTypes = ["text", "number", "checkbox", "date", "list", "tags", "page"] as const;
 export type PropertyType = (typeof propertyTypes)[number];
@@ -469,7 +503,7 @@ export class NoteDoc {
    * Sets the `checked` state of the `index`-th to-do item in document order.
    * When `expectedText` is given, verifies the item matches it (falling back to a unique matching item with the
    * opposite checked state if concurrent edits shifted indices) so a stale index never toggles the wrong task.
-   * Returns true if a matching item existed and its checked state changed.
+   * Returns true if a matching item existed and its checked state changed, its status becoming done or open with it.
    */
   setTaskChecked(
     index: number,
@@ -493,8 +527,10 @@ export class NoteDoc {
     if (item === undefined) return false;
     if (isTaskChecked(item) === checked) return false;
     const attributes: Y.XmlElement<Record<string, NonNullable<unknown>>> = item;
+    const set = taskAttributes(checked ? "done" : "todo");
     this.#doc.transact(() => {
-      attributes.setAttribute("checked", checked);
+      attributes.setAttribute("checked", set.checked);
+      attributes.setAttribute("status", set.status);
     });
     return true;
   }
@@ -732,8 +768,7 @@ function collectTaskElements(node: Y.XmlFragment | Y.XmlElement): Y.XmlElement[]
 }
 
 function isTaskChecked(item: Y.XmlElement): boolean {
-  const value: unknown = item.getAttribute("checked");
-  return value === true || value === "true";
+  return taskStatusOf({ checked: item.getAttribute("checked") }) === "done";
 }
 
 function taskItemText(node: Y.XmlElement, titleOf?: (noteId: string) => string | undefined): string {

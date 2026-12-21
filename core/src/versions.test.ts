@@ -368,6 +368,34 @@ describe("NoteDoc snapshots", () => {
     expect(thinnedVersions(versions, now).map((v) => v.id)).toEqual(["v2", "v1"]);
   });
 
+  it("shows every to-do status, Callout and toggle titles, and footnotes in blockText", () => {
+    const toDo = (attrs: Record<string, unknown>, words: string): BlockJson => ({
+      type: "taskItem",
+      attrs,
+      content: [paragraph(words)],
+    });
+    const statuses = [{ checked: false }, { checked: true }, { status: "cancelled" }, { status: "question" }];
+    expect(blockText({ type: "taskList", content: statuses.map((attrs) => toDo(attrs, "Go")) })).toBe(
+      "☐ Go\n☑ Go\n⊟ Go\n⍰ Go",
+    );
+    expect(
+      blockText({ type: "callout", attrs: { calloutType: "tip", title: "Hint" }, content: [paragraph("Body")] }),
+    ).toBe("Hint\nBody");
+    expect(blockText({ type: "callout", attrs: { icon: "💡" }, content: [paragraph("Body")] })).toBe("Body");
+    expect(blockText({ type: "details", attrs: { summary: "More" }, content: [paragraph("Folded")] })).toBe(
+      "More\nFolded",
+    );
+    const noted = {
+      type: "paragraph",
+      content: [
+        { type: "text", text: "See" },
+        { type: "footnoteRef", attrs: { label: "1" } },
+        { type: "footnoteRef", attrs: { inline: true, content: "aside" } },
+      ],
+    };
+    expect(blockText(noted)).toBe("See[^1]^[aside]");
+  });
+
   it("distinguishes which checklist item changed in blockText", () => {
     const taskList = (first: boolean, second: boolean) => ({
       type: "taskList",

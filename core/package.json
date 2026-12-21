@@ -14,7 +14,8 @@
     "./attachment": "./src/attachment.ts",
     "./membership": "./src/membership.ts",
     "./comments": "./src/comments.ts",
-    "./versions": "./src/versions.ts"
+    "./versions": "./src/versions.ts",
+    "./callout": "./src/callout.ts"
   },
   "dependencies": {
     "@scure/base": "^2.5.1",

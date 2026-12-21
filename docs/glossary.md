@@ -103,6 +103,31 @@ _Avoid_: revision, snapshot (in UI text), backup
 **Block**:
 A single structured content unit inside a **Page** (such as a paragraph, heading, list, or link).
 
+**Callout**:
+A boxed **Block** with one of Obsidian's types (note, tip, warning, and the rest), an optional title, and optional
+folding; it may hold other **Blocks**, another **Callout** included, but never sits in a table cell. Markdown writes it
+as `> [!type]+ Title`.
+_Avoid_: admonition, alert
+
+**Toggle**:
+A **Block** that folds the **Blocks** under its one-line summary, written in Markdown as `<details>`.
+_Avoid_: accordion, collapsible
+
+**To-do**:
+A checklist item with a status: open `[ ]`, done `[x]`, cancelled `[-]`, or question `[?]`. Only done counts as
+checked.
+_Avoid_: task (in UI text), checkbox
+
+**Footnote**:
+A reference `[^1]` in a **Page**'s text whose words live in a footnote definition **Block**, or an inline `^[...]`
+reference that holds its own words.
+
+**Hidden comment**:
+The writer's own `%%...%%` text inside a **Page**: shown muted while editing, hidden when read-only or printed, and
+kept in the Markdown export. Unlike a **Comment**, it is part of the **Page**'s body, so any **Member** who can read
+the **Page** finds it in its Markdown.
+_Avoid_: private note, annotation
+
 **Folder**:
 A named container inside a **Space** that organizes **Pages** and nested **Folders** into a tree.
 _Avoid_: directory, collection
