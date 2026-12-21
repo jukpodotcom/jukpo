@@ -95,6 +95,16 @@ function leave(editor: Editor, getPos: () => number | undefined): void {
   editor.view.focus();
 }
 
+function insideLiteralMark(state: Editor["state"], from: number, to: number): boolean {
+  const $from = state.doc.resolve(from);
+  for (const name of ["hiddenComment", "code"]) {
+    const type = state.schema.marks[name];
+    if (type === undefined) continue;
+    if ($from.marks().some((mark) => mark.type === type) || state.doc.rangeHasMark(from, to, type)) return true;
+  }
+  return false;
+}
+
 const MathInline = Node.create({
   name: inlineName,
   group: "inline",
@@ -125,20 +135,13 @@ const MathInline = Node.create({
         // and "$$" opens a math Block. Suppressed inside hidden comments, inline code, or escaped opening `\$`.
         find: /(?<!\$)\$((?:\\\$|[^$\n])+)\$$/,
         handler: ({ state, range, match }) => {
+          if (insideLiteralMark(state, range.from, range.to)) return null;
           const $from = state.doc.resolve(range.from);
-          const insideMark = (name: string): boolean => {
-            const type = state.schema.marks[name];
-            if (type === undefined) return false;
-            return (
-              $from.marks().some((mark) => mark.type === type) || state.doc.rangeHasMark(range.from, range.to, type)
-            );
-          };
-          if (insideMark("hiddenComment") || insideMark("code")) return null;
           const prefix = $from.parent.textBetween(0, $from.parentOffset, "\0", "\0");
           if (trailingBackslashes(prefix) % 2 === 1) return null;
           if ((prefix.match(/%%/g) ?? []).length % 2 === 1) return null;
           const latex = match[1] ?? "";
-          if (latex === "" || /^\s/.test(latex) || /\s$/.test(latex)) return null;
+          if (latex === "" || /^\s/.test(latex) || /\s$/.test(latex) || latex.includes("%%")) return null;
           if (trailingBackslashes(latex) % 2 === 1) return null;
           state.tr.replaceWith(range.from, range.to, this.type.create({ latex }));
         },
@@ -259,7 +262,16 @@ const MathBlock = Node.create({
   },
 
   addInputRules() {
-    return [nodeInputRule({ find: /^\$\$\s$/, type: this.type })];
+    const base = nodeInputRule({ find: /^\$\$\s$/, type: this.type });
+    return [
+      new InputRule({
+        find: base.find,
+        handler: (props) => {
+          if (insideLiteralMark(props.state, props.range.from, props.range.to)) return null;
+          return base.handler(props);
+        },
+      }),
+    ];
   },
 
   addNodeView() {

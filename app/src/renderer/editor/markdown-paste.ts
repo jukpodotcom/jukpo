@@ -97,9 +97,11 @@ function extractProtectedSyntax(markdown: string): ExtractedContent {
   const hiddenBlocks: string[] = [];
   const mathBlocks: string[] = [];
   const mathInlines: { latex: string; raw: string }[] = [];
+  const mathInlineIds = new Map<string, number>();
   let fenceChar = "";
   let fenceLen = 0;
   let inInlineComment = false;
+  let codeSpanTicks = 0;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
@@ -115,6 +117,7 @@ function extractProtectedSyntax(markdown: string): ExtractedContent {
     const openFence = codeFenceOpen.exec(line)?.[1];
     if (openFence !== undefined) {
       inInlineComment = false;
+      codeSpanTicks = 0;
       fenceChar = openFence.charAt(0);
       fenceLen = openFence.length;
       out.push(line);
@@ -122,10 +125,11 @@ function extractProtectedSyntax(markdown: string): ExtractedContent {
     }
     if (isBlankQuoteLine(line)) {
       inInlineComment = false;
+      codeSpanTicks = 0;
       out.push(line);
       continue;
     }
-    if (!inInlineComment) {
+    if (!inInlineComment && codeSpanTicks === 0) {
       const openComment = commentFenceLine.exec(line);
       if (openComment !== null) {
         const prefix = openComment[1] ?? "";
@@ -167,8 +171,17 @@ function extractProtectedSyntax(markdown: string): ExtractedContent {
         }
       }
     }
-    const processed = extractInlineMathFromLine(lines, i, inInlineComment, mathInlines, markerPrefix);
+    const processed = extractInlineMathFromLine(
+      lines,
+      i,
+      inInlineComment,
+      codeSpanTicks,
+      mathInlines,
+      mathInlineIds,
+      markerPrefix,
+    );
     inInlineComment = processed.inComment;
+    codeSpanTicks = processed.codeTicks;
     out.push(processed.text);
   }
   return { text: out.join("\n"), hiddenBlocks, mathBlocks, mathInlines, markerPrefix };
@@ -178,28 +191,60 @@ function isBlankQuoteLine(line: string): boolean {
   return line.replace(/^[ \t]*(?:>[ \t]*)*/, "").trim() === "";
 }
 
-function lineContainsComment(line: string, fromOffset: number): boolean {
-  let i = fromOffset;
-  while (i < line.length) {
-    if (line.charAt(i) === "`" && trailingBackslashes(line.slice(0, i)) % 2 === 0) {
-      let ticks = 0;
-      while (line.charAt(i + ticks) === "`") ticks++;
-      const close = findClosingTicks(line, i + ticks, ticks);
-      i = close !== -1 ? close + ticks : i + ticks;
-      continue;
-    }
-    if (line.startsWith("%%", i) && trailingBackslashes(line.slice(0, i)) % 2 === 0) return true;
-    i += 1;
+function hasFollowingTicks(lines: readonly string[], lineIndex: number, count: number): boolean {
+  for (let j = lineIndex + 1; j < lines.length; j++) {
+    const candidate = lines[j] ?? "";
+    if (isBlankQuoteLine(candidate) || codeFenceOpen.test(candidate)) return false;
+    if (findClosingTicks(candidate, 0, count) !== -1) return true;
   }
   return false;
 }
 
+function scanCommentInLine(
+  lines: readonly string[],
+  lineIndex: number,
+  fromOffset: number,
+  initialCodeTicks: number,
+): { found: boolean; codeTicks: number } {
+  const line = lines[lineIndex] ?? "";
+  let i = fromOffset;
+  let codeTicks = initialCodeTicks;
+  while (i < line.length) {
+    if (codeTicks > 0) {
+      const close = findClosingTicks(line, i, codeTicks);
+      if (close === -1) return { found: false, codeTicks };
+      i = close + codeTicks;
+      codeTicks = 0;
+      continue;
+    }
+    if (line.charAt(i) === "`" && trailingBackslashes(line.slice(0, i)) % 2 === 0) {
+      let ticks = 0;
+      while (line.charAt(i + ticks) === "`") ticks++;
+      const close = findClosingTicks(line, i + ticks, ticks);
+      if (close !== -1) {
+        i = close + ticks;
+        continue;
+      }
+      if (hasFollowingTicks(lines, lineIndex, ticks)) return { found: false, codeTicks: ticks };
+      i += ticks;
+      continue;
+    }
+    if (line.startsWith("%%", i) && trailingBackslashes(line.slice(0, i)) % 2 === 0) {
+      return { found: true, codeTicks: 0 };
+    }
+    i += 1;
+  }
+  return { found: false, codeTicks };
+}
+
 function hasFollowingComment(lines: readonly string[], lineIndex: number, fromOffset: number): boolean {
-  if (lineContainsComment(lines[lineIndex] ?? "", fromOffset)) return true;
+  let step = scanCommentInLine(lines, lineIndex, fromOffset, 0);
+  if (step.found) return true;
   for (let j = lineIndex + 1; j < lines.length; j++) {
     const candidate = lines[j] ?? "";
     if (isBlankQuoteLine(candidate) || codeFenceOpen.test(candidate)) return false;
-    if (lineContainsComment(candidate, 0)) return true;
+    step = scanCommentInLine(lines, j, 0, step.codeTicks);
+    if (step.found) return true;
   }
   return false;
 }
@@ -232,23 +277,49 @@ function trailingBackslashes(text: string): number {
   return count;
 }
 
-// Extracts valid Obsidian `$...$` (and inline `$$...$$`) math spans from one line while skipping inline code spans,
-// URLs, inline `%%...%%` hidden comments (including multiline ones), escaped `\$`, and currency like `$5 and $10`.
+// Extracts valid Obsidian `$...$` (and inline `$$...$$`) math spans from one line while skipping inline code spans
+// (including multiline ones), URLs, inline `%%...%%` hidden comments (including multiline ones), escaped `\$`, and
+// currency like `$5 and $10`.
 function extractInlineMathFromLine(
   lines: readonly string[],
   lineIndex: number,
   initialInComment: boolean,
+  initialCodeTicks: number,
   mathInlines: { latex: string; raw: string }[],
+  mathInlineIds: Map<string, number>,
   markerPrefix: string,
-): { text: string; inComment: boolean } {
+): { text: string; inComment: boolean; codeTicks: number } {
   const line = lines[lineIndex] ?? "";
-  if (!line.includes("$") && !line.includes("%%")) return { text: line, inComment: initialInComment };
+  if (initialCodeTicks === 0 && !line.includes("$") && !line.includes("%%") && !line.includes("`")) {
+    return { text: line, inComment: initialInComment, codeTicks: 0 };
+  }
+  const internMath = (latex: string, raw: string): string => {
+    let id = mathInlineIds.get(raw);
+    if (id === undefined) {
+      id = mathInlines.length;
+      mathInlines.push({ latex, raw });
+      mathInlineIds.set(raw, id);
+    }
+    return `${markerPrefix}I${id}END`;
+  };
   let result = "";
   let i = 0;
   let inComment = initialInComment;
+  let codeTicks = initialCodeTicks;
 
   while (i < line.length) {
-    // Skip inline code spans completely so `$` or `%%` inside backticks stays literal.
+    if (codeTicks > 0) {
+      const close = findClosingTicks(line, i, codeTicks);
+      if (close === -1) {
+        result += line.slice(i);
+        return { text: result, inComment, codeTicks };
+      }
+      result += line.slice(i, close + codeTicks);
+      i = close + codeTicks;
+      codeTicks = 0;
+      continue;
+    }
+    // Skip inline code spans (single-line or multiline) so `$` or `%%` inside backticks stays literal.
     if (line.charAt(i) === "`" && trailingBackslashes(line.slice(0, i)) % 2 === 0) {
       let ticks = 0;
       while (line.charAt(i + ticks) === "`") ticks++;
@@ -258,14 +329,28 @@ function extractInlineMathFromLine(
         i = close + ticks;
         continue;
       }
+      if (hasFollowingTicks(lines, lineIndex, ticks)) {
+        result += line.slice(i);
+        return { text: result, inComment, codeTicks: ticks };
+      }
       result += line.slice(i, i + ticks);
       i += ticks;
       continue;
     }
-    // Skip http(s) URLs so `$...$` in query strings or paths is never treated as math.
+    // Skip http(s) URLs (preserving balanced parentheses) so `$...$` in URLs is never treated as math.
     if (!inComment && (line.startsWith("https://", i) || line.startsWith("http://", i))) {
       let end = i;
-      while (end < line.length && !/[\s<>()]/.test(line.charAt(end))) end++;
+      let parens = 0;
+      while (end < line.length) {
+        const ch = line.charAt(end);
+        if (/[\s<>]/.test(ch)) break;
+        if (ch === "(") parens++;
+        else if (ch === ")") {
+          if (parens === 0) break;
+          parens--;
+        }
+        end++;
+      }
       result += line.slice(i, end);
       i = end;
       continue;
@@ -290,10 +375,8 @@ function extractInlineMathFromLine(
         const close = findUnescapedDollars(line, i + 2, true);
         if (close !== -1) {
           const latex = line.slice(i + 2, close).trim();
-          if (latex !== "") {
-            const id = mathInlines.length;
-            mathInlines.push({ latex, raw: line.slice(i, close + 2) });
-            result += `${markerPrefix}I${id}END`;
+          if (latex !== "" && !latex.includes("%%")) {
+            result += internMath(latex, line.slice(i, close + 2));
             i = close + 2;
             continue;
           }
@@ -308,12 +391,11 @@ function extractInlineMathFromLine(
         if (close !== -1) {
           const prevChar = line.charAt(close - 1);
           const afterChar = line.charAt(close + 1);
-          const validClose = !/\s/.test(prevChar) && !/\d/.test(afterChar) && afterChar !== "$";
+          const latex = line.slice(i + 1, close);
+          const validClose =
+            !/\s/.test(prevChar) && !/\d/.test(afterChar) && afterChar !== "$" && !latex.includes("%%");
           if (validClose) {
-            const latex = line.slice(i + 1, close);
-            const id = mathInlines.length;
-            mathInlines.push({ latex, raw: line.slice(i, close + 1) });
-            result += `${markerPrefix}I${id}END`;
+            result += internMath(latex, line.slice(i, close + 1));
             i = close + 1;
             continue;
           }
@@ -323,7 +405,7 @@ function extractInlineMathFromLine(
     result += line.charAt(i);
     i += 1;
   }
-  return { text: result, inComment };
+  return { text: result, inComment, codeTicks };
 }
 
 function restoreInlineMath(value: string, extracted: ExtractedContent): string {

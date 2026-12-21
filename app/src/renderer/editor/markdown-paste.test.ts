@@ -469,9 +469,20 @@ describe("markdownToContent", () => {
       { type: "heading", attrs: { level: 1 }, content: [text("Heading")] },
     ]);
     expect(markdownToContent("%%$$x$$%%")).toEqual([paragraph(text("$$x$$", "hiddenComment"))]);
+    expect(markdownToContent("Pay $5 %%secret=$x$%%")).toEqual([
+      paragraph(text("Pay $5 "), text("secret=$x$", "hiddenComment")),
+    ]);
     expect(markdownToContent("**Lead** %%draft\n$$x$$\nend%%")).toEqual([
       paragraph(text("Lead", "bold"), text(" "), text("draft $$x$$ end", "hiddenComment")),
     ]);
+    expect(markdownToContent("**Lead** %%draft `one\n%% two`\n$$x$$\nend%%")).toEqual([
+      paragraph(text("Lead", "bold"), text(" "), text("draft `one\n%% two` $$x$$ end", "hiddenComment")),
+    ]);
+    expect(markdownToContent("text[^$x$]\n\n[^$x$]: Explanation")).toEqual([
+      paragraph(text("text"), { type: "footnoteRef", attrs: { label: "$x$" } }),
+      { type: "footnoteDef", attrs: { label: "$x$" }, content: [paragraph(text("Explanation"))] },
+    ]);
+    expect(markdownToContent("https://example.com/a($x$)")).toBeUndefined();
   });
 
   it("keeps literal $...$ intact in Callout titles, URLs, toggle summaries, image alt text, and multiline code", () => {

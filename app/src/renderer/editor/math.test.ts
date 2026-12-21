@@ -184,6 +184,25 @@ describe("math Block", () => {
       { type: "text", text: "$x$ draft", marks: [{ type: "hiddenComment" }] },
     ]);
 
+    // Typing `$5 %%secret=$x$%%` must never pair `$5` across `%%` delimiters.
+    editor.commands.setContent({ type: "doc", content: [{ type: "paragraph" }] });
+    editor.commands.setTextSelection(1);
+    typeText(editor, "Pay $5 %%secret=$x$%%");
+    expect(editor.getJSON().content?.[0]?.content).toEqual([
+      { type: "text", text: "Pay $5 " },
+      { type: "text", text: "secret=$x$", marks: [{ type: "hiddenComment" }] },
+    ]);
+
+    // Typing a space after `$$` inside a hidden comment must not turn it into a mathBlock.
+    editor.commands.setContent({ type: "doc", content: [{ type: "paragraph" }] });
+    editor.commands.setTextSelection(1);
+    typeText(editor, "%%$$ draft%%");
+    editor.commands.setTextSelection(3);
+    typeText(editor, " ");
+    expect(editor.getJSON().content).toEqual([
+      { type: "paragraph", content: [{ type: "text", text: "$$  draft", marks: [{ type: "hiddenComment" }] }] },
+    ]);
+
     editor.commands.setContent({ type: "doc", content: [{ type: "paragraph" }] });
     editor.commands.setTextSelection(1);
     typeText(editor, "\\$x$ and $\\$5$ and $a\\$$");
