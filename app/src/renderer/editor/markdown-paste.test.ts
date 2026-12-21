@@ -478,9 +478,28 @@ describe("markdownToContent", () => {
     expect(markdownToContent("$$x %%secret%%$$")).toEqual([
       paragraph(text("$$x "), text("secret", "hiddenComment"), text("$$")),
     ]);
+    expect(markdownToContent("$$\n%%\nsecret\n%%\n$$")).toEqual([
+      paragraph(text("$$")),
+      { type: "hiddenCommentBlock", content: [paragraph(text("secret"))] },
+      paragraph(text("$$")),
+    ]);
     expect(markdownToContent("Pay $5 https://example.com/a($x$)")).toBeUndefined();
+    expect(markdownToContent("Pay $5 HTTPS://example.com/a($x$)")).toBeUndefined();
     expect(markdownToContent("[text][$X$]\n\n[$x$]: https://example.com")).toEqual([
       paragraph({ type: "text", text: "text", marks: [{ type: "link", attrs: { href: "https://example.com" } }] }),
+    ]);
+    expect(markdownToContent("Pay $5 [text][$X$]\n\n[$x$]: https://example.com")).toEqual([
+      paragraph(text("Pay $5 "), {
+        type: "text",
+        text: "text",
+        marks: [{ type: "link", attrs: { href: "https://example.com" } }],
+      }),
+    ]);
+    expect(markdownToContent("[$x$][]\n\n[$x$]: https://example.com")).toEqual([
+      paragraph({ type: "text", text: "$x$", marks: [{ type: "link", attrs: { href: "https://example.com" } }] }),
+    ]);
+    expect(markdownToContent("[$x$](https://example.com)")).toEqual([
+      paragraph({ type: "text", text: "$x$", marks: [{ type: "link", attrs: { href: "https://example.com" } }] }),
     ]);
     expect(markdownToContent("**Lead** %%draft\n$$x$$\nend%%")).toEqual([
       paragraph(text("Lead", "bold"), text(" "), text("draft $$x$$ end", "hiddenComment")),

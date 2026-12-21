@@ -98,6 +98,7 @@ function extractProtectedSyntax(markdown: string): ExtractedContent {
   const mathBlocks: string[] = [];
   const mathInlines: { latex: string; raw: string }[] = [];
   const mathInlineIds = new Map<string, number>();
+  const definedLabels = collectDefinedLabels(lines);
   let fenceChar = "";
   let fenceLen = 0;
   let inInlineComment = false;
@@ -151,11 +152,14 @@ function extractProtectedSyntax(markdown: string): ExtractedContent {
         const close = findClosingFence(lines, i + 1, mathFenceLine, quoteDepth);
         if (close !== -1) {
           const inner = lines.slice(i + 1, close).map((innerLine) => stripQuotePrefix(innerLine, quoteDepth));
-          const id = mathBlocks.length;
-          mathBlocks.push(inner.join("\n").trim());
-          pushBlockPlaceholder(out, lines, close, prefix, quoteDepth, `${markerPrefix}M${id}END`);
-          i = close;
-          continue;
+          const latex = inner.join("\n").trim();
+          if (!latex.includes("%%")) {
+            const id = mathBlocks.length;
+            mathBlocks.push(latex);
+            pushBlockPlaceholder(out, lines, close, prefix, quoteDepth, `${markerPrefix}M${id}END`);
+            i = close;
+            continue;
+          }
         }
       }
       const singleMath = singleLineMathBlock.exec(line);
@@ -178,6 +182,7 @@ function extractProtectedSyntax(markdown: string): ExtractedContent {
       codeSpanTicks,
       mathInlines,
       mathInlineIds,
+      definedLabels,
       markerPrefix,
     );
     inInlineComment = processed.inComment;
@@ -185,6 +190,40 @@ function extractProtectedSyntax(markdown: string): ExtractedContent {
     out.push(processed.text);
   }
   return { text: out.join("\n"), hiddenBlocks, mathBlocks, mathInlines, markerPrefix };
+}
+
+function normalizeRefLabel(label: string): string {
+  return label.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function collectDefinedLabels(lines: readonly string[]): ReadonlySet<string> {
+  const labels = new Set<string>();
+  let fenceChar = "";
+  let fenceLen = 0;
+  for (const line of lines) {
+    if (fenceChar !== "") {
+      const closeFence = codeFenceClose.exec(line)?.[1];
+      if (closeFence !== undefined && closeFence.charAt(0) === fenceChar && closeFence.length >= fenceLen) {
+        fenceChar = "";
+        fenceLen = 0;
+      }
+      continue;
+    }
+    const openFence = codeFenceOpen.exec(line)?.[1];
+    if (openFence !== undefined) {
+      fenceChar = openFence.charAt(0);
+      fenceLen = openFence.length;
+      continue;
+    }
+    const match = /^[ \t]{0,3}\[([^\]\n]+)\]:/.exec(line);
+    if (match?.[1] !== undefined) labels.add(normalizeRefLabel(match[1]));
+  }
+  return labels;
+}
+
+function startsWithHttpUrl(line: string, at: number): boolean {
+  const head = line.slice(at, at + 8).toLowerCase();
+  return head.startsWith("https://") || head.startsWith("http://");
 }
 
 function isBlankQuoteLine(line: string): boolean {
@@ -287,6 +326,7 @@ function extractInlineMathFromLine(
   initialCodeTicks: number,
   mathInlines: { latex: string; raw: string }[],
   mathInlineIds: Map<string, number>,
+  definedLabels: ReadonlySet<string>,
   markerPrefix: string,
 ): { text: string; inComment: boolean; codeTicks: number } {
   const line = lines[lineIndex] ?? "";
@@ -346,7 +386,7 @@ function extractInlineMathFromLine(
       i += ticks;
       continue;
     }
-    // Keep footnote reference labels (`[^$X$]`) and reference link labels (`][$X$]`) literal for Markdown matching.
+    // Keep footnote refs (`[^$X$]`), reference link labels (`][$X$]`), and collapsed/shortcut refs (`[$x$][]`) literal.
     if (!inComment && (line.startsWith("[^", i) || line.startsWith("][", i))) {
       const closeBracket = line.indexOf("]", i + 2);
       if (closeBracket !== -1) {
@@ -355,8 +395,16 @@ function extractInlineMathFromLine(
         continue;
       }
     }
-    // Skip http(s) URLs (preserving balanced parentheses) so `$...$` in URLs is never treated as math.
-    if (!inComment && (line.startsWith("https://", i) || line.startsWith("http://", i))) {
+    if (!inComment && line.charAt(i) === "[" && trailingBackslashes(line.slice(0, i)) % 2 === 0) {
+      const closeBracket = line.indexOf("]", i + 1);
+      if (closeBracket !== -1 && definedLabels.has(normalizeRefLabel(line.slice(i + 1, closeBracket)))) {
+        result += line.slice(i, closeBracket + 1);
+        i = closeBracket + 1;
+        continue;
+      }
+    }
+    // Skip http(s) URLs (case-insensitive, preserving balanced parentheses) so `$...$` in URLs stays literal.
+    if (!inComment && startsWithHttpUrl(line, i)) {
       let end = i;
       let parens = 0;
       while (end < line.length) {
@@ -390,7 +438,7 @@ function extractInlineMathFromLine(
     }
     if (!inComment && line.charAt(i) === "$" && trailingBackslashes(line.slice(0, i)) % 2 === 0) {
       if (line.charAt(i + 1) === "$") {
-        const close = findUnescapedDollars(line, i + 2, true);
+        const close = findUnescapedDollars(line, i + 2, true, definedLabels);
         if (close !== -1) {
           const latex = line.slice(i + 2, close).trim();
           if (latex !== "" && !latex.includes("%%")) {
@@ -405,7 +453,7 @@ function extractInlineMathFromLine(
       }
       const nextChar = line.charAt(i + 1);
       if (nextChar !== "" && !/\s/.test(nextChar)) {
-        const close = findUnescapedDollars(line, i + 1, false);
+        const close = findUnescapedDollars(line, i + 1, false, definedLabels);
         if (close !== -1) {
           const prevChar = line.charAt(close - 1);
           const afterChar = line.charAt(close + 1);
@@ -447,12 +495,17 @@ function findClosingTicks(line: string, from: number, count: number): number {
   return -1;
 }
 
-function findUnescapedDollars(line: string, from: number, double: boolean): number {
+function findUnescapedDollars(line: string, from: number, double: boolean, definedLabels: ReadonlySet<string>): number {
   for (let i = from; i < line.length; i++) {
     const ch = line.charAt(i);
     if (ch === "`" && trailingBackslashes(line.slice(0, i)) % 2 === 0) return -1;
     if (line.startsWith("%%", i) && trailingBackslashes(line.slice(0, i)) % 2 === 0) return -1;
-    if (line.startsWith("https://", i) || line.startsWith("http://", i)) return -1;
+    if (startsWithHttpUrl(line, i)) return -1;
+    if (line.startsWith("[^", i) || line.startsWith("][", i)) return -1;
+    if (ch === "[" && trailingBackslashes(line.slice(0, i)) % 2 === 0) {
+      const closeBracket = line.indexOf("]", i + 1);
+      if (closeBracket !== -1 && definedLabels.has(normalizeRefLabel(line.slice(i + 1, closeBracket)))) return -1;
+    }
     if (ch !== "$") continue;
     if (trailingBackslashes(line.slice(0, i)) % 2 === 1) continue;
     if (double) {
@@ -803,10 +856,13 @@ class Converter {
       }
       const entry = this.extracted.mathInlines[Number(match[1])];
       if (entry !== undefined) {
+        const insideLink = marks.some((mark) => mark.type === "link");
         pieces.push(
           ...(commentState.open
             ? text(entry.raw, [...marks, hiddenComment])
-            : [{ type: "mathInline", attrs: { latex: entry.latex } }]),
+            : insideLink
+              ? text(entry.raw, marks)
+              : [{ type: "mathInline", attrs: { latex: entry.latex } }]),
         );
       }
       from = match.index + match[0].length;
