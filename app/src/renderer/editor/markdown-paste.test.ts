@@ -475,7 +475,18 @@ describe("markdownToContent", () => {
     expect(markdownToContent("~~~md\n> ~~~\n> $$x$$\n> ~~~\n~~~")).toEqual([
       { type: "codeBlock", attrs: { language: "md" }, content: [text("> ~~~\n> $$x$$\n> ~~~")] },
     ]);
+    expect(markdownToContent("> ~~~\n> a\n~~~md\n$$x$$\n~~~")).toEqual([
+      {
+        type: "blockquote",
+        content: [{ type: "paragraph" }, { type: "codeBlock", attrs: { language: null }, content: [text("a")] }],
+      },
+      { type: "codeBlock", attrs: { language: "md" }, content: [text("$$x$$")] },
+    ]);
     expect(markdownToContent("%%\n> ~~~\n> draft\n%%\n\nvisible")).toEqual([
+      { type: "hiddenCommentBlock", content: [paragraph(text("draft"))] },
+      paragraph(text("visible")),
+    ]);
+    expect(markdownToContent("%%\n- > ~~~\n  > draft\n  > ~~~\n%%\n\nvisible")).toEqual([
       { type: "hiddenCommentBlock", content: [paragraph(text("draft"))] },
       paragraph(text("visible")),
     ]);

@@ -92,19 +92,18 @@ export function markdownToContent(markdown: string, at?: ResolvedPos): JSONConte
 type CodeFenceState = { char: string; len: number; quoteDepth: number };
 
 function quoteDepthOf(line: string): number {
-  const prefix = /^[ \t]*(?:>[ \t]*)*/.exec(line)?.[0] ?? "";
+  const prefix = /^(?:[ \t]|>[ \t]*|(?:[-+*]|\d+[.)])[ \t])*/.exec(line)?.[0] ?? "";
   return (prefix.match(/>/g) ?? []).length;
 }
 
 // Advances `fence` across `line`. Returns `{ fence, inCode }`: when a blockquote ends (`lineDepth < fence.quoteDepth`),
-// the fence closes immediately and `inCode` is false so `line` itself is still parsed outside the code block.
+// the fence closes immediately and `line` itself is checked for a new opening fence or parsed outside the code block.
 function stepCodeFence(
   line: string,
   fence: CodeFenceState | undefined,
 ): { fence: CodeFenceState | undefined; inCode: boolean; opened: boolean } {
   const depth = quoteDepthOf(line);
-  if (fence !== undefined) {
-    if (depth < fence.quoteDepth) return { fence: undefined, inCode: false, opened: false };
+  if (fence !== undefined && depth >= fence.quoteDepth) {
     if (depth === fence.quoteDepth) {
       const closeFence = codeFenceClose.exec(line)?.[1];
       if (closeFence !== undefined && closeFence.charAt(0) === fence.char && closeFence.length >= fence.len) {
