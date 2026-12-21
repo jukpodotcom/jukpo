@@ -363,6 +363,57 @@ test.describe("Mobile rich Page editor", () => {
     });
   });
 
+  test("draws LaTeX math and Mermaid diagrams on the phone, and only the drawings for a Reader", async ({
+    startServer,
+  }) => {
+    await onPhone(startServer, async (page) => {
+      await newNote(page, "README");
+      const body = bodyOf(page);
+
+      // "$...$" becomes math as it is typed, but a price stays words; a tap opens its LaTeX.
+      await page.keyboard.type("Area $\\pi r^2$ costs $5");
+      const inline = body.locator('[data-type="mathInline"]');
+      await expect(inline.locator(".math-shown math")).toBeVisible();
+      await expect(body).toContainText("costs $5");
+      await inline.locator(".math-shown").tap();
+      const popover = page.getByRole("dialog", { name: "Math" });
+      await expect(popover.getByLabel("LaTeX")).toHaveValue("\\pi r^2");
+      await page.keyboard.press("Escape");
+      await expect(popover).toBeHidden();
+
+      // The insert sheet adds a math Block and a Mermaid diagram.
+      await body.getByText("costs $5").tap();
+      await page.keyboard.press("End");
+      await page.keyboard.press("Enter");
+      await insert(page, "Math block");
+      const block = body.locator('[data-type="mathBlock"]');
+      await block.getByText("Add equation…").tap();
+      await block.getByLabel("LaTeX").fill("a^2 + b^2 = c^2");
+      await expect(block.locator(".math-preview math")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(block.locator(".math-shown math")).toBeVisible();
+
+      await lastLine(page);
+      await insert(page, "Mermaid diagram");
+      await page.keyboard.type("sequenceDiagram\n");
+      await page.keyboard.type("Ada->>Bo: Hello");
+      const diagram = body.locator(".mermaid-diagram");
+      await expect(diagram).toBeVisible();
+      await expect.poll(() => diagram.evaluate((picture: HTMLImageElement) => picture.naturalWidth)).toBeGreaterThan(0);
+
+      // The Space's README card is read-only: math and the diagram show, without their sources.
+      await backToPersonal(page);
+      const readme = page.getByRole("region", { name: "README" });
+      await expect(readme.locator(".math-inline math")).toBeVisible();
+      await expect(readme.locator(".math-block math")).toBeVisible();
+      await expect(readme.locator(".mermaid-diagram")).toBeVisible();
+      await expect(readme.locator(".code-block-wrap pre")).toBeHidden();
+      await readme.locator(".math-inline .math-shown").tap();
+      await expect(readme.getByRole("dialog", { name: "Math" })).toBeHidden();
+      await expectNoHorizontalOverflow(page);
+    });
+  });
+
   test("links a Page from the Link page sheet and lists the linking Page under Linked from", async ({
     startServer,
   }) => {
