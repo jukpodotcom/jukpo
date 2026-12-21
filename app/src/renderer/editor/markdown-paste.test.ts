@@ -472,6 +472,13 @@ describe("markdownToContent", () => {
       paragraph(text("$$")),
       { type: "codeBlock", attrs: { language: "latex" }, content: [text("$$\na+b\n$$")] },
     ]);
+    expect(markdownToContent("~~~md\n> ~~~\n> $$x$$\n> ~~~\n~~~")).toEqual([
+      { type: "codeBlock", attrs: { language: "md" }, content: [text("> ~~~\n> $$x$$\n> ~~~")] },
+    ]);
+    expect(markdownToContent("%%\n> ~~~\n> draft\n%%\n\nvisible")).toEqual([
+      { type: "hiddenCommentBlock", content: [paragraph(text("draft"))] },
+      paragraph(text("visible")),
+    ]);
     expect(markdownToContent("Text^[solve $x$] and ==solve $x$==")).toEqual([
       paragraph(
         text("Text"),

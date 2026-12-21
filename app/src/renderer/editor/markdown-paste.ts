@@ -89,6 +89,41 @@ export function markdownToContent(markdown: string, at?: ResolvedPos): JSONConte
   return fitted(blocks, at.parent.isTextblock ? at.node(-1).type : at.parent.type);
 }
 
+type CodeFenceState = { char: string; len: number; quoteDepth: number };
+
+function quoteDepthOf(line: string): number {
+  const prefix = /^[ \t]*(?:>[ \t]*)*/.exec(line)?.[0] ?? "";
+  return (prefix.match(/>/g) ?? []).length;
+}
+
+// Advances `fence` across `line`. Returns `{ fence, inCode }`: when a blockquote ends (`lineDepth < fence.quoteDepth`),
+// the fence closes immediately and `inCode` is false so `line` itself is still parsed outside the code block.
+function stepCodeFence(
+  line: string,
+  fence: CodeFenceState | undefined,
+): { fence: CodeFenceState | undefined; inCode: boolean; opened: boolean } {
+  const depth = quoteDepthOf(line);
+  if (fence !== undefined) {
+    if (depth < fence.quoteDepth) return { fence: undefined, inCode: false, opened: false };
+    if (depth === fence.quoteDepth) {
+      const closeFence = codeFenceClose.exec(line)?.[1];
+      if (closeFence !== undefined && closeFence.charAt(0) === fence.char && closeFence.length >= fence.len) {
+        return { fence: undefined, inCode: true, opened: false };
+      }
+    }
+    return { fence, inCode: true, opened: false };
+  }
+  const openFence = codeFenceOpen.exec(line)?.[1];
+  if (openFence !== undefined) {
+    return {
+      fence: { char: openFence.charAt(0), len: openFence.length, quoteDepth: depth },
+      inCode: true,
+      opened: true,
+    };
+  }
+  return { fence: undefined, inCode: false, opened: false };
+}
+
 // Replaces fenced `%%` hidden blocks, paired `$$` display math blocks, and valid Obsidian `$...$` inline math spans
 // outside code fences, inline code, and `%% ... %%` comments with unique placeholders before Markdown parsing.
 function extractProtectedSyntax(markdown: string): ExtractedContent {
@@ -101,30 +136,21 @@ function extractProtectedSyntax(markdown: string): ExtractedContent {
   const mathInlines: { latex: string; raw: string }[] = [];
   const mathInlineIds = new Map<string, number>();
   const definedLabels = collectDefinedLabels(lines);
-  let fenceChar = "";
-  let fenceLen = 0;
+  let fence: CodeFenceState | undefined;
   let inInlineComment = false;
   let codeSpanTicks = 0;
   let labelEnd: { line: number; col: number } | undefined;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
-    if (fenceChar !== "") {
-      const closeFence = codeFenceClose.exec(line)?.[1];
-      if (closeFence !== undefined && closeFence.charAt(0) === fenceChar && closeFence.length >= fenceLen) {
-        fenceChar = "";
-        fenceLen = 0;
+    const fenced = stepCodeFence(line, fence);
+    fence = fenced.fence;
+    if (fenced.inCode) {
+      if (fenced.opened) {
+        inInlineComment = false;
+        codeSpanTicks = 0;
+        labelEnd = undefined;
       }
-      out.push(line);
-      continue;
-    }
-    const openFence = codeFenceOpen.exec(line)?.[1];
-    if (openFence !== undefined) {
-      inInlineComment = false;
-      codeSpanTicks = 0;
-      labelEnd = undefined;
-      fenceChar = openFence.charAt(0);
-      fenceLen = openFence.length;
       out.push(line);
       continue;
     }
@@ -211,24 +237,12 @@ function normalizeRefLabel(label: string): string {
 
 function collectDefinedLabels(lines: readonly string[]): ReadonlySet<string> {
   const labels = new Set<string>();
-  let fenceChar = "";
-  let fenceLen = 0;
+  let fence: CodeFenceState | undefined;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
-    if (fenceChar !== "") {
-      const closeFence = codeFenceClose.exec(line)?.[1];
-      if (closeFence !== undefined && closeFence.charAt(0) === fenceChar && closeFence.length >= fenceLen) {
-        fenceChar = "";
-        fenceLen = 0;
-      }
-      continue;
-    }
-    const openFence = codeFenceOpen.exec(line)?.[1];
-    if (openFence !== undefined) {
-      fenceChar = openFence.charAt(0);
-      fenceLen = openFence.length;
-      continue;
-    }
+    const fenced = stepCodeFence(line, fence);
+    fence = fenced.fence;
+    if (fenced.inCode) continue;
     const match = definitionLabelLine.exec(line);
     if (match?.[1] !== undefined) {
       labels.add(normalizeRefLabel(match[1]));
@@ -317,23 +331,13 @@ function findClosingFence(
   quoteDepth: number,
   stopAtCodeFence: boolean,
 ): number {
-  let fenceChar = "";
-  let fenceLen = 0;
+  let fence: CodeFenceState | undefined;
   for (let j = from; j < lines.length; j++) {
     const line = lines[j] ?? "";
-    if (fenceChar !== "") {
-      const closeFence = codeFenceClose.exec(line)?.[1];
-      if (closeFence !== undefined && closeFence.charAt(0) === fenceChar && closeFence.length >= fenceLen) {
-        fenceChar = "";
-        fenceLen = 0;
-      }
-      continue;
-    }
-    const openFence = codeFenceOpen.exec(line)?.[1];
-    if (openFence !== undefined) {
-      if (stopAtCodeFence) return -1;
-      fenceChar = openFence.charAt(0);
-      fenceLen = openFence.length;
+    const fenced = stepCodeFence(line, fence);
+    fence = fenced.fence;
+    if (fenced.inCode) {
+      if (stopAtCodeFence && fenced.opened) return -1;
       continue;
     }
     const candidate = pattern.exec(line);
