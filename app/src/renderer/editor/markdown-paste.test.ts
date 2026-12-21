@@ -268,6 +268,10 @@ describe("markdownToContent", () => {
       },
       paragraph(text("After")),
     ]);
+    expect(markdownToContent("%%\n- [ ] secret task\n%%\n\nAfter")).toEqual([
+      { type: "hiddenCommentBlock", content: [paragraph(text("secret task"))] },
+      paragraph(text("After")),
+    ]);
   });
 
   it("keeps mutually exclusive subscript and superscript marks apart when nested", () => {

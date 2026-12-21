@@ -7,7 +7,7 @@ import { taskAttributes, taskStatusOfMarker, type TaskStatus } from "@jukpo/core
 import { Extension, type JSONContent } from "@tiptap/core";
 import type { ContentMatch, NodeType, ResolvedPos } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
-import type { List, ListItem, Nodes, Paragraph, PhrasingContent, RootContent } from "mdast";
+import type { List, ListItem, Nodes, PhrasingContent, RootContent } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
@@ -23,9 +23,9 @@ const calloutFolds: Readonly<Record<string, CalloutFold>> = { "+": "open", "-": 
 const statusMarker = /^\[([-?])\][ \t]+/;
 // Inline syntax Markdown leaves as text but Obsidian reads: highlights, hidden comments, and footnotes.
 const inlineSyntax = /==(?=\S)(?<highlight>.+?)(?<=\S)==|\^\[(?<note>[^\]\n]+)\]|\[\^(?<label>[\w-]+)\]/g;
-// A hidden comment Block opens and closes with a line holding only "%%".
-const commentOpening = /^%%[ \t]*(?:\n|$)/;
-const commentClosing = /(?:^|\n)[ \t]*%%$/;
+// A hidden comment Block opens and closes with a standalone "%%" line outside fenced code blocks.
+const commentFenceLine = /^[ \t]*%%[ \t]*$/;
+const codeFenceLine = /^[ \t]*(`{3,}|~{3,})/;
 const detailsOpening = /^<details(?:\s[^>]*)?>/i;
 const detailsTag = /<(\/?)details\b[^>]*>/gi;
 const summaryTag = /^\s*<summary(?:\s[^>]*)?>([\s\S]*?)<\/summary\s*>/i;
@@ -54,14 +54,32 @@ function parse(markdown: string) {
  * Block the place cannot hold gives up its box.
  */
 export function markdownToContent(markdown: string, at?: ResolvedPos): JSONContent[] | undefined {
-  const tree = parse(markdown);
-  if (!hasMarkdown(tree, markdown)) return undefined;
+  const segments = splitHiddenCommentBlocks(markdown);
+  const parsed = segments.map((segment) => ({
+    ...segment,
+    tree: segment.body.trim() === "" ? undefined : parse(segment.body),
+  }));
+  const hasRich = parsed.some(
+    (segment) => segment.kind === "hidden" || (segment.tree !== undefined && hasMarkdown(segment.tree, segment.body)),
+  );
+  if (!hasRich) return undefined;
   // As in GitHub, the first definition of a label wins.
   const links = new Map<string, string>();
-  visit(tree, (node) => {
-    if (node.type === "definition" && !links.has(node.identifier)) links.set(node.identifier, node.url);
+  for (const segment of parsed) {
+    if (segment.kind !== "markdown" || segment.tree === undefined) continue;
+    visit(segment.tree, (node) => {
+      if (node.type === "definition" && !links.has(node.identifier)) links.set(node.identifier, node.url);
+    });
+  }
+  const converter = new Converter(links);
+  const blocks = parsed.flatMap((segment): JSONContent[] => {
+    if (segment.kind === "hidden") {
+      const inner = segment.tree === undefined ? [] : converter.blocks(segment.tree.children);
+      const lines = linesOf(inner).filter((line) => line.content !== undefined);
+      return [{ type: "hiddenCommentBlock", content: startingWithParagraph(lines) }];
+    }
+    return segment.tree === undefined ? [] : converter.blocks(segment.tree.children);
   });
-  const blocks = new Converter(links).blocks(tree.children);
   if (blocks.length === 0) return undefined;
   if (at === undefined) return blocks;
   const [only] = blocks;
@@ -69,6 +87,59 @@ export function markdownToContent(markdown: string, at?: ResolvedPos): JSONConte
     return only.content;
   }
   return fitted(blocks, at.parent.isTextblock ? at.node(-1).type : at.parent.type);
+}
+
+type Segment = { kind: "markdown" | "hidden"; body: string };
+
+// Splits top-level `%%\n...\n%%` blocks before Markdown parsing so lists, quotes, or headings inside them cannot absorb
+// the closing `%%` line. Code fences (` ``` ` / `~~~`) are tracked so `%%` inside a code block stays literal.
+function splitHiddenCommentBlocks(markdown: string): Segment[] {
+  const lines = markdown.split(/\r?\n/);
+  const segments: Segment[] = [];
+  let plain: string[] = [];
+  let fenceChar = "";
+  let fenceLen = 0;
+
+  const flushPlain = () => {
+    if (plain.length === 0) return;
+    segments.push({ kind: "markdown", body: plain.join("\n") });
+    plain = [];
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    const fence = codeFenceLine.exec(line)?.[1];
+    if (fence !== undefined) {
+      const char = fence.charAt(0);
+      if (fenceChar === "") {
+        fenceChar = char;
+        fenceLen = fence.length;
+      } else if (char === fenceChar && fence.length >= fenceLen && line.trim().length === fence.length) {
+        fenceChar = "";
+        fenceLen = 0;
+      }
+      plain.push(line);
+      continue;
+    }
+    if (fenceChar === "" && commentFenceLine.test(line)) {
+      let close = -1;
+      for (let j = i + 1; j < lines.length; j++) {
+        if (commentFenceLine.test(lines[j] ?? "")) {
+          close = j;
+          break;
+        }
+      }
+      if (close !== -1) {
+        flushPlain();
+        segments.push({ kind: "hidden", body: lines.slice(i + 1, close).join("\n") });
+        i = close;
+        continue;
+      }
+    }
+    plain.push(line);
+  }
+  flushPlain();
+  return segments;
 }
 
 // `blocks` as `parent` can hold them: any Block it cannot hold anywhere is replaced by its own content, fitted alike.
@@ -137,13 +208,13 @@ function isBareAddress(node: Nodes, markdown: string): boolean {
 class Converter {
   constructor(private readonly links: ReadonlyMap<string, string>) {}
 
-  // Blocks in order; a toggle or a hidden comment Block spans several of `nodes`, which it takes in.
+  // Blocks in order; a toggle spans several of `nodes`, which it takes in.
   blocks(nodes: readonly RootContent[]): JSONContent[] {
     const blocks: JSONContent[] = [];
     for (let index = 0; index < nodes.length;) {
       const node = nodes[index];
       if (node === undefined) break;
-      const spanned = this.toggle(nodes, index) ?? this.hiddenComment(nodes, index);
+      const spanned = this.toggle(nodes, index);
       blocks.push(...(spanned?.blocks ?? this.block(node)));
       index = spanned?.next ?? index + 1;
     }
@@ -195,24 +266,6 @@ class Converter {
       closeAfter,
       end + 1,
     );
-  }
-
-  // The hidden comment Block a "%%" line opens at `nodes[index]`, up to the paragraph a "%%" line closes.
-  private hiddenComment(nodes: readonly RootContent[], index: number): Spanned | undefined {
-    const opening = nodes[index];
-    if (opening?.type !== "paragraph" || !textAt(opening, "start", commentOpening)) return undefined;
-    const opened = trimmed(opening, "start", commentOpening);
-    for (let end = index; end < nodes.length; end++) {
-      const node = end === index ? opened : nodes[end];
-      if (node?.type !== "paragraph" || !textAt(node, "end", commentClosing)) continue;
-      const inside = [
-        ...(end > index ? [opened, ...nodes.slice(index + 1, end)] : []),
-        trimmed(node, "end", commentClosing),
-      ];
-      const lines = linesOf(this.blocks(inside)).filter((line) => line.content !== undefined);
-      return { blocks: [{ type: "hiddenCommentBlock", content: startingWithParagraph(lines) }], next: end + 1 };
-    }
-    return undefined;
   }
 
   // The Blocks Markdown found inside raw HTML describes, such as a toggle's body.
@@ -444,23 +497,6 @@ function firstLine(nodes: readonly PhrasingContent[]): { line: string; after: Ph
     };
   }
   return { line: line.trim(), after: [] };
-}
-
-// Whether the text at `side` of `paragraph` matches `fence`.
-function textAt(paragraph: Paragraph, side: "start" | "end", fence: RegExp): boolean {
-  const edge = side === "start" ? paragraph.children[0] : paragraph.children.at(-1);
-  return edge?.type === "text" && fence.test(edge.value);
-}
-
-// `paragraph` with `fence` taken off the text at its `side`.
-function trimmed(paragraph: Paragraph, side: "start" | "end", fence: RegExp): Paragraph {
-  const children = [...paragraph.children];
-  const index = side === "start" ? 0 : children.length - 1;
-  const edge = children[index];
-  if (edge?.type !== "text") return paragraph;
-  const value = edge.value.replace(fence, "");
-  children.splice(index, 1, ...(value === "" ? [] : [{ ...edge, value }]));
-  return { ...paragraph, children };
 }
 
 // Follows <details> tags through `raw` from `depth` open toggles; `closed` and `closedEnd` bound the outermost closing

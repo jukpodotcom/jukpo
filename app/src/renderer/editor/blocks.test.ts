@@ -341,19 +341,24 @@ describe("footnotes", () => {
     bob.commands.setTextSelection(after(bob, "Beta"));
     bob.commands.insertFootnote();
     typeText(bob, "Bob note");
+    // Bob re-cites his own [^1] while offline; after merging with Alice, it must stay bound to Bob's definition.
+    bob.commands.setTextSelection(after(bob, "Beta"));
+    typeText(bob, " bobAgain[^1]");
     sync();
     const buttons = alice.view.dom.querySelectorAll<HTMLButtonElement>(".footnote-ref");
-    expect(Array.from(buttons, (btn) => btn.textContent)).toEqual(["1", "2"]);
+    expect(Array.from(buttons, (btn) => btn.textContent)).toEqual(["1", "2", "2"]);
     buttons[0]?.click();
     expect(alice.state.selection.$from.node(-1).textContent).toBe("Alice note");
     buttons[1]?.click();
     expect(alice.state.selection.$from.node(-1).textContent).toBe("Bob note");
+    buttons[2]?.click();
+    expect(alice.state.selection.$from.node(-1).textContent).toBe("Bob note");
 
-    // Re-citing the merged second footnote by typing [^2] navigates to Bob's definition without renumbering.
+    // Re-citing the merged second footnote by typing [^2] binds to Bob's id and stays bound after later edits.
     alice.commands.setTextSelection(after(alice, "Beta"));
     typeText(alice, " again[^2]");
     const updatedButtons = alice.view.dom.querySelectorAll<HTMLButtonElement>(".footnote-ref");
-    expect(Array.from(updatedButtons, (btn) => btn.textContent)).toEqual(["1", "2", "2"]);
+    expect(Array.from(updatedButtons, (btn) => btn.textContent)).toEqual(["1", "2", "2", "2"]);
     updatedButtons[2]?.click();
     expect(alice.state.selection.$from.node(-1).textContent).toBe("Bob note");
 
@@ -362,7 +367,7 @@ describe("footnotes", () => {
     alice.commands.insertFootnote();
     typeText(alice, "Third note");
     const afterInsert = alice.view.dom.querySelectorAll<HTMLButtonElement>(".footnote-ref");
-    expect(Array.from(afterInsert, (btn) => btn.textContent)).toEqual(["3", "1", "2", "2"]);
+    expect(Array.from(afterInsert, (btn) => btn.textContent)).toEqual(["3", "1", "2", "2", "2"]);
     afterInsert[3]?.click();
     expect(alice.state.selection.$from.node(-1).textContent).toBe("Bob note");
   });

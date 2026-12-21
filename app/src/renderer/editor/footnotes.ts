@@ -20,8 +20,8 @@ declare module "@tiptap/core" {
 const refName = "footnoteRef";
 const definitionName = "footnoteDef";
 
-function idOf(node: ProseMirrorNode): string | null {
-  const id: unknown = node.attrs.id;
+function idOf(node: ProseMirrorNode | null): string | null {
+  const id: unknown = node?.attrs.id;
   return typeof id === "string" && id !== "" ? id : null;
 }
 
@@ -173,15 +173,23 @@ const FootnoteRef = Node.create({
   },
 
   addInputRules() {
-    const replaced = (find: RegExp, attributes: (match: RegExpMatchArray) => Record<string, unknown>) =>
+    const replaced = (
+      find: RegExp,
+      attributes: (match: RegExpMatchArray, doc: ProseMirrorNode) => Record<string, unknown>,
+    ) =>
       new InputRule({
         find,
         handler: ({ state, range, match }) => {
-          state.tr.replaceWith(range.from, range.to, this.type.create(attributes(match)));
+          state.tr.replaceWith(range.from, range.to, this.type.create(attributes(match, state.doc)));
         },
       });
     return [
-      replaced(/\[\^([A-Za-z0-9_-]+)\]$/, (match) => ({ label: match[1] })),
+      replaced(/\[\^([A-Za-z0-9_-]+)\]$/, (match, doc) => {
+        const label = match[1] ?? "";
+        const existingPos = definitionAt(doc, label, null);
+        const existingId = existingPos === undefined ? null : idOf(doc.nodeAt(existingPos));
+        return { label, id: existingId };
+      }),
       replaced(/\^\[([^\]]+)\]$/, (match) => ({ inline: true, content: match[1] })),
     ];
   },
