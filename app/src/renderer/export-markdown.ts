@@ -106,7 +106,7 @@ function joinSections(sections: readonly string[]): string {
   return sections.filter((section) => section !== "").join("\n\n");
 }
 
-const inlineAtoms: ReadonlySet<string> = new Set(["hardBreak", noteLinkTypes.mention, "footnoteRef"]);
+const inlineAtoms: ReadonlySet<string> = new Set(["hardBreak", noteLinkTypes.mention, "footnoteRef", "mathInline"]);
 
 function isInline(node: BlockJson): boolean {
   return node.type === "text" || inlineAtoms.has(node.type);
@@ -166,6 +166,8 @@ function createRenderer(noteTitles?: ReadonlyMap<string, string>, footnotes?: Fo
         return prefixLines(blocks(children), "    ", `[^${resolvedFootnoteLabel(node, "def")}]: `);
       case "codeBlock":
         return fenced(plainText(children), (stringAttr(node, "language") ?? "").replace(/[\s`]/g, ""));
+      case "mathBlock":
+        return `$$\n${joinLines([stringAttr(node, "latex") ?? "", "$$"])}`;
       case "horizontalRule":
         return "---";
       case "table":
@@ -289,6 +291,7 @@ function createRenderer(noteTitles?: ReadonlyMap<string, string>, footnotes?: Fo
   function inlineRun(node: BlockJson, atLineStart: boolean): InlineRun {
     if (node.type === noteLinkTypes.mention) return { lead: "", core: noteLink(node), trail: "" };
     if (node.type === "footnoteRef") return { lead: "", core: footnoteRefMarkdown(node), trail: "" };
+    if (node.type === "mathInline") return { lead: "", core: `$${stringAttr(node, "latex") ?? ""}$`, trail: "" };
     const text = (node.text ?? plainText(node.content ?? [])).replace(/\r?\n/g, " ");
     if (node.marks?.some((mark) => mark.type === "code") === true) return { lead: "", core: codeSpan(text), trail: "" };
     const core = text.trim();
@@ -446,7 +449,7 @@ function codeSpan(text: string): string {
 // Escapes only what Markdown or Obsidian would read as syntax; `#tags` stay live, as they are in the Page.
 function escapeText(text: string, atLineStart: boolean): string {
   const escaped = text
-    .replace(/[\\`*[\]]/g, "\\$&")
+    .replace(/[\\`*[\]$]/g, "\\$&")
     .replace(/~{2,}|={2,}|%{2,}/g, (run) => run.replace(/./g, "\\$&"))
     .replace(/(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu, "\\_")
     .replace(/<(?=[A-Za-z/!?])/g, "\\<")

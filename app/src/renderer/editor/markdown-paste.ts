@@ -1,13 +1,13 @@
 // Pastes GitHub-flavored and Obsidian Markdown as the Blocks it describes, so a README, a chat answer, or a vault Page
-// arrives as headings, lists, tables, code, Callouts, toggles, footnotes, and hidden comments rather than as "#" and
-// "|" characters. Plain text with no Markdown in it, and any paste that brings its own HTML, keeps the editor's
+// arrives as headings, lists, tables, code, Callouts, toggles, footnotes, hidden comments, and math rather than as "#"
+// and "|" characters. Plain text with no Markdown in it, and any paste that brings its own HTML, keeps the editor's
 // ordinary paste. Hides the Markdown parser, how its tree maps to Blocks, and how those Blocks fit where they land.
 import { parseCalloutType, type CalloutFold } from "@jukpo/core/callout";
 import { imageSizeOf, taskAttributes, taskStatusOfMarker, type TaskStatus } from "@jukpo/core/note-doc";
 import { Extension, type JSONContent } from "@tiptap/core";
 import type { ContentMatch, NodeType, ResolvedPos } from "@tiptap/pm/model";
-import { Plugin } from "@tiptap/pm/state";
-import type { List, ListItem, Nodes, PhrasingContent, RootContent } from "mdast";
+import { Plugin, type EditorState } from "@tiptap/pm/state";
+import type { List, ListItem, Nodes, PhrasingContent, Root, RootContent } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
@@ -23,10 +23,11 @@ const calloutFolds: Readonly<Record<string, CalloutFold>> = { "+": "open", "-": 
 const statusMarker = /^\[([-?])\][ \t]+/;
 // Inline syntax Markdown leaves as text but Obsidian reads: highlights, hidden comments, and footnotes.
 const inlineSyntax = /==(?=\S)(?<highlight>.+?)(?<=\S)==|\^\[(?<note>[^\]\n]+)\]|\[\^(?<label>[\w-]+)\]/g;
-// A hidden comment Block opens and closes with a standalone "%%" line (optionally inside quotes) outside code fences.
+// A hidden comment Block or display math Block opens and closes with a standalone fence line (optionally inside quotes)
+// outside code fences.
 const commentFenceLine = /^([ \t]*(?:>[ \t]*)*)%%[ \t]*$/;
-const codeFenceOpen = /^(?:[ \t]|>[ \t]*|(?:[-+*]|\d+[.)])[ \t])*(`{3,}|~{3,})/;
-const codeFenceClose = /^(?:[ \t]|>[ \t]*)*(`{3,}|~{3,})[ \t]*$/;
+const mathFenceLine = /^([ \t]*(?:>[ \t]*)*)\$\$[ \t]*$/;
+const singleLineMathBlock = /^([ \t]*(?:>[ \t]*)*)\$\$((?:\\\$|[^$\n])+)\$\$[ \t]*$/;
 const detailsOpening = /^<details(?:\s[^>]*)?>/i;
 const detailsTag = /<(\/?)details\b[^>]*>/gi;
 const summaryTag = /^\s*<summary(?:\s[^>]*)?>([\s\S]*?)<\/summary\s*>/i;
@@ -40,13 +41,20 @@ const code: Mark = { type: "code" };
 const highlight: Mark = { type: "highlight" };
 const hiddenComment: Mark = { type: "hiddenComment" };
 
-function parse(markdown: string) {
-  return fromMarkdown(markdown, {
-    // Indented code is off, since pasted prose and code indent lines that were never meant as code blocks.
-    extensions: [gfm({ singleTilde: false }), { disable: { null: ["codeIndented"] } }],
-    mdastExtensions: [gfmFromMarkdown()],
-  });
+// Indented code is off, since pasted prose and code indent lines that were never meant as code blocks.
+const syntax = [gfm({ singleTilde: false }), { disable: { null: ["codeIndented"] } }];
+
+function parse(markdown: string): Root {
+  return fromMarkdown(markdown, { extensions: syntax, mdastExtensions: [gfmFromMarkdown()] });
 }
+
+type ExtractedContent = {
+  text: string;
+  hiddenBlocks: string[];
+  mathBlocks: string[];
+  mathInlines: { latex: string; raw: string }[];
+  markerPrefix: string;
+};
 
 /**
  * The Blocks `markdown` describes, fitted to the cursor `at` when given, or undefined when it holds no Markdown beyond
@@ -55,15 +63,19 @@ function parse(markdown: string) {
  * Block the place cannot hold gives up its box.
  */
 export function markdownToContent(markdown: string, at?: ResolvedPos): JSONContent[] | undefined {
-  const { text: prepared, hiddenBlocks, markerPrefix } = extractHiddenCommentBlocks(markdown);
-  const tree = parse(prepared);
-  if (hiddenBlocks.length === 0 && !hasMarkdown(tree, prepared)) return undefined;
+  const extracted = extractProtectedSyntax(markdown);
+  const tree = parse(extracted.text);
+  const hasExtracted =
+    extracted.hiddenBlocks.length > 0 || extracted.mathBlocks.length > 0 || extracted.mathInlines.length > 0;
+  if (!hasExtracted && !hasMarkdown(tree, extracted.text)) return undefined;
   // As in GitHub, the first definition of a label wins.
   const links = new Map<string, string>();
   visit(tree, (node) => {
-    if (node.type === "definition" && !links.has(node.identifier)) links.set(node.identifier, node.url);
+    if (node.type === "definition" && !links.has(node.identifier)) {
+      links.set(node.identifier, restoreInlineMath(node.url, extracted));
+    }
   });
-  const blocks = new Converter(links, hiddenBlocks, markerPrefix).blocks(tree.children);
+  const blocks = new Converter(links, extracted).blocks(tree.children);
   if (blocks.length === 0) return undefined;
   if (at === undefined) return blocks;
   const [only] = blocks;
@@ -73,68 +85,585 @@ export function markdownToContent(markdown: string, at?: ResolvedPos): JSONConte
   return fitted(blocks, at.parent.isTextblock ? at.node(-1).type : at.parent.type);
 }
 
-// Replaces `%%\n...\n%%` blocks outside code fences with unique placeholder paragraphs before Markdown parsing so lists
-// inside `%%` cannot absorb the closing fence while outer toggles and lists keep their structure in one parse.
-function extractHiddenCommentBlocks(markdown: string): {
-  text: string;
-  hiddenBlocks: string[];
-  markerPrefix: string;
+// Strips `<details>`, `<summary>...</summary>`, and `</details>` tags while preserving newlines so inner Markdown line
+// numbers remain aligned with the outer document.
+function stripDetailsTagsPreservingLines(html: string): string {
+  return html
+    .replace(/<summary(?:\s[^>]*)?>[\s\S]*?<\/summary\s*>/gi, (whole) => whole.replace(/[^\n]/g, " "))
+    .replace(/<\/?details\b[^>]*>/gi, (whole) => whole.replace(/[^\n]/g, " "));
+}
+
+// Uses the Markdown parser itself to find exact fenced/indented code lines and link definitions (including inside
+// blockquotes, lists, footnotes, and raw HTML `<details>` toggles), rather than reimplementing CommonMark rules.
+function inspectMarkdownStructure(markdown: string): {
+  codeLines: ReadonlySet<number>;
+  definitionLines: ReadonlySet<number>;
+  definedLabels: ReadonlySet<string>;
 } {
-  let markerPrefix = "JUKPOHIDDEN";
+  const codeLines = new Set<number>();
+  const definitionLines = new Set<number>();
+  const definedLabels = new Set<string>();
+  const collect = (source: string, lineOffset: number) => {
+    visit(parse(source), (node) => {
+      if (node.type === "code" && node.position !== undefined) {
+        for (let line = node.position.start.line - 1; line <= node.position.end.line - 1; line++) {
+          codeLines.add(lineOffset + line);
+        }
+      } else if (node.type === "definition") {
+        definedLabels.add(node.identifier);
+        if (node.position !== undefined) {
+          for (let line = node.position.start.line - 1; line <= node.position.end.line - 1; line++) {
+            definitionLines.add(lineOffset + line);
+          }
+        }
+      } else if (node.type === "html" && node.position !== undefined && /<\/?details\b/i.test(node.value)) {
+        const inner = stripDetailsTagsPreservingLines(node.value);
+        if (inner !== node.value && inner.trim() !== "") collect(inner, lineOffset + node.position.start.line - 1);
+      }
+    });
+  };
+  collect(markdown, 0);
+  return { codeLines, definitionLines, definedLabels };
+}
+
+// Replaces fenced `%%` hidden blocks, paired `$$` display math blocks, and valid Obsidian `$...$` inline math spans
+// outside code fences, link definitions, inline code, and `%% ... %%` comments with unique placeholders before parsing.
+function extractProtectedSyntax(markdown: string): ExtractedContent {
+  let markerPrefix = "JUKPOTOKEN";
   while (markdown.includes(markerPrefix)) markerPrefix += "X";
   const lines = markdown.split(/\r?\n/);
+  const { codeLines, definitionLines, definedLabels } = inspectMarkdownStructure(markdown);
   const out: string[] = [];
   const hiddenBlocks: string[] = [];
-  let fenceChar = "";
-  let fenceLen = 0;
+  const mathBlocks: string[] = [];
+  const mathInlines: { latex: string; raw: string }[] = [];
+  const mathInlineIds = new Map<string, number>();
+  let inInlineComment = false;
+  let codeSpanTicks = 0;
+  let labelEnd: { line: number; col: number } | undefined;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
-    if (fenceChar !== "") {
-      const closeFence = codeFenceClose.exec(line)?.[1];
-      if (closeFence !== undefined && closeFence.charAt(0) === fenceChar && closeFence.length >= fenceLen) {
-        fenceChar = "";
-        fenceLen = 0;
-      }
+    if (codeLines.has(i) || definitionLines.has(i)) {
+      inInlineComment = false;
+      codeSpanTicks = 0;
+      labelEnd = undefined;
       out.push(line);
       continue;
     }
-    const openFence = codeFenceOpen.exec(line)?.[1];
-    if (openFence !== undefined) {
-      fenceChar = openFence.charAt(0);
-      fenceLen = openFence.length;
+    if (isBlankQuoteLine(line)) {
+      inInlineComment = false;
+      codeSpanTicks = 0;
+      labelEnd = undefined;
       out.push(line);
       continue;
     }
-    const openComment = commentFenceLine.exec(line);
-    if (openComment !== null) {
-      const prefix = openComment[1] ?? "";
-      const quoteDepth = (prefix.match(/>/g) ?? []).length;
-      let close = -1;
-      for (let j = i + 1; j < lines.length; j++) {
-        const candidate = commentFenceLine.exec(lines[j] ?? "");
-        if (candidate !== null && ((candidate[1] ?? "").match(/>/g) ?? []).length === quoteDepth) {
-          close = j;
-          break;
+    if (labelEnd !== undefined && i < labelEnd.line) {
+      out.push(line);
+      continue;
+    }
+    const startOffset = labelEnd !== undefined && i === labelEnd.line ? labelEnd.col + 1 : 0;
+    if (labelEnd !== undefined && i === labelEnd.line) labelEnd = undefined;
+    if (!inInlineComment && codeSpanTicks === 0 && startOffset === 0) {
+      const openComment = commentFenceLine.exec(line);
+      if (openComment !== null) {
+        const prefix = openComment[1] ?? "";
+        const quoteDepth = (prefix.match(/>/g) ?? []).length;
+        const close = findClosingFence(lines, i + 1, commentFenceLine, quoteDepth, codeLines, false);
+        if (close !== -1) {
+          const inner = lines.slice(i + 1, close).map((innerLine) => stripQuotePrefix(innerLine, quoteDepth));
+          const id = hiddenBlocks.length;
+          hiddenBlocks.push(inner.join("\n"));
+          pushBlockPlaceholder(out, lines, close, prefix, quoteDepth, `${markerPrefix}H${id}END`);
+          i = close;
+          continue;
         }
       }
+      const openMath = mathFenceLine.exec(line);
+      if (openMath !== null) {
+        const prefix = openMath[1] ?? "";
+        const quoteDepth = (prefix.match(/>/g) ?? []).length;
+        const close = findClosingFence(lines, i + 1, mathFenceLine, quoteDepth, codeLines, true);
+        if (close !== -1) {
+          const inner = lines.slice(i + 1, close).map((innerLine) => stripQuotePrefix(innerLine, quoteDepth));
+          const latex = inner.join("\n").trim();
+          if (!latex.includes("%%")) {
+            const id = mathBlocks.length;
+            mathBlocks.push(latex);
+            pushBlockPlaceholder(out, lines, close, prefix, quoteDepth, `${markerPrefix}M${id}END`);
+            i = close;
+            continue;
+          }
+        }
+      }
+      const singleMath = singleLineMathBlock.exec(line);
+      if (singleMath !== null) {
+        const prefix = singleMath[1] ?? "";
+        const quoteDepth = (prefix.match(/>/g) ?? []).length;
+        const latex = (singleMath[2] ?? "").trim();
+        if (latex !== "" && !latex.includes("%%") && trailingBackslashes(latex) % 2 === 0) {
+          const id = mathBlocks.length;
+          mathBlocks.push(latex);
+          pushBlockPlaceholder(out, lines, i, prefix, quoteDepth, `${markerPrefix}M${id}END`);
+          continue;
+        }
+      }
+    }
+    const processed = extractInlineMathFromLine(
+      lines,
+      i,
+      startOffset,
+      inInlineComment,
+      codeSpanTicks,
+      codeLines,
+      mathInlines,
+      mathInlineIds,
+      definedLabels,
+      markerPrefix,
+    );
+    inInlineComment = processed.inComment;
+    codeSpanTicks = processed.codeTicks;
+    labelEnd = processed.labelEnd;
+    out.push(processed.text);
+  }
+  return { text: out.join("\n"), hiddenBlocks, mathBlocks, mathInlines, markerPrefix };
+}
+
+function normalizeRefLabel(label: string): string {
+  return label.trim().replace(/\s+/g, " ").toLowerCase().toUpperCase().toLowerCase();
+}
+
+function startsWithHttpUrl(line: string, at: number): boolean {
+  const head = line.slice(at, at + 8).toLowerCase();
+  return head.startsWith("https://") || head.startsWith("http://");
+}
+
+function isBlankQuoteLine(line: string): boolean {
+  return line.replace(/^[ \t]*(?:>[ \t]*)*/, "").trim() === "";
+}
+
+function hasFollowingTicks(
+  lines: readonly string[],
+  lineIndex: number,
+  count: number,
+  codeLines: ReadonlySet<number>,
+): boolean {
+  for (let j = lineIndex + 1; j < lines.length; j++) {
+    const candidate = lines[j] ?? "";
+    if (isBlankQuoteLine(candidate) || codeLines.has(j)) return false;
+    if (findClosingTicks(candidate, 0, count) !== -1) return true;
+  }
+  return false;
+}
+
+function scanCommentInLine(
+  lines: readonly string[],
+  lineIndex: number,
+  fromOffset: number,
+  initialCodeTicks: number,
+  codeLines: ReadonlySet<number>,
+): { found: boolean; codeTicks: number } {
+  const line = lines[lineIndex] ?? "";
+  let i = fromOffset;
+  let codeTicks = initialCodeTicks;
+  while (i < line.length) {
+    if (codeTicks > 0) {
+      const close = findClosingTicks(line, i, codeTicks);
+      if (close === -1) return { found: false, codeTicks };
+      i = close + codeTicks;
+      codeTicks = 0;
+      continue;
+    }
+    if (line.charAt(i) === "`" && trailingBackslashes(line.slice(0, i)) % 2 === 0) {
+      let ticks = 0;
+      while (line.charAt(i + ticks) === "`") ticks++;
+      const close = findClosingTicks(line, i + ticks, ticks);
       if (close !== -1) {
-        const inner = lines.slice(i + 1, close).map((innerLine) => stripQuotePrefix(innerLine, quoteDepth));
-        const id = hiddenBlocks.length;
-        hiddenBlocks.push(inner.join("\n"));
-        const blank = prefix.trimEnd();
-        if (out.length > 0 && stripQuotePrefix(out.at(-1) ?? "", quoteDepth).trim() !== "") out.push(blank);
-        out.push(`${prefix}${markerPrefix}${id}END`);
-        if (close + 1 < lines.length && stripQuotePrefix(lines[close + 1] ?? "", quoteDepth).trim() !== "") {
-          out.push(blank);
-        }
-        i = close;
+        i = close + ticks;
+        continue;
+      }
+      if (hasFollowingTicks(lines, lineIndex, ticks, codeLines)) return { found: false, codeTicks: ticks };
+      i += ticks;
+      continue;
+    }
+    if (line.startsWith("%%", i) && trailingBackslashes(line.slice(0, i)) % 2 === 0) {
+      return { found: true, codeTicks: 0 };
+    }
+    i += 1;
+  }
+  return { found: false, codeTicks };
+}
+
+function hasFollowingComment(
+  lines: readonly string[],
+  lineIndex: number,
+  fromOffset: number,
+  codeLines: ReadonlySet<number>,
+): boolean {
+  let step = scanCommentInLine(lines, lineIndex, fromOffset, 0, codeLines);
+  if (step.found) return true;
+  for (let j = lineIndex + 1; j < lines.length; j++) {
+    const candidate = lines[j] ?? "";
+    if (isBlankQuoteLine(candidate) || codeLines.has(j)) return false;
+    step = scanCommentInLine(lines, j, 0, step.codeTicks, codeLines);
+    if (step.found) return true;
+  }
+  return false;
+}
+
+function findClosingFence(
+  lines: readonly string[],
+  from: number,
+  pattern: RegExp,
+  quoteDepth: number,
+  codeLines: ReadonlySet<number>,
+  stopAtCodeFence: boolean,
+): number {
+  for (let j = from; j < lines.length; j++) {
+    if (codeLines.has(j)) {
+      if (stopAtCodeFence) return -1;
+      continue;
+    }
+    const candidate = pattern.exec(lines[j] ?? "");
+    if (candidate !== null && ((candidate[1] ?? "").match(/>/g) ?? []).length === quoteDepth) return j;
+  }
+  return -1;
+}
+
+function pushBlockPlaceholder(
+  out: string[],
+  lines: readonly string[],
+  close: number,
+  prefix: string,
+  quoteDepth: number,
+  token: string,
+): void {
+  const blank = prefix.trimEnd();
+  if (out.length > 0 && stripQuotePrefix(out.at(-1) ?? "", quoteDepth).trim() !== "") out.push(blank);
+  out.push(`${prefix}${token}`);
+  if (close + 1 < lines.length && stripQuotePrefix(lines[close + 1] ?? "", quoteDepth).trim() !== "") out.push(blank);
+}
+
+function trailingBackslashes(text: string): number {
+  let count = 0;
+  for (let i = text.length - 1; i >= 0 && text.charAt(i) === "\\"; i--) count++;
+  return count;
+}
+
+// Extracts valid Obsidian `$...$` (and inline `$$...$$`) math spans from one line while skipping inline code spans
+// (including multiline ones), URLs, inline `%%...%%` hidden comments (including multiline ones), escaped `\$`, and
+// currency like `$5 and $10`.
+function extractInlineMathFromLine(
+  lines: readonly string[],
+  lineIndex: number,
+  startOffset: number,
+  initialInComment: boolean,
+  initialCodeTicks: number,
+  codeLines: ReadonlySet<number>,
+  mathInlines: { latex: string; raw: string }[],
+  mathInlineIds: Map<string, number>,
+  definedLabels: ReadonlySet<string>,
+  markerPrefix: string,
+): { text: string; inComment: boolean; codeTicks: number; labelEnd?: { line: number; col: number } } {
+  const line = lines[lineIndex] ?? "";
+  if (
+    initialCodeTicks === 0 &&
+    !line.includes("$") &&
+    !line.includes("%%") &&
+    !line.includes("`") &&
+    !(definedLabels.size > 0 && line.includes("["))
+  ) {
+    return { text: line, inComment: initialInComment, codeTicks: 0 };
+  }
+  const internMath = (latex: string, raw: string): string => {
+    let id = mathInlineIds.get(raw);
+    if (id === undefined) {
+      id = mathInlines.length;
+      mathInlines.push({ latex, raw });
+      mathInlineIds.set(raw, id);
+    }
+    return `${markerPrefix}I${id}END`;
+  };
+  let result = startOffset > 0 ? line.slice(0, startOffset) : "";
+  let i = startOffset;
+  let inComment = initialInComment;
+  let codeTicks = initialCodeTicks;
+
+  while (i < line.length) {
+    if (codeTicks > 0) {
+      const close = findClosingTicks(line, i, codeTicks);
+      if (close === -1) {
+        result += line.slice(i);
+        return { text: result, inComment, codeTicks };
+      }
+      result += line.slice(i, close + codeTicks);
+      i = close + codeTicks;
+      codeTicks = 0;
+      continue;
+    }
+    // Skip inline code spans (single-line or multiline) so `$` or `%%` inside backticks stays literal.
+    if (line.charAt(i) === "`" && trailingBackslashes(line.slice(0, i)) % 2 === 0) {
+      let ticks = 0;
+      while (line.charAt(i + ticks) === "`") ticks++;
+      const close = findClosingTicks(line, i + ticks, ticks);
+      if (close !== -1) {
+        result += line.slice(i, close + ticks);
+        i = close + ticks;
+        continue;
+      }
+      if (hasFollowingTicks(lines, lineIndex, ticks, codeLines)) {
+        result += line.slice(i);
+        return { text: result, inComment, codeTicks: ticks };
+      }
+      result += line.slice(i, i + ticks);
+      i += ticks;
+      continue;
+    }
+    // Keep footnote refs (`[^$X$]`), reference link labels (`][$X$]`), and collapsed/shortcut refs (`[$x$][]`) literal.
+    if (!inComment && (line.startsWith("[^", i) || line.startsWith("][", i))) {
+      const closeBracket = line.indexOf("]", i + 2);
+      if (closeBracket !== -1) {
+        result += line.slice(i, closeBracket + 1);
+        i = closeBracket + 1;
         continue;
       }
     }
-    out.push(line);
+    if (!inComment && line.charAt(i) === "[" && trailingBackslashes(line.slice(0, i)) % 2 === 0) {
+      const closeBracket = findMatchingBracket(line, i);
+      if (closeBracket !== -1 && definedLabels.has(normalizeRefLabel(line.slice(i + 1, closeBracket)))) {
+        result += line.slice(i, closeBracket + 1);
+        i = closeBracket + 1;
+        continue;
+      }
+      if (closeBracket === -1) {
+        const multi = findMultilineBracketLabel(lines, lineIndex, i, codeLines);
+        if (multi !== undefined && definedLabels.has(normalizeRefLabel(multi.inside))) {
+          result += line.slice(i);
+          return { text: result, inComment, codeTicks, labelEnd: { line: multi.endLine, col: multi.endCol } };
+        }
+      }
+    }
+    // Skip http(s) URLs (case-insensitive, preserving balanced parentheses) so `$...$` in URLs stays literal.
+    if (!inComment && startsWithHttpUrl(line, i)) {
+      let end = i;
+      let parens = 0;
+      while (end < line.length) {
+        const ch = line.charAt(end);
+        if (/[\s<>]/.test(ch)) break;
+        if (ch === "(") parens++;
+        else if (ch === ")") {
+          if (parens === 0) break;
+          parens--;
+        }
+        end++;
+      }
+      result += line.slice(i, end);
+      i = end;
+      continue;
+    }
+    // Track inline `%% ... %%` hidden comments so `$...$` and `$$...$$` inside them stay literal hidden text.
+    if (line.startsWith("%%", i) && trailingBackslashes(line.slice(0, i)) % 2 === 0) {
+      if (inComment) {
+        inComment = false;
+        result += "%%";
+        i += 2;
+        continue;
+      }
+      if (hasFollowingComment(lines, lineIndex, i + 2, codeLines)) {
+        inComment = true;
+        result += "%%";
+        i += 2;
+        continue;
+      }
+    }
+    if (!inComment && line.charAt(i) === "$" && trailingBackslashes(line.slice(0, i)) % 2 === 0) {
+      if (line.charAt(i + 1) === "$") {
+        const close = findUnescapedDollars(lines, lineIndex, i + 2, true, codeLines, definedLabels);
+        if (close !== -1) {
+          const latex = line.slice(i + 2, close).trim();
+          if (latex !== "" && !latex.includes("%%")) {
+            result += internMath(latex, line.slice(i, close + 2));
+            i = close + 2;
+            continue;
+          }
+        }
+        result += "$$";
+        i += 2;
+        continue;
+      }
+      const nextChar = line.charAt(i + 1);
+      if (nextChar !== "" && !/\s/.test(nextChar)) {
+        const close = findUnescapedDollars(lines, lineIndex, i + 1, false, codeLines, definedLabels);
+        if (close !== -1) {
+          const prevChar = line.charAt(close - 1);
+          const afterChar = line.charAt(close + 1);
+          const latex = line.slice(i + 1, close);
+          const validClose =
+            !/\s/.test(prevChar) &&
+            !/\d/.test(afterChar) &&
+            afterChar !== "$" &&
+            !latex.includes("%%") &&
+            !isCurrencyFragment(latex);
+          if (validClose) {
+            result += internMath(latex, line.slice(i, close + 1));
+            i = close + 1;
+            continue;
+          }
+        }
+      }
+    }
+    result += line.charAt(i);
+    i += 1;
   }
-  return { text: out.join("\n"), hiddenBlocks, markerPrefix };
+  return { text: result, inComment, codeTicks };
+}
+
+function restoreInlineMath(value: string, extracted: ExtractedContent): string {
+  if (extracted.mathInlines.length === 0 || !value.includes(extracted.markerPrefix)) return value;
+  const pattern = new RegExp(`${extracted.markerPrefix}I(\\d+)END`, "g");
+  return value.replace(pattern, (whole, id: string) => extracted.mathInlines[Number(id)]?.raw ?? whole);
+}
+
+function findClosingTicks(line: string, from: number, count: number): number {
+  let i = from;
+  while (i < line.length) {
+    if (line.charAt(i) === "`") {
+      let run = 0;
+      while (line.charAt(i + run) === "`") run++;
+      if (run === count) return i;
+      i += run;
+    } else {
+      i += 1;
+    }
+  }
+  return -1;
+}
+
+function findMatchingBracket(line: string, openIndex: number): number {
+  let depth = 0;
+  for (let i = openIndex; i < line.length; i++) {
+    const ch = line.charAt(i);
+    if (ch === "\\" && i + 1 < line.length) {
+      i += 1;
+      continue;
+    }
+    if (ch === "`" && trailingBackslashes(line.slice(0, i)) % 2 === 0) {
+      let ticks = 0;
+      while (line.charAt(i + ticks) === "`") ticks++;
+      const close = findClosingTicks(line, i + ticks, ticks);
+      i = (close !== -1 ? close + ticks : i + ticks) - 1;
+      continue;
+    }
+    if (ch === "[") depth++;
+    else if (ch === "]") {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function isCurrencyFragment(latex: string): boolean {
+  if (!/^\d+(?:[.,]\d+)*[.,;:!?)]*\s/.test(latex)) return false;
+  if (/[([{=:,]$/.test(latex) || /[\s([{]["'*_~=]+$/.test(latex)) return true;
+  let parens = 0;
+  for (const ch of latex) {
+    if (ch === "(") parens++;
+    else if (ch === ")" && parens > 0) parens--;
+  }
+  return parens > 0;
+}
+
+function hasUnescapedDollar(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    if (text.charAt(i) === "$" && trailingBackslashes(text.slice(0, i)) % 2 === 0) return true;
+  }
+  return false;
+}
+
+function findMultilineBracketLabel(
+  lines: readonly string[],
+  lineIndex: number,
+  openIndex: number,
+  codeLines: ReadonlySet<number>,
+): { inside: string; afterBracket: string; endLine: number; endCol: number } | undefined {
+  let depth = 0;
+  const parts: string[] = [];
+  for (let j = lineIndex; j < lines.length; j++) {
+    const candidate = lines[j] ?? "";
+    if (j > lineIndex && (isBlankQuoteLine(candidate) || codeLines.has(j))) return undefined;
+    const continuationOffset = j > lineIndex ? (/^[ \t]*(?:>[ \t]*)*/.exec(candidate)?.[0].length ?? 0) : 0;
+    const start = j === lineIndex ? openIndex : continuationOffset;
+    for (let i = start; i < candidate.length; i++) {
+      const ch = candidate.charAt(i);
+      if (ch === "\\" && i + 1 < candidate.length) {
+        i += 1;
+        continue;
+      }
+      if (ch === "[") depth++;
+      else if (ch === "]") {
+        depth--;
+        if (depth === 0) {
+          parts.push(candidate.slice(j === lineIndex ? openIndex + 1 : continuationOffset, i));
+          return { inside: parts.join("\n"), afterBracket: candidate.charAt(i + 1), endLine: j, endCol: i };
+        }
+      }
+    }
+    parts.push(candidate.slice(j === lineIndex ? openIndex + 1 : continuationOffset));
+  }
+  return undefined;
+}
+
+function findUnescapedDollars(
+  lines: readonly string[],
+  lineIndex: number,
+  from: number,
+  double: boolean,
+  codeLines: ReadonlySet<number>,
+  definedLabels: ReadonlySet<string>,
+): number {
+  const line = lines[lineIndex] ?? "";
+  for (let i = from; i < line.length; i++) {
+    const ch = line.charAt(i);
+    if (ch === "`" && trailingBackslashes(line.slice(0, i)) % 2 === 0) return -1;
+    if (line.startsWith("%%", i) && trailingBackslashes(line.slice(0, i)) % 2 === 0) return -1;
+    if (startsWithHttpUrl(line, i)) return -1;
+    if (line.startsWith("[^", i) || line.startsWith("][", i)) {
+      const closeBracket = line.indexOf("]", i + 2);
+      if (closeBracket !== -1 && hasUnescapedDollar(line.slice(i + 2, closeBracket))) return -1;
+    }
+    if (ch === "[" && trailingBackslashes(line.slice(0, i)) % 2 === 0) {
+      const closeBracket = findMatchingBracket(line, i);
+      if (closeBracket !== -1) {
+        const inside = line.slice(i + 1, closeBracket);
+        const afterBracket = line.charAt(closeBracket + 1);
+        if (
+          hasUnescapedDollar(inside) &&
+          (afterBracket === "(" || afterBracket === "[" || definedLabels.has(normalizeRefLabel(inside)))
+        ) {
+          return -1;
+        }
+      } else if (hasUnescapedDollar(line.slice(i + 1))) {
+        const multi = findMultilineBracketLabel(lines, lineIndex, i, codeLines);
+        if (
+          multi !== undefined &&
+          (multi.afterBracket === "(" ||
+            multi.afterBracket === "[" ||
+            definedLabels.has(normalizeRefLabel(multi.inside)))
+        ) {
+          return -1;
+        }
+      }
+    }
+    if (ch !== "$") continue;
+    if (trailingBackslashes(line.slice(0, i)) % 2 === 1) continue;
+    if (double) {
+      if (line.charAt(i + 1) === "$") return i;
+    } else {
+      return i;
+    }
+  }
+  return -1;
 }
 
 function stripQuotePrefix(line: string, depth: number): string {
@@ -194,7 +723,7 @@ function hasMarkdown(tree: Nodes, markdown: string): boolean {
     if (node.type === "text") {
       found ||=
         new RegExp(inlineSyntax.source).test(node.value) ||
-        /%%(?:[^%\n]|%(?!%))+%%/.test(node.value) ||
+        /%%[\s\S]+?%%/.test(node.value) ||
         /^%%[ \t]*$/m.test(node.value);
       return;
     }
@@ -211,14 +740,19 @@ function isBareAddress(node: Nodes, markdown: string): boolean {
 }
 
 class Converter {
-  private readonly markerPattern: RegExp;
+  private readonly blockTokenPattern: RegExp;
+  private readonly inlineMathTokenPattern: RegExp;
 
   constructor(
     private readonly links: ReadonlyMap<string, string>,
-    private readonly hiddenBlocks: readonly string[] = [],
-    markerPrefix = "JUKPOHIDDEN",
+    private readonly extracted: ExtractedContent,
   ) {
-    this.markerPattern = new RegExp(`^${markerPrefix}(\\d+)END$`);
+    this.blockTokenPattern = new RegExp(`^${extracted.markerPrefix}(H|M)(\\d+)END$`);
+    this.inlineMathTokenPattern = new RegExp(`${extracted.markerPrefix}I(\\d+)END`, "g");
+  }
+
+  private restore(value: string): string {
+    return restoreInlineMath(value, this.extracted);
   }
 
   // Blocks in order; a toggle spans several of `nodes`, which it takes in.
@@ -243,7 +777,7 @@ class Converter {
     let rest = opening.value.slice(tag[0].length);
     const summary = summaryTag.exec(rest);
     if (summary !== null) rest = rest.slice(summary[0].length);
-    const attrs = { summary: htmlText(summary?.[1] ?? ""), open: /\sopen\b/i.test(tag[0]) };
+    const attrs = { summary: this.restore(htmlText(summary?.[1] ?? "")), open: /\sopen\b/i.test(tag[0]) };
     const toggle = (content: JSONContent[], trailing: string, next: number): Spanned => ({
       blocks: [
         { type: "details", attrs, content: content.length > 0 ? content : [{ type: "paragraph" }] },
@@ -290,12 +824,20 @@ class Converter {
     switch (node.type) {
       case "paragraph": {
         const only = node.children.length === 1 ? node.children[0] : undefined;
-        const match = only?.type === "text" ? this.markerPattern.exec(only.value.trim()) : null;
-        const hiddenBody = match?.[1] === undefined ? undefined : this.hiddenBlocks[Number(match[1])];
-        if (hiddenBody !== undefined) {
-          const inner = hiddenBody.trim() === "" ? [] : this.blocks(parse(hiddenBody).children);
-          const lines = linesOf(inner).filter((line) => line.content !== undefined);
-          return [{ type: "hiddenCommentBlock", content: startingWithParagraph(lines) }];
+        const match = only?.type === "text" ? this.blockTokenPattern.exec(only.value.trim()) : null;
+        if (match !== null) {
+          const id = Number(match[2]);
+          if (match[1] === "H") {
+            const hiddenBody = this.extracted.hiddenBlocks[id];
+            if (hiddenBody !== undefined) {
+              const inner = hiddenBody.trim() === "" ? [] : this.blocks(parse(hiddenBody).children);
+              const lines = linesOf(inner).filter((line) => line.content !== undefined);
+              return [{ type: "hiddenCommentBlock", content: startingWithParagraph(lines) }];
+            }
+          } else {
+            const latex = this.extracted.mathBlocks[id];
+            if (latex !== undefined) return [{ type: "mathBlock", attrs: { latex } }];
+          }
         }
         return this.textblock({ type: "paragraph" }, node.children);
       }
@@ -304,7 +846,13 @@ class Converter {
       case "thematicBreak":
         return [{ type: "horizontalRule" }];
       case "code":
-        return [{ type: "codeBlock", attrs: { language: node.lang ?? null }, content: text(node.value, []) }];
+        return [
+          {
+            type: "codeBlock",
+            attrs: { language: node.lang === null || node.lang === undefined ? null : this.restore(node.lang) },
+            content: text(this.restore(node.value), []),
+          },
+        ];
       case "blockquote":
         return [this.quote(node.children)];
       case "list":
@@ -325,7 +873,7 @@ class Converter {
         return [
           {
             type: "footnoteDef",
-            attrs: { label: node.label ?? node.identifier },
+            attrs: { label: this.restore(node.label ?? node.identifier) },
             content: startingWithParagraph(linesOf(this.blocks(node.children))),
           },
         ];
@@ -367,7 +915,11 @@ class Converter {
       return { type: "blockquote", content: startingWithParagraph(this.blocks(children)) };
     }
     const named = marker[1] ?? "";
-    const { line, after } = firstLine([{ ...opening, value: opening.value.slice(marker[0].length) }, ...words]);
+    const { line: rawLine, after } = firstLine([
+      { ...opening, value: opening.value.slice(marker[0].length) },
+      ...words,
+    ]);
+    const line = this.restore(rawLine);
     const calloutType = parseCalloutType(named);
     const title = line === "" && calloutType === undefined ? `${named.charAt(0).toUpperCase()}${named.slice(1)}` : line;
     const attrs = { calloutType: calloutType ?? "note", title, fold: calloutFolds[marker[2] ?? ""] ?? null };
@@ -402,10 +954,12 @@ class Converter {
   private inline(node: RootContent, marks: readonly Mark[], commentState: CommentSpanState): JSONContent[] {
     switch (node.type) {
       case "text":
-        return syntaxTextWithComments(node.value.replace(/\n/g, " "), marks, commentState);
-      case "inlineCode":
+        return this.textWithMath(node.value.replace(/\n/g, " "), marks, commentState);
+      case "inlineCode": {
+        const value = this.restore(node.value);
         // ProseMirror's code mark excludes other marks, so inline code inside a hidden comment stays hidden text.
-        return commentState.open ? text(`\`${node.value}\``, [...marks, hiddenComment]) : text(node.value, [code]);
+        return commentState.open ? text(`\`${value}\``, [...marks, hiddenComment]) : text(value, [code]);
+      }
       case "strong":
         return this.inlines(node.children, [...marks, { type: "bold" }], commentState);
       case "emphasis":
@@ -415,21 +969,21 @@ class Converter {
       case "break":
         return [{ type: "hardBreak" }];
       case "link":
-        return this.linked(node.url, node.children, marks, commentState);
+        return this.linked(this.restore(node.url), node.children, marks, commentState);
       case "linkReference":
         return this.linked(this.links.get(node.identifier) ?? "", node.children, marks, commentState);
-      case "image":
-        return commentState.open
-          ? text(`![${node.alt ?? ""}](${node.url})`, [...marks, hiddenComment])
-          : image(node.url, node.alt, marks);
+      case "image": {
+        const url = this.restore(node.url);
+        const alt = node.alt === null || node.alt === undefined ? node.alt : this.restore(node.alt);
+        return commentState.open ? text(`![${alt ?? ""}](${url})`, [...marks, hiddenComment]) : image(url, alt, marks);
+      }
       case "imageReference": {
         const url = this.links.get(node.identifier) ?? "";
-        return commentState.open
-          ? text(`![${node.alt ?? ""}](${url})`, [...marks, hiddenComment])
-          : image(url, node.alt, marks);
+        const alt = node.alt === null || node.alt === undefined ? node.alt : this.restore(node.alt);
+        return commentState.open ? text(`![${alt ?? ""}](${url})`, [...marks, hiddenComment]) : image(url, alt, marks);
       }
       case "footnoteReference": {
-        const label = node.label ?? node.identifier;
+        const label = this.restore(node.label ?? node.identifier);
         return commentState.open
           ? text(`[^${label}]`, [...marks, hiddenComment])
           : [{ type: "footnoteRef", attrs: { label } }];
@@ -437,6 +991,35 @@ class Converter {
       default:
         return "children" in node ? this.inlines(node.children, marks, commentState) : [];
     }
+  }
+
+  private textWithMath(value: string, marks: readonly Mark[], commentState: CommentSpanState): JSONContent[] {
+    return syntaxTextWithComments(
+      value,
+      marks,
+      commentState,
+      (piece, pieceMarks) => this.expandMathText(piece, pieceMarks),
+      (raw) => this.restore(raw),
+    );
+  }
+
+  private expandMathText(value: string, marks: readonly Mark[]): JSONContent[] {
+    if (this.extracted.mathInlines.length === 0 || !value.includes(this.extracted.markerPrefix)) {
+      return text(value, marks);
+    }
+    if (marks.some((mark) => mark.type === "hiddenComment" || mark.type === "link")) {
+      return text(this.restore(value), marks);
+    }
+    const pieces: JSONContent[] = [];
+    let from = 0;
+    for (const match of value.matchAll(this.inlineMathTokenPattern)) {
+      if (match.index > from) pieces.push(...text(value.slice(from, match.index), marks));
+      const entry = this.extracted.mathInlines[Number(match[1])];
+      if (entry !== undefined) pieces.push({ type: "mathInline", attrs: { latex: entry.latex } });
+      from = match.index + match[0].length;
+    }
+    if (from < value.length) pieces.push(...text(value.slice(from), marks));
+    return pieces;
   }
 
   // Words between <kbd>, <sub>, or <sup> and its closing tag take that mark; a tag left open ends with the run of words
@@ -563,10 +1146,12 @@ function htmlText(html: string): string {
 }
 
 // `blocks` as lines of text alone, for a Block that holds only lines, such as a footnote: a heading or code keeps its
-// words as a line, any other Block gives up the lines inside it, and an image or divider is dropped.
+// words as a line, math stays within a line, any other Block gives up the lines inside it, and an image or divider is
+// dropped.
 function linesOf(blocks: readonly JSONContent[]): JSONContent[] {
   return blocks.flatMap((block): JSONContent[] => {
     if (block.type === "paragraph") return [block];
+    if (block.type === "mathBlock") return [{ type: "paragraph", content: [{ ...block, type: "mathInline" }] }];
     if (block.type === "heading" || block.type === "codeBlock") {
       return [{ type: "paragraph", ...(block.content === undefined ? {} : { content: block.content }) }];
     }
@@ -594,17 +1179,32 @@ function text(value: string, marks: readonly Mark[]): JSONContent[] {
 
 // `value` with the syntax GitHub leaves as text but Obsidian reads: "==words==" highlighted, "%%words%%" hidden (even
 // across nested formatting nodes), and "^[words]" and "[^label]" as footnotes.
-function syntaxTextWithComments(value: string, marks: readonly Mark[], commentState: CommentSpanState): JSONContent[] {
+function syntaxTextWithComments(
+  value: string,
+  marks: readonly Mark[],
+  commentState: CommentSpanState,
+  emitText: (piece: string, pieceMarks: readonly Mark[]) => JSONContent[],
+  restoreRaw: (raw: string) => string,
+): JSONContent[] {
   const pieces: JSONContent[] = [];
   let cursor = 0;
   while (cursor < value.length) {
     const delimiter = value.indexOf("%%", cursor);
     if (delimiter === -1 || (!commentState.open && commentState.remainingPairs <= 0)) {
-      pieces.push(...syntaxText(value.slice(cursor), commentState.open ? [...marks, hiddenComment] : marks));
+      pieces.push(
+        ...syntaxText(value.slice(cursor), commentState.open ? [...marks, hiddenComment] : marks, emitText, restoreRaw),
+      );
       break;
     }
     if (delimiter > cursor) {
-      pieces.push(...syntaxText(value.slice(cursor, delimiter), commentState.open ? [...marks, hiddenComment] : marks));
+      pieces.push(
+        ...syntaxText(
+          value.slice(cursor, delimiter),
+          commentState.open ? [...marks, hiddenComment] : marks,
+          emitText,
+          restoreRaw,
+        ),
+      );
     }
     if (commentState.open) {
       commentState.open = false;
@@ -617,20 +1217,26 @@ function syntaxTextWithComments(value: string, marks: readonly Mark[], commentSt
   return pieces;
 }
 
-function syntaxText(value: string, marks: readonly Mark[]): JSONContent[] {
+function syntaxText(
+  value: string,
+  marks: readonly Mark[],
+  emitText: (piece: string, pieceMarks: readonly Mark[]) => JSONContent[],
+  restoreRaw: (raw: string) => string,
+): JSONContent[] {
   const hidden = marks.some((mark) => mark.type === "hiddenComment");
   const pieces: JSONContent[] = [];
   let from = 0;
   for (const match of value.matchAll(inlineSyntax)) {
     const { highlight: lit, note, label } = match.groups ?? {};
     if (hidden && (note !== undefined || label !== undefined)) continue;
-    pieces.push(...text(value.slice(from, match.index), marks));
-    if (lit !== undefined) pieces.push(...text(lit, [...marks, highlight]));
-    else if (note !== undefined) pieces.push({ type: "footnoteRef", attrs: { inline: true, content: note } });
-    else if (label !== undefined) pieces.push({ type: "footnoteRef", attrs: { label } });
+    pieces.push(...emitText(value.slice(from, match.index), marks));
+    if (lit !== undefined) pieces.push(...emitText(lit, [...marks, highlight]));
+    else if (note !== undefined)
+      pieces.push({ type: "footnoteRef", attrs: { inline: true, content: restoreRaw(note) } });
+    else if (label !== undefined) pieces.push({ type: "footnoteRef", attrs: { label: restoreRaw(label) } });
     from = match.index + match[0].length;
   }
-  pieces.push(...text(value.slice(from), marks));
+  pieces.push(...emitText(value.slice(from), marks));
   return pieces;
 }
 
@@ -653,6 +1259,26 @@ function startingWithParagraph(blocks: JSONContent[]): JSONContent[] {
   return blocks[0]?.type === "paragraph" ? blocks : [{ type: "paragraph" }, ...blocks];
 }
 
+// Whether the selection sits inside a mark that keeps pasted text literal (hidden comment or inline code).
+function isInsideLiteralMark(state: EditorState): boolean {
+  const { selection } = state;
+  const active = state.storedMarks ?? selection.$from.marks();
+  for (const name of ["hiddenComment", "code"]) {
+    const type = state.schema.marks[name];
+    if (type === undefined) continue;
+    if (active.some((mark) => mark.type === type)) return true;
+    if (!selection.empty && state.doc.rangeHasMark(selection.from, selection.to, type)) return true;
+    if (
+      selection.empty &&
+      selection.$from.nodeBefore?.marks.some((mark) => mark.type === type) === true &&
+      selection.$from.nodeAfter?.marks.some((mark) => mark.type === type) === true
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Pastes Markdown text as Blocks, wherever the cursor is outside a code block. */
 export const MarkdownPaste = Extension.create({
   name: "markdownPaste",
@@ -664,7 +1290,12 @@ export const MarkdownPaste = Extension.create({
         props: {
           handlePaste: (view, event) => {
             const data = event.clipboardData;
-            if (data === null || !view.editable || view.state.selection.$from.parent.type.spec.code === true) {
+            if (
+              data === null ||
+              !view.editable ||
+              view.state.selection.$from.parent.type.spec.code === true ||
+              isInsideLiteralMark(view.state)
+            ) {
               return false;
             }
             // Code editors such as VS Code put their own colored HTML beside the text, which is still the Markdown.

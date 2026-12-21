@@ -396,6 +396,13 @@ describe("NoteDoc snapshots", () => {
     expect(blockText(noted)).toBe("See[^1]^[aside]");
   });
 
+  it("shows math as its LaTeX in blockText", () => {
+    const inline = { type: "mathInline", attrs: { latex: "x^2" } };
+    expect(blockText({ type: "paragraph", content: [{ type: "text", text: "Area " }, inline] })).toBe("Area $x^2$");
+    expect(blockText({ type: "mathBlock", attrs: { latex: "E = mc^2" } })).toBe("E = mc^2");
+    expect(blockText({ type: "mathBlock" })).toBe("");
+  });
+
   it("distinguishes which checklist item changed in blockText", () => {
     const taskList = (first: boolean, second: boolean) => ({
       type: "taskList",

@@ -414,6 +414,83 @@ test.describe("Desktop rich Page editor", () => {
     });
   });
 
+  test("draws LaTeX math and Mermaid diagrams on the Device, under the strict policy, for Editors and Readers", async ({
+    startServer,
+  }) => {
+    await withApp(startServer, async ({ page }) => {
+      await newNote(page, "README");
+      const body = bodyOf(page);
+
+      // "$...$" becomes math as it is typed, but a price stays words; its LaTeX edits in a popover.
+      await page.keyboard.type("Energy $E = mc^2$ costs $5 or $10 today");
+      const inline = body.locator('[data-type="mathInline"]');
+      await expect(inline).toHaveCount(1);
+      await expect(inline.locator(".math-shown math")).toBeVisible();
+      await expect(body).toContainText("costs $5 or $10 today");
+      await inline.locator(".math-shown").click();
+      const popover = page.getByRole("dialog", { name: "Math" });
+      await expect(popover.getByLabel("LaTeX")).toHaveValue("E = mc^2");
+      await popover.getByLabel("LaTeX").fill("E = mc^3");
+      await expect(popover.locator(".math-preview annotation")).toHaveText("E = mc^3");
+      await page.keyboard.press("Escape");
+      await expect(popover).toBeHidden();
+      await expect(inline.locator(".math-shown annotation")).toHaveText("E = mc^3");
+
+      // "$$ " opens a math Block, edited beside its live preview.
+      await body.getByText("today").click();
+      await page.keyboard.press("End");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("$$ ");
+      const block = body.locator('[data-type="mathBlock"]');
+      await block.getByText("Add equation…").click();
+      await expect(block.locator(".math-shown")).toBeHidden();
+      await block.getByLabel("LaTeX").fill("\\int_0^1 x\\,dx");
+      await expect(block.locator(".math-preview math")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(block.getByLabel("LaTeX")).toBeHidden();
+      await expect(block.locator(".math-shown math")).toHaveAttribute("display", "block");
+
+      // A ```mermaid block draws its diagram below its source, and names a syntax error in place of it.
+      await lastLine(page);
+      await page.keyboard.type("```mermaid ");
+      await page.keyboard.type("flowchart LR\n");
+      await page.keyboard.type("A[Draft] --> B[Done]");
+      const diagram = body.locator(".mermaid-diagram");
+      await expect(diagram).toBeVisible();
+      await expect(diagram).toHaveAttribute("src", /^data:image\/svg\+xml/);
+      await expect.poll(() => diagram.evaluate((picture: HTMLImageElement) => picture.naturalWidth)).toBeGreaterThan(0);
+      await page.keyboard.type(" -->");
+      await expect(body.locator(".mermaid-error")).toContainText("Diagram error:");
+      await page.keyboard.press("Backspace");
+      await page.keyboard.press("Backspace");
+      await page.keyboard.press("Backspace");
+      await page.keyboard.press("Backspace");
+      await expect(diagram).toBeVisible();
+
+      // The diagram draws again in the other scheme.
+      const lightDiagram = await diagram.getAttribute("src");
+      const dark = await page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches);
+      await page.evaluate((scheme) => (document.documentElement.dataset.scheme = scheme), dark ? "light" : "dark");
+      await expect(diagram).not.toHaveAttribute("src", lightDiagram ?? "");
+      await page.evaluate(() => delete document.documentElement.dataset.scheme);
+
+      // The overview's README is read-only: math and the diagram show, with no source or popover to open.
+      await sidebarOf(page).getByRole("button", { name: "Open Personal overview" }).click();
+      const readme = page.getByRole("region", { name: "README" });
+      await expect(readme.locator(".math-inline math")).toBeVisible();
+      await expect(readme.locator(".math-block math")).toBeVisible();
+      await expect(readme.locator(".mermaid-diagram")).toBeVisible();
+      await expect(readme.locator(".code-block-wrap pre")).toBeHidden();
+      await expect(readme.getByRole("combobox", { name: "Code language" })).toBeHidden();
+      await readme.locator(".math-inline .math-shown").click();
+      await expect(readme.getByRole("dialog", { name: "Math" })).toBeHidden();
+      await readme.locator(".math-block .math-shown").click();
+      await expect(readme.getByLabel("LaTeX")).toHaveCount(2);
+      await expect(readme.getByLabel("LaTeX").first()).toBeHidden();
+      await expect(readme.getByLabel("LaTeX").last()).toBeHidden();
+    });
+  });
+
   test("goes Back and Forward between the Pages viewed", async ({ startServer }) => {
     await withApp(startServer, async ({ page }) => {
       await newNote(page, "First");

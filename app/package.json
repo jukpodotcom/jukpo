@@ -47,10 +47,12 @@
     "dompurify": "^3.5.1",
     "emojibase-data": "^18.0.0",
     "jeep-sqlite": "2.8.0",
+    "katex": "^0.19.1",
     "lowlight": "^3.3.0",
     "lucide": "^1.91.0",
     "mdast-util-from-markdown": "^2.1.0",
     "mdast-util-gfm": "^3.1.0",
+    "mermaid": "^13.0.0",
     "micromark-extension-gfm": "^3.0.0",
     "pdfjs-dist": "^6.5.438",
     "yjs": "^13.6.33"

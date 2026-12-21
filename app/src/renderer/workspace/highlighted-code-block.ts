@@ -1,14 +1,18 @@
 // Code block node that highlights its text with lowlight, opens from any fence language (```c++, ~~~c#), and lets the
-// writer change the language from a picker in its corner. Hides alias resolution and the node view's DOM upkeep.
+// writer change the language from a picker in its corner. A ```mermaid block also draws its diagram below its source,
+// and a Reader sees only the diagram. Hides alias resolution and the node view's DOM upkeep.
 import { textblockTypeInputRule, type NodeViewRendererProps } from "@tiptap/core";
 import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { NodeView } from "@tiptap/pm/view";
 import { common, createLowlight } from "lowlight";
+import { mermaidPreview, type MermaidPreview } from "../editor/mermaid-preview";
 
 const lowlight = createLowlight(common);
 const languageIds = lowlight.listLanguages().filter((id) => id !== "python-repl");
 const aliasIds = new Map<string, string | undefined>();
+// Mermaid is no grammar lowlight knows, but the language a code block names to be drawn as a diagram.
+const mermaid = "mermaid";
 
 export const HighlightedCodeBlock = CodeBlockLowlight.extend({
   addInputRules() {
@@ -39,6 +43,7 @@ function languagePickerView({ node, editor, getPos }: NodeViewRendererProps, cla
   picker.setAttribute("aria-label", "Code language");
   picker.append(
     new Option("Auto-detect", ""),
+    new Option("Mermaid", mermaid),
     ...languageIds.map((id) => new Option(id === "plaintext" ? "Plain text" : id, id)),
   );
   const unknownLanguage = new Option();
@@ -75,9 +80,25 @@ function languagePickerView({ node, editor, getPos }: NodeViewRendererProps, cla
 
   let shown = node;
   let copiedTimer: number | undefined;
+  let diagram: MermaidPreview | undefined;
+  // The header and the diagram are the view's own; ProseMirror reads and handles only the source.
+  const ownPart = (target: Node): boolean => header.contains(target) || (diagram?.element.contains(target) ?? false);
+  const showDiagram = (language: string): void => {
+    if (language !== mermaid) {
+      diagram?.destroy();
+      diagram?.element.remove();
+      diagram = undefined;
+      return;
+    }
+    if (diagram === undefined) {
+      diagram = mermaidPreview();
+      dom.append(diagram.element);
+    }
+    diagram.show(shown.textContent);
+  };
   const show = (): void => {
     const language = languageOf(shown);
-    const id = language === "" ? "" : languageIdOf(language);
+    const id = language === "" || language === mermaid ? language : languageIdOf(language);
     if (id === undefined) {
       unknownLanguage.value = language;
       unknownLanguage.text = language;
@@ -87,10 +108,10 @@ function languagePickerView({ node, editor, getPos }: NodeViewRendererProps, cla
     }
     picker.value = id ?? language;
     code.className = language === "" ? "" : `${classPrefix}${language}`;
+    showDiagram(language);
   };
   const showEditable = (): void => {
     picker.disabled = !editor.isEditable;
-    chevron.style.display = editor.isEditable ? "" : "none";
   };
   show();
   showEditable();
@@ -137,10 +158,13 @@ function languagePickerView({ node, editor, getPos }: NodeViewRendererProps, cla
       show();
       return true;
     },
-    stopEvent: (event) => event.target instanceof Node && header.contains(event.target),
-    ignoreMutation: (mutation) => mutation.type !== "selection" && header.contains(mutation.target),
+    stopEvent: (event) => event.target instanceof Node && ownPart(event.target),
+    ignoreMutation: (mutation) =>
+      mutation.type !== "selection" &&
+      (ownPart(mutation.target) || (mutation.type === "childList" && mutation.target === dom)),
     destroy() {
       editor.off("update", showEditable);
+      diagram?.destroy();
       if (copiedTimer !== undefined) window.clearTimeout(copiedTimer);
     },
   };

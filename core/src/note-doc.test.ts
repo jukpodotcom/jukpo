@@ -488,6 +488,37 @@ describe("NoteDoc searchText", () => {
     note.destroy();
   });
 
+  it("includes inline math LaTeX in task labels so tasks with distinct formulas stay distinct", () => {
+    const note = new NoteDoc(emptyNoteState);
+    note.blocks = [
+      {
+        type: "taskList",
+        content: [
+          {
+            type: "taskItem",
+            attrs: { checked: false, status: "todo" },
+            content: [paragraph(text("Solve "), { type: "mathInline", attrs: { latex: "x" } })],
+          },
+          {
+            type: "taskItem",
+            attrs: { checked: false, status: "todo" },
+            content: [paragraph(text("Solve "), { type: "mathInline", attrs: { latex: "y" } })],
+          },
+        ],
+      },
+    ];
+    expect(note.tasks()).toEqual([
+      { index: 0, text: "Solve x", checked: false },
+      { index: 1, text: "Solve y", checked: false },
+    ]);
+    expect(note.setTaskChecked(0, true, { expectedText: "Solve y" })).toBe(true);
+    expect(note.tasks()).toEqual([
+      { index: 0, text: "Solve x", checked: false },
+      { index: 1, text: "Solve y", checked: true },
+    ]);
+    note.destroy();
+  });
+
   it("reads linked Pages as their titles, and images and files as their captions and names", () => {
     const found = searchTextOf(
       [
@@ -503,6 +534,15 @@ describe("NoteDoc searchText", () => {
     expect(found).toBe(
       ["See Alpine trip now", "Packing list", "Gone:", "Lichen on granite", "survey-grid.pdf"].join("\n"),
     );
+  });
+
+  it("reads math as its LaTeX, inline within its line and a math Block on a line of its own", () => {
+    const found = searchTextOf([
+      paragraph(text("Area"), { type: "mathInline", attrs: { latex: "\\pi r^2" } }, text("here")),
+      { type: "mathBlock", attrs: { latex: "E = mc^2" } },
+      { type: "mathBlock", attrs: {} },
+    ]);
+    expect(found).toBe(["Area \\pi r^2 here", "E = mc^2"].join("\n"));
   });
 
   it("normalizes text to NFC so composed and decomposed accents search alike", () => {

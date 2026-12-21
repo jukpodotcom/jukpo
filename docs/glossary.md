@@ -128,6 +128,16 @@ kept in the Markdown export. Unlike a **Comment**, it is part of the **Page**'s 
 the **Page** finds it in its Markdown.
 _Avoid_: private note, annotation
 
+**Math**:
+LaTeX in a **Page**, written `$...$` inside a line or `$$...$$` as a **Block** of its own, and drawn on the **Device**
+with no network.
+_Avoid_: equation (for the inline kind), formula
+
+**Mermaid diagram**:
+A code **Block** whose language is `mermaid`, drawn as a diagram below its source on the **Device** with no network; a
+**Reader** sees only the diagram.
+_Avoid_: chart, graph
+
 **Folder**:
 A named container inside a **Space** that organizes **Pages** and nested **Folders** into a tree.
 _Avoid_: directory, collection

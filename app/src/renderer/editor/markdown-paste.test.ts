@@ -326,6 +326,59 @@ describe("markdownToContent", () => {
     ]);
   });
 
+  it("makes math of $...$ in a line and $$...$$ as a Block, on its own lines or one", () => {
+    const math = (latex: string) => ({ type: "mathInline", attrs: { latex } });
+    const block = (latex: string) => ({ type: "mathBlock", attrs: { latex } });
+    const pasted = ["Area $\\pi r^2$ and $$x$$ here.", "", "$$", "\\sum_{i=1}^n i", "$$", "", "$$ E = mc^2 $$"];
+    expect(markdownToContent(pasted.join("\n"))).toEqual([
+      paragraph(text("Area "), math("\\pi r^2"), text(" and "), math("x"), text(" here.")),
+      block("\\sum_{i=1}^n i"),
+      block("E = mc^2"),
+    ]);
+  });
+
+  it("keeps LaTeX escapes that Markdown would otherwise take", () => {
+    expect(markdownToContent("Set $\\{a\\}\\,b_1*c*$ now")).toEqual([
+      paragraph(text("Set "), { type: "mathInline", attrs: { latex: "\\{a\\}\\,b_1*c*" } }, text(" now")),
+    ]);
+  });
+
+  it.each(["It costs $5 and $10 today.", "Pay $ 5 $ now", "Escaped \\$x\\$ stays"])(
+    "leaves dollars Obsidian reads as words in %j to the ordinary paste",
+    (pasted) => {
+      expect(markdownToContent(pasted)).toBeUndefined();
+    },
+  );
+
+  it("keeps dollars as words beside real Markdown", () => {
+    expect(markdownToContent("**Price:** $5 and $10 and $x$5")).toEqual([
+      paragraph(text("Price:", "bold"), text(" $5 and $10 and $x$5")),
+    ]);
+  });
+
+  it("makes no math in code, in a hidden comment, or in a hidden comment Block", () => {
+    expect(markdownToContent("`$x$` and %%$y$%%\n\n%%\n$$z$$\n%%\n\n```\n$$\nw\n$$\n```")).toEqual([
+      paragraph(text("$x$", "code"), text(" and "), text("$y$", "hiddenComment")),
+      { type: "hiddenCommentBlock", content: [paragraph(text("$$z$$"))] },
+      { type: "codeBlock", attrs: { language: null }, content: [text("$$\nw\n$$")] },
+    ]);
+  });
+
+  it("makes math in quotes, lists, and footnotes", () => {
+    expect(markdownToContent("> $$\n> a\n> $$\n\n- $b$\n\n[^1]: $$c$$")).toEqual([
+      { type: "blockquote", content: [{ type: "paragraph" }, { type: "mathBlock", attrs: { latex: "a" } }] },
+      {
+        type: "bulletList",
+        content: [{ type: "listItem", content: [paragraph({ type: "mathInline", attrs: { latex: "b" } })] }],
+      },
+      {
+        type: "footnoteDef",
+        attrs: { label: "1" },
+        content: [paragraph({ type: "mathInline", attrs: { latex: "c" } })],
+      },
+    ]);
+  });
+
   it("makes tables with a header row, filling short rows", () => {
     const cell = (type: string, words?: string) => ({
       type,
@@ -401,6 +454,314 @@ describe("markdownToContent", () => {
     ]);
   });
 
+  it("keeps currency, unclosed display fences, escaped dollars, and hidden math delimiters intact", () => {
+    expect(markdownToContent("Pay $5 for $x$")).toEqual([
+      paragraph(text("Pay $5 for "), { type: "mathInline", attrs: { latex: "x" } }),
+    ]);
+    expect(markdownToContent("$5 and **bold** for $10")).toEqual([
+      paragraph(text("$5 and "), text("bold", "bold"), text(" for $10")),
+    ]);
+    expect(markdownToContent("$\\text{price: \\$5}$ and \\$x$")).toEqual([
+      paragraph({ type: "mathInline", attrs: { latex: "\\text{price: \\$5}" } }, text(" and $x$")),
+    ]);
+    expect(markdownToContent("$$ Budget\n\n# Heading")).toEqual([
+      paragraph(text("$$ Budget")),
+      { type: "heading", attrs: { level: 1 }, content: [text("Heading")] },
+    ]);
+    expect(markdownToContent("$$\n\n```latex\n$$\na+b\n$$\n```")).toEqual([
+      paragraph(text("$$")),
+      { type: "codeBlock", attrs: { language: "latex" }, content: [text("$$\na+b\n$$")] },
+    ]);
+    expect(markdownToContent("~~~md\n> ~~~\n> $$x$$\n> ~~~\n~~~")).toEqual([
+      { type: "codeBlock", attrs: { language: "md" }, content: [text("> ~~~\n> $$x$$\n> ~~~")] },
+    ]);
+    expect(markdownToContent("> ~~~\n> a\n~~~md\n$$x$$\n~~~")).toEqual([
+      {
+        type: "blockquote",
+        content: [{ type: "paragraph" }, { type: "codeBlock", attrs: { language: null }, content: [text("a")] }],
+      },
+      { type: "codeBlock", attrs: { language: "md" }, content: [text("$$x$$")] },
+    ]);
+    expect(markdownToContent("%%\n> ~~~\n> draft\n%%\n\nvisible")).toEqual([
+      { type: "hiddenCommentBlock", content: [paragraph(text("draft"))] },
+      paragraph(text("visible")),
+    ]);
+    expect(markdownToContent("%%\n- > ~~~\n  > draft\n  > ~~~\n%%\n\nvisible")).toEqual([
+      { type: "hiddenCommentBlock", content: [paragraph(text("draft"))] },
+      paragraph(text("visible")),
+    ]);
+    expect(markdownToContent("- ~~~\n  a\n~~~\n$$x$$\n~~~")).toEqual([
+      {
+        type: "bulletList",
+        content: [
+          {
+            type: "listItem",
+            content: [{ type: "paragraph" }, { type: "codeBlock", attrs: { language: null }, content: [text("a")] }],
+          },
+        ],
+      },
+      { type: "codeBlock", attrs: { language: null }, content: [text("$$x$$")] },
+    ]);
+    expect(markdownToContent("%%\n- ~~~\n  draft\n%%\n\nvisible")).toEqual([
+      { type: "hiddenCommentBlock", content: [paragraph(text("draft"))] },
+      paragraph(text("visible")),
+    ]);
+    expect(markdownToContent("Footnote[^1]\n\n[^1]: ~~~md\n    $$x$$\n    ~~~")).toEqual([
+      paragraph(text("Footnote"), { type: "footnoteRef", attrs: { label: "1" } }),
+      { type: "footnoteDef", attrs: { label: "1" }, content: [paragraph(text("$$x$$"))] },
+    ]);
+    expect(markdownToContent("Footnote[^1]\n\n[^1]:~~~md\n    $$x$$\n    ~~~")).toEqual([
+      paragraph(text("Footnote"), { type: "footnoteRef", attrs: { label: "1" } }),
+      { type: "footnoteDef", attrs: { label: "1" }, content: [paragraph(text("$$x$$"))] },
+    ]);
+    expect(markdownToContent("- > ~~~\n  > $$x$$\n  > ~~~")).toEqual([
+      {
+        type: "bulletList",
+        content: [
+          {
+            type: "listItem",
+            content: [
+              { type: "paragraph" },
+              {
+                type: "blockquote",
+                content: [
+                  { type: "paragraph" },
+                  { type: "codeBlock", attrs: { language: null }, content: [text("$$x$$")] },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+    expect(markdownToContent("- item\n  ~~~\n  a\n~~~\n$$x$$\n~~~")).toEqual([
+      {
+        type: "bulletList",
+        content: [
+          {
+            type: "listItem",
+            content: [paragraph(text("item")), { type: "codeBlock", attrs: { language: null }, content: [text("a")] }],
+          },
+        ],
+      },
+      { type: "codeBlock", attrs: { language: null }, content: [text("$$x$$")] },
+    ]);
+    expect(markdownToContent("%%\n- item\n  ~~~\n  draft\n%%\n\nvisible")).toEqual([
+      { type: "hiddenCommentBlock", content: [paragraph(text("item")), paragraph(text("draft"))] },
+      paragraph(text("visible")),
+    ]);
+    expect(markdownToContent("<details><summary>Code</summary>\n~~~md\n$$x$$\n~~~\n</details>\n\nAfter")).toEqual([
+      {
+        type: "details",
+        attrs: { summary: "Code", open: false },
+        content: [{ type: "codeBlock", attrs: { language: "md" }, content: [text("$$x$$")] }],
+      },
+      paragraph(text("After")),
+    ]);
+    expect(markdownToContent("<details/>")).toBeUndefined();
+    expect(markdownToContent("[$x$ STRAẞE]\n\n[$x$ Straße]: https://example.com")).toEqual([
+      paragraph({
+        type: "text",
+        text: "$x$ STRAẞE",
+        marks: [{ type: "link", attrs: { href: "https://example.com" } }],
+      }),
+    ]);
+    expect(markdownToContent("Text^[solve $x$] and ==solve $x$==")).toEqual([
+      paragraph(
+        text("Text"),
+        { type: "footnoteRef", attrs: { inline: true, content: "solve $x$" } },
+        text(" and "),
+        text("solve ", "highlight"),
+        { type: "mathInline", attrs: { latex: "x" } },
+      ),
+    ]);
+    expect(markdownToContent("%%$$x$$%%")).toEqual([paragraph(text("$$x$$", "hiddenComment"))]);
+    expect(markdownToContent("Pay $5 %%secret=$x$%%")).toEqual([
+      paragraph(text("Pay $5 "), text("secret=$x$", "hiddenComment")),
+    ]);
+    expect(markdownToContent("Pay $5 `a=$x$ %%` %%secret=$x$%%")).toEqual([
+      paragraph(text("Pay $5 "), text("a=$x$ %%", "code"), text(" "), text("secret=$x$", "hiddenComment")),
+    ]);
+    expect(markdownToContent("$$x %%secret%%$$")).toEqual([
+      paragraph(text("$$x "), text("secret", "hiddenComment"), text("$$")),
+    ]);
+    expect(markdownToContent("$$\n%%\nsecret\n%%\n$$")).toEqual([
+      paragraph(text("$$")),
+      { type: "hiddenCommentBlock", content: [paragraph(text("secret"))] },
+      paragraph(text("$$")),
+    ]);
+    expect(markdownToContent("Pay $5 https://example.com/a($x$)")).toBeUndefined();
+    expect(markdownToContent("Pay $5 HTTPS://example.com/a($x$)")).toBeUndefined();
+    expect(markdownToContent("[text][$X$]\n\n[$x$]: https://example.com")).toEqual([
+      paragraph({ type: "text", text: "text", marks: [{ type: "link", attrs: { href: "https://example.com" } }] }),
+    ]);
+    expect(markdownToContent("Pay $5 [text][$X$]\n\n[$x$]: https://example.com")).toEqual([
+      paragraph(text("Pay $5 "), {
+        type: "text",
+        text: "text",
+        marks: [{ type: "link", attrs: { href: "https://example.com" } }],
+      }),
+    ]);
+    expect(markdownToContent("[$x$][]\n\n[$x$]: https://example.com")).toEqual([
+      paragraph({ type: "text", text: "$x$", marks: [{ type: "link", attrs: { href: "https://example.com" } }] }),
+    ]);
+    expect(markdownToContent("[$x$](https://example.com)")).toEqual([
+      paragraph({ type: "text", text: "$x$", marks: [{ type: "link", attrs: { href: "https://example.com" } }] }),
+    ]);
+    expect(markdownToContent("Pay $5 [$x$](https://example.com)")).toEqual([
+      paragraph(text("Pay $5 "), {
+        type: "text",
+        text: "$x$",
+        marks: [{ type: "link", attrs: { href: "https://example.com" } }],
+      }),
+    ]);
+    expect(markdownToContent("Pay $5 [$x$ [1]](https://example.com)")).toEqual([
+      paragraph(text("Pay $5 "), {
+        type: "text",
+        text: "$x$ [1]",
+        marks: [{ type: "link", attrs: { href: "https://example.com" } }],
+      }),
+    ]);
+    expect(markdownToContent("Pay $5 [$x$ `]`](https://example.com)")).toEqual([
+      paragraph(
+        text("Pay $5 "),
+        { type: "text", text: "$x$ ", marks: [{ type: "link", attrs: { href: "https://example.com" } }] },
+        text("]", "code"),
+      ),
+    ]);
+    expect(markdownToContent("Pay $5 ($x$)")).toEqual([
+      paragraph(text("Pay $5 ("), { type: "mathInline", attrs: { latex: "x" } }, text(")")),
+    ]);
+    expect(markdownToContent("Pay $5 ($-1$)")).toEqual([
+      paragraph(text("Pay $5 ("), { type: "mathInline", attrs: { latex: "-1" } }, text(")")),
+    ]);
+    expect(markdownToContent("Pay $5 (total=$x$)")).toEqual([
+      paragraph(text("Pay $5 (total="), { type: "mathInline", attrs: { latex: "x" } }, text(")")),
+    ]);
+    expect(markdownToContent("Pay $5 **$x$**")).toEqual([
+      paragraph(text("Pay $5 "), { type: "mathInline", attrs: { latex: "x" } }),
+    ]);
+    expect(markdownToContent("Pay $5. **$x$**")).toEqual([
+      paragraph(text("Pay $5. "), { type: "mathInline", attrs: { latex: "x" } }),
+    ]);
+    expect(markdownToContent("[text][area units=$y$]\n\n[area\nunits=$y$]: https://example.com")).toEqual([
+      paragraph({ type: "text", text: "text", marks: [{ type: "link", attrs: { href: "https://example.com" } }] }),
+    ]);
+    expect(markdownToContent("[area\nunits=$y$]\n\n[area units=$y$]: https://example.com")).toEqual([
+      paragraph({
+        type: "text",
+        text: "area units=$y$",
+        marks: [{ type: "link", attrs: { href: "https://example.com" } }],
+      }),
+    ]);
+    expect(markdownToContent("> Pay $5 [area=$x$\n> units=$y$]\n\n[area=$x$ units=$y$]: https://example.com")).toEqual([
+      {
+        type: "blockquote",
+        content: [
+          paragraph(text("Pay $5 "), {
+            type: "text",
+            text: "area=$x$ units=$y$",
+            marks: [{ type: "link", attrs: { href: "https://example.com" } }],
+          }),
+        ],
+      },
+    ]);
+    expect(markdownToContent("$x'$+$y'$ and $5 + x'$")).toEqual([
+      paragraph(
+        { type: "mathInline", attrs: { latex: "x'" } },
+        text("+"),
+        { type: "mathInline", attrs: { latex: "y'" } },
+        text(" and "),
+        { type: "mathInline", attrs: { latex: "5 + x'" } },
+      ),
+    ]);
+    expect(markdownToContent("Pay $5 [area=$x$\n](https://example.com)")).toEqual([
+      paragraph(text("Pay $5 "), {
+        type: "text",
+        text: "area=$x$ ",
+        marks: [{ type: "link", attrs: { href: "https://example.com" } }],
+      }),
+    ]);
+    expect(markdownToContent("Pay $5 [area=$x$\nunits=$y$]\n\n[area=$x$ units=$y$]: https://example.com")).toEqual([
+      paragraph(text("Pay $5 "), {
+        type: "text",
+        text: "area=$x$ units=$y$",
+        marks: [{ type: "link", attrs: { href: "https://example.com" } }],
+      }),
+    ]);
+    expect(markdownToContent("Evaluate $[A,B](x)$.")).toEqual([
+      paragraph(text("Evaluate "), { type: "mathInline", attrs: { latex: "[A,B](x)" } }, text(".")),
+    ]);
+    expect(markdownToContent("Evaluate $A[i][j]$.")).toEqual([
+      paragraph(text("Evaluate "), { type: "mathInline", attrs: { latex: "A[i][j]" } }, text(".")),
+    ]);
+    expect(markdownToContent("Evaluate $A[i][\\$]$.")).toEqual([
+      paragraph(text("Evaluate "), { type: "mathInline", attrs: { latex: "A[i][\\$]" } }, text(".")),
+    ]);
+    expect(markdownToContent("> [text][$X$]\n>\n> [$x$]: https://example.com")).toEqual([
+      {
+        type: "blockquote",
+        content: [
+          paragraph({ type: "text", text: "text", marks: [{ type: "link", attrs: { href: "https://example.com" } }] }),
+        ],
+      },
+    ]);
+    expect(markdownToContent("[text][$X$]\n\n- [$x$]: https://example.com")).toEqual([
+      paragraph({ type: "text", text: "text", marks: [{ type: "link", attrs: { href: "https://example.com" } }] }),
+      { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph" }] }] },
+    ]);
+    expect(markdownToContent("**Lead** %%draft\n$$x$$\nend%%")).toEqual([
+      paragraph(text("Lead", "bold"), text(" "), text("draft $$x$$ end", "hiddenComment")),
+    ]);
+    expect(markdownToContent("**Lead** %%draft `one\n%% two`\n$$x$$\nend%%")).toEqual([
+      paragraph(text("Lead", "bold"), text(" "), text("draft `one\n%% two` $$x$$ end", "hiddenComment")),
+    ]);
+    expect(markdownToContent("text[^$x$]\n\n[^$x$]: Explanation")).toEqual([
+      paragraph(text("text"), { type: "footnoteRef", attrs: { label: "$x$" } }),
+      { type: "footnoteDef", attrs: { label: "$x$" }, content: [paragraph(text("Explanation"))] },
+    ]);
+    expect(markdownToContent("https://example.com/a($x$)")).toBeUndefined();
+  });
+
+  it("keeps literal $...$ intact in Callout titles, URLs, toggle summaries, image alt text, and multiline code", () => {
+    const pasted = [
+      "> [!note] For $x$",
+      "> Body",
+      "",
+      "[price](https://example.com/$x$)",
+      "",
+      "<details><summary>For $x$</summary>",
+      "",
+      "Body",
+      "",
+      "</details>",
+      "",
+      "![alt $x$](https://example.com/a.png)",
+      "",
+      "`a\n$x$`",
+    ].join("\n");
+    const blocks = markdownToContent(pasted);
+    expect(JSON.stringify(blocks)).not.toContain("JUKPOTOKEN");
+    expect(blocks?.[0]).toEqual({
+      type: "callout",
+      attrs: { calloutType: "note", title: "For $x$", fold: null },
+      content: [paragraph(text("Body"))],
+    });
+    expect(blocks?.[1]).toEqual(
+      paragraph({ type: "text", text: "price", marks: [{ type: "link", attrs: { href: "https://example.com/$x$" } }] }),
+    );
+    expect(blocks?.[2]).toEqual({
+      type: "details",
+      attrs: { summary: "For $x$", open: false },
+      content: [paragraph(text("Body"))],
+    });
+    expect(blocks?.[3]).toEqual({
+      type: "image",
+      attrs: { src: "https://example.com/a.png", alt: "alt $x$" },
+    });
+    expect(blocks?.[4]).toEqual(paragraph(text("a\n$x$", "code")));
+  });
+
   it("drops raw HTML and comments, keeping keys, subscript, and superscript as marks", () => {
     expect(
       markdownToContent(
@@ -446,5 +807,29 @@ describe("pasting Markdown", () => {
     paste(editor, "# Title\n\n**world**");
     const types = editor.getJSON().content?.map((block) => block.type);
     expect(types).toContain("heading");
+  });
+
+  it("pastes math and a Mermaid diagram as Blocks the editor draws", () => {
+    const { editor } = noteEditor([line("")]);
+    paste(editor, "Mass $m$\n\n$$\nE = mc^2\n$$\n\n```mermaid\nflowchart LR\n  A --> B\n```");
+    expect(editor.getJSON().content?.slice(0, 3)).toEqual([
+      paragraph(text("Mass "), { type: "mathInline", attrs: { latex: "m" } }),
+      { type: "mathBlock", attrs: { latex: "E = mc^2" } },
+      { type: "codeBlock", attrs: { language: "mermaid" }, content: [text("flowchart LR\n  A --> B")] },
+    ]);
+    expect(editor.view.dom.querySelectorAll("math")).toHaveLength(2);
+    expect(editor.view.dom.querySelector(".mermaid-preview")).not.toBeNull();
+  });
+
+  it("keeps pasted math literal inside an existing hidden comment or inline code mark", () => {
+    const { editor: hiddenEditor } = noteEditor([paragraph(text("draft", "hiddenComment"))]);
+    hiddenEditor.commands.setTextSelection(after(hiddenEditor, "dr"));
+    paste(hiddenEditor, "$z$");
+    expect(hiddenEditor.getJSON().content).toEqual([paragraph(text("dr$z$aft", "hiddenComment"))]);
+
+    const { editor: codeEditor } = noteEditor([paragraph(text("code", "code"))]);
+    codeEditor.commands.setTextSelection(after(codeEditor, "co"));
+    paste(codeEditor, "$z$");
+    expect(codeEditor.getJSON().content).toEqual([paragraph(text("co$z$de", "code"))]);
   });
 });

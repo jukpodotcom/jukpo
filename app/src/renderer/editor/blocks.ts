@@ -1,7 +1,7 @@
 // The text-level Blocks and marks every Note can hold, beyond StarterKit's: Callouts, toggles, resizable Tables, to-dos
-// with Obsidian's statuses, footnotes, hidden comments, highlights, keys, sub- and superscript, web links, and a
-// trailing line after the last Block. Hides how each keeps its look inside the strict Content-Security-Policy, which
-// refuses inline `style` attributes, and which boxes may hold which.
+// with Obsidian's statuses, footnotes, hidden comments, LaTeX math, highlights, keys, sub- and superscript, web links,
+// and a trailing line after the last Block. Hides how each keeps its look inside the strict Content-Security-Policy,
+// which refuses inline `style` attributes, and which boxes may hold which.
 import { attachmentBlockTypes } from "@jukpo/core/note-doc";
 import { Extension, type Extensions } from "@tiptap/core";
 import { isChangeOrigin } from "@tiptap/extension-collaboration";
@@ -20,6 +20,7 @@ import { Details } from "./details";
 import { footnotes } from "./footnotes";
 import { hiddenComments } from "./hidden-comments";
 import { htmlMarks } from "./html-marks";
+import { mathNodes } from "./math";
 import { ToDo } from "./to-dos";
 
 // A table cell holds no box, neither a Table, a Callout, nor a toggle, whether typed, pasted, dropped, or turned into;
@@ -27,7 +28,7 @@ import { ToDo } from "./to-dos";
 // and `UnnestedBoxes` for a box a quote or list inside a cell would carry.
 const unboxedBlocks =
   "paragraph | heading | bulletList | orderedList | taskList | blockquote | codeBlock | horizontalRule | " +
-  "hiddenCommentBlock";
+  "hiddenCommentBlock | mathBlock";
 const mediaBlocks = `${attachmentBlockTypes.image} | ${attachmentBlockTypes.file}`;
 const cellContent = `(${unboxedBlocks} | ${mediaBlocks})+`;
 const boxContent = `(${unboxedBlocks} | ${mediaBlocks} | table | callout | details)+`;
@@ -248,6 +249,7 @@ export function textBlocks(openLink: (url: string) => void): Extensions {
     Details.extend({ content: boxContent }),
     ...hiddenComments,
     ...footnotes,
+    ...mathNodes,
     TableKit.configure({ table: false, tableCell: false, tableHeader: false }),
     TableCell.extend({ content: cellContent }),
     TableHeader.extend({ content: cellContent }),

@@ -251,11 +251,13 @@ const taskBoxes: Readonly<Record<TaskStatus, string>> = { todo: "‚òê", done: "‚ò
 
 /**
  * A Block's text as the diff compares it, with child Blocks on separate lines, a box showing each to-do's status, a
- * Callout's or toggle's title as its first line, and each footnote as Markdown writes it.
+ * Callout's or toggle's title as its first line, each footnote as Markdown writes it, and math as its LaTeX.
  */
 export function blockText(block: BlockJson, footnotes?: FootnoteLabelResolver): string {
   if (block.text !== undefined) return block.text;
   if (block.type === "footnoteRef") return footnoteText(block.attrs, footnotes);
+  if (block.type === "mathInline") return `$${stringAttr(block.attrs, "latex")}$`;
+  if (block.type === "mathBlock") return stringAttr(block.attrs, "latex");
   const parts: string[] = [];
   for (const child of block.content ?? []) {
     const text = blockText(child, footnotes);

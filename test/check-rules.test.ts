@@ -172,6 +172,16 @@ describe("lint rules", () => {
     ]);
   });
 
+  it("allows only Mermaid to load lazily in app/src/renderer", async () => {
+    expect(await lintRules('export const p = import("mermaid");', "app", "src/renderer/probe.ts")).toEqual([]);
+    expect(await lintRules('export const p = import("mermaid");', "app", "src/client/probe.ts")).toEqual([
+      "no-restricted-syntax",
+    ]);
+    expect(await lintRules('export const p = import("electron");', "app", "src/renderer/probe.ts")).toEqual([
+      "no-restricted-syntax",
+    ]);
+  });
+
   it.each(["@jukpo/core", "./client/types"])("allows importing %s in app/src/bridge.ts", async (specifier) => {
     expect(await lintRules(`import "${specifier}";`, "app", "src/bridge.ts")).toEqual([]);
   });
