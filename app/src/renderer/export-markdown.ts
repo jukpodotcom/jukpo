@@ -3,11 +3,14 @@
 import { calloutOf } from "@jukpo/core/callout";
 import {
   attachmentBlockTypes,
+  collectFootnoteItems,
   noteLinkTypes,
   NoteDoc,
+  resolveFootnoteLabels,
   taskMarkers,
   taskStatusOf,
   type BlockJson,
+  type FootnoteLabelResolver,
   type NoteProperty,
 } from "@jukpo/core/note-doc";
 import { isWebAddress, untitledPageTitle, type RefusedNoteEdit } from "../bridge";
@@ -81,45 +84,11 @@ function renderPage(state: Uint8Array, fallbackTitle = "", noteTitles?: Readonly
   try {
     const title = doc.title.trim() || fallbackTitle.trim() || untitledPageTitle;
     const blocks = doc.blocks;
-    const render = createRenderer(noteTitles, footnoteLabelsById(blocks));
+    const render = createRenderer(noteTitles, resolveFootnoteLabels(collectFootnoteItems(blocks)));
     return { title, properties: doc.properties.map(render.property).join("\n"), body: render.blocks(blocks) };
   } finally {
     doc.destroy();
   }
-}
-
-function footnoteLabelsById(blocks: readonly BlockJson[]): ReadonlyMap<string, string> {
-  const byId = new Map<string, string>();
-  const used = new Set<string>();
-  let nextNum = 1;
-  const walk = (nodes: readonly BlockJson[], visit: (node: BlockJson) => void) => {
-    for (const node of nodes) {
-      visit(node);
-      if (node.content !== undefined) walk(node.content, visit);
-    }
-  };
-  walk(blocks, (node) => {
-    if (node.type !== "footnoteRef" && node.type !== "footnoteDef") return;
-    if (node.attrs?.inline === true) return;
-    if (stringAttr(node, "id") === undefined) used.add(footnoteLabel(node));
-  });
-  walk(blocks, (node) => {
-    if (node.type !== "footnoteRef" && node.type !== "footnoteDef") return;
-    if (node.attrs?.inline === true) return;
-    const id = stringAttr(node, "id");
-    if (id === undefined || byId.has(id)) return;
-    const preferred = footnoteLabel(node);
-    if (!used.has(preferred)) {
-      used.add(preferred);
-      byId.set(id, preferred);
-      return;
-    }
-    while (used.has(String(nextNum))) nextNum++;
-    const assigned = String(nextNum);
-    used.add(assigned);
-    byId.set(id, assigned);
-  });
-  return byId;
 }
 
 function pageHeading(title: string): string {
@@ -142,19 +111,17 @@ function isInline(node: BlockJson): boolean {
 
 const listTypes: ReadonlySet<string> = new Set(["bulletList", "orderedList", "taskList"]);
 
-function createRenderer(noteTitles?: ReadonlyMap<string, string>, footnoteIds?: ReadonlyMap<string, string>) {
+function createRenderer(noteTitles?: ReadonlyMap<string, string>, footnotes?: FootnoteLabelResolver) {
   function resolvedNoteTarget(noteId: string): string {
     const title = wikiTarget(noteTitles?.get(noteId) ?? "");
     return title !== "" ? title : wikiTarget(noteId);
   }
 
-  function resolvedFootnoteLabel(node: BlockJson): string {
-    const id = stringAttr(node, "id");
-    if (id !== undefined) {
-      const mapped = footnoteIds?.get(id);
-      if (mapped !== undefined) return mapped;
-    }
-    return footnoteLabel(node);
+  function resolvedFootnoteLabel(node: BlockJson, kind: "ref" | "def"): string {
+    const label = stringAttr(node, "label") ?? "";
+    const id = stringAttr(node, "id") ?? null;
+    if (footnotes !== undefined) return footnotes.labelOf({ kind, label, id });
+    return label.replace(/[\s[\]^]+/g, "-") || "note";
   }
 
   // Uses the linked Page's title when known so exported files match each other's Obsidian filenames, else its ID.
@@ -193,7 +160,7 @@ function createRenderer(noteTitles?: ReadonlyMap<string, string>, footnoteIds?: 
       case "hiddenCommentBlock":
         return joinLines(["%%", blocks(children), "%%"]);
       case "footnoteDef":
-        return prefixLines(blocks(children), "    ", `[^${resolvedFootnoteLabel(node)}]: `);
+        return prefixLines(blocks(children), "    ", `[^${resolvedFootnoteLabel(node, "def")}]: `);
       case "codeBlock":
         return fenced(plainText(children), (stringAttr(node, "language") ?? "").replace(/[\s`]/g, ""));
       case "horizontalRule":
@@ -312,7 +279,7 @@ function createRenderer(noteTitles?: ReadonlyMap<string, string>, footnoteIds?: 
   }
 
   function footnoteRefMarkdown(node: BlockJson): string {
-    if (node.attrs?.inline !== true) return `[^${resolvedFootnoteLabel(node)}]`;
+    if (node.attrs?.inline !== true) return `[^${resolvedFootnoteLabel(node, "ref")}]`;
     return `^[${escapeText(oneLine(stringAttr(node, "content") ?? ""), false)}]`;
   }
 
@@ -370,11 +337,6 @@ function oneLine(text: string): string {
 
 function escapeHtml(text: string): string {
   return text.replace(/[&<>]/g, (char) => (char === "&" ? "&amp;" : char === "<" ? "&lt;" : "&gt;"));
-}
-
-// A footnote label keeps only what Obsidian reads as one: no spaces, brackets, or carets.
-function footnoteLabel(node: BlockJson): string {
-  return (stringAttr(node, "label") ?? "").replace(/[\s[\]^]+/g, "-") || "note";
 }
 
 function joinLines(lines: readonly string[]): string {

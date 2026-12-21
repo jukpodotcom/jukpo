@@ -278,6 +278,15 @@ describe("refusedEditsMarkdown single-page rendering", () => {
     ).toBe("A[^1] B[^2]\n\n[^1]: From A\n\n[^2]: From B");
   });
 
+  it("keeps a manually typed re-citation [^1] linked to an id-backed footnote without renumbering", () => {
+    expect(
+      body(
+        paragraph(text("First"), footnote({ label: "1", id: "fn-a" }), text(" again"), footnote({ label: "1" })),
+        node("footnoteDef", [paragraph(text("Shared"))], { label: "1", id: "fn-a" }),
+      ),
+    ).toBe("First[^1] again[^1]\n\n[^1]: Shared");
+  });
+
   it("fences code with its language, lengthening the fence past backticks inside", () => {
     expect(body(node("codeBlock", [text("const a = 1;\n*b*")], { language: "ts" }))).toBe(
       "```ts\nconst a = 1;\n*b*\n```",

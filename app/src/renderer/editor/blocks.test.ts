@@ -465,10 +465,25 @@ describe("regression guards", () => {
     }
   });
 
-  it("pastes nested <sub><sup>x</sup></sub> into a real editor without throwing", () => {
+  it("keeps the same number when re-citing an inserted footnote by typing [^1]", () => {
+    const { editor } = noteEditor([line("One"), empty]);
+    editor.commands.setTextSelection(after(editor, "One"));
+    editor.commands.insertFootnote();
+    typeText(editor, "Shared note");
+    editor.commands.setTextSelection(after(editor, "One"));
+    typeText(editor, " again[^1]");
+    const buttons = editor.view.dom.querySelectorAll<HTMLButtonElement>(".footnote-ref");
+    expect(Array.from(buttons, (btn) => btn.textContent)).toEqual(["1", "1"]);
+    const badge = editor.view.dom.querySelector<HTMLElement>(".footnote-label");
+    expect(badge?.textContent).toBe("[^1]");
+  });
+
+  it("pastes nested <sub><sup>x</sup></sub> into a real editor with only superscript applied", () => {
     const { editor } = noteEditor([empty]);
     editor.commands.setTextSelection(1);
     paste(editor, "<sub><sup>x</sup></sub>");
     expect(editor.getText()).toBe("x");
+    const firstRun = editor.getJSON().content?.[0]?.content?.[0];
+    expect(firstRun?.marks).toEqual([{ type: "superscript" }]);
   });
 });

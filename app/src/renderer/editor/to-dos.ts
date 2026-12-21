@@ -153,9 +153,13 @@ export const ToDo = TaskItem.extend({
         ]);
       };
 
-      const stopPress = () => {
+      const cancelTimer = () => {
         window.clearTimeout(longPress);
         longPress = undefined;
+      };
+
+      const endPress = () => {
+        cancelTimer();
         if (pressedLong) {
           window.clearTimeout(clearPressedLong);
           clearPressedLong = window.setTimeout(() => {
@@ -178,7 +182,7 @@ export const ToDo = TaskItem.extend({
       box.addEventListener("contextmenu", (event) => {
         if (!editor.isEditable) return;
         event.preventDefault();
-        stopPress();
+        cancelTimer();
         openMenu();
       });
       box.addEventListener("pointerdown", (event) => {
@@ -186,14 +190,14 @@ export const ToDo = TaskItem.extend({
         pressedLong = false;
         window.clearTimeout(clearPressedLong);
         clearPressedLong = undefined;
-        stopPress();
+        cancelTimer();
         longPress = window.setTimeout(() => {
           longPress = undefined;
           pressedLong = true;
           openMenu();
         }, longPressMs);
       });
-      for (const end of ["pointerup", "pointercancel", "pointerleave"] as const) box.addEventListener(end, stopPress);
+      for (const end of ["pointerup", "pointercancel", "pointerleave"] as const) box.addEventListener(end, endPress);
       editor.on("update", draw);
       draw();
 
@@ -210,7 +214,7 @@ export const ToDo = TaskItem.extend({
         },
         destroy: () => {
           editor.off("update", draw);
-          stopPress();
+          cancelTimer();
           window.clearTimeout(clearPressedLong);
           menu.close();
         },

@@ -1,6 +1,7 @@
 // Footnotes as Obsidian writes them: a reference `[^1]` or `[^nota]` whose text is a `[^1]: ...` definition Block,
 // usually at the end of the Page, and an inline footnote `^[...]` that holds its own text. Hides how a reference finds
 // or adds its definition, and the popover that shows and edits an inline footnote's text.
+import { resolveFootnoteLabels, type FootnoteItem, type FootnoteLabelResolver } from "@jukpo/core/note-doc";
 import { mergeAttributes, Node, InputRule, type Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { TextSelection, type Transaction } from "@tiptap/pm/state";
@@ -24,46 +25,29 @@ function idOf(node: ProseMirrorNode): string | null {
   return typeof id === "string" && id !== "" ? id : null;
 }
 
-/** Deterministically assigns display labels to ID-backed footnotes so concurrent `[^1]` inserts never collide. */
-function footnoteLabelsById(doc: ProseMirrorNode): ReadonlyMap<string, string> {
-  const byId = new Map<string, string>();
-  const used = new Set<string>();
-  let nextNum = 1;
-  const take = (preferred: string): string => {
-    if (preferred !== "" && !used.has(preferred)) {
-      used.add(preferred);
-      return preferred;
-    }
-    while (used.has(String(nextNum))) nextNum++;
-    const assigned = String(nextNum);
-    used.add(assigned);
-    return assigned;
-  };
-  // Reserve manual (ID-less) labels first so generated footnotes never steal a named or manually typed label.
+const labelCache = new WeakMap<ProseMirrorNode, FootnoteLabelResolver>();
+
+function labelResolver(doc: ProseMirrorNode): FootnoteLabelResolver {
+  const cached = labelCache.get(doc);
+  if (cached !== undefined) return cached;
+  const items: FootnoteItem[] = [];
   doc.descendants((node) => {
     if (node.type.name !== refName && node.type.name !== definitionName) return true;
     if (node.attrs.inline === true) return true;
-    if (idOf(node) === null && typeof node.attrs.label === "string" && node.attrs.label !== "") {
-      used.add(node.attrs.label);
-    }
+    const label = typeof node.attrs.label === "string" ? node.attrs.label : "";
+    items.push({ kind: node.type.name === refName ? "ref" : "def", label, id: idOf(node) });
     return true;
   });
-  doc.descendants((node) => {
-    if (node.type.name !== refName && node.type.name !== definitionName) return true;
-    if (node.attrs.inline === true) return true;
-    const id = idOf(node);
-    if (id === null || byId.has(id)) return true;
-    const preferred = typeof node.attrs.label === "string" ? node.attrs.label : "";
-    byId.set(id, take(preferred));
-    return true;
-  });
-  return byId;
+  const resolver = resolveFootnoteLabels(items);
+  labelCache.set(doc, resolver);
+  return resolver;
 }
 
 function resolvedLabel(doc: ProseMirrorNode, node: ProseMirrorNode): string {
-  const id = idOf(node);
-  if (id !== null) return footnoteLabelsById(doc).get(id) ?? shownLabel(node);
-  return shownLabel(node);
+  const label = typeof node.attrs.label === "string" ? node.attrs.label : "";
+  if (node.attrs.inline === true) return "*";
+  const kind = node.type.name === refName ? "ref" : "def";
+  return labelResolver(doc).labelOf({ kind, label, id: idOf(node) });
 }
 
 /** The position of the definition Block matching `id` (when given) or `label`, if the Page has one. */
@@ -269,10 +253,11 @@ const FootnoteRef = Node.create({
           return;
         }
         if (!editor.isEditable) return;
+        const display = resolvedLabel(editor.state.doc, shown);
         missing.toggle([
           [
             {
-              label: `Add footnote [^${label}]`,
+              label: `Add footnote [^${display}]`,
               checked: false,
               pick: () => {
                 if (!editor.isEditable) return;

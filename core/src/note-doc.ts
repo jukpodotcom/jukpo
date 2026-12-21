@@ -3,6 +3,89 @@ import * as Y from "yjs";
 import { canonicalJson, commonSubsequence } from "./sequence-diff";
 import type { VersionSnapshot } from "./versions";
 
+/** One footnote reference or definition used for deterministic label assignment across editor, export, and diff. */
+export type FootnoteItem = {
+  kind: "ref" | "def";
+  label: string;
+  id: string | null;
+};
+
+/** Resolves the display/export label of any footnote reference or definition in one Page. */
+export type FootnoteLabelResolver = {
+  labelOf: (item: FootnoteItem) => string;
+};
+
+/** Normalizes a footnote label to what Obsidian accepts: no whitespace, brackets, or carets. */
+export function normalizeFootnoteLabel(raw: string): string {
+  return raw.replace(/[\s[\]^]+/g, "-") || "note";
+}
+
+/**
+ * Deterministically resolves footnote labels for a Page so concurrent `[^1]` inserts with distinct `id`s never collide,
+ * while manually re-citing `[^1]` (with no `id`) still targets the existing definition and never renumbers it.
+ */
+export function resolveFootnoteLabels(items: readonly FootnoteItem[]): FootnoteLabelResolver {
+  const byId = new Map<string, string>();
+  const manualDefs = new Set<string>();
+  const firstDefByRaw = new Map<string, string>();
+  const used = new Set<string>();
+  let nextNum = 1;
+
+  for (const item of items) {
+    if (item.kind === "def" && item.id === null) {
+      const normalized = normalizeFootnoteLabel(item.label);
+      manualDefs.add(normalized);
+      used.add(normalized);
+    }
+  }
+
+  const take = (preferred: string): string => {
+    if (preferred !== "" && !used.has(preferred)) {
+      used.add(preferred);
+      return preferred;
+    }
+    while (used.has(String(nextNum))) nextNum++;
+    const assigned = String(nextNum);
+    used.add(assigned);
+    return assigned;
+  };
+
+  for (const item of items) {
+    if (item.id === null || byId.has(item.id)) continue;
+    const preferred = item.label === "" ? "" : normalizeFootnoteLabel(item.label);
+    byId.set(item.id, take(preferred));
+  }
+
+  for (const item of items) {
+    if (item.kind !== "def" || item.id === null) continue;
+    const raw = normalizeFootnoteLabel(item.label);
+    const resolved = byId.get(item.id);
+    if (resolved !== undefined && !firstDefByRaw.has(raw)) firstDefByRaw.set(raw, resolved);
+  }
+
+  return {
+    labelOf(item) {
+      if (item.id !== null) return byId.get(item.id) ?? normalizeFootnoteLabel(item.label);
+      const raw = normalizeFootnoteLabel(item.label);
+      if (item.kind === "ref" && !manualDefs.has(raw)) return firstDefByRaw.get(raw) ?? raw;
+      return raw;
+    },
+  };
+}
+
+/** Collects all non-inline footnote references and definitions in `blocks` in document order. */
+export function collectFootnoteItems(blocks: readonly BlockJson[], out: FootnoteItem[] = []): FootnoteItem[] {
+  for (const block of blocks) {
+    if ((block.type === "footnoteRef" && block.attrs?.inline !== true) || block.type === "footnoteDef") {
+      const rawLabel = typeof block.attrs?.label === "string" ? block.attrs.label : "";
+      const rawId = typeof block.attrs?.id === "string" && block.attrs.id !== "" ? block.attrs.id : null;
+      out.push({ kind: block.type === "footnoteRef" ? "ref" : "def", label: rawLabel, id: rawId });
+    }
+    if (block.content !== undefined) collectFootnoteItems(block.content, out);
+  }
+  return out;
+}
+
 /** Encoded state of a Note with no title and no Blocks. */
 export const emptyNoteState: Uint8Array = Y.encodeStateAsUpdate(new Y.Doc());
 
