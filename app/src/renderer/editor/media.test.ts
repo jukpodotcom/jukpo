@@ -781,8 +781,77 @@ describe("a PDF's page", () => {
     expect(unset?.querySelector<HTMLElement>(".file-page-badge")?.hidden).toBe(true);
 
     setPage(editor, "9");
-    expect(fileAttrs(editor)?.page).toBeNull();
+    expect(editor.state.doc.firstChild?.attrs.page).toBe(2);
     expect(editor.view.dom.querySelector('[data-page="9"]')).toBeNull();
+  });
+
+  it("preserves an existing PDF page on badInput and refreshes remote changes on blur", () => {
+    const { mine, theirs } = sharedNoteEditors([mediaFile("survey.pdf", "application/pdf", { page: 4 })]);
+    const input = mine.view.dom.querySelector<HTMLInputElement>(".file-page-input");
+    expect(input?.value).toBe("4");
+
+    // Simulate a number input entering badInput state (e.g. typing "-" or "1e") where value reads "".
+    if (input !== null) {
+      input.value = "";
+      Object.defineProperty(input, "validity", { configurable: true, value: { badInput: true } });
+      input.dispatchEvent(new Event("change"));
+      Object.defineProperty(input, "validity", { configurable: true, value: { badInput: false } });
+    }
+    expect(mine.state.doc.firstChild?.attrs.page).toBe(4);
+    expect(input?.value).toBe("4");
+
+    // Remote collaborator updates the page while the field is focused; blur refreshes it.
+    input?.focus();
+    setPage(theirs, "9");
+    expect(input?.value).toBe("4");
+    input?.blur();
+    expect(input?.value).toBe("9");
+  });
+
+  it("resizes from rendered width on a narrow container and ignores unrelated pointer IDs", () => {
+    const { editor } = noteEditor([
+      { type: "image", attrs: { src: "https://example.com/a.png", alt: "Wide", width: 800 } },
+    ]);
+    editor.view.dom.querySelector<HTMLButtonElement>(".web-image-load")?.click();
+    const img = editor.view.dom.querySelector<HTMLImageElement>("img");
+    const handle = editor.view.dom.querySelector<HTMLElement>(".image-resize");
+    expect(img).not.toBeNull();
+    expect(handle).not.toBeNull();
+    if (img !== null) {
+      vi.spyOn(img, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 320, 200));
+    }
+    if (handle?.parentElement?.parentElement) {
+      Object.defineProperty(handle.parentElement.parentElement, "clientWidth", { configurable: true, value: 320 });
+    }
+    const down = new Event("pointerdown", { bubbles: true, cancelable: true });
+    Object.defineProperty(down, "button", { value: 0 });
+    Object.defineProperty(down, "pointerId", { value: 1 });
+    Object.defineProperty(down, "clientX", { value: 320 });
+    handle?.dispatchEvent(down);
+
+    // Unrelated pointer ID must be ignored.
+    const otherMove = new Event("pointermove", { bubbles: true });
+    Object.defineProperty(otherMove, "pointerId", { value: 2 });
+    Object.defineProperty(otherMove, "clientX", { value: 500 });
+    document.dispatchEvent(otherMove);
+
+    const move = new Event("pointermove", { bubbles: true });
+    Object.defineProperty(move, "pointerId", { value: 1 });
+    Object.defineProperty(move, "clientX", { value: 220 });
+    document.dispatchEvent(move);
+
+    const up = new Event("pointerup", { bubbles: true });
+    Object.defineProperty(up, "pointerId", { value: 1 });
+    document.dispatchEvent(up);
+
+    expect(editor.state.doc.firstChild?.attrs.width).toBe(220);
+
+    // Keyboard ArrowRight respects the 320px container width.
+    if (img !== null) {
+      vi.spyOn(img, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 315, 200));
+    }
+    handle?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    expect(editor.state.doc.firstChild?.attrs.width).toBe(320);
   });
 
   it("does not open the PDF when the page field is clicked", () => {

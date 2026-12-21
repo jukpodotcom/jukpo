@@ -8,7 +8,14 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, Selection } from "@tiptap/pm/state";
 import type { NodeView } from "@tiptap/pm/view";
 import { ATTACHMENT_MAX_BYTES } from "@jukpo/core/attachment";
-import { imageDimension, imageSizeOf, pdfPage, type ImageSize } from "@jukpo/core/note-doc";
+import {
+  imageDimension,
+  imageSizeOf,
+  maxImageDimension,
+  minImageDimension,
+  pdfPage,
+  type ImageSize,
+} from "@jukpo/core/note-doc";
 import { isUuid } from "@jukpo/core/protocol";
 import { mount, unmount } from "svelte";
 import type { AttachmentsBridge } from "../../bridge";
@@ -143,17 +150,24 @@ function pictureResizer(image: HTMLImageElement, editor: Editor, getPos: () => n
   handle.tabIndex = 0;
   handle.setAttribute("role", "slider");
   handle.setAttribute("aria-label", "Image width");
-  handle.setAttribute("aria-valuemin", "32");
-  handle.setAttribute("aria-valuemax", "4096");
+  handle.setAttribute("aria-valuemin", String(minImageDimension));
+  handle.setAttribute("aria-valuemax", String(maxImageDimension));
   const reset = document.createElement("button");
   reset.type = "button";
   reset.className = "image-reset";
   reset.textContent = "Reset size";
   reset.title = "Show the image at its own size";
   let shown: ImageSize = { width: null, height: null };
-  let dragging: { startX: number; startWidth: number; widest: number; width: number } | undefined;
+  let dragging: { pointerId: number; startX: number; startWidth: number; widest: number; width: number } | undefined;
 
-  const shownWidth = () => shown.width ?? Math.round(image.getBoundingClientRect().width);
+  const widestWidth = () => {
+    const room = handle.parentElement?.parentElement?.clientWidth ?? 0;
+    return room > 0 ? Math.min(room, maxImageDimension) : maxImageDimension;
+  };
+  const renderedWidth = () => {
+    const rect = Math.round(image.getBoundingClientRect().width);
+    return rect > 0 ? rect : (shown.width ?? 0);
+  };
   const write = (size: ImageSize) => {
     const pos = getPos();
     if (typeof pos !== "number" || !editor.isEditable) return;
@@ -167,7 +181,7 @@ function pictureResizer(image: HTMLImageElement, editor: Editor, getPos: () => n
     handle.hidden = !editable;
     reset.hidden = !editable || shown.width === null;
   };
-  const describe = () => handle.setAttribute("aria-valuenow", String(shownWidth()));
+  const describe = () => handle.setAttribute("aria-valuenow", String(renderedWidth()));
   const draw = (node: ProseMirrorNode) => {
     shown = imageSizeOf(node.attrs);
     if (dragging === undefined) sizePicture(image, shown);
@@ -176,7 +190,7 @@ function pictureResizer(image: HTMLImageElement, editor: Editor, getPos: () => n
   };
 
   const move = (event: PointerEvent) => {
-    if (dragging === undefined) return;
+    if (dragging === undefined || event.pointerId !== dragging.pointerId) return;
     const dragged = dragging.startWidth + event.clientX - dragging.startX;
     const wanted = imageDimension(Math.max(1, dragged)) ?? dragging.startWidth;
     dragging.width = Math.min(wanted, dragging.widest);
@@ -193,15 +207,24 @@ function pictureResizer(image: HTMLImageElement, editor: Editor, getPos: () => n
     sizePicture(image, shown);
     if (keep && ended !== undefined && ended.width !== ended.startWidth) write({ width: ended.width, height: null });
   };
-  const release = () => finish(true);
-  const cancel = () => finish(false);
+  const release = (event: PointerEvent) => {
+    if (dragging !== undefined && event.pointerId === dragging.pointerId) finish(true);
+  };
+  const cancel = (event: PointerEvent) => {
+    if (dragging !== undefined && event.pointerId === dragging.pointerId) finish(false);
+  };
 
   handle.addEventListener("pointerdown", (event) => {
     if (!editor.isEditable || event.button !== 0 || dragging !== undefined) return;
     event.preventDefault();
-    const room = handle.parentElement?.parentElement?.clientWidth ?? 0;
-    const startWidth = shownWidth();
-    dragging = { startX: event.clientX, startWidth, widest: room > 0 ? room : Infinity, width: startWidth };
+    const startWidth = renderedWidth();
+    dragging = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startWidth,
+      widest: widestWidth(),
+      width: startWidth,
+    };
     handle.classList.add("dragging");
     const owner = handle.ownerDocument;
     owner.addEventListener("pointermove", move);
@@ -212,8 +235,8 @@ function pictureResizer(image: HTMLImageElement, editor: Editor, getPos: () => n
     const step = event.key === "ArrowRight" ? resizeStep : event.key === "ArrowLeft" ? -resizeStep : 0;
     if (step === 0) return;
     event.preventDefault();
-    const width = imageDimension(shownWidth() + step);
-    if (width !== null) write({ width, height: null });
+    const wanted = imageDimension(Math.max(1, renderedWidth() + step));
+    if (wanted !== null) write({ width: Math.min(wanted, widestWidth()), height: null });
   });
   reset.addEventListener("mousedown", (event) => event.preventDefault());
   reset.addEventListener("click", () => write({ width: null, height: null }));
@@ -618,6 +641,10 @@ function pdfPageControl(name: string, editor: Editor, getPos: () => number | und
   const showValue = () => (input.value = shown === null ? "" : String(shown));
   const write = () => {
     const pos = getPos();
+    if (input.validity.badInput) {
+      showValue();
+      return;
+    }
     const page = input.value.trim() === "" ? null : pdfPage(input.value);
     const named = input.value.trim() === "" || page !== null;
     if (typeof pos !== "number" || !editor.isEditable || !named || page === shown) {
@@ -642,6 +669,7 @@ function pdfPageControl(name: string, editor: Editor, getPos: () => number | und
   };
 
   input.addEventListener("change", write);
+  input.addEventListener("blur", showValue);
   input.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" && event.key !== "Escape") return;
     event.preventDefault();

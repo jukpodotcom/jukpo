@@ -126,8 +126,8 @@ export const attachmentBlockTypes = { image: "image", file: "file" } as const;
 /** An image Block's chosen size in CSS pixels; null shows the picture at its own size. */
 export type ImageSize = { width: number | null; height: number | null };
 
-const minImageDimension = 32;
-const maxImageDimension = 4096;
+export const minImageDimension = 32;
+export const maxImageDimension = 4096;
 const maxPdfPage = 99_999;
 
 /** A width or height an image Block keeps: a positive number rounded and held to 32–4096 pixels, else null. */
