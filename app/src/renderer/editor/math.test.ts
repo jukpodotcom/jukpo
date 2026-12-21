@@ -174,12 +174,24 @@ describe("math Block", () => {
       { type: "text", text: "draft $x$", marks: [{ type: "hiddenComment" }] },
     ]);
 
+    // Inserting `$` at the start of an existing non-inclusive hiddenComment mark must still stay hidden.
     editor.commands.setContent({ type: "doc", content: [{ type: "paragraph" }] });
     editor.commands.setTextSelection(1);
-    typeText(editor, "\\$x$ and $\\text{price: \\$5}$");
+    typeText(editor, "%%$x draft%%");
+    editor.commands.setTextSelection(3);
+    typeText(editor, "$");
+    expect(editor.getJSON().content?.[0]?.content).toEqual([
+      { type: "text", text: "$x$ draft", marks: [{ type: "hiddenComment" }] },
+    ]);
+
+    editor.commands.setContent({ type: "doc", content: [{ type: "paragraph" }] });
+    editor.commands.setTextSelection(1);
+    typeText(editor, "\\$x$ and $\\$5$ and $a\\$$");
     expect(editor.getJSON().content?.[0]?.content).toEqual([
       { type: "text", text: "\\$x$ and " },
-      { type: "mathInline", attrs: { latex: "\\text{price: \\$5}" } },
+      { type: "mathInline", attrs: { latex: "\\$5" } },
+      { type: "text", text: " and " },
+      { type: "mathInline", attrs: { latex: "a\\$" } },
     ]);
   });
 });

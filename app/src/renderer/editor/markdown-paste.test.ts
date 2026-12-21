@@ -469,6 +469,48 @@ describe("markdownToContent", () => {
       { type: "heading", attrs: { level: 1 }, content: [text("Heading")] },
     ]);
     expect(markdownToContent("%%$$x$$%%")).toEqual([paragraph(text("$$x$$", "hiddenComment"))]);
+    expect(markdownToContent("**Lead** %%draft\n$$x$$\nend%%")).toEqual([
+      paragraph(text("Lead", "bold"), text(" "), text("draft $$x$$ end", "hiddenComment")),
+    ]);
+  });
+
+  it("keeps literal $...$ intact in Callout titles, URLs, toggle summaries, image alt text, and multiline code", () => {
+    const pasted = [
+      "> [!note] For $x$",
+      "> Body",
+      "",
+      "[price](https://example.com/$x$)",
+      "",
+      "<details><summary>For $x$</summary>",
+      "",
+      "Body",
+      "",
+      "</details>",
+      "",
+      "![alt $x$](https://example.com/a.png)",
+      "",
+      "`a\n$x$`",
+    ].join("\n");
+    const blocks = markdownToContent(pasted);
+    expect(JSON.stringify(blocks)).not.toContain("JUKPOTOKEN");
+    expect(blocks?.[0]).toEqual({
+      type: "callout",
+      attrs: { calloutType: "note", title: "For $x$", fold: null },
+      content: [paragraph(text("Body"))],
+    });
+    expect(blocks?.[1]).toEqual(
+      paragraph({ type: "text", text: "price", marks: [{ type: "link", attrs: { href: "https://example.com/$x$" } }] }),
+    );
+    expect(blocks?.[2]).toEqual({
+      type: "details",
+      attrs: { summary: "For $x$", open: false },
+      content: [paragraph(text("Body"))],
+    });
+    expect(blocks?.[3]).toEqual({
+      type: "image",
+      attrs: { src: "https://example.com/a.png", alt: "alt $x$" },
+    });
+    expect(blocks?.[4]).toEqual(paragraph(text("a\n$x$", "code")));
   });
 
   it("drops raw HTML and comments, keeping keys, subscript, and superscript as marks", () => {
@@ -528,5 +570,17 @@ describe("pasting Markdown", () => {
     ]);
     expect(editor.view.dom.querySelectorAll("math")).toHaveLength(2);
     expect(editor.view.dom.querySelector(".mermaid-preview")).not.toBeNull();
+  });
+
+  it("keeps pasted math literal inside an existing hidden comment or inline code mark", () => {
+    const { editor: hiddenEditor } = noteEditor([paragraph(text("draft", "hiddenComment"))]);
+    hiddenEditor.commands.setTextSelection(after(hiddenEditor, "dr"));
+    paste(hiddenEditor, "$z$");
+    expect(hiddenEditor.getJSON().content).toEqual([paragraph(text("dr$z$aft", "hiddenComment"))]);
+
+    const { editor: codeEditor } = noteEditor([paragraph(text("code", "code"))]);
+    codeEditor.commands.setTextSelection(after(codeEditor, "co"));
+    paste(codeEditor, "$z$");
+    expect(codeEditor.getJSON().content).toEqual([paragraph(text("co$z$de", "code"))]);
   });
 });

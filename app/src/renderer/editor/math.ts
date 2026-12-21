@@ -122,15 +122,23 @@ const MathInline = Node.create({
     return [
       new InputRule({
         // A space never opens or closes it, so a price such as "$5 or $ 6" stays words, `\$` inside math stays literal,
-        // and "$$" opens a math Block. Suppressed inside hidden comments (`%%...%%`) or escaped opening `\$`.
-        find: /(?<!\$)\$([^\s$](?:(?:\\\$|[^$\n])*[^\s$])?)\$$/,
+        // and "$$" opens a math Block. Suppressed inside hidden comments, inline code, or escaped opening `\$`.
+        find: /(?<!\$)\$((?:\\\$|[^$\n])+)\$$/,
         handler: ({ state, range, match }) => {
           const $from = state.doc.resolve(range.from);
-          if ($from.marks().some((mark) => mark.type.name === "hiddenComment")) return null;
+          const insideMark = (name: string): boolean => {
+            const type = state.schema.marks[name];
+            if (type === undefined) return false;
+            return (
+              $from.marks().some((mark) => mark.type === type) || state.doc.rangeHasMark(range.from, range.to, type)
+            );
+          };
+          if (insideMark("hiddenComment") || insideMark("code")) return null;
           const prefix = $from.parent.textBetween(0, $from.parentOffset, "\0", "\0");
           if (trailingBackslashes(prefix) % 2 === 1) return null;
           if ((prefix.match(/%%/g) ?? []).length % 2 === 1) return null;
           const latex = match[1] ?? "";
+          if (latex === "" || /^\s/.test(latex) || /\s$/.test(latex)) return null;
           if (trailingBackslashes(latex) % 2 === 1) return null;
           state.tr.replaceWith(range.from, range.to, this.type.create({ latex }));
         },
