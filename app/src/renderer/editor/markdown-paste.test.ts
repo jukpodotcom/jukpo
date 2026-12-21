@@ -356,7 +356,30 @@ describe("markdownToContent", () => {
     ]);
   });
 
+  it("reads an Obsidian size after a web image's words", () => {
+    const at = (alt: string, size: Record<string, unknown> = {}) => ({
+      type: "image",
+      attrs: { src: "https://example.com/a.png", alt, ...size },
+    });
+    expect(markdownToContent("![Ridge|300](https://example.com/a.png)")).toEqual([
+      at("Ridge", { width: 300, height: null }),
+    ]);
+    expect(markdownToContent("![Ridge|300x200](https://example.com/a.png)")).toEqual([
+      at("Ridge", { width: 300, height: 200 }),
+    ]);
+    expect(markdownToContent("![|8](https://example.com/a.png)")).toEqual([at("", { width: 32, height: null })]);
+    expect(markdownToContent("![a|b|5000x0](https://example.com/a.png)")).toEqual([
+      at("a|b", { width: 4096, height: null }),
+    ]);
+    expect(markdownToContent("![Ridge|wide](https://example.com/a.png)")).toEqual([at("Ridge|wide")]);
+    expect(markdownToContent("![Ridge|0](https://example.com/a.png)")).toEqual([at("Ridge")]);
+  });
+
   it("keeps the alt text of an image no web address shows", () => {
+    expect(markdownToContent("# Local\n\n![Ridge|300](./ridge.png)")).toEqual([
+      { type: "heading", attrs: { level: 1 }, content: [text("Local")] },
+      paragraph(text("Ridge")),
+    ]);
     expect(markdownToContent("# Deploy\n\nSee ![the **deploy** diagram](./deploy.png) below")).toEqual([
       { type: "heading", attrs: { level: 1 }, content: [text("Deploy")] },
       paragraph(text("See the deploy diagram below")),

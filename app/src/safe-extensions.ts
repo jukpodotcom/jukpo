@@ -1,5 +1,5 @@
-// Decides which Attachment files the App may hand to the operating system and which MIME types may render inline.
-// Hides both allowlists, so Desktop and Mobile shells never judge a file name or MIME type on their own.
+// Decides which Attachment files the App may hand to the operating system, which MIME types may render inline, and
+// which files a Note plays or pages through in place. Hides every allowlist, so no shell or editor judges a file alone.
 
 /** Documents and media that the operating system opens in a viewer rather than runs; SVG is left out on purpose. */
 const safeOpenExtensions = new Set([
@@ -16,6 +16,15 @@ const inlineMimes = new Set([
   ...["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/avif", "image/heic", "image/heif"],
   "application/pdf",
   ...["text/plain", "text/csv", "text/markdown"],
+]);
+
+/** What a file Block can show in place of a plain card: a player for sound or video, or a page of a PDF. */
+export type InlineMediaKind = "audio" | "video" | "pdf";
+
+const inlineMediaExtensions: ReadonlyMap<string, InlineMediaKind> = new Map([
+  ...["mp3", "wav", "m4a", "aac", "ogg", "oga", "opus", "flac"].map((ext): [string, InlineMediaKind] => [ext, "audio"]),
+  ...["mp4", "m4v", "webm", "ogv", "mov"].map((ext): [string, InlineMediaKind] => [ext, "video"]),
+  ["pdf", "pdf"],
 ]);
 
 /** Device names Windows will not open as files, with or without an extension; `¹²³` are digits to Windows too. */
@@ -71,6 +80,21 @@ export function safeInlineMime(mime: string): string {
   if (inlineMimes.has(essence)) return essence;
   if (/^(audio|video)\/[a-z0-9.+-]+$/.test(essence)) return essence;
   return "application/octet-stream";
+}
+
+/**
+ * What `filename`, or else its served `mime`, says a file Block shows in place; null for a plain file card. A MIME type
+ * counts only once it passes `safeInlineMime`.
+ */
+export function inlineMediaKind(filename: string, mime: string): InlineMediaKind | null {
+  const name = sanitizeAttachmentFilename(filename);
+  const dot = name.lastIndexOf(".");
+  const byName = dot > 0 ? inlineMediaExtensions.get(name.slice(dot + 1).toLowerCase()) : undefined;
+  if (byName !== undefined) return byName;
+  const served = safeInlineMime(mime);
+  if (served === "application/pdf") return "pdf";
+  if (served.startsWith("audio/")) return "audio";
+  return served.startsWith("video/") ? "video" : null;
 }
 
 /** Cuts the base name to fit `maxNameBytes`, keeping a short extension and never splitting a code point. */

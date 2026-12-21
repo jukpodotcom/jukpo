@@ -3,7 +3,7 @@
 // "|" characters. Plain text with no Markdown in it, and any paste that brings its own HTML, keeps the editor's
 // ordinary paste. Hides the Markdown parser, how its tree maps to Blocks, and how those Blocks fit where they land.
 import { parseCalloutType, type CalloutFold } from "@jukpo/core/callout";
-import { taskAttributes, taskStatusOfMarker, type TaskStatus } from "@jukpo/core/note-doc";
+import { imageSizeOf, taskAttributes, taskStatusOfMarker, type TaskStatus } from "@jukpo/core/note-doc";
 import { Extension, type JSONContent } from "@tiptap/core";
 import type { ContentMatch, NodeType, ResolvedPos } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
@@ -634,10 +634,18 @@ function syntaxText(value: string, marks: readonly Mark[]): JSONContent[] {
   return pieces;
 }
 
+// Obsidian writes a picture's size after its words, as in `![Ridge|300](…)` or `![|300x200](…)`.
+const sizedAlt = /^(?<words>.*)\|(?<width>\d+)(?:x(?<height>\d+))?$/s;
+
 // A picture only a web address can show; any other, such as one beside the Markdown file, keeps its alt text.
 function image(url: string, alt: string | null | undefined, marks: readonly Mark[]): JSONContent[] {
+  const sized = sizedAlt.exec(alt ?? "")?.groups;
+  const words = sized?.words ?? alt ?? "";
   const src = parseImageLink(url);
-  return src === undefined ? text(alt ?? "", marks) : [{ type: "image", attrs: { src, alt: alt ?? null } }];
+  if (src === undefined) return text(words, marks);
+  const size = imageSizeOf({ width: sized?.width, height: sized?.height });
+  const attrs = { src, alt: alt === null || alt === undefined ? null : words };
+  return [{ type: "image", attrs: size.width === null ? attrs : { ...attrs, ...size } }];
 }
 
 // List items, quotes, Callouts, toggles, and cells must open with a line of text, even an empty one.

@@ -332,6 +332,44 @@ describe("refusedEditsMarkdown single-page rendering", () => {
     );
   });
 
+  it("writes an image's size after a pipe, as Obsidian reads it", () => {
+    expect(
+      body(
+        node("image", [], { attachment: "att-1", alt: "Ridge", width: 300 }),
+        node("image", [], { attachment: "att-1", alt: "Ridge", width: 300, height: 200 }),
+        node("image", [], { attachment: "att-1", alt: "Ridge", width: null, height: 200 }),
+        node("image", [], { src: "https://example.com/a.png", alt: "A", width: 9000 }),
+        node("image", [], { src: "https://example.com/a.png", width: 300.4, height: 200 }),
+        node("image", [], { src: "https://example.com/a.png", alt: "A", width: -5, height: "x" }),
+      ),
+    ).toBe(
+      [
+        "![[Ridge|300]]",
+        "![[Ridge|300x200]]",
+        "![[Ridge]]",
+        "![A|4096](https://example.com/a.png)",
+        "![|300x200](https://example.com/a.png)",
+        "![A](https://example.com/a.png)",
+      ].join("\n\n"),
+    );
+  });
+
+  it("writes the page a PDF points at, and no page for any other file", () => {
+    expect(
+      body(
+        node("file", [], { attachment: "a", name: "survey.pdf", mime: "application/pdf", page: 3 }),
+        node("file", [], { attachment: "a", name: "scan", mime: "application/pdf", page: 12 }),
+        node("file", [], { attachment: "a", name: "survey.pdf", mime: "application/pdf", page: 0 }),
+        node("file", [], { attachment: "a", name: "survey.pdf", mime: "application/pdf", page: null }),
+        node("file", [], { attachment: "a", name: "song.mp3", mime: "audio/mpeg", page: 3 }),
+      ),
+    ).toBe(
+      ["![[survey.pdf#page=3]]", "![[scan#page=12]]", "![[survey.pdf]]", "![[survey.pdf]]", "![[song.mp3]]"].join(
+        "\n\n",
+      ),
+    );
+  });
+
   it("writes every inline mark, keeping whitespace outside delimiters", () => {
     const link = { type: "link", attrs: { href: "https://example.com" } };
     expect(

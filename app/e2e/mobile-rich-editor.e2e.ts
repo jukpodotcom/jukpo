@@ -1,4 +1,5 @@
 import { chromium, expect, type Browser, type Locator, type Page } from "@playwright/test";
+import { brokenMp3, countMediaErrors, recordedClip, solidPng, toneWav } from "./media-files";
 import { startMobileBundleServer } from "./mobile-server";
 import { test, type RunningServer } from "./real-server";
 import { confirmRecoveryKey } from "./recovery";
@@ -488,6 +489,83 @@ test.describe("Mobile rich Page editor", () => {
       await expect(image).toHaveAttribute("src", /^blob:/);
       await expect.poll(() => image.evaluate((shown: HTMLImageElement) => shown.naturalWidth)).toBe(2);
       await expect(card.getByRole("button", { name: "Open notes.txt" })).toBeVisible();
+    });
+  });
+
+  test("resizes a picture, plays sound and video in place, and points at a PDF page by touch", async ({
+    startServer,
+  }) => {
+    await onPhone(startServer, async (page) => {
+      await newNote(page, "Field media");
+      const body = bodyOf(page);
+      const mediaErrors = await countMediaErrors(page);
+      const addFile = async (file: { name: string; mimeType: string; buffer: Buffer }) => {
+        await lastLine(page);
+        const chooser = page.waitForEvent("filechooser");
+        await insert(page, "File");
+        await (await chooser).setFiles(file);
+      };
+
+      const imageChooser = page.waitForEvent("filechooser");
+      await insert(page, "Image");
+      await (await imageChooser).setFiles({ name: "ridge.png", mimeType: "image/png", buffer: solidPng(400, 200) });
+      const image = body.getByRole("img", { name: "ridge" });
+      await expect.poll(() => image.evaluate((shown: HTMLImageElement) => shown.naturalWidth)).toBe(400);
+      const frame = body.locator(".image-frame");
+      const handle = frame.getByRole("slider", { name: "Image width" });
+      // A touch screen shows the handle only on the selected picture.
+      await expect(handle).toBeHidden();
+      await image.tap();
+      await expect(frame).toHaveClass(/ProseMirror-selectednode/);
+      await expectTouchSized(handle);
+      await expect(frame.getByRole("button", { name: "Reset size" })).toBeHidden();
+      const fitted = Math.round((await boxOf(image)).width);
+      const grip = await boxOf(handle);
+      await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(grip.x + grip.width / 2 - 120, grip.y + grip.height / 2, { steps: 6 });
+      await page.mouse.up();
+      await expect(image).toHaveAttribute("width", String(fitted - 120));
+      await expect(image).not.toHaveAttribute("style");
+      await expectTouchSized(frame.getByRole("button", { name: "Reset size" }));
+      await expectNoHorizontalOverflow(page);
+
+      await addFile({ name: "tone.wav", mimeType: "audio/wav", buffer: toneWav(1) });
+      const sound = body.locator('[data-type="file"]', { hasText: "tone.wav" }).locator("audio");
+      await expect(sound).toHaveAttribute("src", /^blob:/);
+      await expect.poll(() => sound.evaluate((player: HTMLAudioElement) => player.duration)).toBeCloseTo(1, 1);
+
+      await addFile({ name: "broken.mp3", mimeType: "audio/mpeg", buffer: brokenMp3 });
+      const broken = body.locator('[data-type="file"]', { hasText: "broken.mp3" });
+      await expect.poll(mediaErrors).toBe(1);
+      await expect(broken.locator("audio")).toHaveCount(0);
+      await expect(broken.getByRole("button", { name: "Open broken.mp3" })).toBeVisible();
+      await expectTouchSized(broken.getByRole("button", { name: "Save a copy of broken.mp3" }));
+
+      await addFile({ name: "clip.webm", mimeType: "video/webm", buffer: await recordedClip(page) });
+      const video = body.locator('[data-type="file"]', { hasText: "clip.webm" }).locator("video");
+      await expect(video).toHaveAttribute("playsinline", "");
+      await expect.poll(() => video.evaluate((player: HTMLVideoElement) => player.videoWidth)).toBe(160);
+      await expectNoHorizontalOverflow(page);
+
+      await addFile({ name: "survey.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") });
+      const pageField = body.getByLabel("Page of survey.pdf");
+      await expect(pageField).toBeVisible();
+      await expectTouchSized(pageField);
+      await pageField.tap();
+      await pageField.fill("4");
+      await pageField.press("Enter");
+      await expect(pageField).toHaveValue("4");
+
+      await waitForLocalSaves(page);
+      await page.reload();
+      await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
+      await page.getByRole("button", { name: /^Personal/ }).click();
+      await openNote(page, "Field media");
+      await expect(image).toHaveAttribute("width", String(fitted - 120));
+      await expect(pageField).toHaveValue("4");
+      await expect.poll(() => sound.evaluate((player: HTMLAudioElement) => player.duration)).toBeCloseTo(1, 1);
+      await expect.poll(() => video.evaluate((player: HTMLVideoElement) => player.videoWidth)).toBe(160);
     });
   });
 

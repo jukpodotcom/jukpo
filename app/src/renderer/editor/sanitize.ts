@@ -1,10 +1,14 @@
 // Cleans HTML pasted into a Note before the editor reads it, so a page copied from the web can never bring in a frame,
-// script, form, event handler, or inline style, whatever the editor's schema would later have kept of it.
+// player, script, form, event handler, or inline style, whatever the editor's schema would later have kept of it.
 import DOMPurify from "dompurify";
 
-const forbiddenTags = ["iframe", "object", "embed", "form", "input", "script", "style", "svg", "math"];
+// A Note plays only its own Attachments, so a pasted page's players, and the web sources they name, go too.
+const forbiddenTags = [
+  ...["iframe", "object", "embed", "audio", "video", "source", "track"],
+  ...["form", "input", "script", "style", "svg", "math"],
+];
 
-/** `html` with every frame, script, form, event handler, and inline style removed; empty where no DOM can check it. */
+/** `html` without frames, players, scripts, forms, event handlers, or inline styles; empty where no DOM can check. */
 export function sanitizePastedHtml(html: string): string {
   if (!DOMPurify.isSupported) return "";
   // A Table's column widths travel in ProseMirror's own `colwidth`, never in a style.

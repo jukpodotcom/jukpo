@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+  inlineMediaKind,
   isSafeOpenExtension,
   safeInlineMime,
   safeMarkdownFilename,
@@ -163,6 +164,43 @@ describe("safeInlineMime", () => {
     "not a mime",
   ])("downgrades %j to a download", (input) => {
     expect(safeInlineMime(input)).toBe("application/octet-stream");
+  });
+});
+
+describe("inlineMediaKind", () => {
+  it.each(["mp3", "wav", "m4a", "aac", "ogg", "oga", "opus", "flac"])("plays a .%s file as sound", (extension) => {
+    expect(inlineMediaKind(`track.${extension.toUpperCase()}`, "application/octet-stream")).toBe("audio");
+  });
+
+  it.each(["mp4", "m4v", "webm", "ogv", "mov"])("plays a .%s file as video", (extension) => {
+    expect(inlineMediaKind(`clip.${extension}`, "")).toBe("video");
+  });
+
+  it("pages through a PDF named so or served so", () => {
+    expect(inlineMediaKind("report.pdf", "application/octet-stream")).toBe("pdf");
+    expect(inlineMediaKind("report", "application/pdf; charset=binary")).toBe("pdf");
+  });
+
+  it("falls back to a passive audio or video MIME type when the name says nothing", () => {
+    expect(inlineMediaKind("voice memo", "audio/x-m4a")).toBe("audio");
+    expect(inlineMediaKind("recording", "VIDEO/QUICKTIME")).toBe("video");
+  });
+
+  it("trusts a known extension over the MIME type", () => {
+    expect(inlineMediaKind("song.mp3", "video/mp4")).toBe("audio");
+    expect(inlineMediaKind("song.pdf", "audio/mpeg")).toBe("pdf");
+  });
+
+  it.each([
+    ["notes.txt", "text/plain"],
+    ["film.mkv", "application/octet-stream"],
+    ["page.html", "text/html"],
+    ["drawing.svg", "image/svg+xml"],
+    ["photo.png", "image/png"],
+    ["track.mp3/", "audio/not a type"],
+    [".mp3", ""],
+  ])("shows %s (%s) as a plain file card", (name, mime) => {
+    expect(inlineMediaKind(name, mime)).toBeNull();
   });
 });
 

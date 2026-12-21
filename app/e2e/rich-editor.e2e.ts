@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { launchApp, type LaunchedApp } from "./launch";
+import { brokenMp3, countMediaErrors, recordedClip, solidPng, toneWav } from "./media-files";
 import { test, type RunningServer } from "./real-server";
 import { confirmRecoveryKey } from "./recovery";
 
@@ -690,6 +691,94 @@ test.describe("Desktop rich Page editor", () => {
     } finally {
       await rm(saved, { recursive: true, force: true });
     }
+  });
+
+  test("resizes a picture, plays sound and video in place, and points at a PDF page", async ({ startServer }) => {
+    await withApp(startServer, async ({ page }) => {
+      const reopen = async () => {
+        await page.getByRole("button", { name: "Close Field media" }).click();
+        await sidebarOf(page).getByRole("button", { name: "Field media", exact: true }).click();
+        await expect(page.getByLabel("Page title")).toHaveValue("Field media");
+      };
+      await newNote(page, "Field media");
+      const body = bodyOf(page);
+      const mediaErrors = await countMediaErrors(page);
+
+      await upload(page, "Image", { name: "ridge.png", mimeType: "image/png", buffer: solidPng(400, 200) });
+      const image = body.getByRole("img", { name: "ridge" });
+      await expect.poll(() => image.evaluate((shown: HTMLImageElement) => shown.naturalWidth)).toBe(400);
+      await expect(image).not.toHaveAttribute("width");
+      const frame = body.locator(".image-frame");
+      await frame.hover();
+      const handle = frame.getByRole("slider", { name: "Image width" });
+      await expect(frame.getByRole("button", { name: "Reset size" })).toBeHidden();
+      // The picture starts as wide as the line allows, which a small window makes narrower than the picture.
+      const fitted = Math.round((await image.boundingBox())?.width ?? 0);
+      const grip = await handle.boundingBox();
+      if (grip === null) throw new Error("The resize handle is not shown");
+      await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(grip.x + grip.width / 2 - 100, grip.y + grip.height / 2, { steps: 6 });
+      await page.mouse.up();
+      await expect(image).toHaveAttribute("width", String(fitted - 100));
+      await expect.poll(async () => (await image.boundingBox())?.width).toBe(fitted - 100);
+      await expect(image).not.toHaveAttribute("style");
+
+      await reopen();
+      await expect(image).toHaveAttribute("width", String(fitted - 100));
+      await frame.hover();
+      await frame.getByRole("button", { name: "Reset size" }).click();
+      await expect(image).not.toHaveAttribute("width");
+      await expect.poll(async () => (await image.boundingBox())?.width).toBe(fitted);
+
+      await lastLine(page);
+      await upload(page, "File", { name: "tone.wav", mimeType: "audio/wav", buffer: toneWav(1) });
+      const tone = body.locator('[data-type="file"]', { hasText: "tone.wav" });
+      const sound = tone.locator("audio");
+      await expect(sound).toHaveAttribute("src", /^jukpo-file:\/\/attachment\//);
+      await expect(sound).toHaveAttribute("controls", "");
+      await expect.poll(() => sound.evaluate((player: HTMLAudioElement) => player.duration)).toBeCloseTo(1, 1);
+      const seeked = await sound.evaluate(async (player: HTMLAudioElement) => {
+        const done = new Promise((resolve) => player.addEventListener("seeked", resolve, { once: true }));
+        player.currentTime = 0.5;
+        await done;
+        return player.currentTime;
+      });
+      expect(seeked).toBeCloseTo(0.5, 1);
+      await expect(tone.getByRole("button", { name: "Open tone.wav" })).toBeVisible();
+
+      await lastLine(page);
+      await upload(page, "File", { name: "broken.mp3", mimeType: "audio/mpeg", buffer: brokenMp3 });
+      const broken = body.locator('[data-type="file"]', { hasText: "broken.mp3" });
+      await expect.poll(mediaErrors).toBe(1);
+      await expect(broken.locator("audio")).toHaveCount(0);
+      await expect(broken.getByRole("button", { name: "Open broken.mp3" })).toBeVisible();
+      await expect(broken.getByRole("button", { name: "Save a copy of broken.mp3" })).toBeVisible();
+
+      const clip = await recordedClip(page);
+      await lastLine(page);
+      await upload(page, "File", { name: "clip.webm", mimeType: "video/webm", buffer: clip });
+      const video = body.locator('[data-type="file"]', { hasText: "clip.webm" }).locator("video");
+      await expect(video).toHaveAttribute("playsinline", "");
+      await expect.poll(() => video.evaluate((player: HTMLVideoElement) => player.videoWidth)).toBe(160);
+
+      await lastLine(page);
+      await upload(page, "File", { name: "report.pdf", mimeType: "application/pdf", buffer: redRectanglePdf() });
+      const report = body.locator('[data-type="file"]', { hasText: "report.pdf" });
+      const pageField = report.getByLabel("Page of report.pdf");
+      await pageField.fill("3");
+      await pageField.press("Enter");
+      await expect(pageField).toHaveValue("3");
+      await expect(pageField).not.toBeFocused();
+
+      await reopen();
+      await expect(pageField).toHaveValue("3");
+      await expect.poll(() => sound.evaluate((player: HTMLAudioElement) => player.duration)).toBeCloseTo(1, 1);
+      await expect.poll(() => video.evaluate((player: HTMLVideoElement) => player.videoWidth)).toBe(160);
+      // Reopening tries the broken file again, which falls back once more, and only it.
+      await expect.poll(mediaErrors).toBe(2);
+      await expect(broken.locator("audio")).toHaveCount(0);
+    });
   });
 
   test("finds words in a Page with Ctrl/Cmd+F and steps between matches", async ({ startServer }) => {

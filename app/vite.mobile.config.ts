@@ -11,6 +11,7 @@ const mobileDevCsp = [
   "style-src 'self' 'unsafe-inline'",
   "connect-src 'self' https: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*",
   "img-src 'self' data: blob: jukpo-file: https:",
+  "media-src 'self' blob: jukpo-file:",
   "base-uri 'none'",
   "form-action 'none'",
 ].join("; ");

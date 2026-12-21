@@ -439,6 +439,40 @@ describe("regression guards", () => {
     expect(count(mine, "footnoteDef")).toBe(1);
   });
 
+  it("never emits Yjs updates when a Reader drags, steps, or resets an image, or types a PDF page", () => {
+    const attachment = "0b6c1f7e-2d3a-4b5c-9d8e-1f2a3b4c5d6e";
+    const { mine, theirs, theirDoc } = sharedNoteEditors([
+      { type: "image", attrs: { attachment, alt: "Ridge", width: 300, height: 200 } },
+      { type: "file", attrs: { attachment, name: "survey.pdf", mime: "application/pdf", size: 10, page: 2 } },
+      line("after"),
+    ]);
+    // An Editor starts a drag, then is demoted to Reader before letting go.
+    const handle = only(theirs, ".image-resize", HTMLElement);
+    handle.dispatchEvent(new MouseEvent("pointerdown", { clientX: 300, button: 0, bubbles: true }));
+    document.dispatchEvent(new MouseEvent("pointermove", { clientX: 120, bubbles: true }));
+    let updates = 0;
+    theirDoc.on("update", () => updates++);
+    theirs.setEditable(false);
+    document.dispatchEvent(new MouseEvent("pointerup", { clientX: 120, bubbles: true }));
+
+    handle.dispatchEvent(new MouseEvent("pointerdown", { clientX: 300, button: 0, bubbles: true }));
+    document.dispatchEvent(new MouseEvent("pointerup", { clientX: 600, bubbles: true }));
+    handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    only(theirs, ".image-reset", HTMLButtonElement).click();
+    const page = only(theirs, ".file-page-input", HTMLInputElement);
+    page.value = "9";
+    page.dispatchEvent(new Event("change"));
+
+    expect(updates).toBe(0);
+    expect(only(theirs, "img", HTMLImageElement).getAttribute("width")).toBe("300");
+    expect(
+      mine
+        .getJSON()
+        .content?.slice(0, 2)
+        .map((block) => block.attrs),
+    ).toEqual([expect.objectContaining({ width: 300, height: 200 }), expect.objectContaining({ page: 2 })]);
+  });
+
   it("opens a closed Callout on Enter in title and relocates cursor out when collapsing", () => {
     const { editor } = noteEditor([
       {

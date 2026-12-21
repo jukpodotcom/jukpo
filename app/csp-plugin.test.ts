@@ -40,3 +40,14 @@ describe("cspPlugin", () => {
     }
   });
 });
+
+describe("the App's policies", () => {
+  it("play sound and video only from the App and its own Attachments, never from the web", async () => {
+    const sources = ["electron.vite.config.ts", "vite.mobile.config.ts", "src/renderer/index.html"];
+    const policies = await Promise.all(sources.map((name) => readFile(path.join(import.meta.dirname, name), "utf8")));
+    const imageDirectives = policies.flatMap((policy) => policy.match(/img-src [^;"]*/g) ?? []);
+    const mediaDirectives = policies.flatMap((policy) => policy.match(/media-src [^;"]*/g) ?? []);
+    expect(imageDirectives).toHaveLength(4);
+    expect(mediaDirectives).toEqual(Array.from({ length: 4 }, () => "media-src 'self' blob: jukpo-file:"));
+  });
+});
