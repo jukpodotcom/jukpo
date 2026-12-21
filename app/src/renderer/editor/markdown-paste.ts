@@ -54,32 +54,15 @@ function parse(markdown: string) {
  * Block the place cannot hold gives up its box.
  */
 export function markdownToContent(markdown: string, at?: ResolvedPos): JSONContent[] | undefined {
-  const segments = splitHiddenCommentBlocks(markdown);
-  const parsed = segments.map((segment) => ({
-    ...segment,
-    tree: segment.body.trim() === "" ? undefined : parse(segment.body),
-  }));
-  const hasRich = parsed.some(
-    (segment) => segment.kind === "hidden" || (segment.tree !== undefined && hasMarkdown(segment.tree, segment.body)),
-  );
-  if (!hasRich) return undefined;
+  const { text: prepared, hiddenBlocks, markerPrefix } = extractHiddenCommentBlocks(markdown);
+  const tree = parse(prepared);
+  if (hiddenBlocks.length === 0 && !hasMarkdown(tree, prepared)) return undefined;
   // As in GitHub, the first definition of a label wins.
   const links = new Map<string, string>();
-  for (const segment of parsed) {
-    if (segment.kind !== "markdown" || segment.tree === undefined) continue;
-    visit(segment.tree, (node) => {
-      if (node.type === "definition" && !links.has(node.identifier)) links.set(node.identifier, node.url);
-    });
-  }
-  const converter = new Converter(links);
-  const blocks = parsed.flatMap((segment): JSONContent[] => {
-    if (segment.kind === "hidden") {
-      const inner = segment.tree === undefined ? [] : converter.blocks(segment.tree.children);
-      const lines = linesOf(inner).filter((line) => line.content !== undefined);
-      return [{ type: "hiddenCommentBlock", content: startingWithParagraph(lines) }];
-    }
-    return segment.tree === undefined ? [] : converter.blocks(segment.tree.children);
+  visit(tree, (node) => {
+    if (node.type === "definition" && !links.has(node.identifier)) links.set(node.identifier, node.url);
   });
+  const blocks = new Converter(links, hiddenBlocks, markerPrefix).blocks(tree.children);
   if (blocks.length === 0) return undefined;
   if (at === undefined) return blocks;
   const [only] = blocks;
@@ -89,22 +72,20 @@ export function markdownToContent(markdown: string, at?: ResolvedPos): JSONConte
   return fitted(blocks, at.parent.isTextblock ? at.node(-1).type : at.parent.type);
 }
 
-type Segment = { kind: "markdown" | "hidden"; body: string };
-
-// Splits top-level `%%\n...\n%%` blocks before Markdown parsing so lists, quotes, or headings inside them cannot absorb
-// the closing `%%` line. Code fences (` ``` ` / `~~~`) are tracked so `%%` inside a code block stays literal.
-function splitHiddenCommentBlocks(markdown: string): Segment[] {
+// Replaces `%%\n...\n%%` blocks outside code fences with unique placeholder paragraphs before Markdown parsing so lists
+// inside `%%` cannot absorb the closing fence while outer toggles and lists keep their structure in one parse.
+function extractHiddenCommentBlocks(markdown: string): {
+  text: string;
+  hiddenBlocks: string[];
+  markerPrefix: string;
+} {
+  let markerPrefix = "JUKPOHIDDEN";
+  while (markdown.includes(markerPrefix)) markerPrefix += "X";
   const lines = markdown.split(/\r?\n/);
-  const segments: Segment[] = [];
-  let plain: string[] = [];
+  const out: string[] = [];
+  const hiddenBlocks: string[] = [];
   let fenceChar = "";
   let fenceLen = 0;
-
-  const flushPlain = () => {
-    if (plain.length === 0) return;
-    segments.push({ kind: "markdown", body: plain.join("\n") });
-    plain = [];
-  };
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
@@ -118,7 +99,7 @@ function splitHiddenCommentBlocks(markdown: string): Segment[] {
         fenceChar = "";
         fenceLen = 0;
       }
-      plain.push(line);
+      out.push(line);
       continue;
     }
     if (fenceChar === "" && commentFenceLine.test(line)) {
@@ -130,16 +111,19 @@ function splitHiddenCommentBlocks(markdown: string): Segment[] {
         }
       }
       if (close !== -1) {
-        flushPlain();
-        segments.push({ kind: "hidden", body: lines.slice(i + 1, close).join("\n") });
+        const indent = /^([ \t]*)/.exec(line)?.[1] ?? "";
+        const id = hiddenBlocks.length;
+        hiddenBlocks.push(lines.slice(i + 1, close).join("\n"));
+        if (out.length > 0 && out.at(-1)?.trim() !== "") out.push("");
+        out.push(`${indent}${markerPrefix}${id}END`);
+        if (close + 1 < lines.length && (lines[close + 1] ?? "").trim() !== "") out.push("");
         i = close;
         continue;
       }
     }
-    plain.push(line);
+    out.push(line);
   }
-  flushPlain();
-  return segments;
+  return { text: out.join("\n"), hiddenBlocks, markerPrefix };
 }
 
 // `blocks` as `parent` can hold them: any Block it cannot hold anywhere is replaced by its own content, fitted alike.
@@ -206,7 +190,15 @@ function isBareAddress(node: Nodes, markdown: string): boolean {
 }
 
 class Converter {
-  constructor(private readonly links: ReadonlyMap<string, string>) {}
+  private readonly markerPattern: RegExp;
+
+  constructor(
+    private readonly links: ReadonlyMap<string, string>,
+    private readonly hiddenBlocks: readonly string[] = [],
+    markerPrefix = "JUKPOHIDDEN",
+  ) {
+    this.markerPattern = new RegExp(`^${markerPrefix}(\\d+)END$`);
+  }
 
   // Blocks in order; a toggle spans several of `nodes`, which it takes in.
   blocks(nodes: readonly RootContent[]): JSONContent[] {
@@ -275,8 +267,17 @@ class Converter {
 
   private block(node: RootContent): JSONContent[] {
     switch (node.type) {
-      case "paragraph":
+      case "paragraph": {
+        const only = node.children.length === 1 ? node.children[0] : undefined;
+        const match = only?.type === "text" ? this.markerPattern.exec(only.value.trim()) : null;
+        const hiddenBody = match?.[1] === undefined ? undefined : this.hiddenBlocks[Number(match[1])];
+        if (hiddenBody !== undefined) {
+          const inner = hiddenBody.trim() === "" ? [] : this.blocks(parse(hiddenBody).children);
+          const lines = linesOf(inner).filter((line) => line.content !== undefined);
+          return [{ type: "hiddenCommentBlock", content: startingWithParagraph(lines) }];
+        }
         return this.textblock({ type: "paragraph" }, node.children);
+      }
       case "heading":
         return this.textblock({ type: "heading", attrs: { level: node.depth } }, node.children);
       case "thematicBreak":
