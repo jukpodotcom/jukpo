@@ -95,6 +95,19 @@ function leave(editor: Editor, getPos: () => number | undefined): void {
   editor.view.focus();
 }
 
+// Rejects currency amounts that pair with a later `$...$` formula (e.g. "Pay $5 ($x$)", "Pay $5 (total=$x$)") while
+// keeping real formulas like "$5 + 3$", "$5 (x + 1)$", "$5 = x$", and "$x'$+$y'$".
+function isCurrencyFragment(latex: string): boolean {
+  if (!/^\d+(?:[.,]\d+)*\s/.test(latex)) return false;
+  if (/[([{"'*_~=:,]$/.test(latex)) return true;
+  let parens = 0;
+  for (const ch of latex) {
+    if (ch === "(") parens++;
+    else if (ch === ")" && parens > 0) parens--;
+  }
+  return parens > 0;
+}
+
 function insideLiteralMark(state: Editor["state"], from: number, to: number): boolean {
   const $from = state.doc.resolve(from);
   for (const name of ["hiddenComment", "code"]) {
@@ -142,7 +155,7 @@ const MathInline = Node.create({
           if ((prefix.match(/%%/g) ?? []).length % 2 === 1) return null;
           const latex = match[1] ?? "";
           if (latex === "" || /^\s/.test(latex) || /\s$/.test(latex) || latex.includes("%%")) return null;
-          if (/\s[([{"'*_~]$/.test(latex)) return null;
+          if (isCurrencyFragment(latex)) return null;
           if (trailingBackslashes(latex) % 2 === 1) return null;
           state.tr.replaceWith(range.from, range.to, this.type.create({ latex }));
         },

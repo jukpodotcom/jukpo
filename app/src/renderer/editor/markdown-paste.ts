@@ -397,11 +397,18 @@ function extractInlineMathFromLine(
       }
     }
     if (!inComment && line.charAt(i) === "[" && trailingBackslashes(line.slice(0, i)) % 2 === 0) {
-      const closeBracket = line.indexOf("]", i + 1);
+      const closeBracket = findMatchingBracket(line, i);
       if (closeBracket !== -1 && definedLabels.has(normalizeRefLabel(line.slice(i + 1, closeBracket)))) {
         result += line.slice(i, closeBracket + 1);
         i = closeBracket + 1;
         continue;
+      }
+      if (closeBracket === -1) {
+        const multi = findMultilineBracketLabel(lines, lineIndex, i);
+        if (multi !== undefined && definedLabels.has(normalizeRefLabel(multi.inside))) {
+          result += line.slice(i);
+          return { text: result, inComment, codeTicks };
+        }
       }
     }
     // Skip http(s) URLs (case-insensitive, preserving balanced parentheses) so `$...$` in URLs stays literal.
@@ -460,7 +467,11 @@ function extractInlineMathFromLine(
           const afterChar = line.charAt(close + 1);
           const latex = line.slice(i + 1, close);
           const validClose =
-            !/\s/.test(prevChar) && !/\d/.test(afterChar) && afterChar !== "$" && !latex.includes("%%");
+            !/\s/.test(prevChar) &&
+            !/\d/.test(afterChar) &&
+            afterChar !== "$" &&
+            !latex.includes("%%") &&
+            !isCurrencyFragment(latex);
           if (validClose) {
             result += internMath(latex, line.slice(i, close + 1));
             i = close + 1;
@@ -520,6 +531,17 @@ function findMatchingBracket(line: string, openIndex: number): number {
   return -1;
 }
 
+function isCurrencyFragment(latex: string): boolean {
+  if (!/^\d+(?:[.,]\d+)*\s/.test(latex)) return false;
+  if (/[([{"'*_~=:,]$/.test(latex)) return true;
+  let parens = 0;
+  for (const ch of latex) {
+    if (ch === "(") parens++;
+    else if (ch === ")" && parens > 0) parens--;
+  }
+  return parens > 0;
+}
+
 function hasUnescapedDollar(text: string): boolean {
   for (let i = 0; i < text.length; i++) {
     if (text.charAt(i) === "$" && trailingBackslashes(text.slice(0, i)) % 2 === 0) return true;
@@ -527,13 +549,35 @@ function hasUnescapedDollar(text: string): boolean {
   return false;
 }
 
-function hasClosingLinkInParagraph(lines: readonly string[], lineIndex: number): boolean {
-  for (let j = lineIndex + 1; j < lines.length; j++) {
+function findMultilineBracketLabel(
+  lines: readonly string[],
+  lineIndex: number,
+  openIndex: number,
+): { inside: string; afterBracket: string } | undefined {
+  let depth = 0;
+  const parts: string[] = [];
+  for (let j = lineIndex; j < lines.length; j++) {
     const candidate = lines[j] ?? "";
-    if (isBlankQuoteLine(candidate) || codeFenceOpen.test(candidate)) return false;
-    if (/\](\(|\[)/.test(candidate)) return true;
+    if (j > lineIndex && (isBlankQuoteLine(candidate) || codeFenceOpen.test(candidate))) return undefined;
+    const start = j === lineIndex ? openIndex : 0;
+    for (let i = start; i < candidate.length; i++) {
+      const ch = candidate.charAt(i);
+      if (ch === "\\" && i + 1 < candidate.length) {
+        i += 1;
+        continue;
+      }
+      if (ch === "[") depth++;
+      else if (ch === "]") {
+        depth--;
+        if (depth === 0) {
+          parts.push(candidate.slice(j === lineIndex ? openIndex + 1 : 0, i));
+          return { inside: parts.join("\n"), afterBracket: candidate.charAt(i + 1) };
+        }
+      }
+    }
+    parts.push(candidate.slice(j === lineIndex ? openIndex + 1 : 0));
   }
-  return false;
+  return undefined;
 }
 
 function findUnescapedDollars(
@@ -564,8 +608,16 @@ function findUnescapedDollars(
         ) {
           return -1;
         }
-      } else if (hasUnescapedDollar(line.slice(i + 1)) && hasClosingLinkInParagraph(lines, lineIndex)) {
-        return -1;
+      } else if (hasUnescapedDollar(line.slice(i + 1))) {
+        const multi = findMultilineBracketLabel(lines, lineIndex, i);
+        if (
+          multi !== undefined &&
+          (multi.afterBracket === "(" ||
+            multi.afterBracket === "[" ||
+            definedLabels.has(normalizeRefLabel(multi.inside)))
+        ) {
+          return -1;
+        }
       }
     }
     if (ch !== "$") continue;
@@ -573,9 +625,6 @@ function findUnescapedDollars(
     if (double) {
       if (line.charAt(i + 1) === "$") return i;
     } else {
-      const prevChar = line.charAt(i - 1);
-      const afterChar = line.charAt(i + 1);
-      if (/[([{"'*_~]/.test(prevChar) && afterChar !== "" && !/[\s.,;:!?)}\]"']/.test(afterChar)) return -1;
       return i;
     }
   }
