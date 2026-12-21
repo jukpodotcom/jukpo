@@ -31,6 +31,7 @@ const singleLineMathBlock = /^([ \t]*(?:>[ \t]*)*)\$\$((?:\\\$|[^$\n])+)\$\$[ \t
 const codeFenceOpen = /^(?:[ \t]|>[ \t]*|(?:[-+*]|\d+[.)])[ \t])*(`{3,}|~{3,})/;
 const codeFenceClose = /^(?:[ \t]|>[ \t]*)*(`{3,}|~{3,})[ \t]*$/;
 const definitionLabelLine = /^(?:[ \t]|>[ \t]*|(?:[-+*]|\d+[.)])[ \t])*\[([^\]\n]+)\]:/;
+const definitionLabelStart = /^(?:[ \t]|>[ \t]*|(?:[-+*]|\d+[.)])[ \t])*\[/;
 const detailsOpening = /^<details(?:\s[^>]*)?>/i;
 const detailsTag = /<(\/?)details\b[^>]*>/gi;
 const summaryTag = /^\s*<summary(?:\s[^>]*)?>([\s\S]*?)<\/summary\s*>/i;
@@ -212,7 +213,8 @@ function collectDefinedLabels(lines: readonly string[]): ReadonlySet<string> {
   const labels = new Set<string>();
   let fenceChar = "";
   let fenceLen = 0;
-  for (const line of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? "";
     if (fenceChar !== "") {
       const closeFence = codeFenceClose.exec(line)?.[1];
       if (closeFence !== undefined && closeFence.charAt(0) === fenceChar && closeFence.length >= fenceLen) {
@@ -228,7 +230,15 @@ function collectDefinedLabels(lines: readonly string[]): ReadonlySet<string> {
       continue;
     }
     const match = definitionLabelLine.exec(line);
-    if (match?.[1] !== undefined) labels.add(normalizeRefLabel(match[1]));
+    if (match?.[1] !== undefined) {
+      labels.add(normalizeRefLabel(match[1]));
+      continue;
+    }
+    const startMatch = definitionLabelStart.exec(line);
+    if (startMatch !== null) {
+      const multi = findMultilineBracketLabel(lines, i, startMatch[0].length - 1);
+      if (multi !== undefined && multi.afterBracket === ":") labels.add(normalizeRefLabel(multi.inside));
+    }
   }
   return labels;
 }
@@ -372,6 +382,17 @@ function extractInlineMathFromLine(
     if (defLabel !== null) {
       result += defLabel[0];
       i = defLabel[0].length;
+    } else {
+      const defStart = definitionLabelStart.exec(line);
+      if (defStart !== null) {
+        const openIndex = defStart[0].length - 1;
+        if (findMatchingBracket(line, openIndex) === -1) {
+          const multi = findMultilineBracketLabel(lines, lineIndex, openIndex);
+          if (multi !== undefined && multi.afterBracket === ":") {
+            return { text: line, inComment, codeTicks, labelEnd: { line: multi.endLine, col: multi.endCol + 1 } };
+          }
+        }
+      }
     }
   }
 
@@ -550,7 +571,7 @@ function findMatchingBracket(line: string, openIndex: number): number {
 }
 
 function isCurrencyFragment(latex: string): boolean {
-  if (!/^\d+(?:[.,]\d+)*\s/.test(latex)) return false;
+  if (!/^\d+(?:[.,]\d+)*[.,;:!?)]*\s/.test(latex)) return false;
   if (/[([{=:,]$/.test(latex) || /[\s([{]["'*_~=]+$/.test(latex)) return true;
   let parens = 0;
   for (const ch of latex) {

@@ -98,7 +98,7 @@ function leave(editor: Editor, getPos: () => number | undefined): void {
 // Rejects currency amounts that pair with a later `$...$` formula (e.g. "Pay $5 ($x$)", "Pay $5 (total=$x$)") while
 // keeping real formulas like "$5 + 3$", "$5 (x + 1)$", "$5 = x$", and "$x'$+$y'$".
 function isCurrencyFragment(latex: string): boolean {
-  if (!/^\d+(?:[.,]\d+)*\s/.test(latex)) return false;
+  if (!/^\d+(?:[.,]\d+)*[.,;:!?)]*\s/.test(latex)) return false;
   if (/[([{=:,]$/.test(latex) || /[\s([{]["'*_~=]+$/.test(latex)) return true;
   let parens = 0;
   for (const ch of latex) {
