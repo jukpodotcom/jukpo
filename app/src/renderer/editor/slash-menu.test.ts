@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { lucideIconOf } from "../icon-catalog";
+import { calloutTypeIcons } from "./callout";
 import { insertableBlocks, matchSlashItems, textStyles, textStylesAt, turnInto } from "./slash-menu";
 import { after, noteEditor } from "./test-editor";
 
@@ -29,9 +30,12 @@ describe("matchSlashItems", () => {
       "Checklist",
       "Quote",
       "Callout",
+      "Toggle",
       "Code block",
       "Table",
       "Divider",
+      "Footnote",
+      "Hidden comment",
       "Page",
       "Image",
       "Image link",
@@ -39,16 +43,23 @@ describe("matchSlashItems", () => {
     ]);
   });
 
-  it("offers no Callout or Table inside a table cell", () => {
+  it("offers no Callout, toggle, or Table inside a table cell", () => {
     expect(labels("", inTable)).not.toContain("Callout");
+    expect(labels("", inTable)).not.toContain("Toggle");
     expect(labels("", inTable)).not.toContain("Table");
     expect(labels("call", inTable)).toEqual([]);
     expect(labels("heading 6", inTable)).toEqual(["Heading 6"]);
+    expect(labels("footnote", inTable)).toEqual(["Footnote"]);
   });
 
-  it("offers no Callout inside a Callout, but a Table", () => {
-    expect(labels("", inCallout)).not.toContain("Callout");
+  it("offers every box inside a Callout", () => {
+    expect(labels("", inCallout)).toContain("Callout");
+    expect(labels("", inCallout)).toContain("Toggle");
     expect(labels("", inCallout)).toContain("Table");
+  });
+
+  it("offers no footnote inside a code block, whose plain text cannot hold it", () => {
+    expect(labels("footnote", inCodeBlock)).toEqual([]);
   });
 
   it("no longer offers video embeds", () => {
@@ -60,6 +71,8 @@ describe("matchSlashItems", () => {
     expect(labels("CALL")).toEqual(["Callout"]);
     expect(labels("hr")).toEqual(["Divider"]);
     expect(labels("todo")).toEqual(["Checklist"]);
+    expect(labels("details")).toEqual(["Toggle"]);
+    expect(labels("%%")).toEqual(["Hidden comment"]);
   });
 
   it("needs every word to match", () => {
@@ -71,16 +84,19 @@ describe("matchSlashItems", () => {
   it("draws every row and style with an icon the catalog knows", () => {
     for (const item of matchSlashItems("", inBody)) expect(lucideIconOf(item.icon), item.label).toBeDefined();
     for (const style of textStyles) expect(lucideIconOf(style.icon), style.label).toBeDefined();
+    for (const [type, icon] of Object.entries(calloutTypeIcons)) expect(lucideIconOf(icon), type).toBeDefined();
   });
 });
 
 describe("turning Blocks into another style", () => {
   const styles = (at: Place) => textStylesAt(at).map((style) => style.label);
 
-  it("offers no Callout inside a table or another Callout", () => {
+  it("offers no Callout or toggle inside a table, but both inside a Callout", () => {
     expect(styles(inBody)).toContain("Callout");
     expect(styles(inTable)).not.toContain("Callout");
-    expect(styles(inCallout)).not.toContain("Callout");
+    expect(styles(inTable)).not.toContain("Toggle");
+    expect(styles(inCallout)).toContain("Callout");
+    expect(styles(inCallout)).toContain("Toggle");
     expect(styles(inTable)).toContain("Quote");
   });
 
@@ -102,14 +118,42 @@ describe("insertableBlocks", () => {
   const insertable = (at: Place) => insertableBlocks(at).map((item) => item.label);
 
   it("offers the Blocks the formatting toolbar cannot add, in menu order", () => {
-    expect(insertable(inBody)).toEqual(["Callout", "Table", "Divider", "Page", "Image", "Image link", "File"]);
+    expect(insertable(inBody)).toEqual([
+      "Callout",
+      "Toggle",
+      "Table",
+      "Divider",
+      "Footnote",
+      "Hidden comment",
+      "Page",
+      "Image",
+      "Image link",
+      "File",
+    ]);
   });
 
-  it("offers no Callout or Table inside a table cell", () => {
-    expect(insertable(inTable)).toEqual(["Divider", "Page", "Image", "Image link", "File"]);
+  it("offers no Callout, toggle, or Table inside a table cell", () => {
+    expect(insertable(inTable)).toEqual([
+      "Divider",
+      "Footnote",
+      "Hidden comment",
+      "Page",
+      "Image",
+      "Image link",
+      "File",
+    ]);
   });
 
-  it("offers no Page inside a code block, whose plain text cannot hold its link", () => {
-    expect(insertable(inCodeBlock)).toEqual(["Callout", "Table", "Divider", "Image", "Image link", "File"]);
+  it("offers no Page or footnote inside a code block, whose plain text cannot hold either", () => {
+    expect(insertable(inCodeBlock)).toEqual([
+      "Callout",
+      "Toggle",
+      "Table",
+      "Divider",
+      "Hidden comment",
+      "Image",
+      "Image link",
+      "File",
+    ]);
   });
 });

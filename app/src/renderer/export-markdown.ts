@@ -1,6 +1,15 @@
 // Renders a Page's local Yjs state as Obsidian-compatible Markdown, so refused edits (N13) can be kept before the
 // Server's state replaces them. Hides how each Block, mark, and property maps to Markdown and how text is escaped.
-import { attachmentBlockTypes, noteLinkTypes, NoteDoc, type BlockJson, type NoteProperty } from "@jukpo/core/note-doc";
+import { calloutOf } from "@jukpo/core/callout";
+import {
+  attachmentBlockTypes,
+  noteLinkTypes,
+  NoteDoc,
+  taskMarkers,
+  taskStatusOf,
+  type BlockJson,
+  type NoteProperty,
+} from "@jukpo/core/note-doc";
 import { isWebAddress, untitledPageTitle, type RefusedNoteEdit } from "../bridge";
 import { safeMarkdownFilename, sanitizeAttachmentFilename } from "../safe-extensions";
 
@@ -90,8 +99,10 @@ function joinSections(sections: readonly string[]): string {
   return sections.filter((section) => section !== "").join("\n\n");
 }
 
+const inlineAtoms: ReadonlySet<string> = new Set(["hardBreak", noteLinkTypes.mention, "footnoteRef"]);
+
 function isInline(node: BlockJson): boolean {
-  return node.type === "text" || node.type === "hardBreak" || node.type === noteLinkTypes.mention;
+  return node.type === "text" || inlineAtoms.has(node.type);
 }
 
 const listTypes: ReadonlySet<string> = new Set(["bulletList", "orderedList", "taskList"]);
@@ -133,6 +144,12 @@ function createRenderer(noteTitles?: ReadonlyMap<string, string>) {
         return prefixLines(blocks(children), "> ");
       case "callout":
         return callout(node);
+      case "details":
+        return details(node);
+      case "hiddenCommentBlock":
+        return joinLines(["%%", blocks(children), "%%"]);
+      case "footnoteDef":
+        return prefixLines(blocks(children), "    ", `[^${footnoteLabel(node)}]: `);
       case "codeBlock":
         return fenced(plainText(children), (stringAttr(node, "language") ?? "").replace(/[\s`]/g, ""));
       case "horizontalRule":
@@ -158,7 +175,7 @@ function createRenderer(noteTitles?: ReadonlyMap<string, string>) {
 
   // Continuation lines indent by the list marker's width, which a to-do's checkbox is not part of.
   function listItem(item: BlockJson, marker: string): string {
-    const checkbox = item.type === "taskItem" ? (item.attrs?.checked === true ? "[x] " : "[ ] ") : "";
+    const checkbox = item.type === "taskItem" ? `[${taskMarkers[taskStatusOf(item.attrs)]}] ` : "";
     const children = item.content ?? [];
     const content = children
       .map((child, index) => {
@@ -171,10 +188,17 @@ function createRenderer(noteTitles?: ReadonlyMap<string, string>) {
   }
 
   function callout(node: BlockJson): string {
-    const icon = (stringAttr(node, "icon") ?? "").replace(/\s+/g, " ").trim();
-    const type = calloutTypes.get(icon);
-    const header = type === undefined ? `[!note] ${escapeText(icon, false)}`.trimEnd() : `[!${type}]`;
+    const { type, title, fold } = calloutOf(node.attrs);
+    const folding = fold === null ? "" : fold === "open" ? "+" : "-";
+    const header = `[!${type}]${folding} ${escapeText(oneLine(title), false)}`.trimEnd();
     return prefixLines(joinLines([header, blocks(node.content ?? [])]), "> ");
+  }
+
+  // A toggle stays open in Obsidian only when written `<details open>`, so a closed one is written without it.
+  function details(node: BlockJson): string {
+    const opening = node.attrs?.open === false ? "<details>" : "<details open>";
+    const summary = `<summary>${escapeHtml(oneLine(stringAttr(node, "summary") ?? ""))}</summary>`;
+    return joinSections([`${opening}\n${summary}`, blocks(node.content ?? []), "</details>"]);
   }
 
   function table(rows: readonly BlockJson[]): string {
@@ -245,6 +269,7 @@ function createRenderer(noteTitles?: ReadonlyMap<string, string>) {
 
   function inlineRun(node: BlockJson, atLineStart: boolean): InlineRun {
     if (node.type === noteLinkTypes.mention) return { lead: "", core: noteLink(node), trail: "" };
+    if (node.type === "footnoteRef") return { lead: "", core: footnoteRef(node), trail: "" };
     const text = (node.text ?? plainText(node.content ?? [])).replace(/\r?\n/g, " ");
     if (node.marks?.some((mark) => mark.type === "code") === true) return { lead: "", core: codeSpan(text), trail: "" };
     const core = text.trim();
@@ -290,14 +315,23 @@ function prefixLines(text: string, prefix: string, firstPrefix = prefix): string
     .join("\n");
 }
 
-// The inverse of the paste's GitHub alert icons, so an exported Callout pastes back with the same icon.
-const calloutTypes: ReadonlyMap<string, string> = new Map([
-  ["ℹ️", "note"],
-  ["💡", "tip"],
-  ["⚠️", "warning"],
-  ["❗", "important"],
-  ["🔥", "caution"],
-]);
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>]/g, (char) => (char === "&" ? "&amp;" : char === "<" ? "&lt;" : "&gt;"));
+}
+
+// A footnote label keeps only what Obsidian reads as one: no spaces, brackets, or carets.
+function footnoteLabel(node: BlockJson): string {
+  return (stringAttr(node, "label") ?? "").replace(/[\s[\]^]+/g, "-") || "note";
+}
+
+function footnoteRef(node: BlockJson): string {
+  if (node.attrs?.inline !== true) return `[^${footnoteLabel(node)}]`;
+  return `^[${escapeText(oneLine(stringAttr(node, "content") ?? ""), false)}]`;
+}
 
 function joinLines(lines: readonly string[]): string {
   return lines.filter((line) => line !== "").join("\n");
@@ -341,8 +375,24 @@ function linkDestination(href: string): string {
   return href.replace(/[\s()<>]/g, (char) => (char === "(" ? "%28" : char === ")" ? "%29" : encodeURIComponent(char)));
 }
 
-const markOrder = ["link", "bold", "italic", "strike", "highlight", "underline"];
+// A hidden comment wraps everything else, so the whole of it stays hidden in Obsidian.
+const markOrder = [
+  "hiddenComment",
+  "link",
+  "bold",
+  "italic",
+  "strike",
+  "highlight",
+  "underline",
+  "kbd",
+  "subscript",
+  "superscript",
+];
 const markWrappers: ReadonlyMap<string, Wrapper> = new Map([
+  ["hiddenComment", { key: "hiddenComment", open: "%%", close: "%%" }],
+  ["kbd", { key: "kbd", open: "<kbd>", close: "</kbd>" }],
+  ["subscript", { key: "subscript", open: "<sub>", close: "</sub>" }],
+  ["superscript", { key: "superscript", open: "<sup>", close: "</sup>" }],
   ["bold", { key: "bold", open: "**", close: "**" }],
   ["italic", { key: "italic", open: "*", close: "*" }],
   ["strike", { key: "strike", open: "~~", close: "~~" }],
@@ -374,7 +424,7 @@ function codeSpan(text: string): string {
 function escapeText(text: string, atLineStart: boolean): string {
   const escaped = text
     .replace(/[\\`*[\]]/g, "\\$&")
-    .replace(/~{2,}|={2,}/g, (run) => run.replace(/./g, "\\$&"))
+    .replace(/~{2,}|={2,}|%{2,}/g, (run) => run.replace(/./g, "\\$&"))
     .replace(/(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu, "\\_")
     .replace(/<(?=[A-Za-z/!?])/g, "\\<")
     .replace(/&(?=#?[A-Za-z0-9]+;)/g, "\\&");

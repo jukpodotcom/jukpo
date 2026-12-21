@@ -1,11 +1,13 @@
-// Pastes GitHub-flavored Markdown as the Blocks it describes, so a README or a chat answer arrives as headings, lists,
-// tables, code, and Callouts rather than as "#" and "|" characters. Plain text with no Markdown in it, and any paste
-// that brings its own HTML, keeps the editor's ordinary paste. Hides the Markdown parser, how its tree maps to Blocks,
-// and how those Blocks fit where they are pasted.
+// Pastes GitHub-flavored and Obsidian Markdown as the Blocks it describes, so a README, a chat answer, or a vault Page
+// arrives as headings, lists, tables, code, Callouts, toggles, footnotes, and hidden comments rather than as "#" and
+// "|" characters. Plain text with no Markdown in it, and any paste that brings its own HTML, keeps the editor's
+// ordinary paste. Hides the Markdown parser, how its tree maps to Blocks, and how those Blocks fit where they land.
+import { parseCalloutType, type CalloutFold } from "@jukpo/core/callout";
+import { taskAttributes, taskStatusOfMarker, type TaskStatus } from "@jukpo/core/note-doc";
 import { Extension, type JSONContent } from "@tiptap/core";
 import type { ContentMatch, NodeType, ResolvedPos } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
-import type { List, ListItem, Nodes, PhrasingContent, RootContent } from "mdast";
+import type { List, ListItem, Nodes, Paragraph, PhrasingContent, RootContent } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
@@ -14,31 +16,45 @@ import { parseImageLink } from "./embeds";
 
 type Mark = NonNullable<JSONContent["marks"]>[number];
 
-// GitHub's alert quotes, such as "> [!TIP]", and the icon each Callout takes.
-const alertIcons: Readonly<Record<string, string>> = {
-  note: "ℹ️",
-  tip: "💡",
-  warning: "⚠️",
-  important: "❗",
-  caution: "🔥",
-};
-const alertMarker = /^\[!(note|tip|warning|important|caution)\][ \t]*\n?/i;
-const highlighted = /==(?=\S)(.+?)(?<=\S)==/g;
+// An Obsidian Callout's opening, such as "> [!tip]- Title", which GitHub's alerts such as "> [!TIP]" also are.
+const calloutMarker = /^\[!([A-Za-z][\w-]*)\]([+-]?)[ \t]*/;
+const calloutFolds: Readonly<Record<string, CalloutFold>> = { "+": "open", "-": "closed" };
+// A Markdown to-do status GitHub does not know, such as "[-] " or "[?] ", left at the start of a bullet's words.
+const statusMarker = /^\[([-?])\][ \t]+/;
+// Inline syntax Markdown leaves as text but Obsidian reads: highlights, hidden comments, and footnotes.
+const inlineSyntax =
+  /==(?=\S)(?<highlight>.+?)(?<=\S)==|%%(?<comment>[^%\n]+?)%%|\^\[(?<note>[^\]\n]+)\]|\[\^(?<label>[\w-]+)\]/g;
+// A hidden comment Block opens and closes with a line holding only "%%".
+const commentOpening = /^%%[ \t]*(?:\n|$)/;
+const commentClosing = /(?:^|\n)[ \t]*%%$/;
+const detailsOpening = /^<details(?:\s[^>]*)?>/i;
+const detailsTag = /<(\/?)details\b[^>]*>/gi;
+const summaryTag = /^\s*<summary(?:\s[^>]*)?>([\s\S]*?)<\/summary\s*>/i;
+// The inline HTML tags kept as marks; any other HTML is dropped.
+const htmlMarks: Readonly<Record<string, string>> = { kbd: "kbd", sub: "subscript", sup: "superscript" };
+const htmlMarkTag = /^<(\/?)(kbd|sub|sup)(?:\s[^>]*)?>$/i;
+const htmlEntities: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " };
 
 const code: Mark = { type: "code" };
 const highlight: Mark = { type: "highlight" };
+const hiddenComment: Mark = { type: "hiddenComment" };
 
-/**
- * The Blocks `markdown` describes, fitted to the cursor `at` when given, or undefined when it holds no Markdown beyond
- * paragraphs of text, so ordinary text keeps the editor's own paste. Raw HTML is dropped, links keep only `https:`, a
- * lone paragraph gives only its words to the line it lands in, and a Block the place cannot hold gives up its box.
- */
-export function markdownToContent(markdown: string, at?: ResolvedPos): JSONContent[] | undefined {
-  const tree = fromMarkdown(markdown, {
+function parse(markdown: string) {
+  return fromMarkdown(markdown, {
     // Indented code is off, since pasted prose and code indent lines that were never meant as code blocks.
     extensions: [gfm({ singleTilde: false }), { disable: { null: ["codeIndented"] } }],
     mdastExtensions: [gfmFromMarkdown()],
   });
+}
+
+/**
+ * The Blocks `markdown` describes, fitted to the cursor `at` when given, or undefined when it holds no Markdown beyond
+ * paragraphs of text, so ordinary text keeps the editor's own paste. Raw HTML is dropped but for `<details>`, `<kbd>`,
+ * `<sub>`, and `<sup>`, links keep only `https:`, a lone paragraph gives only its words to the line it lands in, and a
+ * Block the place cannot hold gives up its box.
+ */
+export function markdownToContent(markdown: string, at?: ResolvedPos): JSONContent[] | undefined {
+  const tree = parse(markdown);
   if (!hasMarkdown(tree, markdown)) return undefined;
   // As in GitHub, the first definition of a label wins.
   const links = new Map<string, string>();
@@ -89,13 +105,18 @@ function visit(node: Nodes, see: (node: Nodes) => void): void {
   if ("children" in node) for (const child of node.children) visit(child, see);
 }
 
-// Whether the tree holds anything plain text would not: raw HTML, hard breaks, and bare addresses alone do not count.
+// Whether the tree holds anything plain text would not: hard breaks, bare addresses, and raw HTML other than what
+// becomes a toggle or a mark alone do not count.
 function hasMarkdown(tree: Nodes, markdown: string): boolean {
   let found = false;
   visit(tree, (node) => {
-    if (node.type === "root" || node.type === "paragraph" || node.type === "html" || node.type === "break") return;
+    if (node.type === "root" || node.type === "paragraph" || node.type === "break") return;
+    if (node.type === "html") {
+      found ||= detailsOpening.test(node.value) || htmlMarkTag.test(node.value);
+      return;
+    }
     if (node.type === "text") {
-      found ||= new RegExp(highlighted.source).test(node.value);
+      found ||= new RegExp(inlineSyntax.source).test(node.value) || /^%%[ \t]*$/m.test(node.value);
       return;
     }
     if (node.type === "link" && isBareAddress(node, markdown)) return;
@@ -113,8 +134,68 @@ function isBareAddress(node: Nodes, markdown: string): boolean {
 class Converter {
   constructor(private readonly links: ReadonlyMap<string, string>) {}
 
+  // Blocks in order; a toggle or a hidden comment Block spans several of `nodes`, which it takes in.
   blocks(nodes: readonly RootContent[]): JSONContent[] {
-    return nodes.flatMap((node) => this.block(node));
+    const blocks: JSONContent[] = [];
+    for (let index = 0; index < nodes.length;) {
+      const node = nodes[index];
+      if (node === undefined) break;
+      const spanned = this.toggle(nodes, index) ?? this.hiddenComment(nodes, index);
+      blocks.push(...(spanned?.blocks ?? this.block(node)));
+      index = spanned?.next ?? index + 1;
+    }
+    return blocks;
+  }
+
+  // The toggle `<details>` opens at `nodes[index]`: its summary, the Markdown after it in the same HTML, and the nodes
+  // up to its closing tag, which may sit in that HTML too.
+  private toggle(nodes: readonly RootContent[], index: number): Spanned | undefined {
+    const opening = nodes[index];
+    const tag = opening?.type === "html" ? detailsOpening.exec(opening.value) : null;
+    if (opening?.type !== "html" || tag === null) return undefined;
+    let rest = opening.value.slice(tag[0].length);
+    const summary = summaryTag.exec(rest);
+    if (summary !== null) rest = rest.slice(summary[0].length);
+    const attrs = { summary: htmlText(summary?.[1] ?? ""), open: /\sopen\b/i.test(tag[0]) };
+    const toggle = (content: JSONContent[], next: number): Spanned => ({
+      blocks: [{ type: "details", attrs, content: content.length > 0 ? content : [{ type: "paragraph" }] }],
+      next,
+    });
+    const inline = followDetails(rest, 1);
+    if (inline.closed !== undefined) return toggle(this.markdown(rest.slice(0, inline.closed)), index + 1);
+    let depth = inline.depth;
+    let end = index + 1;
+    for (; end < nodes.length; end++) {
+      const node = nodes[end];
+      if (node?.type !== "html") continue;
+      const followed = followDetails(node.value, depth);
+      if (followed.closed !== undefined) break;
+      depth = followed.depth;
+    }
+    return toggle([...this.markdown(rest), ...this.blocks(nodes.slice(index + 1, end))], end + 1);
+  }
+
+  // The hidden comment Block a "%%" line opens at `nodes[index]`, up to the paragraph a "%%" line closes.
+  private hiddenComment(nodes: readonly RootContent[], index: number): Spanned | undefined {
+    const opening = nodes[index];
+    if (opening?.type !== "paragraph" || !textAt(opening, "start", commentOpening)) return undefined;
+    const opened = trimmed(opening, "start", commentOpening);
+    for (let end = index; end < nodes.length; end++) {
+      const node = end === index ? opened : nodes[end];
+      if (node?.type !== "paragraph" || !textAt(node, "end", commentClosing)) continue;
+      const inside = [
+        ...(end > index ? [opened, ...nodes.slice(index + 1, end)] : []),
+        trimmed(node, "end", commentClosing),
+      ];
+      const lines = linesOf(this.blocks(inside)).filter((line) => line.content !== undefined);
+      return { blocks: [{ type: "hiddenCommentBlock", content: startingWithParagraph(lines) }], next: end + 1 };
+    }
+    return undefined;
+  }
+
+  // The Blocks Markdown found inside raw HTML describes, such as a toggle's body.
+  private markdown(raw: string): JSONContent[] {
+    return raw.trim() === "" ? [] : this.blocks(parse(raw).children);
   }
 
   private block(node: RootContent): JSONContent[] {
@@ -144,7 +225,13 @@ class Converter {
         return [{ type: "table", content: rows }];
       }
       case "footnoteDefinition":
-        return this.blocks(node.children);
+        return [
+          {
+            type: "footnoteDef",
+            attrs: { label: node.label ?? node.identifier },
+            content: startingWithParagraph(linesOf(this.blocks(node.children))),
+          },
+        ];
       case "html":
       case "definition":
       case "yaml":
@@ -158,11 +245,11 @@ class Converter {
   private list(node: List): JSONContent[] {
     const lists: JSONContent[] = [];
     let start = node.start ?? 1;
-    for (const run of runsOf(node.children)) {
-      const toDos = isToDo(run[0]);
-      const items = run.map((item) => ({
+    for (const run of runsOf(node.children.map(withStatus))) {
+      const toDos = run[0]?.status !== undefined;
+      const items = run.map(({ item, status }) => ({
         type: toDos ? "taskItem" : "listItem",
-        ...(toDos ? { attrs: { checked: item.checked === true } } : {}),
+        ...(status === undefined ? {} : { attrs: taskAttributes(status) }),
         content: startingWithParagraph(this.blocks(item.children)),
       }));
       if (toDos) lists.push({ type: "taskList", content: items });
@@ -173,19 +260,22 @@ class Converter {
     return lists;
   }
 
-  // A quote, or the Callout a GitHub alert such as "> [!TIP]" asks for.
+  // A quote, or the Callout that an Obsidian callout or GitHub alert, such as "> [!tip]- Title" or "> [!TIP]", asks
+  // for. A type Obsidian does not know is a Note titled with that type's name, unless it has a title of its own.
   private quote(children: readonly RootContent[]): JSONContent {
     const [first, ...rest] = children;
     const [opening, ...words] = first?.type === "paragraph" ? first.children : [];
-    const marker = opening?.type === "text" ? alertMarker.exec(opening.value) : null;
-    const icon = alertIcons[marker?.[1]?.toLowerCase() ?? ""];
-    if (opening?.type !== "text" || marker === null || icon === undefined) {
+    const marker = opening?.type === "text" ? calloutMarker.exec(opening.value) : null;
+    if (opening?.type !== "text" || marker === null) {
       return { type: "blockquote", content: startingWithParagraph(this.blocks(children)) };
     }
-    const after = opening.value.slice(marker[0].length);
-    const lead = after === "" ? words : [{ ...opening, value: after }, ...words];
-    const leadLine = lead.length === 0 ? [] : this.textblock({ type: "paragraph" }, lead);
-    return { type: "callout", attrs: { icon }, content: startingWithParagraph([...leadLine, ...this.blocks(rest)]) };
+    const named = marker[1] ?? "";
+    const { line, after } = firstLine([{ ...opening, value: opening.value.slice(marker[0].length) }, ...words]);
+    const calloutType = parseCalloutType(named);
+    const title = line === "" && calloutType === undefined ? `${named.charAt(0).toUpperCase()}${named.slice(1)}` : line;
+    const attrs = { calloutType: calloutType ?? "note", title, fold: calloutFolds[marker[2] ?? ""] ?? null };
+    const leadLine = after.length === 0 ? [] : this.textblock({ type: "paragraph" }, after);
+    return { type: "callout", attrs, content: startingWithParagraph([...leadLine, ...this.blocks(rest)]) };
   }
 
   // `shell` holding `children` as its text; an image among them becomes a Block of its own beside it.
@@ -211,7 +301,7 @@ class Converter {
   private inline(node: RootContent, marks: readonly Mark[]): JSONContent[] {
     switch (node.type) {
       case "text":
-        return highlightedText(node.value.replace(/\n/g, " "), marks);
+        return syntaxText(node.value.replace(/\n/g, " "), marks);
       case "inlineCode":
         return text(node.value, [code]);
       case "strong":
@@ -231,22 +321,26 @@ class Converter {
       case "imageReference":
         return image(this.links.get(node.identifier) ?? "", node.alt, marks);
       case "footnoteReference":
-        return text(`[^${node.label ?? node.identifier}]`, marks);
+        return [{ type: "footnoteRef", attrs: { label: node.label ?? node.identifier } }];
       default:
         return "children" in node ? this.inlines(node.children, marks) : [];
     }
   }
 
-  // Between <kbd> and </kbd>, words show as inline code; a <kbd> left open ends with the run of words it is in.
+  // Words between <kbd>, <sub>, or <sup> and its closing tag take that mark; a tag left open ends with the run of words
+  // it is in.
   private inlines(nodes: readonly RootContent[], marks: readonly Mark[]): JSONContent[] {
-    let inKbd = false;
+    let tagged: Mark[] = [];
     return nodes.flatMap((node) => {
       if (node.type === "html") {
-        if (/^<kbd\b[^>]*>$/i.test(node.value)) inKbd = true;
-        else if (/^<\/kbd\s*>$/i.test(node.value)) inKbd = false;
+        const tag = htmlMarkTag.exec(node.value);
+        const mark = htmlMarks[tag?.[2]?.toLowerCase() ?? ""];
+        if (mark === undefined) return [];
+        tagged = tagged.filter((open) => open.type !== mark);
+        if (tag?.[1] === "") tagged.push({ type: mark });
         return [];
       }
-      return inKbd ? text(plainText(node), [code]) : this.inline(node, marks);
+      return this.inline(node, [...marks, ...tagged]);
     });
   }
 
@@ -257,17 +351,102 @@ class Converter {
   }
 }
 
-const isToDo = (item: ListItem | undefined): boolean => typeof item?.checked === "boolean";
+type Spanned = { blocks: JSONContent[]; next: number };
+type StatusItem = { item: ListItem; status: TaskStatus | undefined };
+
+// A list item's to-do status, if it is one, taking a status GitHub does not know, such as "[-] ", off its words.
+function withStatus(item: ListItem): StatusItem {
+  if (typeof item.checked === "boolean") return { item, status: item.checked ? "done" : "todo" };
+  const [first, ...rest] = item.children;
+  const [opening, ...words] = first?.type === "paragraph" ? first.children : [];
+  const marker = opening?.type === "text" ? statusMarker.exec(opening.value) : null;
+  const status = taskStatusOfMarker(marker?.[1] ?? "");
+  if (first?.type !== "paragraph" || opening?.type !== "text" || marker === null || status === undefined) {
+    return { item, status: undefined };
+  }
+  const value = opening.value.slice(marker[0].length);
+  const lead = value === "" ? words : [{ ...opening, value }, ...words];
+  return { item: { ...item, children: [{ ...first, children: lead }, ...rest] }, status };
+}
 
 // `items` cut into runs of to-dos and runs of plain items, in order.
-function runsOf(items: readonly ListItem[]): ListItem[][] {
-  const runs: ListItem[][] = [];
+function runsOf(items: readonly StatusItem[]): StatusItem[][] {
+  const runs: StatusItem[][] = [];
   for (const item of items) {
     const run = runs.at(-1);
-    if (run !== undefined && isToDo(run[0]) === isToDo(item)) run.push(item);
+    if (run !== undefined && (run[0]?.status === undefined) === (item.status === undefined)) run.push(item);
     else runs.push([item]);
   }
   return runs;
+}
+
+// The words of the first line of `nodes` as plain text, such as a Callout's title, and the nodes after that line.
+function firstLine(nodes: readonly PhrasingContent[]): { line: string; after: PhrasingContent[] } {
+  let line = "";
+  for (const [index, node] of nodes.entries()) {
+    if (node.type === "break") return { line: line.trim(), after: nodes.slice(index + 1) };
+    if (node.type !== "text" || !node.value.includes("\n")) {
+      line += plainText(node);
+      continue;
+    }
+    const end = node.value.indexOf("\n");
+    const after = node.value.slice(end + 1);
+    const rest = nodes.slice(index + 1);
+    return {
+      line: `${line}${node.value.slice(0, end)}`.trim(),
+      after: after === "" ? rest : [{ ...node, value: after }, ...rest],
+    };
+  }
+  return { line: line.trim(), after: [] };
+}
+
+// Whether the text at `side` of `paragraph` matches `fence`.
+function textAt(paragraph: Paragraph, side: "start" | "end", fence: RegExp): boolean {
+  const edge = side === "start" ? paragraph.children[0] : paragraph.children.at(-1);
+  return edge?.type === "text" && fence.test(edge.value);
+}
+
+// `paragraph` with `fence` taken off the text at its `side`.
+function trimmed(paragraph: Paragraph, side: "start" | "end", fence: RegExp): Paragraph {
+  const children = [...paragraph.children];
+  const index = side === "start" ? 0 : children.length - 1;
+  const edge = children[index];
+  if (edge?.type !== "text") return paragraph;
+  const value = edge.value.replace(fence, "");
+  children.splice(index, 1, ...(value === "" ? [] : [{ ...edge, value }]));
+  return { ...paragraph, children };
+}
+
+// Follows <details> tags through `raw` from `depth` open toggles; `closed` is where the outermost one closes, if it
+// does.
+function followDetails(raw: string, depth: number): { depth: number; closed?: number } {
+  let open = depth;
+  for (const tag of raw.matchAll(detailsTag)) {
+    open += tag[1] === "/" ? -1 : 1;
+    if (open === 0) return { depth: open, closed: tag.index };
+  }
+  return { depth: open };
+}
+
+// The words HTML such as a toggle's summary shows.
+function htmlText(html: string): string {
+  return html
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (entity, name: string) => htmlEntities[name] ?? entity)
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// `blocks` as lines of text alone, for a Block that holds only lines, such as a footnote: a heading or code keeps its
+// words as a line, any other Block gives up the lines inside it, and an image or divider is dropped.
+function linesOf(blocks: readonly JSONContent[]): JSONContent[] {
+  return blocks.flatMap((block): JSONContent[] => {
+    if (block.type === "paragraph") return [block];
+    if (block.type === "heading" || block.type === "codeBlock") {
+      return [{ type: "paragraph", ...(block.content === undefined ? {} : { content: block.content }) }];
+    }
+    return linesOf(block.content ?? []);
+  });
 }
 
 function plainText(node: Nodes): string {
@@ -288,12 +467,18 @@ function text(value: string, marks: readonly Mark[]): JSONContent[] {
   return [{ type: "text", text: value, ...(marks.length > 0 ? { marks: [...marks] } : {}) }];
 }
 
-// `value` with each "==words==" highlighted, which GitHub leaves as text but many Markdown writers use.
-function highlightedText(value: string, marks: readonly Mark[]): JSONContent[] {
+// `value` with the syntax GitHub leaves as text but Obsidian reads: "==words==" highlighted, "%%words%%" hidden, and
+// "^[words]" and "[^label]" as footnotes.
+function syntaxText(value: string, marks: readonly Mark[]): JSONContent[] {
   const pieces: JSONContent[] = [];
   let from = 0;
-  for (const match of value.matchAll(highlighted)) {
-    pieces.push(...text(value.slice(from, match.index), marks), ...text(match[1] ?? "", [...marks, highlight]));
+  for (const match of value.matchAll(inlineSyntax)) {
+    const { highlight: lit, comment, note, label } = match.groups ?? {};
+    pieces.push(...text(value.slice(from, match.index), marks));
+    if (lit !== undefined) pieces.push(...text(lit, [...marks, highlight]));
+    else if (comment !== undefined) pieces.push(...text(comment, [...marks, hiddenComment]));
+    else if (note !== undefined) pieces.push({ type: "footnoteRef", attrs: { inline: true, content: note } });
+    else if (label !== undefined) pieces.push({ type: "footnoteRef", attrs: { label } });
     from = match.index + match[0].length;
   }
   pieces.push(...text(value.slice(from), marks));
@@ -306,7 +491,7 @@ function image(url: string, alt: string | null | undefined, marks: readonly Mark
   return src === undefined ? text(alt ?? "", marks) : [{ type: "image", attrs: { src, alt: alt ?? null } }];
 }
 
-// List items, quotes, Callouts, and cells must open with a line of text, even an empty one.
+// List items, quotes, Callouts, toggles, and cells must open with a line of text, even an empty one.
 function startingWithParagraph(blocks: JSONContent[]): JSONContent[] {
   return blocks[0]?.type === "paragraph" ? blocks : [{ type: "paragraph" }, ...blocks];
 }

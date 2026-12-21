@@ -1,7 +1,8 @@
 <!--
-  Floating bar over selected text: turn its Blocks into another style, toggle marks and highlights, add, open, or
-  remove a web link, and comment on the words. Formatting shows only for an editable text selection outside code blocks
-  and table cell selections; where only commenting applies, such as a Reader's Page or code, the bar shows just that.
+  Floating bar over selected text: turn its Blocks into another style, toggle marks and highlights (keys, subscript,
+  and superscript behind "More formatting"), add, open, or remove a web link, and comment on the words. Formatting
+  shows only for an editable text selection outside code blocks and table cell selections; where only commenting
+  applies, such as a Reader's Page or code, the bar shows just that.
 -->
 <script lang="ts" module>
   import type { Editor } from "@tiptap/core";
@@ -55,7 +56,13 @@
     { name: "highlight", label: "Highlight", icon: "highlighter" },
   ] as const;
 
-  type Panel = "style" | "link";
+  const moreMarks = [
+    { name: "kbd", label: "Keyboard key", icon: "keyboard" },
+    { name: "subscript", label: "Subscript", icon: "subscript" },
+    { name: "superscript", label: "Superscript", icon: "superscript" },
+  ] as const;
+
+  type Panel = "style" | "link" | "more";
 
   let active = $state.raw<ReadonlySet<string>>(new Set());
   let style = $state.raw(defaultTextStyle);
@@ -143,7 +150,8 @@
         if (owner.isDestroyed) return;
         formats = owner.isEditable && formatsSelection(owner);
         commentable = commentableSelection(owner) !== undefined;
-        active = new Set([...marks.map((mark) => mark.name), "link"].filter((name) => owner.isActive(name)));
+        const names = [...marks, ...moreMarks].map((mark) => mark.name);
+        active = new Set([...names, "link"].filter((name) => owner.isActive(name)));
         style = currentTextStyle(owner);
         styles = textStylesAt(owner);
       });
@@ -195,6 +203,15 @@
   >
     <Icon name="link" />
   </button>
+  <button
+    type="button"
+    aria-label="More formatting"
+    {@attach tooltip("More formatting")}
+    aria-expanded={panel === "more"}
+    onclick={() => toggle("more")}
+  >
+    <Icon name="note" icon="ellipsis" />
+  </button>
 {/snippet}
 
 <!-- Pressing a button must not take focus from the editor, or the selection, and with it the bar, would go. -->
@@ -242,6 +259,20 @@
           <Icon name="note" icon={option.icon} />
           <span class="grow">{option.label}</span>
           {#if option === style}<Icon name="check" />{/if}
+        </button>
+      {/each}
+    </div>
+  {:else if formats && panel === "more"}
+    <div class="panel row" role="group" aria-label="More formatting">
+      {#each moreMarks as mark (mark.name)}
+        <button
+          type="button"
+          aria-label={mark.label}
+          {@attach tooltip(mark.label)}
+          aria-pressed={active.has(mark.name)}
+          onclick={() => editor.chain().focus().toggleMark(mark.name).run()}
+        >
+          <Icon name="note" icon={mark.icon} />
         </button>
       {/each}
     </div>

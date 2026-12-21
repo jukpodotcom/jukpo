@@ -183,3 +183,14 @@ export function after(editor: Editor, words: string): number {
   if (found === undefined) throw new Error(`No "${words}" in the body.`);
   return found;
 }
+
+/** Types `text` at `editor`'s cursor a character at a time, so its input rules run as they do for a writer. */
+export function typeText(editor: Editor, text: string): void {
+  for (const char of text) {
+    const { view } = editor;
+    const { from, to } = view.state.selection;
+    const typed = () => view.state.tr.insertText(char, from, to);
+    const handled = view.someProp("handleTextInput", (handle) => handle(view, from, to, char, typed));
+    if (handled !== true) view.dispatch(typed());
+  }
+}

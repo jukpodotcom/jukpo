@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 import type { Editor, JSONContent } from "@tiptap/core";
 import { describe, expect, it, vi } from "vitest";
-import { after, noteEditor, paste } from "./test-editor";
+import { after, noteEditor, paste, typeText } from "./test-editor";
 
 vi.mock("svelte", () => ({ mount: () => ({}), unmount: () => undefined }));
 vi.mock("../workspace/Icon.svelte", () => ({ default: () => undefined }));
 
 const line = (text: string): JSONContent => ({ type: "paragraph", content: [{ type: "text", text }] });
 const callout = (...content: JSONContent[]): JSONContent => ({ type: "callout", content });
+const empty: JSONContent = { type: "paragraph" };
+const toggle = (...content: JSONContent[]): JSONContent => ({ type: "details", content });
 const table = (cell: JSONContent): JSONContent => ({
   type: "table",
   content: [{ type: "tableRow", content: [{ type: "tableCell", content: [cell] }] }],
@@ -25,13 +27,15 @@ function count(editor: Editor, type: string): number {
 }
 
 describe("boxes", () => {
-  it("never holds a Callout or Table in a table cell, or a Callout in a Callout", () => {
+  it("never holds a box in a table cell, but holds any box in a Callout or toggle", () => {
     const { editor } = noteEditor([line("x")]);
     const valid = (json: JSONContent) => () => editor.schema.nodeFromJSON(json).check();
     expect(valid(table(callout(line("tip"))))).toThrow();
     expect(valid(table(table(line("inner"))))).toThrow();
-    expect(valid(callout(callout(line("tip"))))).toThrow();
+    expect(valid(table(toggle(line("folded"))))).toThrow();
+    expect(valid(callout(callout(line("tip"))))).not.toThrow();
     expect(valid(callout(table(line("cell"))))).not.toThrow();
+    expect(valid(toggle(callout(toggle(line("deep")))))).not.toThrow();
   });
 
   it("keeps what a Callout or Table pasted as HTML into a table cell held, without its box", () => {
@@ -47,11 +51,11 @@ describe("boxes", () => {
     expect(editor.state.doc.textContent).toContain("inner");
   });
 
-  it("keeps what a Callout pasted as HTML into a Callout held, without its box", () => {
+  it("nests a Callout pasted as HTML into a Callout", () => {
     const { editor } = noteEditor([callout(line("outer"))]);
     editor.commands.setTextSelection(after(editor, "outer"));
     paste(editor, "a tip b", boxedCallout);
-    expect(count(editor, "callout")).toBe(1);
+    expect(count(editor, "callout")).toBe(2);
     expect(count(editor, "blockquote")).toBe(0);
     expect(editor.state.doc.textContent).toContain("tip");
   });
@@ -73,14 +77,14 @@ describe("boxes", () => {
   });
 
   it("keeps a quote the writer pasted around a box, without the box", () => {
-    const { editor } = noteEditor([callout(line("outer"))]);
-    editor.commands.setTextSelection(after(editor, "outer"));
+    const { editor } = noteEditor([table(line("cell"))]);
+    editor.commands.setTextSelection(after(editor, "cell"));
     paste(
       editor,
       "a said tip b",
       '<p>a</p><blockquote><p>said</p><div data-type="callout"><p>tip</p></div></blockquote><p>b</p>',
     );
-    expect(count(editor, "callout")).toBe(1);
+    expect(count(editor, "callout")).toBe(0);
     expect(count(editor, "blockquote")).toBe(1);
     expect(editor.state.doc.textContent).toContain("tip");
   });
@@ -96,12 +100,236 @@ describe("boxes", () => {
     expect(editor.state.doc.textContent).toContain("inner");
   });
 
-  it("keeps what a Callout pasted as Markdown into a Callout held, without its box", () => {
+  it("nests a Callout and a Table pasted as Markdown into a Callout", () => {
     const { editor } = noteEditor([callout(line("outer"))]);
     editor.commands.setTextSelection(after(editor, "outer"));
     paste(editor, "> [!NOTE]\n> tip\n\n| A |\n| - |\n| 1 |");
-    expect(count(editor, "callout")).toBe(1);
+    expect(count(editor, "callout")).toBe(2);
     expect(count(editor, "table")).toBe(1);
     expect(editor.state.doc.textContent).toContain("tip");
+  });
+
+  it("keeps what a toggle pasted as Markdown into a table cell held, without its box", () => {
+    const { editor } = noteEditor([table(line("cell"))]);
+    editor.commands.setTextSelection(after(editor, "cell"));
+    paste(editor, "<details>\n<summary>More</summary>\n\nfolded words\n\n</details>");
+    expect(count(editor, "details")).toBe(0);
+    expect(count(editor, "table")).toBe(1);
+    expect(editor.state.doc.textContent).toContain("folded words");
+  });
+});
+
+const menuItems = (editor: Editor, name: string) =>
+  [...editor.view.dom.querySelectorAll<HTMLButtonElement>(`[role="menu"][aria-label="${name}"] button`)].filter(
+    (button) => button.closest("[hidden]") === null,
+  );
+
+function pick(editor: Editor, menu: string, label: string): void {
+  const choice = menuItems(editor, menu).find((button) => button.textContent === label);
+  if (choice === undefined) throw new Error(`No "${label}" in the ${menu} menu.`);
+  choice.click();
+}
+
+function only<T extends Element>(editor: Editor, selector: string, kind: { new (): T }): T {
+  const found = editor.view.dom.querySelector(selector);
+  if (!(found instanceof kind)) throw new Error(`No ${selector} in the body.`);
+  return found;
+}
+
+describe("Callouts", () => {
+  it("picks a type and fold from the type menu, and saves a title typed in the header", () => {
+    const { editor } = noteEditor([callout(line("Careful"))]);
+    only(editor, ".callout-icon", HTMLButtonElement).click();
+    pick(editor, "Callout type", "Warning");
+    only(editor, ".callout-icon", HTMLButtonElement).click();
+    pick(editor, "Callout type", "Foldable, closed");
+    const title = only(editor, ".callout-title", HTMLInputElement);
+    title.value = "Mind the gap";
+    title.dispatchEvent(new Event("input"));
+    expect(editor.getJSON().content?.[0]?.attrs).toEqual({
+      calloutType: "warning",
+      title: "Mind the gap",
+      fold: "closed",
+      icon: null,
+    });
+    const shown = only(editor, '[data-type="callout"]', HTMLElement);
+    expect(shown.dataset).toMatchObject({ calloutType: "warning", fold: "closed", collapsed: "true" });
+    expect(title.placeholder).toBe("Warning");
+  });
+
+  it("reads a Callout written before types by its emoji until a type is picked", () => {
+    const { editor } = noteEditor([{ type: "callout", attrs: { icon: "⚠️" }, content: [line("Old")] }]);
+    expect(only(editor, '[data-type="callout"]', HTMLElement).dataset.calloutType).toBe("warning");
+    only(editor, ".callout-icon", HTMLButtonElement).click();
+    pick(editor, "Callout type", "Bug");
+    expect(editor.getJSON().content?.[0]?.attrs).toMatchObject({ calloutType: "bug", icon: null });
+  });
+
+  it("folds for an Editor in the Page, but only on a Reader's own screen", () => {
+    const folding = { type: "callout", attrs: { calloutType: "tip", fold: "open" }, content: [line("Hidden")] };
+    const { editor } = noteEditor([folding]);
+    const shown = only(editor, '[data-type="callout"]', HTMLElement);
+    only(editor, ".callout-fold", HTMLButtonElement).click();
+    expect(editor.getJSON().content?.[0]?.attrs?.fold).toBe("closed");
+    expect(shown.dataset.collapsed).toBe("true");
+    editor.setEditable(false);
+    expect(only(editor, ".callout-title", HTMLInputElement).disabled).toBe(true);
+    only(editor, ".callout-fold", HTMLButtonElement).click();
+    expect(shown.dataset.collapsed).toBe("false");
+    expect(editor.getJSON().content?.[0]?.attrs?.fold).toBe("closed");
+  });
+});
+
+describe("toggles", () => {
+  it("wraps a line typed after >>> in an open toggle", () => {
+    const { editor } = noteEditor([empty]);
+    editor.commands.setTextSelection(1);
+    typeText(editor, ">>> Inside");
+    expect(editor.getJSON().content?.[0]).toEqual({
+      type: "details",
+      attrs: { summary: "", open: true },
+      content: [line("Inside")],
+    });
+  });
+
+  it("opens and closes in the Page for an Editor, and on a Reader's own screen only", () => {
+    const { editor } = noteEditor([{ type: "details", attrs: { summary: "More" }, content: [line("Body")] }]);
+    const shown = only(editor, '[data-type="details"]', HTMLElement);
+    expect(only(editor, ".details-summary", HTMLInputElement).value).toBe("More");
+    only(editor, ".details-toggle", HTMLButtonElement).click();
+    expect(editor.getJSON().content?.[0]?.attrs?.open).toBe(false);
+    expect(shown.dataset.open).toBe("false");
+    editor.setEditable(false);
+    only(editor, ".details-toggle", HTMLButtonElement).click();
+    expect(shown.dataset.open).toBe("true");
+    expect(editor.getJSON().content?.[0]?.attrs?.open).toBe(false);
+  });
+});
+
+describe("to-do statuses", () => {
+  const status = (editor: Editor) => editor.state.doc.firstChild?.firstChild?.attrs;
+
+  it.each([
+    ["[ ] ", { checked: false, status: "todo" }],
+    ["[x] ", { checked: true, status: "done" }],
+    ["[X] ", { checked: true, status: "done" }],
+    ["[-] ", { checked: false, status: "cancelled" }],
+    ["[?] ", { checked: false, status: "question" }],
+  ])("makes a bullet typed %j into a to-do with that status", (marker, attrs) => {
+    const { editor } = noteEditor([empty]);
+    editor.commands.setTextSelection(1);
+    typeText(editor, `- ${marker}Pack`);
+    expect(editor.getJSON().content?.[0]?.type).toBe("taskList");
+    expect(status(editor)).toEqual(attrs);
+    expect(editor.state.doc.textContent).toBe("Pack");
+  });
+
+  it("ticks a cancelled to-do done, and sets any status from the box's menu", () => {
+    const toDo = { type: "taskItem", attrs: { checked: false, status: "cancelled" }, content: [line("Call")] };
+    const { editor } = noteEditor([{ type: "taskList", content: [toDo] }]);
+    const box = only(editor, 'li[data-type="taskItem"] input', HTMLInputElement);
+    expect(only(editor, 'li[data-type="taskItem"]', HTMLElement).dataset.taskStatus).toBe("cancelled");
+    expect(box.getAttribute("aria-label")).toBe("Task item checkbox for Call (cancelled)");
+    box.click();
+    expect(status(editor)).toEqual({ checked: true, status: "done" });
+    box.closest("label")?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    pick(editor, "To-do status", "Question");
+    expect(status(editor)).toEqual({ checked: false, status: "question" });
+    box.click();
+    expect(status(editor)).toEqual({ checked: true, status: "done" });
+  });
+});
+
+describe("inline marks", () => {
+  it("keeps subscript and superscript apart and keys as their own mark", () => {
+    const { editor } = noteEditor([line("H2O x2 Ctrl")]);
+    const select = (words: string) =>
+      editor.commands.setTextSelection({ from: after(editor, words) - 1, to: after(editor, words) });
+    select("H2");
+    editor.commands.toggleMark("superscript");
+    editor.commands.toggleMark("subscript");
+    select("x2");
+    editor.commands.toggleMark("superscript");
+    editor.commands.setTextSelection({ from: after(editor, "Ctrl") - 4, to: after(editor, "Ctrl") });
+    editor.commands.toggleMark("kbd");
+    expect(editor.getHTML()).toBe("<p>H<sub>2</sub>O x<sup>2</sup> <kbd>Ctrl</kbd></p>");
+  });
+});
+
+describe("hidden comments", () => {
+  it("hides words typed between %% and %%, and wraps a line typed after %% in a hidden Block", () => {
+    const { editor } = noteEditor([empty]);
+    editor.commands.setTextSelection(1);
+    typeText(editor, "Shown %%secret%%");
+    expect(editor.getJSON().content?.[0]?.content).toEqual([
+      { type: "text", text: "Shown " },
+      { type: "text", text: "secret", marks: [{ type: "hiddenComment" }] },
+    ]);
+    editor.commands.setContent({ type: "doc", content: [empty] });
+    editor.commands.setTextSelection(1);
+    typeText(editor, "%% Draft");
+    expect(editor.getJSON().content?.[0]).toEqual({ type: "hiddenCommentBlock", content: [line("Draft")] });
+    expect(editor.view.dom.querySelector(".hidden-comment-block")).not.toBeNull();
+  });
+});
+
+describe("footnotes", () => {
+  const refs = (editor: Editor) => {
+    const found: Record<string, unknown>[] = [];
+    editor.state.doc.descendants((node) => {
+      if (node.type.name === "footnoteRef") found.push(node.attrs);
+    });
+    return found;
+  };
+
+  it("makes footnotes of [^label] and ^[words] as they are typed", () => {
+    const { editor } = noteEditor([empty]);
+    editor.commands.setTextSelection(1);
+    typeText(editor, "See[^nota] and^[an aside]");
+    expect(refs(editor)).toEqual([
+      { label: "nota", inline: false, content: "" },
+      { label: "", inline: true, content: "an aside" },
+    ]);
+  });
+
+  it("numbers each new footnote and adds its definition after the last one", () => {
+    const { editor } = noteEditor([line("One"), empty]);
+    editor.commands.setTextSelection(after(editor, "One"));
+    editor.commands.insertFootnote();
+    typeText(editor, "First note");
+    editor.commands.setTextSelection(after(editor, "One"));
+    editor.commands.insertFootnote();
+    expect(refs(editor).map((ref) => ref.label)).toEqual(["2", "1"]);
+    const blocks = editor.getJSON().content?.map((block) => [block.type, block.attrs?.label]);
+    expect(blocks).toEqual([
+      ["paragraph", undefined],
+      ["footnoteDef", "1"],
+      ["footnoteDef", "2"],
+      ["paragraph", undefined],
+    ]);
+    expect(editor.state.selection.$from.node(-1).attrs.label).toBe("2");
+  });
+
+  it("moves to a footnote's definition from its reference, and adds one that is missing", () => {
+    const ref = (label: string) => ({ type: "footnoteRef", attrs: { label } });
+    const definition = { type: "footnoteDef", attrs: { label: "1" }, content: [line("Defined")] };
+    const { editor } = noteEditor([{ type: "paragraph", content: [ref("1"), ref("x")] }, definition]);
+    const [defined, missing] = editor.view.dom.querySelectorAll<HTMLButtonElement>(".footnote-ref");
+    defined?.click();
+    expect(editor.state.selection.$from.node(-1).type.name).toBe("footnoteDef");
+    missing?.click();
+    pick(editor, "Footnote", "Add footnote [^x]");
+    expect(editor.state.selection.$from.node(-1).attrs.label).toBe("x");
+  });
+
+  it("edits an inline footnote's words in its popover, which a Reader can only read", () => {
+    const { editor } = noteEditor([{ type: "paragraph", content: [{ type: "footnoteRef", attrs: { inline: true } }] }]);
+    only(editor, ".footnote-ref", HTMLButtonElement).click();
+    const words = only(editor, ".footnote-text", HTMLTextAreaElement);
+    words.value = "An aside";
+    words.dispatchEvent(new Event("input"));
+    expect(refs(editor)).toEqual([{ label: "", inline: true, content: "An aside" }]);
+    editor.setEditable(false);
+    expect(words.readOnly).toBe(true);
   });
 });

@@ -3,8 +3,9 @@
   Version held are struck through and words only the Page holds now are marked as added, so restoring swaps them.
 -->
 <script lang="ts">
+  import { calloutOf } from "@jukpo/core/callout";
   import { blockText } from "@jukpo/core/versions";
-  import type { BlockJson, NoteProperty } from "@jukpo/core/note-doc";
+  import { taskStatusOf, type BlockJson, type NoteProperty, type TaskStatus } from "@jukpo/core/note-doc";
   import type { TextChange, VersionDiff } from "../../bridge";
   import { isUnchanged } from "../version-history.svelte";
 
@@ -42,7 +43,20 @@
     taskList: "Task list",
     taskItem: "Task",
     mermaid: "Diagram",
+    callout: "Callout",
+    details: "Toggle",
+    hiddenCommentBlock: "Hidden comment",
+    footnoteDef: "Footnote",
   };
+
+  const taskStatusNames: Record<TaskStatus, string> = {
+    todo: "Unchecked",
+    done: "Checked",
+    cancelled: "Cancelled",
+    question: "Question",
+  };
+
+  const capitalized = (word: string): string => `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
 
   function blockLabel(block: BlockJson): string {
     if (block.type === "heading" && typeof block.attrs?.level === "number") {
@@ -56,8 +70,17 @@
     if (before.type === "heading" && before.attrs?.level !== after.attrs?.level) {
       return `${blockLabel(before)} → ${blockLabel(after)}`;
     }
-    if (before.type === "taskItem" && before.attrs?.checked !== after.attrs?.checked) {
-      return after.attrs?.checked === true ? "Unchecked → Checked" : "Checked → Unchecked";
+    const [wasStatus, nowStatus] = [taskStatusOf(before.attrs), taskStatusOf(after.attrs)];
+    if (before.type === "taskItem" && wasStatus !== nowStatus) {
+      return `${taskStatusNames[wasStatus]} → ${taskStatusNames[nowStatus]}`;
+    }
+    if (before.type === "callout") {
+      const [was, now] = [calloutOf(before.attrs), calloutOf(after.attrs)];
+      if (was.type !== now.type) return `${capitalized(was.type)} → ${capitalized(now.type)} callout`;
+      if (was.fold !== now.fold) return "Callout folding changed";
+    }
+    if (before.type === "details" && before.attrs?.open !== after.attrs?.open) {
+      return after.attrs?.open === false ? "Toggle closed" : "Toggle opened";
     }
     if (before.type === "taskList") return "Task list changed";
     if (before.type === "image") return "Image changed";

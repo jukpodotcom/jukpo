@@ -1,6 +1,7 @@
 import { emptyNoteState, NoteDoc, type BlockJson } from "@jukpo/core/note-doc";
 import { describe, expect, it } from "vitest";
 import type { RefusedNoteEdit } from "../bridge";
+import { markdownToContent } from "./editor/markdown-paste";
 import { refusedEditsMarkdown } from "./export-markdown";
 
 function pageState(edit: (doc: NoteDoc) => void): Uint8Array {
@@ -28,6 +29,8 @@ const node = (type: string, content: BlockJson[] = [], attrs?: Record<string, un
 });
 const item = (...content: BlockJson[]) => node("listItem", content);
 const toDo = (checked: boolean, ...content: BlockJson[]) => node("taskItem", content, { checked });
+const callout = (calloutType: string, title: string, fold: string | null) => ({ calloutType, title, fold });
+const footnote = (attrs: Record<string, unknown>): BlockJson => ({ type: "footnoteRef", attrs });
 
 function renderOne(
   state: Uint8Array,
@@ -151,11 +154,118 @@ describe("refusedEditsMarkdown single-page rendering", () => {
     );
   });
 
-  it("writes Callouts as Obsidian callouts named for their icon", () => {
+  it("writes Callouts as Obsidian callouts with their type, title, and fold, nested in each other", () => {
+    const callout = (attrs: Record<string, unknown>, ...content: BlockJson[]) => node("callout", content, attrs);
+    expect(body(callout({ calloutType: "warning" }, paragraph(text("Careful"))))).toBe("> [!warning]\n> Careful");
+    expect(
+      body(
+        callout(
+          { calloutType: "question", title: "Why *not*?", fold: "closed" },
+          paragraph(text("Because")),
+          callout({ calloutType: "example", fold: "open" }, paragraph(text("Inner"))),
+        ),
+      ),
+    ).toBe("> [!question]- Why \\*not\\*?\n> Because\n>\n> > [!example]+\n> > Inner");
+  });
+
+  it("writes a Callout from before types by the type its emoji stands for", () => {
     expect(body(node("callout", [paragraph(text("Careful"))], { icon: "⚠️" }))).toBe("> [!warning]\n> Careful");
     expect(body(node("callout", [paragraph(text("Pinned")), paragraph(text("Two"))], { icon: "📌" }))).toBe(
-      "> [!note] 📌\n> Pinned\n>\n> Two",
+      "> [!note]\n> Pinned\n>\n> Two",
     );
+    expect(body(node("callout", [paragraph(text("Odd"))], { icon: "🦄" }))).toBe("> [!note]\n> Odd");
+  });
+
+  it("writes toggles as <details>, open only when they are", () => {
+    expect(
+      body(
+        node("details", [paragraph(text("Body"))], { summary: "More <info>", open: true }),
+        node("details", [paragraph(text("Folded"))], { summary: "", open: false }),
+      ),
+    ).toBe(
+      [
+        "<details open>\n<summary>More &lt;info&gt;</summary>\n\nBody\n\n</details>",
+        "<details>\n<summary></summary>\n\nFolded\n\n</details>",
+      ].join("\n\n"),
+    );
+  });
+
+  it("writes every to-do status between its brackets", () => {
+    const status = (attrs: Record<string, unknown>, words: string) => node("taskItem", [paragraph(text(words))], attrs);
+    expect(
+      body(
+        node("taskList", [
+          status({ checked: false, status: "todo" }, "Open"),
+          status({ checked: true, status: "done" }, "Done"),
+          status({ checked: false, status: "cancelled" }, "Dropped"),
+          status({ checked: false, status: "question" }, "Unsure"),
+          status({ checked: true }, "Ticked elsewhere"),
+        ]),
+      ),
+    ).toBe(["- [ ] Open", "- [x] Done", "- [-] Dropped", "- [?] Unsure", "- [x] Ticked elsewhere"].join("\n"));
+  });
+
+  it("writes keys, subscript, superscript, and hidden comments", () => {
+    expect(
+      body(
+        paragraph(
+          text("Ctrl", "kbd"),
+          text(" H"),
+          text("2", "subscript"),
+          text("O x"),
+          text("2", "superscript"),
+          text(" "),
+          text("secret ", "hiddenComment"),
+          text("bold", "hiddenComment", "bold"),
+          text(" 100%% sure"),
+        ),
+        node("hiddenCommentBlock", [paragraph(text("Draft")), paragraph(text("More"))]),
+      ),
+    ).toBe("<kbd>Ctrl</kbd> H<sub>2</sub>O x<sup>2</sup> %%secret **bold**%% 100\\%\\% sure\n\n%%\nDraft\n\nMore\n%%");
+  });
+
+  it("writes Obsidian's Blocks so a paste of the Markdown brings the same Blocks back", () => {
+    const blocks: BlockJson[] = [
+      node(
+        "callout",
+        [paragraph(text("Body")), node("callout", [paragraph(text("Inner"))], callout("tip", "", "open"))],
+        {
+          ...callout("danger", "Heads up", "closed"),
+        },
+      ),
+      node("details", [paragraph(text("Folded"))], { summary: "More", open: false }),
+      node("taskList", [
+        node("taskItem", [paragraph(text("Dropped"))], { checked: false, status: "cancelled" }),
+        node("taskItem", [paragraph(text("Unsure"))], { checked: false, status: "question" }),
+      ]),
+      paragraph(
+        text("Ctrl", "kbd"),
+        text(" x"),
+        text("2", "superscript"),
+        text(" "),
+        text("hidden", "hiddenComment"),
+        text(" see"),
+        footnote({ label: "1" }),
+        footnote({ inline: true, content: "aside" }),
+      ),
+      node("hiddenCommentBlock", [paragraph(text("Draft"))]),
+      node("footnoteDef", [paragraph(text("First."))], { label: "1" }),
+    ];
+    expect(markdownToContent(body(...blocks))).toEqual(blocks);
+  });
+
+  it("writes footnote references, inline footnotes, and definitions", () => {
+    expect(
+      body(
+        paragraph(
+          text("See"),
+          footnote({ label: "1" }),
+          text(" and"),
+          footnote({ inline: true, content: "an [aside]" }),
+        ),
+        node("footnoteDef", [paragraph(text("First.")), paragraph(text("More."))], { label: "1" }),
+      ),
+    ).toBe("See[^1] and^[an \\[aside\\]]\n\n[^1]: First.\n\n    More.");
   });
 
   it("fences code with its language, lengthening the fence past backticks inside", () => {
