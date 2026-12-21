@@ -99,7 +99,7 @@ function leave(editor: Editor, getPos: () => number | undefined): void {
 // keeping real formulas like "$5 + 3$", "$5 (x + 1)$", "$5 = x$", and "$x'$+$y'$".
 function isCurrencyFragment(latex: string): boolean {
   if (!/^\d+(?:[.,]\d+)*\s/.test(latex)) return false;
-  if (/[([{=:,]$/.test(latex) || /[\s([{]["'*_~]$/.test(latex)) return true;
+  if (/[([{=:,]$/.test(latex) || /[\s([{]["'*_~=]+$/.test(latex)) return true;
   let parens = 0;
   for (const ch of latex) {
     if (ch === "(") parens++;

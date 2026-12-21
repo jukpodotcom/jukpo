@@ -531,6 +531,28 @@ describe("markdownToContent", () => {
     expect(markdownToContent("Pay $5 (total=$x$)")).toEqual([
       paragraph(text("Pay $5 (total="), { type: "mathInline", attrs: { latex: "x" } }, text(")")),
     ]);
+    expect(markdownToContent("Pay $5 **$x$**")).toEqual([
+      paragraph(text("Pay $5 "), { type: "mathInline", attrs: { latex: "x" } }),
+    ]);
+    expect(markdownToContent("[area\nunits=$y$]\n\n[area units=$y$]: https://example.com")).toEqual([
+      paragraph({
+        type: "text",
+        text: "area units=$y$",
+        marks: [{ type: "link", attrs: { href: "https://example.com" } }],
+      }),
+    ]);
+    expect(markdownToContent("> Pay $5 [area=$x$\n> units=$y$]\n\n[area=$x$ units=$y$]: https://example.com")).toEqual([
+      {
+        type: "blockquote",
+        content: [
+          paragraph(text("Pay $5 "), {
+            type: "text",
+            text: "area=$x$ units=$y$",
+            marks: [{ type: "link", attrs: { href: "https://example.com" } }],
+          }),
+        ],
+      },
+    ]);
     expect(markdownToContent("$x'$+$y'$ and $5 + x'$")).toEqual([
       paragraph(
         { type: "mathInline", attrs: { latex: "x'" } },

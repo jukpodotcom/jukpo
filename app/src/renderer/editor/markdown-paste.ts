@@ -343,7 +343,13 @@ function extractInlineMathFromLine(
   markerPrefix: string,
 ): { text: string; inComment: boolean; codeTicks: number; labelEnd?: { line: number; col: number } } {
   const line = lines[lineIndex] ?? "";
-  if (initialCodeTicks === 0 && !line.includes("$") && !line.includes("%%") && !line.includes("`")) {
+  if (
+    initialCodeTicks === 0 &&
+    !line.includes("$") &&
+    !line.includes("%%") &&
+    !line.includes("`") &&
+    !(definedLabels.size > 0 && line.includes("["))
+  ) {
     return { text: line, inComment: initialInComment, codeTicks: 0 };
   }
   const internMath = (latex: string, raw: string): string => {
@@ -545,7 +551,7 @@ function findMatchingBracket(line: string, openIndex: number): number {
 
 function isCurrencyFragment(latex: string): boolean {
   if (!/^\d+(?:[.,]\d+)*\s/.test(latex)) return false;
-  if (/[([{=:,]$/.test(latex) || /[\s([{]["'*_~]$/.test(latex)) return true;
+  if (/[([{=:,]$/.test(latex) || /[\s([{]["'*_~=]+$/.test(latex)) return true;
   let parens = 0;
   for (const ch of latex) {
     if (ch === "(") parens++;
@@ -571,7 +577,8 @@ function findMultilineBracketLabel(
   for (let j = lineIndex; j < lines.length; j++) {
     const candidate = lines[j] ?? "";
     if (j > lineIndex && (isBlankQuoteLine(candidate) || codeFenceOpen.test(candidate))) return undefined;
-    const start = j === lineIndex ? openIndex : 0;
+    const continuationOffset = j > lineIndex ? (/^[ \t]*(?:>[ \t]*)*/.exec(candidate)?.[0].length ?? 0) : 0;
+    const start = j === lineIndex ? openIndex : continuationOffset;
     for (let i = start; i < candidate.length; i++) {
       const ch = candidate.charAt(i);
       if (ch === "\\" && i + 1 < candidate.length) {
@@ -582,12 +589,12 @@ function findMultilineBracketLabel(
       else if (ch === "]") {
         depth--;
         if (depth === 0) {
-          parts.push(candidate.slice(j === lineIndex ? openIndex + 1 : 0, i));
+          parts.push(candidate.slice(j === lineIndex ? openIndex + 1 : continuationOffset, i));
           return { inside: parts.join("\n"), afterBracket: candidate.charAt(i + 1), endLine: j, endCol: i };
         }
       }
     }
-    parts.push(candidate.slice(j === lineIndex ? openIndex + 1 : 0));
+    parts.push(candidate.slice(j === lineIndex ? openIndex + 1 : continuationOffset));
   }
   return undefined;
 }
