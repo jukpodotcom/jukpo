@@ -85,8 +85,16 @@ export function markdownToContent(markdown: string, at?: ResolvedPos): JSONConte
   return fitted(blocks, at.parent.isTextblock ? at.node(-1).type : at.parent.type);
 }
 
+// Strips `<details>`, `<summary>...</summary>`, and `</details>` tags while preserving newlines so inner Markdown line
+// numbers remain aligned with the outer document.
+function stripDetailsTagsPreservingLines(html: string): string {
+  return html
+    .replace(/<summary(?:\s[^>]*)?>[\s\S]*?<\/summary\s*>/gi, (whole) => whole.replace(/[^\n]/g, " "))
+    .replace(/<\/?details(?:\s[^>]*)?>/gi, (whole) => whole.replace(/[^\n]/g, " "));
+}
+
 // Uses the Markdown parser itself to find exact fenced/indented code lines and link definitions (including inside
-// blockquotes, lists, and footnotes), rather than reimplementing CommonMark container rules with regexes.
+// blockquotes, lists, footnotes, and raw HTML `<details>` toggles), rather than reimplementing CommonMark rules.
 function inspectMarkdownStructure(markdown: string): {
   codeLines: ReadonlySet<number>;
   definitionLines: ReadonlySet<number>;
@@ -95,20 +103,26 @@ function inspectMarkdownStructure(markdown: string): {
   const codeLines = new Set<number>();
   const definitionLines = new Set<number>();
   const definedLabels = new Set<string>();
-  visit(parse(markdown), (node) => {
-    if (node.type === "code" && node.position !== undefined) {
-      for (let line = node.position.start.line - 1; line <= node.position.end.line - 1; line++) {
-        codeLines.add(line);
-      }
-    } else if (node.type === "definition") {
-      definedLabels.add(node.identifier);
-      if (node.position !== undefined) {
+  const collect = (source: string, lineOffset: number) => {
+    visit(parse(source), (node) => {
+      if (node.type === "code" && node.position !== undefined) {
         for (let line = node.position.start.line - 1; line <= node.position.end.line - 1; line++) {
-          definitionLines.add(line);
+          codeLines.add(lineOffset + line);
         }
+      } else if (node.type === "definition") {
+        definedLabels.add(node.identifier);
+        if (node.position !== undefined) {
+          for (let line = node.position.start.line - 1; line <= node.position.end.line - 1; line++) {
+            definitionLines.add(lineOffset + line);
+          }
+        }
+      } else if (node.type === "html" && node.position !== undefined && /<\/?details\b/i.test(node.value)) {
+        const inner = stripDetailsTagsPreservingLines(node.value);
+        if (inner.trim() !== "") collect(inner, lineOffset + node.position.start.line - 1);
       }
-    }
-  });
+    });
+  };
+  collect(markdown, 0);
   return { codeLines, definitionLines, definedLabels };
 }
 
@@ -216,7 +230,7 @@ function extractProtectedSyntax(markdown: string): ExtractedContent {
 }
 
 function normalizeRefLabel(label: string): string {
-  return label.trim().replace(/\s+/g, " ").toLowerCase();
+  return label.trim().replace(/\s+/g, " ").toUpperCase().toLowerCase();
 }
 
 function startsWithHttpUrl(line: string, at: number): boolean {

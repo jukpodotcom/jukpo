@@ -550,6 +550,21 @@ describe("markdownToContent", () => {
       { type: "hiddenCommentBlock", content: [paragraph(text("item")), paragraph(text("draft"))] },
       paragraph(text("visible")),
     ]);
+    expect(markdownToContent("<details><summary>Code</summary>\n~~~md\n$$x$$\n~~~\n</details>\n\nAfter")).toEqual([
+      {
+        type: "details",
+        attrs: { summary: "Code", open: false },
+        content: [{ type: "codeBlock", attrs: { language: "md" }, content: [text("$$x$$")] }],
+      },
+      paragraph(text("After")),
+    ]);
+    expect(markdownToContent("[$x$ Straße]\n\n[$x$ Straße]: https://example.com")).toEqual([
+      paragraph({
+        type: "text",
+        text: "$x$ Straße",
+        marks: [{ type: "link", attrs: { href: "https://example.com" } }],
+      }),
+    ]);
     expect(markdownToContent("Text^[solve $x$] and ==solve $x$==")).toEqual([
       paragraph(
         text("Text"),
