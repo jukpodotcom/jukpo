@@ -5,6 +5,7 @@
   import { catalogOrder } from "../catalog-order.svelte";
   import { describeConnection } from "../format";
   import type { OpenNotes } from "../open-notes";
+  import { personDisplayName } from "../server-admin";
   import { spaceBadgeFor } from "../space-access";
   import { createTouchDrag } from "../touch-drag.svelte";
   import { contentsSummary } from "../tree";
@@ -136,7 +137,7 @@
       {
         kind: "account",
         accountId: entry.accountId,
-        displayName: entry.account.displayName,
+        displayName: personDisplayName(entry.account),
         serverName: entry.account.serverName,
       },
       head instanceof HTMLElement ? head : null,
@@ -172,7 +173,7 @@
         dropTarget.accountId === entry.accountId &&
         dropTarget.position === "after"}
       data-group-account-id={entry.accountId}
-      aria-label="{entry.account.displayName} on {entry.account.serverName}"
+      aria-label="{personDisplayName(entry.account)} on {entry.account.serverName}"
     >
       <div class="group-head">
         <div
@@ -191,7 +192,7 @@
             {:else}
               <span class="dot {status.tone}" aria-hidden="true"></span>
             {/if}
-            <span class="who-label">{entry.account.displayName}</span>
+            <span class="who-label">{personDisplayName(entry.account)}</span>
           </span>
           <span class="who-server">{entry.account.serverName}</span>
           {#if entry.connection !== "connected"}

@@ -3,7 +3,7 @@
   rotation, Server status, Manage server shortcut (for Admins), and Log out. Shared by Desktop and Mobile Accounts.
 -->
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import {
     initialOf,
     type Account,
@@ -46,8 +46,9 @@
   const host = $derived(new URL(account.serverAddress).host);
   const avatar = $derived(initialOf(account.displayName, initialOf(account.username, "?")));
 
-  // Display name state, reset whenever the selected Account changes.
-  let nameDraft = $state("");
+  // Display name state.
+  let nameDraft = $state(untrack(() => account.displayName));
+  let lastSyncedName = untrack(() => account.displayName);
   let nameBusy = $state(false);
   let nameNotice = $state<string>();
   let nameProblem = $state<string>();
@@ -60,6 +61,8 @@
   let passwordBusy = $state(false);
   let passwordNotice = $state<string>();
   let passwordProblem = $state<string>();
+  let currentPasswordEl = $state<HTMLInputElement>();
+  let changePasswordBtnEl = $state<HTMLButtonElement>();
 
   // Recovery key rotation state.
   let recoveryOpen = $state(false);
@@ -70,35 +73,24 @@
   let recoveryBusy = $state(false);
   let recoveryNotice = $state<string>();
   let recoveryProblem = $state<string>();
+  let copyRecoveryBtnEl = $state<HTMLButtonElement>();
+  let rotateRecoveryBtnEl = $state<HTMLButtonElement>();
 
   let loggingOut = $state(false);
   let logoutProblem = $state<string>();
+  let destroyed = false;
+  onDestroy(() => {
+    destroyed = true;
+  });
 
-  let lastAccountId: string | undefined;
-
+  // Follow external display-name updates (e.g. from another Device or an earlier in-flight save) when untouched.
   $effect(() => {
-    const id = entry.accountId;
-    if (id === lastAccountId) return;
-    lastAccountId = id;
+    const incoming = account.displayName;
+    if (incoming === lastSyncedName) return;
     untrack(() => {
-      nameDraft = account.displayName;
-      nameNotice = undefined;
-      nameProblem = undefined;
-      passwordOpen = false;
-      currentPassword = "";
-      nextPassword = "";
-      confirmPassword = "";
-      passwordNotice = undefined;
-      passwordProblem = undefined;
-      recoveryOpen = false;
-      recoveryWords = [];
-      recoverySaved = false;
-      recoveryCopied = false;
-      recoveryPassword = "";
-      recoveryNotice = undefined;
-      recoveryProblem = undefined;
-      logoutProblem = undefined;
+      if (nameDraft === lastSyncedName) nameDraft = incoming;
     });
+    lastSyncedName = incoming;
   });
 
   const nameChanged = $derived(nameDraft.trim() !== account.displayName.trim());
@@ -121,14 +113,15 @@
     try {
       const updated = await bridge.accounts.changeDisplayName(target.serverAddress, target.username, trimmed);
       ondirectory(ticket, updated);
-      if (entry.accountId !== targetId) return;
-      nameDraft = trimmed;
+      if (destroyed) return;
+      if (nameDraft.trim() === trimmed) nameDraft = trimmed;
+      lastSyncedName = trimmed;
       nameNotice = "Display name saved.";
     } catch (error: unknown) {
-      if (entry.accountId !== targetId) return;
+      if (destroyed) return;
       nameProblem = error instanceof Error ? error.message : String(error);
     } finally {
-      if (entry.accountId === targetId) nameBusy = false;
+      if (!destroyed) nameBusy = false;
     }
   }
 
@@ -147,7 +140,6 @@
       return;
     }
     passwordBusy = true;
-    const targetId = entry.accountId;
     const target = account;
     try {
       const result = await bridge.accounts.changePassword(
@@ -156,7 +148,7 @@
         currentPassword,
         nextPassword,
       );
-      if (entry.accountId !== targetId) return;
+      if (destroyed) return;
       if (result.kind !== "ok") {
         passwordProblem = describeUnlockFailure(result);
         return;
@@ -166,12 +158,29 @@
       confirmPassword = "";
       passwordOpen = false;
       passwordNotice = "Password updated.";
+      void tick().then(() => changePasswordBtnEl?.focus());
     } catch (error: unknown) {
-      if (entry.accountId !== targetId) return;
+      if (destroyed) return;
       passwordProblem = error instanceof Error ? error.message : String(error);
     } finally {
-      if (entry.accountId === targetId) passwordBusy = false;
+      if (!destroyed) passwordBusy = false;
     }
+  }
+
+  function openPasswordForm(): void {
+    passwordOpen = true;
+    passwordNotice = undefined;
+    passwordProblem = undefined;
+    void tick().then(() => currentPasswordEl?.focus());
+  }
+
+  function cancelPasswordForm(): void {
+    passwordOpen = false;
+    currentPassword = "";
+    nextPassword = "";
+    confirmPassword = "";
+    passwordProblem = undefined;
+    void tick().then(() => changePasswordBtnEl?.focus());
   }
 
   function startRecoveryRotation(): void {
@@ -182,6 +191,17 @@
     recoveryNotice = undefined;
     recoveryProblem = undefined;
     recoveryOpen = true;
+    void tick().then(() => copyRecoveryBtnEl?.focus());
+  }
+
+  function cancelRecoveryRotation(): void {
+    recoveryOpen = false;
+    recoveryWords = [];
+    recoverySaved = false;
+    recoveryCopied = false;
+    recoveryPassword = "";
+    recoveryProblem = undefined;
+    void tick().then(() => rotateRecoveryBtnEl?.focus());
   }
 
   async function copyRecoveryWords(): Promise<void> {
@@ -207,7 +227,6 @@
       return;
     }
     recoveryBusy = true;
-    const targetId = entry.accountId;
     const target = account;
     const words = [...recoveryWords];
     try {
@@ -217,7 +236,7 @@
         recoveryPassword,
         words,
       );
-      if (entry.accountId !== targetId) return;
+      if (destroyed) return;
       if (result.kind !== "ok") {
         recoveryProblem = describeUnlockFailure(result);
         return;
@@ -228,11 +247,12 @@
       recoveryCopied = false;
       recoveryOpen = false;
       recoveryNotice = "Recovery key replaced.";
+      void tick().then(() => rotateRecoveryBtnEl?.focus());
     } catch (error: unknown) {
-      if (entry.accountId !== targetId) return;
+      if (destroyed) return;
       recoveryProblem = error instanceof Error ? error.message : String(error);
     } finally {
-      if (entry.accountId === targetId) recoveryBusy = false;
+      if (!destroyed) recoveryBusy = false;
     }
   }
 
@@ -281,6 +301,7 @@
         aria-label="Display name"
         placeholder={account.username}
         maxlength="120"
+        disabled={nameBusy}
         bind:value={nameDraft}
         oninput={() => {
           nameNotice = undefined;
@@ -305,15 +326,7 @@
           <div class="item-sub">Re-wraps your encryption keys with a new password.</div>
         </div>
         {#if !passwordOpen}
-          <button
-            type="button"
-            class="secondary"
-            onclick={() => {
-              passwordOpen = true;
-              passwordNotice = undefined;
-              passwordProblem = undefined;
-            }}
-          >
+          <button bind:this={changePasswordBtnEl} type="button" class="secondary" onclick={openPasswordForm}>
             Change password
           </button>
         {/if}
@@ -323,7 +336,12 @@
         <form class="stack-form" onsubmit={(event) => void submitPassword(event)}>
           <label class="field">
             <span>Current password</span>
-            <input type="password" autocomplete="current-password" bind:value={currentPassword} />
+            <input
+              bind:this={currentPasswordEl}
+              type="password"
+              autocomplete="current-password"
+              bind:value={currentPassword}
+            />
           </label>
           <div class="field">
             <label class="field">
@@ -341,20 +359,7 @@
             <button type="submit" class="primary" disabled={passwordBusy}>
               {passwordBusy ? "Updating…" : "Update password"}
             </button>
-            <button
-              type="button"
-              class="quiet"
-              disabled={passwordBusy}
-              onclick={() => {
-                passwordOpen = false;
-                currentPassword = "";
-                nextPassword = "";
-                confirmPassword = "";
-                passwordProblem = undefined;
-              }}
-            >
-              Cancel
-            </button>
+            <button type="button" class="quiet" disabled={passwordBusy} onclick={cancelPasswordForm}>Cancel</button>
           </div>
         </form>
       {/if}
@@ -367,7 +372,9 @@
           <div class="item-sub">Generates a fresh 12-word recovery phrase and invalidates the old one.</div>
         </div>
         {#if !recoveryOpen}
-          <button type="button" class="secondary" onclick={startRecoveryRotation}>Rotate recovery key</button>
+          <button bind:this={rotateRecoveryBtnEl} type="button" class="secondary" onclick={startRecoveryRotation}>
+            Rotate recovery key
+          </button>
         {/if}
       </div>
       {#if recoveryNotice !== undefined}<p class="status-ok" role="status">{recoveryNotice}</p>{/if}
@@ -379,7 +386,12 @@
             {/each}
           </ol>
           <div class="word-actions">
-            <button type="button" class="secondary" onclick={() => void copyRecoveryWords()}>
+            <button
+              bind:this={copyRecoveryBtnEl}
+              type="button"
+              class="secondary"
+              onclick={() => void copyRecoveryWords()}
+            >
               <Icon name="copy" />
               <span>{recoveryCopied ? "Copied" : "Copy recovery key"}</span>
             </button>
@@ -397,21 +409,7 @@
             <button type="submit" class="primary" disabled={recoveryBusy || !recoverySaved}>
               {recoveryBusy ? "Replacing…" : "Replace recovery key"}
             </button>
-            <button
-              type="button"
-              class="quiet"
-              disabled={recoveryBusy}
-              onclick={() => {
-                recoveryOpen = false;
-                recoveryWords = [];
-                recoverySaved = false;
-                recoveryCopied = false;
-                recoveryPassword = "";
-                recoveryProblem = undefined;
-              }}
-            >
-              Cancel
-            </button>
+            <button type="button" class="quiet" disabled={recoveryBusy} onclick={cancelRecoveryRotation}>Cancel</button>
           </div>
         </form>
       {/if}
@@ -435,12 +433,14 @@
     display: flex;
     flex-direction: column;
     gap: 18px;
+    min-width: 0;
   }
 
   .identity {
     display: flex;
     align-items: center;
     gap: 12px;
+    min-width: 0;
   }
 
   .avatar {
@@ -472,8 +472,11 @@
   }
 
   .sub {
+    overflow: hidden;
     font-size: 12.5px;
     color: var(--tx-3);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .tag.admin {
@@ -507,17 +510,23 @@
   }
 
   .facts dd {
+    min-width: 0;
     margin: 0;
     display: flex;
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
+    overflow-wrap: anywhere;
     color: var(--tx);
   }
 
   .host {
+    min-width: 0;
+    overflow: hidden;
     font-size: 12px;
     color: var(--tx-4);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .dot {

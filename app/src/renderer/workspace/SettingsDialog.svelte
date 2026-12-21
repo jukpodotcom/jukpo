@@ -1,6 +1,6 @@
 <!-- Desktop Accounts & Server management: signed-in Accounts grouped by Server and ManageServer for Admins. -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { initialOf, type Account, type AccountCatalog, type Bridge } from "../../bridge";
   import { rememberOpener, scheduleFocusReturn } from "../focus-return";
   import {
@@ -78,6 +78,11 @@
     problem = undefined;
     // Each pane opens at its top, not where the previous one was scrolled to.
     paneBody?.scrollTo({ top: 0 });
+    void tick().then(() => {
+      if (dialogEl !== undefined && !dialogEl.contains(document.activeElement)) {
+        dialogEl.focus();
+      }
+    });
     if (next.kind === "account") {
       const target = catalog.find((entry) => entry.accountId === next.accountId);
       if (target !== undefined) void dirs.load(target);
@@ -223,19 +228,21 @@
           {@const account = entry.account}
           {@const directory = dirs.ready.get(entry.accountId)}
           {@const admin = managesServer(entry, dirs.ready)}
-          <AccountSettings
-            layout="desktop"
-            {bridge}
-            {entry}
-            {directory}
-            {admin}
-            onmanage={admin
-              ? () => show({ kind: "server", serverAddress: account.serverAddress, accountId: entry.accountId })
-              : undefined}
-            onbeginaction={(acting) => dirs.beginAction(acting)}
-            ondirectory={(ticket, next) => dirs.applySelf(ticket, next)}
-            onlogout={logOut}
-          />
+          {#key entry.accountId}
+            <AccountSettings
+              layout="desktop"
+              {bridge}
+              {entry}
+              {directory}
+              {admin}
+              onmanage={admin
+                ? () => show({ kind: "server", serverAddress: account.serverAddress, accountId: entry.accountId })
+                : undefined}
+              onbeginaction={(acting) => dirs.beginAction(acting)}
+              ondirectory={(ticket, next) => dirs.applySelf(ticket, next)}
+              onlogout={logOut}
+            />
+          {/key}
         {:else if shownAdmin !== undefined}
           {@const admin = shownAdmin}
           {@const state = dirs.states.get(admin.accountId) ?? { kind: "loading" }}

@@ -460,6 +460,7 @@
     color: var(--clay-text);
     background: var(--clay-tint);
     border-radius: 6px;
+    overflow-wrap: anywhere;
   }
 
   .error {

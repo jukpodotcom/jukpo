@@ -46,8 +46,10 @@ test.describe("Desktop App Settings and Account management", () => {
       await appSettings.getByText("Nord", { exact: true }).click();
       const autoSwatch = appSettings.locator(".swatch.auto");
       const nordDefaultBg = await autoSwatch.evaluate((el) => getComputedStyle(el).backgroundImage);
+      // Nord Dark's default accent is #88c0d0 (rgb(136, 192, 208)), even on a light OS.
+      expect(nordDefaultBg).toContain("rgb(136, 192, 208)");
       await appSettings.getByRole("radio", { name: "Delft" }).check({ force: true });
-      // Theme default swatch keeps the theme's own accent even when another accent is selected.
+      // Theme default swatch keeps the theme's own dark accent even when another accent is selected.
       expect(await autoSwatch.evaluate((el) => getComputedStyle(el).backgroundImage)).toBe(nordDefaultBg);
       await appSettings.getByText("Wide", { exact: true }).click();
       await appSettings.getByText("Large", { exact: true }).click();

@@ -124,6 +124,7 @@
             class:chosen
             title={accent.name}
             data-theme={accent.swatch === undefined ? current.theme : undefined}
+            data-scheme={accent.swatch === undefined && current.scheme !== "system" ? current.scheme : undefined}
             style:--swatch-ring={accent.swatch ?? "var(--accent)"}
           >
             <input

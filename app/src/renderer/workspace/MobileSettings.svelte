@@ -243,19 +243,21 @@
           <h2>{personDisplayName(account)}</h2>
           <p class="detail-sub">{account.serverName} · {hostOf(account.serverAddress)}</p>
         </div>
-        <AccountSettings
-          layout="mobile"
-          {bridge}
-          {entry}
-          {directory}
-          {admin}
-          onmanage={admin
-            ? () => show({ kind: "server", serverAddress: account.serverAddress, accountId: entry.accountId })
-            : undefined}
-          onbeginaction={(acting) => dirs.beginAction(acting)}
-          ondirectory={(ticket, next) => dirs.applySelf(ticket, next)}
-          onlogout={logOut}
-        />
+        {#key entry.accountId}
+          <AccountSettings
+            layout="mobile"
+            {bridge}
+            {entry}
+            {directory}
+            {admin}
+            onmanage={admin
+              ? () => show({ kind: "server", serverAddress: account.serverAddress, accountId: entry.accountId })
+              : undefined}
+            onbeginaction={(acting) => dirs.beginAction(acting)}
+            ondirectory={(ticket, next) => dirs.applySelf(ticket, next)}
+            onlogout={logOut}
+          />
+        {/key}
       {:else if shownGroup !== undefined && shownAdmin !== undefined}
         {@const admin = shownAdmin}
         {@const state = dirs.states.get(admin.accountId) ?? { kind: "loading" }}
