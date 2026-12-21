@@ -504,6 +504,13 @@ function findMatchingBracket(line: string, openIndex: number): number {
       i += 1;
       continue;
     }
+    if (ch === "`" && trailingBackslashes(line.slice(0, i)) % 2 === 0) {
+      let ticks = 0;
+      while (line.charAt(i + ticks) === "`") ticks++;
+      const close = findClosingTicks(line, i + ticks, ticks);
+      i = (close !== -1 ? close + ticks : i + ticks) - 1;
+      continue;
+    }
     if (ch === "[") depth++;
     else if (ch === "]") {
       depth--;
@@ -519,7 +526,10 @@ function findUnescapedDollars(line: string, from: number, double: boolean, defin
     if (ch === "`" && trailingBackslashes(line.slice(0, i)) % 2 === 0) return -1;
     if (line.startsWith("%%", i) && trailingBackslashes(line.slice(0, i)) % 2 === 0) return -1;
     if (startsWithHttpUrl(line, i)) return -1;
-    if (line.startsWith("[^", i) || line.startsWith("][", i)) return -1;
+    if (line.startsWith("[^", i) || line.startsWith("][", i)) {
+      const closeBracket = line.indexOf("]", i + 2);
+      if (closeBracket !== -1 && line.slice(i + 2, closeBracket).includes("$")) return -1;
+    }
     if (ch === "[" && trailingBackslashes(line.slice(0, i)) % 2 === 0) {
       const closeBracket = findMatchingBracket(line, i);
       if (closeBracket !== -1) {
@@ -538,6 +548,9 @@ function findUnescapedDollars(line: string, from: number, double: boolean, defin
     if (double) {
       if (line.charAt(i + 1) === "$") return i;
     } else {
+      const prevChar = line.charAt(i - 1);
+      const afterChar = line.charAt(i + 1);
+      if (/[([{"'*_~]/.test(prevChar) && /[A-Za-z0-9\\]/.test(afterChar)) return -1;
       return i;
     }
   }

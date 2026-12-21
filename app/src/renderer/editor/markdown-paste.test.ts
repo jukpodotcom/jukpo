@@ -515,8 +515,21 @@ describe("markdownToContent", () => {
         marks: [{ type: "link", attrs: { href: "https://example.com" } }],
       }),
     ]);
+    expect(markdownToContent("Pay $5 [$x$ `]`](https://example.com)")).toEqual([
+      paragraph(
+        text("Pay $5 "),
+        { type: "text", text: "$x$ ", marks: [{ type: "link", attrs: { href: "https://example.com" } }] },
+        text("]", "code"),
+      ),
+    ]);
+    expect(markdownToContent("Pay $5 ($x$)")).toEqual([
+      paragraph(text("Pay $5 ("), { type: "mathInline", attrs: { latex: "x" } }, text(")")),
+    ]);
     expect(markdownToContent("Evaluate $[A,B](x)$.")).toEqual([
       paragraph(text("Evaluate "), { type: "mathInline", attrs: { latex: "[A,B](x)" } }, text(".")),
+    ]);
+    expect(markdownToContent("Evaluate $A[i][j]$.")).toEqual([
+      paragraph(text("Evaluate "), { type: "mathInline", attrs: { latex: "A[i][j]" } }, text(".")),
     ]);
     expect(markdownToContent("> [text][$X$]\n>\n> [$x$]: https://example.com")).toEqual([
       {
