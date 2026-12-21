@@ -30,6 +30,7 @@ const mathFenceLine = /^([ \t]*(?:>[ \t]*)*)\$\$[ \t]*$/;
 const singleLineMathBlock = /^([ \t]*(?:>[ \t]*)*)\$\$((?:\\\$|[^$\n])+)\$\$[ \t]*$/;
 const codeFenceOpen = /^(?:[ \t]|>[ \t]*|(?:[-+*]|\d+[.)])[ \t])*(`{3,}|~{3,})/;
 const codeFenceClose = /^(?:[ \t]|>[ \t]*)*(`{3,}|~{3,})[ \t]*$/;
+const definitionLabelLine = /^[ \t]*(?:>[ \t]*)*[ \t]{0,3}\[([^\]\n]+)\]:/;
 const detailsOpening = /^<details(?:\s[^>]*)?>/i;
 const detailsTag = /<(\/?)details\b[^>]*>/gi;
 const summaryTag = /^\s*<summary(?:\s[^>]*)?>([\s\S]*?)<\/summary\s*>/i;
@@ -215,7 +216,7 @@ function collectDefinedLabels(lines: readonly string[]): ReadonlySet<string> {
       fenceLen = openFence.length;
       continue;
     }
-    const match = /^[ \t]{0,3}\[([^\]\n]+)\]:/.exec(line);
+    const match = definitionLabelLine.exec(line);
     if (match?.[1] !== undefined) labels.add(normalizeRefLabel(match[1]));
   }
   return labels;
@@ -347,9 +348,9 @@ function extractInlineMathFromLine(
   let inComment = initialInComment;
   let codeTicks = initialCodeTicks;
 
-  // Keep link and footnote definition labels (`[$x$]: ...`, `[^$x$]: ...`) literal so case-insensitive matching works.
+  // Keep link and footnote definition labels (`[$x$]: ...`, `> [$x$]: ...`, `[^$x$]: ...`) literal so matching works.
   if (!inComment && codeTicks === 0) {
-    const defLabel = /^[ \t]{0,3}\[[^\]\n]+\]:/.exec(line);
+    const defLabel = definitionLabelLine.exec(line);
     if (defLabel !== null) {
       result += defLabel[0];
       i = defLabel[0].length;
@@ -504,7 +505,16 @@ function findUnescapedDollars(line: string, from: number, double: boolean, defin
     if (line.startsWith("[^", i) || line.startsWith("][", i)) return -1;
     if (ch === "[" && trailingBackslashes(line.slice(0, i)) % 2 === 0) {
       const closeBracket = line.indexOf("]", i + 1);
-      if (closeBracket !== -1 && definedLabels.has(normalizeRefLabel(line.slice(i + 1, closeBracket)))) return -1;
+      if (closeBracket !== -1) {
+        const afterBracket = line.charAt(closeBracket + 1);
+        if (
+          afterBracket === "(" ||
+          afterBracket === "[" ||
+          definedLabels.has(normalizeRefLabel(line.slice(i + 1, closeBracket)))
+        ) {
+          return -1;
+        }
+      }
     }
     if (ch !== "$") continue;
     if (trailingBackslashes(line.slice(0, i)) % 2 === 1) continue;

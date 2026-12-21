@@ -501,6 +501,21 @@ describe("markdownToContent", () => {
     expect(markdownToContent("[$x$](https://example.com)")).toEqual([
       paragraph({ type: "text", text: "$x$", marks: [{ type: "link", attrs: { href: "https://example.com" } }] }),
     ]);
+    expect(markdownToContent("Pay $5 [$x$](https://example.com)")).toEqual([
+      paragraph(text("Pay $5 "), {
+        type: "text",
+        text: "$x$",
+        marks: [{ type: "link", attrs: { href: "https://example.com" } }],
+      }),
+    ]);
+    expect(markdownToContent("> [text][$X$]\n>\n> [$x$]: https://example.com")).toEqual([
+      {
+        type: "blockquote",
+        content: [
+          paragraph({ type: "text", text: "text", marks: [{ type: "link", attrs: { href: "https://example.com" } }] }),
+        ],
+      },
+    ]);
     expect(markdownToContent("**Lead** %%draft\n$$x$$\nend%%")).toEqual([
       paragraph(text("Lead", "bold"), text(" "), text("draft $$x$$ end", "hiddenComment")),
     ]);
