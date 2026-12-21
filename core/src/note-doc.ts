@@ -849,10 +849,12 @@ function toYjs(blocks: BlockJson[]): (Y.XmlElement | Y.XmlText)[] {
 const captionAttribute: ReadonlyMap<string, string> = new Map([
   [attachmentBlockTypes.image, "alt"],
   [attachmentBlockTypes.file, "name"],
+  ["mathBlock", "latex"],
 ]);
 
-// Every Block element starts a line; a Page link, block or inline, reads as its title within the line around it.
-// Author hidden comments stay out of search and task labels, as Obsidian hides them in Reading View.
+// Every Block element starts a line; a Page link, block or inline, reads as its title within the line around it, and
+// inline math as its LaTeX. Author hidden comments stay out of search and task labels, as Obsidian hides them in
+// Reading View.
 function searchableText(node: Y.XmlFragment | Y.XmlElement, titleOf: (noteId: string) => string | undefined): string {
   return node
     .toArray()
@@ -860,6 +862,10 @@ function searchableText(node: Y.XmlFragment | Y.XmlElement, titleOf: (noteId: st
       if (child instanceof Y.XmlText) return plainRuns(child);
       if (!(child instanceof Y.XmlElement)) return "";
       if (child.nodeName === "hiddenCommentBlock") return "";
+      if (child.nodeName === "mathInline") {
+        const latex: unknown = child.getAttribute("latex");
+        return typeof latex === "string" ? ` ${latex} ` : " ";
+      }
       if (linkNames.has(child.nodeName)) {
         const id: unknown = child.getAttribute("note");
         return typeof id === "string" ? ` ${titleOf(id) ?? ""} ` : " ";

@@ -505,6 +505,15 @@ describe("NoteDoc searchText", () => {
     );
   });
 
+  it("reads math as its LaTeX, inline within its line and a math Block on a line of its own", () => {
+    const found = searchTextOf([
+      paragraph(text("Area"), { type: "mathInline", attrs: { latex: "\\pi r^2" } }, text("here")),
+      { type: "mathBlock", attrs: { latex: "E = mc^2" } },
+      { type: "mathBlock", attrs: {} },
+    ]);
+    expect(found).toBe(["Area \\pi r^2 here", "E = mc^2"].join("\n"));
+  });
+
   it("normalizes text to NFC so composed and decomposed accents search alike", () => {
     const decomposed = "Café résumé";
     const found = searchTextOf([paragraph(text(decomposed))], {});
