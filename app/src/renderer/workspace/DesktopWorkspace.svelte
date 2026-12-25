@@ -636,6 +636,7 @@
                         }
                       }}
                       onopen={(noteId, mode, anchor) => {
+                        const sameNote = noteId === paneNote.id && mode === "current";
                         workspace.tabs.open(noteId, mode, paneId);
                         if (anchor === undefined) {
                           if (pendingAnchors[paneId] !== undefined) {
@@ -643,7 +644,7 @@
                           }
                           return;
                         }
-                        if (noteId === paneNote.id && mode === "current") {
+                        if (sameNote) {
                           paneEditors[paneId]?.scrollToAnchor(anchor);
                         } else {
                           pendingAnchors = { ...pendingAnchors, [paneId]: { noteId, anchor, seq: ++anchorSeq } };

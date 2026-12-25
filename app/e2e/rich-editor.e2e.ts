@@ -1233,7 +1233,10 @@ test.describe("Desktop rich Page editor", () => {
 
       // Renaming the target Page updates non-aliased wikilinks while preserving custom aliases.
       await page.getByLabel("Page title").fill("System Design");
-      await page.getByRole("treeitem", { name: "Overview" }).click();
+      await page
+        .getByRole("navigation", { name: "Space sidebar" })
+        .getByRole("button", { name: "Overview", exact: true })
+        .click();
       await expect(body.locator("button.note-link")).toHaveText([
         "Arch",
         "System Design › Storage",
