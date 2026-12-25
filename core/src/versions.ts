@@ -15,7 +15,7 @@ import {
 } from "./note-doc";
 import { hasExactKeys, isPlainObject } from "./protocol";
 import { canonicalJson, commonSubsequence } from "./sequence-diff";
-import { formatWikilinkMarkdown, wikilinkAttrsOf } from "./wikilinks";
+import { formatEmbedMarkdown, formatWikilinkMarkdown, wikilinkAttrsOf } from "./wikilinks";
 
 /** Maximum sealed byte length of one signed `version` record (N9); a larger Page is not saved as a Version. */
 export const maxVersionRecordBytes = 4 * 1024 * 1024;
@@ -262,6 +262,10 @@ export function blockText(block: BlockJson, footnotes?: FootnoteLabelResolver): 
   if (block.type === "noteMention") {
     const attrs = wikilinkAttrsOf(block.attrs);
     return formatWikilinkMarkdown(attrs.note, attrs);
+  }
+  if (block.type === "noteEmbed") {
+    const attrs = wikilinkAttrsOf(block.attrs);
+    return formatEmbedMarkdown(attrs.note, attrs);
   }
   const parts: string[] = [];
   for (const child of block.content ?? []) {

@@ -184,12 +184,12 @@ describe("Obsidian wikilinks and anchors", () => {
     ]);
   });
 
-  it("leaves unknown pages, embeds ![[...]], and wikilinks in hidden comments literal", () => {
+  it("leaves unknown pages, unresolved embeds ![[...]], and wikilinks in hidden comments literal", () => {
     const { editor } = noteEditor([line()], [noteSummary(planId, "Plan B")]);
     editor.commands.setTextSelection(1);
-    typeText(editor, "[[Unknown]] ![[Plan B]] %%[[Plan B]]%%");
+    typeText(editor, "[[Unknown]] ![[Unknown]] %%[[Plan B]]%%");
     expect(firstLine(editor)).toEqual([
-      text("[[Unknown]] ![[Plan B]] "),
+      text("[[Unknown]] ![[Unknown]] "),
       { type: "text", text: "[[Plan B]]", marks: [{ type: "hiddenComment" }] },
     ]);
   });

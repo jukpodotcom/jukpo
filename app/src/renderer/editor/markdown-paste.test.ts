@@ -861,4 +861,24 @@ describe("pasting Markdown", () => {
     paste(codeEditor, "$z$");
     expect(codeEditor.getJSON().content).toEqual([paragraph(text("co$z$de", "code"))]);
   });
+
+  it("parses pasted Obsidian transclusion embeds and leaves unresolved embeds as text", () => {
+    const resolve = (title: string) => (title.toLowerCase() === "roadmap" ? "n-road" : undefined);
+    const pasted = [
+      "![[Roadmap]]",
+      "![[Roadmap#Milestones]]",
+      "![[Roadmap#^key-1]]",
+      "![[#Local]]",
+      "![[#^b1]]",
+      "![[missing.png]]",
+    ].join("\n\n");
+    expect(markdownToContent(pasted, undefined, resolve)).toEqual([
+      { type: "noteEmbed", attrs: { note: "n-road", heading: null, blockId: null } },
+      { type: "noteEmbed", attrs: { note: "n-road", heading: "Milestones", blockId: null } },
+      { type: "noteEmbed", attrs: { note: "n-road", heading: null, blockId: "key-1" } },
+      { type: "noteEmbed", attrs: { note: null, heading: "Local", blockId: null } },
+      { type: "noteEmbed", attrs: { note: null, heading: null, blockId: "b1" } },
+      paragraph(text("![[missing.png]]")),
+    ]);
+  });
 });

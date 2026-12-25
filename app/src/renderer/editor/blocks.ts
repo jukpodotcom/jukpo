@@ -2,7 +2,7 @@
 // with Obsidian's statuses, footnotes, hidden comments, LaTeX math, highlights, keys, sub- and superscript, web links,
 // and a trailing line after the last Block. Hides how each keeps its look inside the strict Content-Security-Policy,
 // which refuses inline `style` attributes, and which boxes may hold which.
-import { attachmentBlockTypes } from "@jukpo/core/note-doc";
+import { attachmentBlockTypes, noteLinkTypes } from "@jukpo/core/note-doc";
 import { Extension, type Extensions } from "@tiptap/core";
 import { isChangeOrigin } from "@tiptap/extension-collaboration";
 import { Highlight as TiptapHighlight } from "@tiptap/extension-highlight";
@@ -21,6 +21,7 @@ import { footnotes } from "./footnotes";
 import { hiddenComments } from "./hidden-comments";
 import { htmlMarks } from "./html-marks";
 import { mathNodes } from "./math";
+import type { QueryOptions } from "./query-preview";
 import { ToDo } from "./to-dos";
 
 // A table cell holds no box, neither a Table, a Callout, nor a toggle, whether typed, pasted, dropped, or turned into;
@@ -31,8 +32,8 @@ const unboxedBlocks =
   "hiddenCommentBlock | mathBlock";
 const mediaBlocks = `${attachmentBlockTypes.image} | ${attachmentBlockTypes.file}`;
 const cellContent = `(${unboxedBlocks} | ${mediaBlocks})+`;
-const boxContent = `(${unboxedBlocks} | ${mediaBlocks} | table | callout | details)+`;
-const boxes: ReadonlySet<string> = new Set(["table", "callout", "details"]);
+const boxContent = `(${unboxedBlocks} | ${mediaBlocks} | ${noteLinkTypes.embed} | table | callout | details)+`;
+const boxes: ReadonlySet<string> = new Set(["table", "callout", "details", noteLinkTypes.embed]);
 
 // Tiptap adds column resizing only to an editor that is editable when it is made, so a Reader made an Editor could not
 // drag a column until the Note reopened. This adds it to every editor; prosemirror-tables ignores the mouse while the
@@ -233,7 +234,7 @@ const LastLine = Extension.create({
 });
 
 /** Every text-level Block and mark a Note holds; `openLink` opens a web link the writer follows. */
-export function textBlocks(openLink: (url: string) => void): Extensions {
+export function textBlocks(openLink: (url: string) => void, query?: QueryOptions): Extensions {
   return [
     StarterKit.configure({
       undoRedo: false,
@@ -242,7 +243,7 @@ export function textBlocks(openLink: (url: string) => void): Extensions {
       trailingNode: false,
       heading: { levels: [1, 2, 3, 4, 5, 6] },
     }),
-    HighlightedCodeBlock,
+    query === undefined ? HighlightedCodeBlock : HighlightedCodeBlock.configure({ query }),
     TaskList,
     ToDo.configure({ nested: true }),
     Callout.extend({ content: boxContent }),

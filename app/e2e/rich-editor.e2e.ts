@@ -1245,4 +1245,43 @@ test.describe("Desktop rich Page editor", () => {
       ]);
     });
   });
+
+  test("renders live transclusion embeds with cycle protection and live query blocks", async ({ startServer }) => {
+    await withApp(startServer, async ({ page }) => {
+      await newNote(page, "Architecture");
+      const body = bodyOf(page);
+      await page.keyboard.type("## Storage");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("SQLite handles local indexing ^sqlite-fact");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("## Sync");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("Encrypted Yjs updates");
+
+      await newNote(page, "Dashboard");
+      await page.keyboard.type("![[Architecture#Storage]]");
+      const embed = body.locator("section.note-embed").first();
+      await expect(embed.locator(".note-embed-title")).toHaveText("Architecture › Storage");
+      await expect(embed.locator(".note-embed-content")).toContainText("SQLite handles local indexing");
+      await expect(embed.locator(".note-embed-content")).not.toContainText("Encrypted Yjs updates");
+
+      // Self-embedding detects a cycle instead of recursing.
+      await body.locator("p").last().click();
+      await page.keyboard.type("![[Dashboard]]");
+      const circular = body.locator("section.note-embed").nth(1);
+      await expect(circular.locator(".note-embed-status")).toHaveText("Circular embed.");
+
+      // Live query block searches the Space's FTS5 index and opens clicked results.
+      await body.locator("p").last().click();
+      await page.keyboard.type("```query ");
+      await page.keyboard.type("SQLite");
+      const queryPanel = body.locator("section.query-preview");
+      const archResult = queryPanel.locator(".query-result", {
+        has: page.locator(".query-result-title", { hasText: /^Architecture$/ }),
+      });
+      await expect(archResult).toBeVisible();
+      await archResult.click();
+      await expect(page.getByLabel("Page title")).toHaveValue("Architecture");
+    });
+  });
 });

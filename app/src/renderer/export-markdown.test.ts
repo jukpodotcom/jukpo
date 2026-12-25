@@ -579,6 +579,27 @@ describe("refusedEditsMarkdown", () => {
     );
   });
 
+  it("exports transclusion embeds as ![[...]] Markdown syntax", () => {
+    const state = pageState((doc) => {
+      doc.title = "Hub";
+      doc.blocks = [
+        node("noteEmbed", [], { note: "n-live" }),
+        node("noteEmbed", [], { note: "n-live", heading: "Goals" }),
+        node("noteEmbed", [], { note: "n-live", blockId: "dec-1" }),
+        node("noteEmbed", [], { note: null, heading: "Local" }),
+        node("noteEmbed", [], { note: null, blockId: "self-1" }),
+      ];
+    });
+    const result = refusedEditsMarkdown(
+      "Space",
+      [{ noteId: "n-1", title: "Hub", state, reason: "read-only" }],
+      new Map([["n-live", "Live page"]]),
+    );
+    expect(result.pages[0]?.markdown).toContain(
+      "![[Live page]]\n\n![[Live page#Goals]]\n\n![[Live page#^dec-1]]\n\n![[#Local]]\n\n![[#^self-1]]",
+    );
+  });
+
   it("names the bundle without a Space name and holds nothing without Pages", () => {
     expect(refusedEditsMarkdown(" ", [])).toEqual({
       pages: [],

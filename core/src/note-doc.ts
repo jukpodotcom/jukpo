@@ -119,7 +119,7 @@ export function hasUnappliedDependencies(baseState: Uint8Array, update: Uint8Arr
 }
 
 /** Block types that link to another Note via a string `note` attribute. */
-export const noteLinkTypes = { block: "noteLink", mention: "noteMention" } as const;
+export const noteLinkTypes = { block: "noteLink", mention: "noteMention", embed: "noteEmbed" } as const;
 
 /** Block types that show an Attachment via a string `attachment` attribute; an image without one is web-only. */
 export const attachmentBlockTypes = { image: "image", file: "file" } as const;

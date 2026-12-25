@@ -3,7 +3,10 @@ import { emptyNoteState, NoteDoc } from "./note-doc";
 import {
   collectBlockIds,
   collectHeadings,
+  extractBlockById,
+  extractSectionBlocks,
   extractTrailingBlockId,
+  formatEmbedMarkdown,
   formatWikilinkMarkdown,
   isValidBlockId,
   normalizeHeadingText,
@@ -155,6 +158,55 @@ describe("wikilinks", () => {
     expect(searchable).toContain("Target Page");
     expect(searchable).toContain("Details");
     expect(searchable).toContain("Local Section");
+    doc.destroy();
+  });
+
+  it("formats transclusion embeds and extracts heading sections and block IDs", () => {
+    expect(formatEmbedMarkdown("Roadmap", {})).toBe("![[Roadmap]]");
+    expect(formatEmbedMarkdown("Roadmap", { heading: "Milestones" })).toBe("![[Roadmap#Milestones]]");
+    expect(formatEmbedMarkdown("Roadmap", { blockId: "key-1" })).toBe("![[Roadmap#^key-1]]");
+    expect(formatEmbedMarkdown(null, { heading: "Local" })).toBe("![[#Local]]");
+    expect(formatEmbedMarkdown(null, { blockId: "b1" })).toBe("![[#^b1]]");
+    expect(formatEmbedMarkdown(null, {})).toBe("");
+
+    const blocks = [
+      { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Top" }] },
+      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Architecture ^arch-h" }] },
+      { type: "paragraph", content: [{ type: "text", text: "Overview text" }] },
+      { type: "heading", attrs: { level: 3 }, content: [{ type: "text", text: "Storage" }] },
+      { type: "paragraph", content: [{ type: "text", text: "Use SQLite ^sqlite-id" }] },
+      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Next Section" }] },
+      { type: "codeBlock", content: [{ type: "text", text: "ignored ^code-id" }] },
+      {
+        type: "hiddenCommentBlock",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "secret ^hid" }] }],
+      },
+    ];
+
+    const archSection = extractSectionBlocks(blocks, "architecture");
+    expect(archSection?.map((b) => b.type)).toEqual(["heading", "paragraph", "heading", "paragraph"]);
+    const storageSection = extractSectionBlocks(blocks, "Storage");
+    expect(storageSection?.map((b) => b.type)).toEqual(["heading", "paragraph"]);
+    expect(extractSectionBlocks(blocks, "Missing")).toBeUndefined();
+
+    expect(extractBlockById(blocks, "sqlite-id")).toEqual(blocks[4]);
+    expect(extractBlockById(blocks, "SQLITE-ID")).toEqual(blocks[4]);
+    expect(extractBlockById(blocks, "code-id")).toBeUndefined();
+    expect(extractBlockById(blocks, "hid")).toBeUndefined();
+    expect(extractBlockById(blocks, "missing")).toBeUndefined();
+  });
+
+  it("tracks embedded Pages in NoteDoc.linkedNotes", () => {
+    const doc = new NoteDoc(emptyNoteState);
+    doc.replaceSnapshot({
+      title: "Host",
+      properties: [],
+      blocks: [
+        { type: "noteEmbed", attrs: { note: "embed-target-1", heading: "Summary" } },
+        { type: "noteEmbed", attrs: { note: null, blockId: "local-1" } },
+      ],
+    });
+    expect([...doc.linkedNotes]).toEqual(["embed-target-1"]);
     doc.destroy();
   });
 });

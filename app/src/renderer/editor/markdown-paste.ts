@@ -744,6 +744,11 @@ function hasMarkdown(tree: Nodes, markdown: string, resolveNote?: ResolveNoteTit
 
 function hasInlineObsidianSyntax(value: string, resolveNote?: ResolveNoteTitle): boolean {
   if (/%%[\s\S]+?%%/.test(value) || /^%%[ \t]*$/m.test(value)) return true;
+  const embedMatch = /^!\[\[([^\r\n[\]]+)\]\]$/.exec(value.trim());
+  if (embedMatch !== null) {
+    const parsed = parseWikilink(embedMatch[1] ?? "");
+    if (parsed !== undefined && (parsed.target === null || resolveNote?.(parsed.target) !== undefined)) return true;
+  }
   for (const match of value.matchAll(inlineSyntax)) {
     const { wiki } = match.groups ?? {};
     if (wiki === undefined) return true;
@@ -845,7 +850,8 @@ class Converter {
     switch (node.type) {
       case "paragraph": {
         const only = node.children.length === 1 ? node.children[0] : undefined;
-        const match = only?.type === "text" ? this.blockTokenPattern.exec(only.value.trim()) : null;
+        const trimmed = only?.type === "text" ? only.value.trim() : undefined;
+        const match = trimmed !== undefined ? this.blockTokenPattern.exec(trimmed) : null;
         if (match !== null) {
           const id = Number(match[2]);
           if (match[1] === "H") {
@@ -858,6 +864,25 @@ class Converter {
           } else {
             const latex = this.extracted.mathBlocks[id];
             if (latex !== undefined) return [{ type: "mathBlock", attrs: { latex } }];
+          }
+        }
+        const embedMatch = trimmed !== undefined ? /^!\[\[([^\r\n[\]]+)\]\]$/.exec(trimmed) : null;
+        if (embedMatch !== null) {
+          const parsed = parseWikilink(this.restore(embedMatch[1] ?? ""));
+          if (parsed !== undefined) {
+            const resolvedId = parsed.target === null ? null : this.resolveNote?.(parsed.target);
+            if (parsed.target === null || resolvedId !== undefined) {
+              return [
+                {
+                  type: noteLinkTypes.embed,
+                  attrs: {
+                    note: resolvedId ?? null,
+                    heading: parsed.heading,
+                    blockId: parsed.blockId,
+                  },
+                },
+              ];
+            }
           }
         }
         return this.textblock({ type: "paragraph" }, node.children);

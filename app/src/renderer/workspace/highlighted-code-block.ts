@@ -1,20 +1,39 @@
 // Code block node that highlights its text with lowlight, opens from any fence language (```c++, ~~~c#), and lets the
-// writer change the language from a picker in its corner. A ```mermaid block also draws its diagram below its source,
-// and a Reader sees only the diagram. Hides alias resolution and the node view's DOM upkeep.
+// writer change the language from a picker in its corner. A ```mermaid block draws its diagram below its source, and a
+// ```query block draws live Space search results below its source; a Reader sees only the rendered output. Hides alias
+// resolution and the node view's DOM upkeep.
 import { textblockTypeInputRule, type NodeViewRendererProps } from "@tiptap/core";
-import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
+import { CodeBlockLowlight, type CodeBlockLowlightOptions } from "@tiptap/extension-code-block-lowlight";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { NodeView } from "@tiptap/pm/view";
 import { common, createLowlight } from "lowlight";
 import { mermaidPreview, type MermaidPreview } from "../editor/mermaid-preview";
+import { queryPreview, type QueryOptions, type QueryPreview } from "../editor/query-preview";
 
 const lowlight = createLowlight(common);
 const languageIds = lowlight.listLanguages().filter((id) => id !== "python-repl");
 const aliasIds = new Map<string, string | undefined>();
-// Mermaid is no grammar lowlight knows, but the language a code block names to be drawn as a diagram.
+// Mermaid and query are not lowlight grammars, but code-block languages that draw live output below their source.
 const mermaid = "mermaid";
+const query = "query";
 
-export const HighlightedCodeBlock = CodeBlockLowlight.extend({
+export const HighlightedCodeBlock = CodeBlockLowlight.extend<CodeBlockLowlightOptions & { query?: QueryOptions }>({
+  addOptions() {
+    return {
+      ...this.parent?.(),
+      lowlight,
+      languageClassPrefix: "language-",
+      exitOnTripleEnter: true,
+      exitOnArrowDown: true,
+      exitOnArrowUp: false,
+      defaultLanguage: null,
+      enableTabIndentation: false,
+      tabSize: 4,
+      HTMLAttributes: {},
+      query: undefined,
+    };
+  },
+
   addInputRules() {
     return [/^```([\w+#.-]+)?[\s\n]$/, /^~~~([\w+#.-]+)?[\s\n]$/].map((find) =>
       textblockTypeInputRule({ find, type: this.type, getAttributes: (match) => ({ language: match[1] }) }),
@@ -23,11 +42,16 @@ export const HighlightedCodeBlock = CodeBlockLowlight.extend({
 
   addNodeView() {
     const classPrefix = this.options.languageClassPrefix ?? "";
-    return (props) => languagePickerView(props, classPrefix);
+    const queryOptions = this.options.query;
+    return (props) => languagePickerView(props, classPrefix, queryOptions);
   },
 }).configure({ lowlight });
 
-function languagePickerView({ node, editor, getPos }: NodeViewRendererProps, classPrefix: string): NodeView {
+function languagePickerView(
+  { node, editor, getPos }: NodeViewRendererProps,
+  classPrefix: string,
+  queryOptions: QueryOptions | undefined,
+): NodeView {
   const dom = document.createElement("div");
   dom.className = "code-block-wrap";
 
@@ -44,6 +68,7 @@ function languagePickerView({ node, editor, getPos }: NodeViewRendererProps, cla
   picker.append(
     new Option("Auto-detect", ""),
     new Option("Mermaid", mermaid),
+    new Option("Query", query),
     ...languageIds.map((id) => new Option(id === "plaintext" ? "Plain text" : id, id)),
   );
   const unknownLanguage = new Option();
@@ -81,8 +106,12 @@ function languagePickerView({ node, editor, getPos }: NodeViewRendererProps, cla
   let shown = node;
   let copiedTimer: number | undefined;
   let diagram: MermaidPreview | undefined;
-  // The header and the diagram are the view's own; ProseMirror reads and handles only the source.
-  const ownPart = (target: Node): boolean => header.contains(target) || (diagram?.element.contains(target) ?? false);
+  let queryView: QueryPreview | undefined;
+  // The header and live previews are the view's own; ProseMirror reads and handles only the source.
+  const ownPart = (target: Node): boolean =>
+    header.contains(target) ||
+    (diagram?.element.contains(target) ?? false) ||
+    (queryView?.element.contains(target) ?? false);
   const showDiagram = (language: string): void => {
     if (language !== mermaid) {
       diagram?.destroy();
@@ -96,9 +125,22 @@ function languagePickerView({ node, editor, getPos }: NodeViewRendererProps, cla
     }
     diagram.show(shown.textContent);
   };
+  const showQuery = (language: string): void => {
+    if (language !== query || queryOptions === undefined) {
+      queryView?.destroy();
+      queryView?.element.remove();
+      queryView = undefined;
+      return;
+    }
+    if (queryView === undefined) {
+      queryView = queryPreview(queryOptions);
+      dom.append(queryView.element);
+    }
+    queryView.show(shown.textContent);
+  };
   const show = (): void => {
     const language = languageOf(shown);
-    const id = language === "" || language === mermaid ? language : languageIdOf(language);
+    const id = language === "" || language === mermaid || language === query ? language : languageIdOf(language);
     if (id === undefined) {
       unknownLanguage.value = language;
       unknownLanguage.text = language;
@@ -109,6 +151,7 @@ function languagePickerView({ node, editor, getPos }: NodeViewRendererProps, cla
     picker.value = id ?? language;
     code.className = language === "" ? "" : `${classPrefix}${language}`;
     showDiagram(language);
+    showQuery(language);
   };
   const showEditable = (): void => {
     picker.disabled = !editor.isEditable;
@@ -165,6 +208,7 @@ function languagePickerView({ node, editor, getPos }: NodeViewRendererProps, cla
     destroy() {
       editor.off("update", showEditable);
       diagram?.destroy();
+      queryView?.destroy();
       if (copiedTimer !== undefined) window.clearTimeout(copiedTimer);
     },
   };
