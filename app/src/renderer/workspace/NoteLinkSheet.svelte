@@ -5,7 +5,7 @@
 <script lang="ts">
   import type { Editor } from "@tiptap/core";
   import type { NoteSummary } from "../../bridge";
-  import { matchMentions, type MentionItem } from "../editor/mentions";
+  import { matchMentions, mentionItemLinkArgs, type MentionItem, type PageAnchors } from "../editor/mentions";
   import BottomSheet from "./BottomSheet.svelte";
   import Icon from "./Icon.svelte";
 
@@ -13,18 +13,21 @@
     editor,
     notes,
     self,
+    selfAnchors,
     onclose,
   }: {
     editor: Editor;
     notes: readonly NoteSummary[];
     /** The Note being edited, which the sheet leaves out. */
     self: string;
+    /** Current Page's headings and block IDs, for `#...` and `#^...` queries. */
+    selfAnchors?: () => PageAnchors;
     /** Closes the sheet and focuses `editor` again, within the tap, so the soft keyboard stays up. */
     onclose: () => void;
   } = $props();
 
   let query = $state("");
-  const matches = $derived(matchMentions(query, { notes, self }));
+  const matches = $derived(matchMentions(query, { notes, self, selfAnchors }));
 
   function focus(node: HTMLInputElement): void {
     node.focus();
@@ -32,13 +35,8 @@
 
   function link(item: MentionItem): void {
     onclose();
-    const extra =
-      item.kind === "note"
-        ? { alias: item.alias }
-        : item.kind === "heading"
-          ? { heading: item.heading, alias: item.alias }
-          : { blockId: item.blockId, alias: item.alias };
-    editor.chain().focus().insertNoteLink(item.noteId, extra).run();
+    const { noteId, options } = mentionItemLinkArgs(item);
+    editor.chain().focus().insertNoteLink(noteId, options).run();
   }
 </script>
 
@@ -60,7 +58,7 @@
     }}
   />
   <ul class="rows" aria-label="Pages">
-    {#each matches as match (`${match.kind}:${match.noteId ?? ""}:${match.label}`)}
+    {#each matches as match, index (`${match.kind}:${match.noteId ?? ""}:${match.label}:${index}`)}
       <li>
         <button type="button" onclick={() => link(match)}>
           <Icon name="note" icon={match.icon} />

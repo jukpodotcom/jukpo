@@ -88,12 +88,23 @@ describe("wikilinks", () => {
     const samePage = wikilinkAttrsOf({ note: null, heading: "Summary" });
     expect(noteLinkDisplayText(samePage, undefined)).toBe("#Summary");
     expect(formatWikilinkMarkdown(null, samePage)).toBe("[[#Summary]]");
+
+    // Characters stripped from heading/alias must not leave trailing `#` or `|`.
+    expect(formatWikilinkMarkdown("Guide", { heading: "###", alias: "|||" })).toBe("[[Guide]]");
+    expect(formatWikilinkMarkdown(null, { heading: "###" })).toBe("");
   });
 
   it("collects headings and block IDs while skipping hidden comments and code blocks", () => {
     const blocks = [
       { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Intro ^h1" }] },
       { type: "paragraph", content: [{ type: "text", text: "Important note ^key-1" }] },
+      {
+        type: "paragraph",
+        content: [
+          { type: "text", text: "Code " },
+          { type: "text", text: "^code-inline", marks: [{ type: "code" }] },
+        ],
+      },
       { type: "codeBlock", content: [{ type: "text", text: "not a block ^code-id" }] },
       {
         type: "hiddenCommentBlock",
@@ -103,6 +114,9 @@ describe("wikilinks", () => {
         type: "callout",
         attrs: { calloutType: "note", title: "Tip" },
         content: [
+          { type: "paragraph" },
+          { type: "paragraph", content: [{ type: "text", text: "First inside callout ^cal-1" }] },
+          { type: "codeBlock", content: [{ type: "text", text: "code inside callout ^cal-code" }] },
           { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Nested" }] },
           { type: "paragraph", content: [{ type: "text", text: "Duplicate ^KEY-1" }] },
         ],
@@ -115,6 +129,7 @@ describe("wikilinks", () => {
     expect(collectBlockIds(blocks)).toEqual([
       { blockId: "h1", preview: "Intro", blockIndex: 0 },
       { blockId: "key-1", preview: "Important note", blockIndex: 1 },
+      { blockId: "cal-1", preview: "First inside callout", blockIndex: 4 },
     ]);
   });
 

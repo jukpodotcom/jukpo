@@ -70,6 +70,7 @@
     onopen,
     oncreatepage,
     pendingAnchor,
+    onanchorconsumed,
     layout = "desktop",
     active = true,
     covered = false,
@@ -100,6 +101,8 @@
     oncreatepage?: () => Promise<string | undefined>;
     /** Heading or block-ID anchor to scroll to once this editor mounts or updates. */
     pendingAnchor?: { anchor: NoteAnchor; seq: number };
+    /** Called once `pendingAnchor` has been consumed so remounts do not replay it. */
+    onanchorconsumed?: (seq: number) => void;
     layout?: "desktop" | "mobile" | "embed";
     /** True when this editor is in the active pane and should receive window shortcuts like Cmd/Ctrl+F. */
     active?: boolean;
@@ -131,11 +134,14 @@
   }
 
   let lastAnchorSeq = 0;
+  let currentSelfAnchors =
+    $state.raw<() => { headings: ReturnType<typeof collectHeadings>; blockIds: ReturnType<typeof collectBlockIds> }>();
   $effect(() => {
     const currentEditor = editor;
     const target = pendingAnchor;
     if (currentEditor === undefined || target === undefined || target.seq === lastAnchorSeq) return;
     lastAnchorSeq = target.seq;
+    onanchorconsumed?.(target.seq);
     queueMicrotask(() => {
       if (!currentEditor.isDestroyed) scrollToNoteAnchor(currentEditor, target.anchor);
     });
@@ -305,7 +311,10 @@
                 sources: () => ({
                   notes: spaceNotes,
                   self: openedId,
-                  selfAnchors: { headings: collectHeadings(doc.blocks), blockIds: collectBlockIds(doc.blocks) },
+                  selfAnchors: () => ({
+                    headings: collectHeadings(doc.blocks),
+                    blockIds: collectBlockIds(doc.blocks),
+                  }),
                 }),
                 loadAnchors: async (targetId) => {
                   const target = await notes.acquire(accountId, spaceId, targetId);
@@ -371,7 +380,14 @@
             undoState?.undoManager?.clear();
           });
           undo.push(stopRestoreWatch);
-          undo.push(() => created.destroy());
+          undo.push(() => {
+            currentSelfAnchors = undefined;
+            created.destroy();
+          });
+          currentSelfAnchors = () => ({
+            headings: collectHeadings(doc.blocks),
+            blockIds: collectBlockIds(doc.blocks),
+          });
           editor = created;
           if (focusWanted) {
             focusWanted = false;
@@ -742,7 +758,7 @@
   {#if sheet === "insert"}
     <InsertSheet {editor} onclose={closeSheet} />
   {:else if sheet === "note link"}
-    <NoteLinkSheet {editor} notes={spaceNotes} self={noteId} onclose={closeSheet} />
+    <NoteLinkSheet {editor} notes={spaceNotes} self={noteId} selfAnchors={currentSelfAnchors} onclose={closeSheet} />
   {:else}
     <WebLinkSheet {editor} onopenlink={openLink} onclose={closeSheet} />
   {/if}

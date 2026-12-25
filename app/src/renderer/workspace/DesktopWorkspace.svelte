@@ -614,9 +614,19 @@
                       pendingAnchor={pendingAnchors[paneId]?.noteId === paneNote.id
                         ? pendingAnchors[paneId]
                         : undefined}
+                      onanchorconsumed={(seq) => {
+                        if (pendingAnchors[paneId]?.seq === seq) {
+                          pendingAnchors = { ...pendingAnchors, [paneId]: undefined };
+                        }
+                      }}
                       onopen={(noteId, mode, anchor) => {
                         workspace.tabs.open(noteId, mode, paneId);
-                        if (anchor === undefined) return;
+                        if (anchor === undefined) {
+                          if (pendingAnchors[paneId] !== undefined) {
+                            pendingAnchors = { ...pendingAnchors, [paneId]: undefined };
+                          }
+                          return;
+                        }
                         if (noteId === paneNote.id && mode === "current") {
                           paneEditors[paneId]?.scrollToAnchor(anchor);
                         } else {

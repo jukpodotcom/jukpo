@@ -47,9 +47,19 @@ export type MentionSources = {
   notes: readonly NoteSummary[];
   /** The Note being edited, which plain page results leave out. */
   self: string;
-  /** Headings and block IDs in the current Page, for `[[#...` and `[[#^...`. */
-  selfAnchors?: PageAnchors;
+  /** Headings and block IDs in the current Page, for `[[#...` and `[[#^...` (lazy so `doc.blocks` runs only on `#`). */
+  selfAnchors?: PageAnchors | (() => PageAnchors);
 };
+
+/** Maps a picked `MentionItem` to the arguments expected by `insertNoteLink`. */
+export function mentionItemLinkArgs(item: MentionItem): {
+  noteId: string | null;
+  options: { alias: string | null; heading?: string | null; blockId?: string | null };
+} {
+  if (item.kind === "note") return { noteId: item.noteId, options: { alias: item.alias } };
+  if (item.kind === "heading") return { noteId: item.noteId, options: { heading: item.heading, alias: item.alias } };
+  return { noteId: item.noteId, options: { blockId: item.blockId, alias: item.alias } };
+}
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -141,7 +151,8 @@ export function matchMentions(query: string, sources: MentionSources, targetAnch
     const targetTitle = destination.slice(0, hash).trim();
     const anchorQuery = destination.slice(hash + 1);
     if (targetTitle === "") {
-      return matchAnchorItems(anchorQuery, null, alias, sources.selfAnchors ?? { headings: [], blockIds: [] });
+      const own = typeof sources.selfAnchors === "function" ? sources.selfAnchors() : sources.selfAnchors;
+      return matchAnchorItems(anchorQuery, null, alias, own ?? { headings: [], blockIds: [] });
     }
     const target = resolveNoteByTitle(sources.notes, targetTitle);
     if (target === undefined || targetAnchors === undefined) return [];
@@ -193,13 +204,40 @@ export const MentionMenu = Extension.create<MentionMenuOptions>({
 
   addProseMirrorPlugins() {
     const { sources, loadAnchors, render } = this.options;
+    const anchorCache = new Map<string, Promise<PageAnchors>>();
+    const cachedAnchors = (targetId: string): Promise<PageAnchors> => {
+      const existing = anchorCache.get(targetId);
+      if (existing !== undefined) return existing;
+      if (loadAnchors === undefined) return Promise.resolve({ headings: [], blockIds: [] });
+      const pending = loadAnchors(targetId).catch((): PageAnchors => ({ headings: [], blockIds: [] }));
+      anchorCache.set(targetId, pending);
+      return pending;
+    };
+    const wrappedRender: SuggestionOptions<MentionItem>["render"] =
+      render === undefined
+        ? undefined
+        : () => {
+            const inner = render();
+            return {
+              ...inner,
+              onExit: (props) => {
+                anchorCache.clear();
+                inner.onExit?.(props);
+              },
+            };
+          };
     return [
       typedMenu<MentionItem>({
         editor: this.editor,
         pluginKey: new PluginKey("mentionMenu"),
         char: "[[",
-        canContinue: (query) =>
-          query.includes("#") || query.includes("|") || matchMentions(query, sources()).length > 0,
+        canContinue: (query) => {
+          const pipe = query.indexOf("|");
+          const dest = pipe === -1 ? query : query.slice(0, pipe);
+          const hash = dest.indexOf("#");
+          if (hash > 0) return resolveNoteByTitle(sources().notes, dest.slice(0, hash).trim()) !== undefined;
+          return matchMentions(query, sources()).length > 0;
+        },
         items: async (query) => {
           const current = sources();
           const pipe = query.indexOf("|");
@@ -208,8 +246,8 @@ export const MentionMenu = Extension.create<MentionMenuOptions>({
           if (hash > 0 && loadAnchors !== undefined) {
             const target = resolveNoteByTitle(current.notes, destination.slice(0, hash).trim());
             if (target !== undefined) {
-              const anchors = await loadAnchors(target.id);
-              return matchMentions(query, current, anchors);
+              const anchors = await cachedAnchors(target.id);
+              return matchMentions(query, sources(), anchors);
             }
           }
           return matchMentions(query, current);
@@ -219,15 +257,10 @@ export const MentionMenu = Extension.create<MentionMenuOptions>({
           const next = editor.state.doc.resolve(range.to).nodeAfter;
           const after = next?.isText === true ? (next.text ?? "") : "";
           const to = after.startsWith("]]") ? range.to + 2 : after.startsWith(" ") ? range.to + 1 : range.to;
-          const inserted =
-            props.kind === "note"
-              ? noteLink(props.noteId, { alias: props.alias })
-              : props.kind === "heading"
-                ? noteLink(props.noteId, { heading: props.heading, alias: props.alias })
-                : noteLink(props.noteId, { blockId: props.blockId, alias: props.alias });
-          editor.chain().focus().insertContentAt({ from: range.from, to }, inserted).run();
+          const { noteId, options } = mentionItemLinkArgs(props);
+          editor.chain().focus().insertContentAt({ from: range.from, to }, noteLink(noteId, options)).run();
         },
-        render,
+        render: wrappedRender,
       }),
     ];
   },

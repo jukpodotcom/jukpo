@@ -9,6 +9,7 @@ import {
   normalizeHeadingText,
   noteLinkDisplayText,
   parseWikilink,
+  trailingBlockIdPattern,
   wikilinkAnchorOf,
   wikilinkAttrsOf,
   type NoteAnchor,
@@ -52,7 +53,7 @@ export function linkTitle(note: NoteSummary | undefined): string {
   return note === undefined ? "Deleted page" : noteDisplayTitle(note.title);
 }
 
-const anchorFlashKey = new PluginKey<{ from: number; to: number } | null>("anchorFlash");
+const anchorFlashKey = new PluginKey<DecorationSet>("anchorFlash");
 const blockIdPluginKey = new PluginKey<DecorationSet>("blockIdDecorations");
 const flashTimers = new WeakMap<Editor, ReturnType<typeof setTimeout>>();
 
@@ -66,10 +67,13 @@ export function scrollToNoteAnchor(editor: Editor, anchor: NoteAnchor): boolean 
   if (found === undefined) return false;
 
   const dom = editor.view.nodeDOM(found.pos);
-  const element =
-    dom instanceof HTMLElement
-      ? dom
-      : editor.view.domAtPos(Math.min(found.pos + 1, editor.state.doc.content.size)).node.parentElement;
+  let element: Element | null;
+  if (dom instanceof HTMLElement) {
+    element = dom;
+  } else {
+    const resolved = editor.view.domAtPos(Math.min(found.pos + 1, editor.state.doc.content.size)).node;
+    element = resolved instanceof HTMLElement ? resolved : resolved.parentElement;
+  }
   if (element !== null && typeof element.scrollIntoView === "function") {
     element.scrollIntoView({ behavior: "smooth", block: "center" });
   }
@@ -138,8 +142,9 @@ function findAnchorPosition(doc: ProseMirrorNode, anchor: NoteAnchor): { pos: nu
 function visibleText(node: ProseMirrorNode): string {
   let out = "";
   node.forEach((child) => {
-    if (child.marks.some((mark) => mark.type.name === "hiddenComment")) return;
-    if (child.isText) out += child.text ?? "";
+    if (child.marks.some((mark) => mark.type.name === "hiddenComment" || mark.type.name === "code")) return;
+    if (child.type.name === "hardBreak") out += "\n";
+    else if (child.isText) out += child.text ?? "";
     else if (child.type.name === "mathInline") out += typeof child.attrs.latex === "string" ? child.attrs.latex : "";
     else if (child.type.name === noteLinkTypes.mention) {
       const attrs = wikilinkAttrsOf(child.attrs);
@@ -154,17 +159,26 @@ function buildBlockIdDecorations(doc: ProseMirrorNode): DecorationSet {
   doc.descendants((node, pos) => {
     if (node.type.name === "hiddenCommentBlock" || node.type.name === "codeBlock") return false;
     if (!node.isTextblock || node.childCount === 0) return true;
-    const last = node.lastChild;
-    if (last === null || !last.isText) return false;
-    if (last.marks.some((mark) => mark.type.name === "code" || mark.type.name === "hiddenComment")) return false;
-    const text = last.text ?? "";
-    const match = /(?:^|\s)(\^[A-Za-z0-9-]{1,128})\s*$/.exec(text);
+    // Validate against the whole visible text first so `word` + bold `^id` or inline code `` `^id` `` is rejected.
+    const extracted = extractTrailingBlockId(visibleText(node));
+    if (extracted === undefined) return false;
+    let targetOffset = -1;
+    let targetChild: ProseMirrorNode | undefined;
+    node.forEach((child, offset) => {
+      if (child.marks.some((mark) => mark.type.name === "hiddenComment")) return;
+      targetOffset = offset;
+      targetChild = child;
+    });
+    if (targetChild === undefined || !targetChild.isText) return false;
+    if (targetChild.marks.some((mark) => mark.type.name === "code")) return false;
+    const text = targetChild.text ?? "";
+    const match = trailingBlockIdPattern.exec(text);
     const token = match?.[1];
     if (match === null || token === undefined) return false;
-    const tokenOffsetInLast = text.lastIndexOf(token);
-    const lastStart = pos + 1 + (node.content.size - last.nodeSize);
+    const tokenOffsetInChild = text.lastIndexOf(token);
+    const childStart = pos + 1 + targetOffset;
     decorations.push(
-      Decoration.inline(lastStart + tokenOffsetInLast, lastStart + tokenOffsetInLast + token.length, {
+      Decoration.inline(childStart + tokenOffsetInChild, childStart + tokenOffsetInChild + token.length, {
         class: "block-id-tag",
       }),
     );
@@ -188,13 +202,17 @@ const noteAttributes = {
   },
   heading: {
     default: null,
-    parseHTML: (element: HTMLElement) => element.getAttribute("data-heading"),
+    parseHTML: (element: HTMLElement) =>
+      isValidBlockId(element.getAttribute("data-block-id")) ? null : element.getAttribute("data-heading"),
     renderHTML: (attributes: Record<string, unknown>) =>
       typeof attributes.heading === "string" && attributes.heading !== "" ? { "data-heading": attributes.heading } : {},
   },
   blockId: {
     default: null,
-    parseHTML: (element: HTMLElement) => element.getAttribute("data-block-id"),
+    parseHTML: (element: HTMLElement) => {
+      const raw = element.getAttribute("data-block-id");
+      return isValidBlockId(raw) ? raw : null;
+    },
     renderHTML: (attributes: Record<string, unknown>) =>
       typeof attributes.blockId === "string" && attributes.blockId !== ""
         ? { "data-block-id": attributes.blockId }
@@ -209,7 +227,10 @@ function linkedNote(options: NoteLinkOptions, id: unknown): NoteSummary | undefi
 function insideLiteralMark(state: Editor["state"], from: number, to: number): boolean {
   const $from = state.doc.resolve(from);
   if ($from.parent.type.spec.code === true) return true;
-  for (const name of ["hiddenComment", "code"]) {
+  for (let depth = $from.depth; depth >= 0; depth--) {
+    if ($from.node(depth).type.name === "hiddenCommentBlock") return true;
+  }
+  for (const name of ["hiddenComment", "code", "link"]) {
     const type = state.schema.marks[name];
     if (type === undefined) continue;
     if ($from.marks().some((mark) => mark.type === type) || state.doc.rangeHasMark(from, to, type)) return true;
@@ -255,6 +276,7 @@ function linkView(options: NoteLinkOptions) {
     const stop = options.watchNotes(draw);
 
     const follow = (event: MouseEvent) => {
+      if (link.disabled) return;
       const attrs = wikilinkAttrsOf(current.attrs);
       const anchor = wikilinkAnchorOf(attrs);
       if (attrs.note === null) {
@@ -303,8 +325,9 @@ function mention(options: NoteLinkOptions) {
           const rawNote = element.getAttribute("data-note");
           const rawHeading = element.getAttribute("data-heading");
           const rawBlockId = element.getAttribute("data-block-id");
+          if (rawBlockId !== null && !isValidBlockId(rawBlockId)) return false;
           if (rawNote !== null) return isUuid(rawNote) ? null : false;
-          if (rawBlockId !== null) return isValidBlockId(rawBlockId) ? null : false;
+          if (rawBlockId !== null) return null;
           return rawHeading !== null && rawHeading.trim() !== "" ? null : false;
         },
       },
@@ -420,6 +443,7 @@ export const NoteLinks = Extension.create<NoteLinkOptions>({
   },
 
   addProseMirrorPlugins() {
+    const { editor } = this;
     return [
       new Plugin({
         key: blockIdPluginKey,
@@ -431,26 +455,31 @@ export const NoteLinks = Extension.create<NoteLinkOptions>({
           decorations: (state) => blockIdPluginKey.getState(state),
         },
       }),
-      new Plugin<{ from: number; to: number } | null>({
+      new Plugin<DecorationSet>({
         key: anchorFlashKey,
         state: {
-          init: () => null,
+          init: () => DecorationSet.empty,
           apply: (tr, prev) => {
             const next: { from: number; to: number } | null | undefined = tr.getMeta(anchorFlashKey);
-            if (next !== undefined) return next;
-            if (prev === null || !tr.docChanged) return prev;
-            const from = tr.mapping.map(prev.from);
-            const to = tr.mapping.map(prev.to);
-            return from < to ? { from, to } : null;
+            if (next === null) return DecorationSet.empty;
+            if (next !== undefined) {
+              return DecorationSet.create(tr.doc, [Decoration.node(next.from, next.to, { class: "anchor-flash" })]);
+            }
+            return tr.docChanged ? prev.map(tr.mapping, tr.doc) : prev;
           },
         },
         props: {
-          decorations: (state) => {
-            const range = anchorFlashKey.getState(state);
-            if (range === null || range === undefined) return DecorationSet.empty;
-            return DecorationSet.create(state.doc, [Decoration.node(range.from, range.to, { class: "anchor-flash" })]);
-          },
+          decorations: (state) => anchorFlashKey.getState(state),
         },
+        view: () => ({
+          destroy: () => {
+            const timer = flashTimers.get(editor);
+            if (timer !== undefined) {
+              clearTimeout(timer);
+              flashTimers.delete(editor);
+            }
+          },
+        }),
       }),
     ];
   },

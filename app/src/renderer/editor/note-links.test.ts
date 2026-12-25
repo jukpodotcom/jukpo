@@ -50,6 +50,15 @@ describe("pasting a Note link", () => {
     ["another Space", linkHtml(planId, otherSpaceId)],
     ["no Space", linkHtml(planId, null)],
     ["no real Note", linkHtml("../../secret", spaceId)],
+    [
+      "another Space (same-page anchor)",
+      `<p>See <span data-type="note-mention" data-heading="Intro" data-space="${otherSpaceId}">Plan B</span> soon</p>`,
+    ],
+    [
+      "invalid blockId",
+      `<p>See <span data-type="note-mention" data-note="${planId}" ` +
+        `data-block-id="bad id" data-space="${spaceId}">Plan B</span> soon</p>`,
+    ],
   ])("pastes a link into %s as the title's words", (_, html) => {
     expect(firstLine(pasted(html))).toEqual([text("xSee Plan B soon")]);
   });
@@ -189,6 +198,8 @@ describe("Obsidian wikilinks and anchors", () => {
     const { editor } = noteEditor([
       { type: "heading", attrs: { level: 2 }, content: [text("Architecture")] },
       line(text("Key choice ^dec-42")),
+      line(text("attached"), { type: "text", text: "^bold-no", marks: [{ type: "bold" }] }),
+      line(text("inline "), { type: "text", text: "^code-no", marks: [{ type: "code" }] }),
       { type: "codeBlock", content: [text("code ^not-id")] },
     ]);
     const badges = editor.view.dom.querySelectorAll(".block-id-tag");
@@ -197,6 +208,8 @@ describe("Obsidian wikilinks and anchors", () => {
 
     expect(scrollToNoteAnchor(editor, { blockId: "dec-42" })).toBe(true);
     expect(editor.view.dom.querySelector(".anchor-flash")?.textContent).toContain("Key choice");
+    expect(scrollToNoteAnchor(editor, { blockId: "code-no" })).toBe(false);
+    expect(scrollToNoteAnchor(editor, { blockId: "bold-no" })).toBe(false);
 
     expect(scrollToNoteAnchor(editor, { heading: "architecture" })).toBe(true);
     expect(editor.view.dom.querySelector(".anchor-flash")?.textContent).toBe("Architecture");

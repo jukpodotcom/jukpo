@@ -40,7 +40,8 @@ export type NoteBlockAnchor = {
 };
 
 const validBlockIdPattern = /^[A-Za-z0-9-]{1,128}$/;
-const trailingBlockIdPattern = /(?:^|\s)\^([A-Za-z0-9-]{1,128})\s*$/;
+/** Matches a trailing Obsidian `^block-id` preceded by start-of-string or whitespace. */
+export const trailingBlockIdPattern = /(?:^|\s)(\^([A-Za-z0-9-]{1,128}))\s*$/;
 
 /** Whether `value` is a valid Obsidian block ID (ASCII letters, digits, hyphens). */
 export function isValidBlockId(value: unknown): value is string {
@@ -50,7 +51,7 @@ export function isValidBlockId(value: unknown): value is string {
 /** Extracts a trailing `^block-id` from a Block's text, returning the preceding text and the ID without `^`. */
 export function extractTrailingBlockId(text: string): { text: string; blockId: string } | undefined {
   const match = trailingBlockIdPattern.exec(text);
-  const blockId = match?.[1];
+  const blockId = match?.[2];
   if (match === null || blockId === undefined) return undefined;
   return { text: text.slice(0, match.index).trimEnd(), blockId };
 }
@@ -129,13 +130,15 @@ export function formatWikilinkMarkdown(
   attrs: { alias?: string | null; heading?: string | null; blockId?: string | null },
 ): string {
   const target = targetTitle === null ? "" : cleanWikiSegment(targetTitle);
+  const cleanedHeading = attrs.heading == null ? "" : cleanWikiSegment(attrs.heading);
   const anchor =
     attrs.blockId != null && isValidBlockId(attrs.blockId)
       ? `#^${attrs.blockId}`
-      : attrs.heading != null && attrs.heading.trim() !== ""
-        ? `#${cleanWikiSegment(attrs.heading)}`
+      : cleanedHeading !== ""
+        ? `#${cleanedHeading}`
         : "";
-  const alias = attrs.alias != null && attrs.alias.trim() !== "" ? `|${cleanWikiAlias(attrs.alias)}` : "";
+  const cleanedAlias = attrs.alias == null ? "" : cleanWikiAlias(attrs.alias);
+  const alias = cleanedAlias !== "" ? `|${cleanedAlias}` : "";
   if (target === "" && anchor === "") return "";
   return `[[${target}${anchor}${alias}]]`;
 }
@@ -169,10 +172,7 @@ export function collectBlockIds(blocks: readonly BlockJson[]): NoteBlockAnchor[]
   const walk = (list: readonly BlockJson[]) => {
     for (const block of list) {
       if (block.type === "hiddenCommentBlock" || block.type === "codeBlock") continue;
-      const hasInlineChildren = (block.content ?? []).some(
-        (child) => child.type === "text" || child.content === undefined,
-      );
-      if (hasInlineChildren) {
+      if (block.type === "paragraph" || block.type === "heading") {
         const raw = plainInlineText(block.content ?? []);
         const extracted = extractTrailingBlockId(raw);
         if (extracted !== undefined) {
@@ -219,8 +219,10 @@ function cleanWikiAlias(value: string): string {
 function plainInlineText(nodes: readonly BlockJson[]): string {
   let out = "";
   for (const node of nodes) {
-    if (node.marks?.some((mark) => mark.type === "hiddenComment") === true) continue;
-    if (node.text !== undefined) {
+    if (node.marks?.some((mark) => mark.type === "hiddenComment" || mark.type === "code") === true) continue;
+    if (node.type === "hardBreak") {
+      out += "\n";
+    } else if (node.text !== undefined) {
       out += node.text;
     } else if (node.type === "mathInline") {
       const latex = typeof node.attrs?.latex === "string" ? node.attrs.latex : "";

@@ -36,6 +36,7 @@
     onopennote,
     oncreatepage,
     pendingAnchor,
+    onanchorconsumed,
   }: {
     notes: OpenNotes;
     bridge: Pick<Bridge, "attachments" | "index" | "web" | "onWorkspaceEvent">;
@@ -60,6 +61,7 @@
     onopennote: (noteId: string, anchor?: NoteAnchor) => void;
     oncreatepage: () => Promise<string | undefined>;
     pendingAnchor?: { anchor: NoteAnchor; seq: number };
+    onanchorconsumed?: (seq: number) => void;
   } = $props();
 
   const path = $derived([
@@ -117,6 +119,7 @@
   {ontitle}
   {onerror}
   {pendingAnchor}
+  {onanchorconsumed}
   onopen={(noteId, _mode, anchor) => onopennote(noteId, anchor)}
   {oncreatepage}
 >

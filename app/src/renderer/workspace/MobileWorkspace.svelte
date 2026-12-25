@@ -279,7 +279,10 @@
     const folder = folderById(folderId);
     return {
       to: folder?.name ?? active.space.name,
-      onclick: () => (pane = { kind: "contents", folderId: folder?.id ?? null }),
+      onclick: () => {
+        pendingAnchor = undefined;
+        pane = { kind: "contents", folderId: folder?.id ?? null };
+      },
     };
   }
 
@@ -297,6 +300,7 @@
     shownSpace = { accountId, spaceId };
     searchTarget = undefined;
     showTrash = false;
+    pendingAnchor = undefined;
     undoToast.clear();
     workspace.spaces.enter(accountId, spaceId);
     pane = { kind: "contents", folderId: null };
@@ -307,6 +311,7 @@
     shownSpace = { accountId, spaceId };
     searchTarget = undefined;
     showTrash = false;
+    pendingAnchor = undefined;
     undoToast.clear();
     await workspace.spaces.enter(accountId, spaceId);
     if (seq === navSeq && workspace.active?.space.id === spaceId) {
@@ -627,6 +632,9 @@
           ontitle={(noteId, title) => workspace.items.showLiveTitle(noteId, title)}
           onerror={(error) => workspace.reportError(error)}
           pendingAnchor={pendingAnchor?.noteId === note.id ? pendingAnchor : undefined}
+          onanchorconsumed={(seq) => {
+            if (pendingAnchor?.seq === seq) pendingAnchor = undefined;
+          }}
           onopennote={(noteId, anchor) => {
             const linked = workspace.items.notes.find((candidate) => candidate.id === noteId);
             if (linked !== undefined) openNoteInPane(noteId, linked.parentId, anchor);
