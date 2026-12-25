@@ -1,13 +1,26 @@
-// Inline links from a Note to other Notes in its Space (`[[...]]`). Each link stores only the target Note's ID and
-// draws that Note's current title and icon, so renames show everywhere. A copied link carries its Space and title, so
-// it pastes as a link only into its own Space, and as the title's words anywhere else.
+// Inline wikilinks to Pages and heading/block anchors (`[[Page]]`, `[[Page|alias]]`, `[[Page#Heading]]`,
+// `[[#Heading]]`, `^block-id`, `[[Page#^block-id]]`). Links store the target Page UUID plus optional `{ alias, heading,
+// blockId }` so renames and moves never break links. A copied link carries its Space so it pastes only into its Space.
 import { noteLinkTypes } from "@jukpo/core/note-doc";
 import { isUuid } from "@jukpo/core/protocol";
-import { Extension, mergeAttributes, Node, type NodeViewRendererProps } from "@tiptap/core";
+import {
+  extractTrailingBlockId,
+  isValidBlockId,
+  normalizeHeadingText,
+  noteLinkDisplayText,
+  parseWikilink,
+  wikilinkAnchorOf,
+  wikilinkAttrsOf,
+  type NoteAnchor,
+} from "@jukpo/core/wikilinks";
+import { Extension, InputRule, mergeAttributes, Node, type Editor, type NodeViewRendererProps } from "@tiptap/core";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { mount, unmount } from "svelte";
 import type { NoteSummary } from "../../bridge";
 import { openModeForEvent, type OpenMode } from "../tabs";
-import { noteDisplayTitle } from "../tree";
+import { noteDisplayTitle, resolveNoteByTitle } from "../tree";
 import Icon from "../workspace/Icon.svelte";
 import { pinPosition } from "./pins";
 
@@ -18,7 +31,7 @@ export type NoteLinkOptions = {
   notes: () => readonly NoteSummary[];
   /** Calls `redraw` whenever the Space's Notes may have changed; returns a way to stop. */
   watchNotes: (redraw: () => void) => () => void;
-  open: (noteId: string, mode: OpenMode) => void;
+  open: (noteId: string, mode: OpenMode, anchor?: NoteAnchor) => void;
   /** Creates an empty Note beside this one and resolves its ID; undefined when creating it failed and was reported. */
   createPage: () => Promise<string | undefined>;
   /** Hears why a page could not be created, since the command that asked has already returned. */
@@ -39,11 +52,153 @@ export function linkTitle(note: NoteSummary | undefined): string {
   return note === undefined ? "Deleted page" : noteDisplayTitle(note.title);
 }
 
-const noteAttribute = {
+const anchorFlashKey = new PluginKey<{ from: number; to: number } | null>("anchorFlash");
+const blockIdPluginKey = new PluginKey<DecorationSet>("blockIdDecorations");
+const flashTimers = new WeakMap<Editor, ReturnType<typeof setTimeout>>();
+
+/**
+ * Scrolls the editor to the heading or `^block-id` named by `anchor` and briefly highlights the target Block.
+ * Returns true if a matching heading or Block was found.
+ */
+export function scrollToNoteAnchor(editor: Editor, anchor: NoteAnchor): boolean {
+  if (editor.isDestroyed) return false;
+  const found = findAnchorPosition(editor.state.doc, anchor);
+  if (found === undefined) return false;
+
+  const dom = editor.view.nodeDOM(found.pos);
+  const element =
+    dom instanceof HTMLElement
+      ? dom
+      : editor.view.domAtPos(Math.min(found.pos + 1, editor.state.doc.content.size)).node.parentElement;
+  if (element !== null && typeof element.scrollIntoView === "function") {
+    element.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  const prev = flashTimers.get(editor);
+  if (prev !== undefined) clearTimeout(prev);
+  editor.view.dispatch(
+    editor.state.tr
+      .setMeta(anchorFlashKey, { from: found.pos, to: found.pos + found.size })
+      .setMeta("addToHistory", false),
+  );
+  flashTimers.set(
+    editor,
+    setTimeout(() => {
+      flashTimers.delete(editor);
+      if (!editor.isDestroyed) {
+        editor.view.dispatch(editor.state.tr.setMeta(anchorFlashKey, null).setMeta("addToHistory", false));
+      }
+    }, 1600),
+  );
+  return true;
+}
+
+function findAnchorPosition(doc: ProseMirrorNode, anchor: NoteAnchor): { pos: number; size: number } | undefined {
+  if (anchor.blockId !== undefined && isValidBlockId(anchor.blockId)) {
+    const exactTarget = anchor.blockId;
+    const lowerTarget = anchor.blockId.toLowerCase();
+    let caseMatch: { pos: number; size: number } | undefined;
+    let exactMatch: { pos: number; size: number } | undefined;
+    doc.descendants((node, pos) => {
+      if (exactMatch !== undefined) return false;
+      if (node.type.name === "hiddenCommentBlock" || node.type.name === "codeBlock") return false;
+      if (!node.isTextblock) return true;
+      const extracted = extractTrailingBlockId(visibleText(node));
+      if (extracted === undefined) return false;
+      if (extracted.blockId === exactTarget) {
+        exactMatch = { pos, size: node.nodeSize };
+        return false;
+      }
+      if (caseMatch === undefined && extracted.blockId.toLowerCase() === lowerTarget) {
+        caseMatch = { pos, size: node.nodeSize };
+      }
+      return false;
+    });
+    return exactMatch ?? caseMatch;
+  }
+  if (anchor.heading !== undefined) {
+    const wanted = normalizeHeadingText(anchor.heading);
+    if (wanted === "") return undefined;
+    let found: { pos: number; size: number } | undefined;
+    doc.descendants((node, pos) => {
+      if (found !== undefined) return false;
+      if (node.type.name === "hiddenCommentBlock") return false;
+      if (node.type.name !== "heading") return true;
+      if (normalizeHeadingText(visibleText(node)) === wanted) {
+        found = { pos, size: node.nodeSize };
+        return false;
+      }
+      return false;
+    });
+    return found;
+  }
+  return undefined;
+}
+
+function visibleText(node: ProseMirrorNode): string {
+  let out = "";
+  node.forEach((child) => {
+    if (child.marks.some((mark) => mark.type.name === "hiddenComment")) return;
+    if (child.isText) out += child.text ?? "";
+    else if (child.type.name === "mathInline") out += typeof child.attrs.latex === "string" ? child.attrs.latex : "";
+    else if (child.type.name === noteLinkTypes.mention) {
+      const attrs = wikilinkAttrsOf(child.attrs);
+      out += attrs.alias ?? attrs.heading ?? (attrs.blockId !== null ? `^${attrs.blockId}` : "");
+    }
+  });
+  return out;
+}
+
+function buildBlockIdDecorations(doc: ProseMirrorNode): DecorationSet {
+  const decorations: Decoration[] = [];
+  doc.descendants((node, pos) => {
+    if (node.type.name === "hiddenCommentBlock" || node.type.name === "codeBlock") return false;
+    if (!node.isTextblock || node.childCount === 0) return true;
+    const last = node.lastChild;
+    if (last === null || !last.isText) return false;
+    if (last.marks.some((mark) => mark.type.name === "code" || mark.type.name === "hiddenComment")) return false;
+    const text = last.text ?? "";
+    const match = /(?:^|\s)(\^[A-Za-z0-9-]{1,128})\s*$/.exec(text);
+    const token = match?.[1];
+    if (match === null || token === undefined) return false;
+    const tokenOffsetInLast = text.lastIndexOf(token);
+    const lastStart = pos + 1 + (node.content.size - last.nodeSize);
+    decorations.push(
+      Decoration.inline(lastStart + tokenOffsetInLast, lastStart + tokenOffsetInLast + token.length, {
+        class: "block-id-tag",
+      }),
+    );
+    return false;
+  });
+  return DecorationSet.create(doc, decorations);
+}
+
+const noteAttributes = {
   note: {
     default: null,
     parseHTML: (element: HTMLElement) => element.getAttribute("data-note"),
-    renderHTML: (attributes: Record<string, unknown>) => ({ "data-note": attributes.note }),
+    renderHTML: (attributes: Record<string, unknown>) =>
+      typeof attributes.note === "string" && attributes.note !== "" ? { "data-note": attributes.note } : {},
+  },
+  alias: {
+    default: null,
+    parseHTML: (element: HTMLElement) => element.getAttribute("data-alias"),
+    renderHTML: (attributes: Record<string, unknown>) =>
+      typeof attributes.alias === "string" && attributes.alias !== "" ? { "data-alias": attributes.alias } : {},
+  },
+  heading: {
+    default: null,
+    parseHTML: (element: HTMLElement) => element.getAttribute("data-heading"),
+    renderHTML: (attributes: Record<string, unknown>) =>
+      typeof attributes.heading === "string" && attributes.heading !== "" ? { "data-heading": attributes.heading } : {},
+  },
+  blockId: {
+    default: null,
+    parseHTML: (element: HTMLElement) => element.getAttribute("data-block-id"),
+    renderHTML: (attributes: Record<string, unknown>) =>
+      typeof attributes.blockId === "string" && attributes.blockId !== ""
+        ? { "data-block-id": attributes.blockId }
+        : {},
   },
 };
 
@@ -51,8 +206,20 @@ function linkedNote(options: NoteLinkOptions, id: unknown): NoteSummary | undefi
   return typeof id === "string" ? options.notes().find((note) => note.id === id) : undefined;
 }
 
+function insideLiteralMark(state: Editor["state"], from: number, to: number): boolean {
+  const $from = state.doc.resolve(from);
+  if ($from.parent.type.spec.code === true) return true;
+  for (const name of ["hiddenComment", "code"]) {
+    const type = state.schema.marks[name];
+    if (type === undefined) continue;
+    if ($from.marks().some((mark) => mark.type === type) || state.doc.rangeHasMark(from, to, type)) return true;
+  }
+  const prefix = $from.parent.textBetween(0, $from.parentOffset, "\0", "\0");
+  return (prefix.match(/%%/g) ?? []).length % 2 === 1;
+}
+
 function linkView(options: NoteLinkOptions) {
-  return ({ node }: NodeViewRendererProps) => {
+  return ({ node, editor }: NodeViewRendererProps) => {
     const dom = document.createElement("span");
     dom.dataset.type = "note-mention";
     const link = document.createElement("button");
@@ -63,26 +230,38 @@ function linkView(options: NoteLinkOptions) {
     link.append(label);
     dom.append(link);
 
-    const drawIcon = (icon: string | null) =>
-      mount(Icon, { target: link, anchor: label, props: { name: "note", icon } });
+    const drawIcon = (name: "note" | "link", icon: string | null) =>
+      mount(Icon, { target: link, anchor: label, props: { name, icon } });
+    let shownName: "note" | "link" = "note";
     let shownIcon: string | null = null;
-    let icon = drawIcon(shownIcon);
-    let id: unknown = node.attrs.note;
+    let icon = drawIcon(shownName, shownIcon);
+    let current = node;
+
     const draw = () => {
-      const linked = linkedNote(options, id);
-      label.textContent = linkTitle(linked);
-      link.disabled = linked === undefined;
-      const chosen = linked?.icon ?? null;
-      if (chosen === shownIcon) return;
+      const attrs = wikilinkAttrsOf(current.attrs);
+      const linked = attrs.note === null ? undefined : linkedNote(options, attrs.note);
+      const title = linked === undefined ? undefined : noteDisplayTitle(linked.title);
+      label.textContent = noteLinkDisplayText(attrs, title);
+      link.disabled = attrs.note !== null && linked === undefined;
+      const nextName: "note" | "link" = attrs.note === null ? "link" : "note";
+      const nextIcon = attrs.note === null ? "hash" : (linked?.icon ?? null);
+      if (nextName === shownName && nextIcon === shownIcon) return;
       void unmount(icon);
-      shownIcon = chosen;
-      icon = drawIcon(chosen);
+      shownName = nextName;
+      shownIcon = nextIcon;
+      icon = drawIcon(nextName, nextIcon);
     };
     draw();
     const stop = options.watchNotes(draw);
 
     const follow = (event: MouseEvent) => {
-      if (typeof id === "string") options.open(id, openModeForEvent(event));
+      const attrs = wikilinkAttrsOf(current.attrs);
+      const anchor = wikilinkAnchorOf(attrs);
+      if (attrs.note === null) {
+        if (anchor !== undefined) scrollToNoteAnchor(editor, anchor);
+        return;
+      }
+      options.open(attrs.note, openModeForEvent(event), anchor);
     };
     link.addEventListener("mousedown", (event) => event.preventDefault());
     link.addEventListener("click", follow);
@@ -96,7 +275,7 @@ function linkView(options: NoteLinkOptions) {
       ignoreMutation: () => true,
       update: (updated: typeof node) => {
         if (updated.type !== node.type) return false;
-        id = updated.attrs.note;
+        current = updated;
         draw();
         return true;
       },
@@ -115,23 +294,78 @@ function mention(options: NoteLinkOptions) {
     inline: true,
     atom: true,
     selectable: true,
-    addAttributes: () => noteAttribute,
+    addAttributes: () => noteAttributes,
     parseHTML: () => [
       {
         tag: 'span[data-type="note-mention"]',
-        getAttrs: (element: HTMLElement) =>
-          isUuid(element.getAttribute("data-note")) && element.getAttribute("data-space") === options.spaceId
-            ? null
-            : false,
+        getAttrs: (element: HTMLElement) => {
+          if (element.getAttribute("data-space") !== options.spaceId) return false;
+          const rawNote = element.getAttribute("data-note");
+          const rawHeading = element.getAttribute("data-heading");
+          const rawBlockId = element.getAttribute("data-block-id");
+          if (rawNote !== null) return isUuid(rawNote) ? null : false;
+          if (rawBlockId !== null) return isValidBlockId(rawBlockId) ? null : false;
+          return rawHeading !== null && rawHeading.trim() !== "" ? null : false;
+        },
       },
     ],
-    renderHTML: ({ node, HTMLAttributes }) => [
-      "span",
-      mergeAttributes(HTMLAttributes, { "data-type": "note-mention", "data-space": options.spaceId }),
-      linkTitle(linkedNote(options, node.attrs.note)),
-    ],
-    renderText: ({ node }) => linkTitle(linkedNote(options, node.attrs.note)),
+    renderHTML: ({ node, HTMLAttributes }) => {
+      const attrs = wikilinkAttrsOf(node.attrs);
+      const linked = attrs.note === null ? undefined : linkedNote(options, attrs.note);
+      const title = linked === undefined ? undefined : noteDisplayTitle(linked.title);
+      return [
+        "span",
+        mergeAttributes(HTMLAttributes, { "data-type": "note-mention", "data-space": options.spaceId }),
+        noteLinkDisplayText(attrs, title),
+      ];
+    },
+    renderText: ({ node }) => {
+      const attrs = wikilinkAttrsOf(node.attrs);
+      const linked = attrs.note === null ? undefined : linkedNote(options, attrs.note);
+      const title = linked === undefined ? undefined : noteDisplayTitle(linked.title);
+      return noteLinkDisplayText(attrs, title);
+    },
     addNodeView: () => linkView(options),
+
+    addInputRules() {
+      return [
+        new InputRule({
+          // Converts typed `[[Page]]`, `[[Page|alias]]`, `[[Page#Heading]]`, `[[#Heading]]`, and `[[Page#^block-id]]`
+          // into a UUID-backed `noteMention` when closed with `]]`. Leaves `![[...]]` embeds untouched.
+          find: /(?<!!)\[\[([^\r\n[\]]+)\]\]$/,
+          handler: ({ state, range, match }) => {
+            if (insideLiteralMark(state, range.from, range.to)) return null;
+            const parsed = parseWikilink(match[1] ?? "");
+            if (parsed === undefined) return null;
+            if (parsed.target === null) {
+              state.tr.replaceWith(
+                range.from,
+                range.to,
+                this.type.create({
+                  note: null,
+                  alias: parsed.alias,
+                  heading: parsed.heading,
+                  blockId: parsed.blockId,
+                }),
+              );
+              return;
+            }
+            const found = resolveNoteByTitle(options.notes(), parsed.target);
+            if (found === undefined) return null;
+            state.tr.replaceWith(
+              range.from,
+              range.to,
+              this.type.create({
+                note: found.id,
+                alias: parsed.alias,
+                heading: parsed.heading,
+                blockId: parsed.blockId,
+              }),
+            );
+          },
+        }),
+      ];
+    },
 
     addCommands() {
       return {
@@ -166,7 +400,7 @@ function mention(options: NoteLinkOptions) {
   });
 }
 
-/** Inline Note link (`noteMention`) inserted by the "[[" menu and "/page". */
+/** Inline Note link (`noteMention`), `[[...]]` input rule, `^block-id` decorations, and anchor flash plugin. */
 export const NoteLinks = Extension.create<NoteLinkOptions>({
   name: "noteLinks",
 
@@ -183,5 +417,41 @@ export const NoteLinks = Extension.create<NoteLinkOptions>({
 
   addExtensions() {
     return [mention(this.options)];
+  },
+
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: blockIdPluginKey,
+        state: {
+          init: (_, state) => buildBlockIdDecorations(state.doc),
+          apply: (tr, prev) => (tr.docChanged ? buildBlockIdDecorations(tr.doc) : prev),
+        },
+        props: {
+          decorations: (state) => blockIdPluginKey.getState(state),
+        },
+      }),
+      new Plugin<{ from: number; to: number } | null>({
+        key: anchorFlashKey,
+        state: {
+          init: () => null,
+          apply: (tr, prev) => {
+            const next: { from: number; to: number } | null | undefined = tr.getMeta(anchorFlashKey);
+            if (next !== undefined) return next;
+            if (prev === null || !tr.docChanged) return prev;
+            const from = tr.mapping.map(prev.from);
+            const to = tr.mapping.map(prev.to);
+            return from < to ? { from, to } : null;
+          },
+        },
+        props: {
+          decorations: (state) => {
+            const range = anchorFlashKey.getState(state);
+            if (range === null || range === undefined) return DecorationSet.empty;
+            return DecorationSet.create(state.doc, [Decoration.node(range.from, range.to, { class: "anchor-flash" })]);
+          },
+        },
+      }),
+    ];
   },
 });

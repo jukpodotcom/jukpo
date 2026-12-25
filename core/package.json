@@ -15,7 +15,8 @@
     "./membership": "./src/membership.ts",
     "./comments": "./src/comments.ts",
     "./versions": "./src/versions.ts",
-    "./callout": "./src/callout.ts"
+    "./callout": "./src/callout.ts",
+    "./wikilinks": "./src/wikilinks.ts"
   },
   "dependencies": {
     "@scure/base": "^2.5.1",

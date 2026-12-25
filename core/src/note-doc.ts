@@ -2,6 +2,7 @@
 import * as Y from "yjs";
 import { canonicalJson, commonSubsequence } from "./sequence-diff";
 import type { VersionSnapshot } from "./versions";
+import { wikilinkAttrsOf } from "./wikilinks";
 
 /** One footnote reference or definition used for deterministic label assignment across editor, export, and diff. */
 export type FootnoteItem = {
@@ -867,8 +868,21 @@ function searchableText(node: Y.XmlFragment | Y.XmlElement, titleOf: (noteId: st
         return typeof latex === "string" ? ` ${latex} ` : " ";
       }
       if (linkNames.has(child.nodeName)) {
-        const id: unknown = child.getAttribute("note");
-        return typeof id === "string" ? ` ${titleOf(id) ?? ""} ` : " ";
+        const attrs = wikilinkAttrsOf({
+          note: child.getAttribute("note"),
+          alias: child.getAttribute("alias"),
+          heading: child.getAttribute("heading"),
+          blockId: child.getAttribute("blockId"),
+        });
+        const parts: string[] = [];
+        if (attrs.alias !== null) parts.push(attrs.alias);
+        if (attrs.note !== null) {
+          const title = titleOf(attrs.note);
+          if (title !== undefined && title !== "") parts.push(title);
+        }
+        if (attrs.heading !== null) parts.push(attrs.heading);
+        if (attrs.blockId !== null) parts.push(attrs.blockId);
+        return parts.length > 0 ? ` ${parts.join(" ")} ` : " ";
       }
       const attribute = captionAttribute.get(child.nodeName);
       const caption: unknown = attribute === undefined ? undefined : child.getAttribute(attribute);
@@ -921,8 +935,15 @@ function ownText(node: Y.XmlElement, titleOf?: (noteId: string) => string | unde
         return typeof latex === "string" ? ` ${latex} ` : " ";
       }
       if (linkNames.has(child.nodeName)) {
-        const id: unknown = child.getAttribute("note");
-        return typeof id === "string" ? ` ${titleOf?.(id) ?? ""} ` : " ";
+        const attrs = wikilinkAttrsOf({
+          note: child.getAttribute("note"),
+          alias: child.getAttribute("alias"),
+          heading: child.getAttribute("heading"),
+          blockId: child.getAttribute("blockId"),
+        });
+        const label =
+          attrs.alias ?? (attrs.note !== null ? (titleOf?.(attrs.note) ?? "") : (attrs.heading ?? attrs.blockId ?? ""));
+        return label !== "" ? ` ${label} ` : " ";
       }
       return ` ${ownText(child, titleOf)} `;
     })

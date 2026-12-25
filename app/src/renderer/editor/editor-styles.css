@@ -645,6 +645,23 @@
 }
 
 /* Inline links to other Notes (`[[...]]`). */
+.ProseMirror .block-id-tag {
+  display: inline-block;
+  padding: 0 5px;
+  font-family: var(--mono);
+  font-size: 0.78em;
+  color: var(--tx-4);
+  background: var(--bg-2);
+  border-radius: 4px;
+  vertical-align: baseline;
+}
+
+.ProseMirror .anchor-flash {
+  border-radius: 6px;
+  background: var(--accent-tint);
+  transition: background 0.35s ease-out;
+}
+
 .ProseMirror .note-link {
   display: inline-flex;
   align-items: center;

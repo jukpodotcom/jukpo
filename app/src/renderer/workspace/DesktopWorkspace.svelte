@@ -1,6 +1,7 @@
 <!-- Desktop workspace shell framing the floating Page sheet beside SpaceRail and Sidebar. -->
 <script lang="ts">
   import { onMount, tick, type Snippet } from "svelte";
+  import type { NoteAnchor } from "@jukpo/core/wikilinks";
   import { CLOSE_FLUSH_BUDGET_MS, type Account, type Bridge, type SpaceSummary, type TreeItem } from "../../bridge";
   import { createCatalogStore } from "../catalog.svelte";
   import { createConnectionAlerts } from "../connection-alerts.svelte";
@@ -100,6 +101,8 @@
   let commentsVersion = $state(0);
   let searchPanel = $state<SearchPanel>();
   let paneEditors = $state<Partial<Record<PaneId, NoteEditor>>>({});
+  let pendingAnchors = $state<Partial<Record<PaneId, { noteId: string; anchor: NoteAnchor; seq: number }>>>({});
+  let anchorSeq = 0;
   let paneWidths = $state<Partial<Record<PaneId, number>>>({});
   let paneSurfaces = $state<Partial<Record<PaneId, HTMLDivElement>>>({});
   let paneSheets = $state<Partial<Record<PaneId, HTMLElement>>>({});
@@ -608,7 +611,18 @@
                       {commentsVersion}
                       ontitle={(noteId, title) => workspace.items.showLiveTitle(noteId, title, `pane-${paneId}`)}
                       onerror={(error) => workspace.reportError(error)}
-                      onopen={(noteId, mode) => workspace.tabs.open(noteId, mode, paneId)}
+                      pendingAnchor={pendingAnchors[paneId]?.noteId === paneNote.id
+                        ? pendingAnchors[paneId]
+                        : undefined}
+                      onopen={(noteId, mode, anchor) => {
+                        workspace.tabs.open(noteId, mode, paneId);
+                        if (anchor === undefined) return;
+                        if (noteId === paneNote.id && mode === "current") {
+                          paneEditors[paneId]?.scrollToAnchor(anchor);
+                        } else {
+                          pendingAnchors = { ...pendingAnchors, [paneId]: { noteId, anchor, seq: ++anchorSeq } };
+                        }
+                      }}
                       oncreatepage={async () => (await workspace.items.addNote(paneNote.parentId))?.id}
                     >
                       {#snippet leading()}

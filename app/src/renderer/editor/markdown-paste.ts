@@ -3,7 +3,8 @@
 // and "|" characters. Plain text with no Markdown in it, and any paste that brings its own HTML, keeps the editor's
 // ordinary paste. Hides the Markdown parser, how its tree maps to Blocks, and how those Blocks fit where they land.
 import { parseCalloutType, type CalloutFold } from "@jukpo/core/callout";
-import { imageSizeOf, taskAttributes, taskStatusOfMarker, type TaskStatus } from "@jukpo/core/note-doc";
+import { imageSizeOf, noteLinkTypes, taskAttributes, taskStatusOfMarker, type TaskStatus } from "@jukpo/core/note-doc";
+import { parseWikilink } from "@jukpo/core/wikilinks";
 import { Extension, type JSONContent } from "@tiptap/core";
 import type { ContentMatch, NodeType, ResolvedPos } from "@tiptap/pm/model";
 import { Plugin, type EditorState } from "@tiptap/pm/state";
@@ -11,7 +12,8 @@ import type { List, ListItem, Nodes, PhrasingContent, Root, RootContent } from "
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
-import { isWebAddress } from "../../bridge";
+import { isWebAddress, type NoteSummary } from "../../bridge";
+import { resolveNoteByTitle } from "../tree";
 import { parseImageLink } from "./embeds";
 
 type Mark = NonNullable<JSONContent["marks"]>[number];
@@ -21,8 +23,12 @@ const calloutMarker = /^\[!([A-Za-z][\w-]*)\]([+-]?)[ \t]*/;
 const calloutFolds: Readonly<Record<string, CalloutFold>> = { "+": "open", "-": "closed" };
 // A Markdown to-do status GitHub does not know, such as "[-] " or "[?] ", left at the start of a bullet's words.
 const statusMarker = /^\[([-?])\][ \t]+/;
-// Inline syntax Markdown leaves as text but Obsidian reads: highlights, hidden comments, and footnotes.
-const inlineSyntax = /==(?=\S)(?<highlight>.+?)(?<=\S)==|\^\[(?<note>[^\]\n]+)\]|\[\^(?<label>[\w-]+)\]/g;
+// Inline syntax Markdown leaves as text but Obsidian reads: highlights, wikilinks, and footnotes.
+const inlineSyntax = new RegExp(
+  "==(?=\\S)(?<highlight>.+?)(?<=\\S)==|(?<!\\!)\\[\\[(?<wiki>[^\\r\\n[\\]]+)\\]\\]|" +
+    "\\^\\[(?<note>[^\\]\\n]+)\\]|\\[\\^(?<label>[\\w-]+)\\]",
+  "g",
+);
 // A hidden comment Block or display math Block opens and closes with a standalone fence line (optionally inside quotes)
 // outside code fences.
 const commentFenceLine = /^([ \t]*(?:>[ \t]*)*)%%[ \t]*$/;
@@ -56,18 +62,24 @@ type ExtractedContent = {
   markerPrefix: string;
 };
 
+export type ResolveNoteTitle = (title: string) => string | undefined;
+
 /**
  * The Blocks `markdown` describes, fitted to the cursor `at` when given, or undefined when it holds no Markdown beyond
  * paragraphs of text, so ordinary text keeps the editor's own paste. Raw HTML is dropped but for `<details>`, `<kbd>`,
  * `<sub>`, and `<sup>`, links keep only `https:`, a lone paragraph gives only its words to the line it lands in, and a
  * Block the place cannot hold gives up its box.
  */
-export function markdownToContent(markdown: string, at?: ResolvedPos): JSONContent[] | undefined {
+export function markdownToContent(
+  markdown: string,
+  at?: ResolvedPos,
+  resolveNote?: ResolveNoteTitle,
+): JSONContent[] | undefined {
   const extracted = extractProtectedSyntax(markdown);
   const tree = parse(extracted.text);
   const hasExtracted =
     extracted.hiddenBlocks.length > 0 || extracted.mathBlocks.length > 0 || extracted.mathInlines.length > 0;
-  if (!hasExtracted && !hasMarkdown(tree, extracted.text)) return undefined;
+  if (!hasExtracted && !hasMarkdown(tree, extracted.text, resolveNote)) return undefined;
   // As in GitHub, the first definition of a label wins.
   const links = new Map<string, string>();
   visit(tree, (node) => {
@@ -75,7 +87,7 @@ export function markdownToContent(markdown: string, at?: ResolvedPos): JSONConte
       links.set(node.identifier, restoreInlineMath(node.url, extracted));
     }
   });
-  const blocks = new Converter(links, extracted).blocks(tree.children);
+  const blocks = new Converter(links, extracted, resolveNote).blocks(tree.children);
   if (blocks.length === 0) return undefined;
   if (at === undefined) return blocks;
   const [only] = blocks;
@@ -712,7 +724,7 @@ function visit(node: Nodes, see: (node: Nodes) => void): void {
 
 // Whether the tree holds anything plain text would not: hard breaks, bare addresses, and raw HTML other than what
 // becomes a toggle or a mark alone do not count.
-function hasMarkdown(tree: Nodes, markdown: string): boolean {
+function hasMarkdown(tree: Nodes, markdown: string, resolveNote?: ResolveNoteTitle): boolean {
   let found = false;
   visit(tree, (node) => {
     if (node.type === "root" || node.type === "paragraph" || node.type === "break") return;
@@ -721,16 +733,24 @@ function hasMarkdown(tree: Nodes, markdown: string): boolean {
       return;
     }
     if (node.type === "text") {
-      found ||=
-        new RegExp(inlineSyntax.source).test(node.value) ||
-        /%%[\s\S]+?%%/.test(node.value) ||
-        /^%%[ \t]*$/m.test(node.value);
+      found ||= hasInlineObsidianSyntax(node.value, resolveNote);
       return;
     }
     if (node.type === "link" && isBareAddress(node, markdown)) return;
     found = true;
   });
   return found;
+}
+
+function hasInlineObsidianSyntax(value: string, resolveNote?: ResolveNoteTitle): boolean {
+  if (/%%[\s\S]+?%%/.test(value) || /^%%[ \t]*$/m.test(value)) return true;
+  for (const match of value.matchAll(inlineSyntax)) {
+    const { wiki } = match.groups ?? {};
+    if (wiki === undefined) return true;
+    const parsed = parseWikilink(wiki);
+    if (parsed !== undefined && (parsed.target === null || resolveNote?.(parsed.target) !== undefined)) return true;
+  }
+  return false;
 }
 
 // A link GitHub draws from an address typed in the text, rather than one written as [text](url) or <url>.
@@ -746,6 +766,7 @@ class Converter {
   constructor(
     private readonly links: ReadonlyMap<string, string>,
     private readonly extracted: ExtractedContent,
+    private readonly resolveNote?: ResolveNoteTitle,
   ) {
     this.blockTokenPattern = new RegExp(`^${extracted.markerPrefix}(H|M)(\\d+)END$`);
     this.inlineMathTokenPattern = new RegExp(`${extracted.markerPrefix}I(\\d+)END`, "g");
@@ -1000,6 +1021,7 @@ class Converter {
       commentState,
       (piece, pieceMarks) => this.expandMathText(piece, pieceMarks),
       (raw) => this.restore(raw),
+      this.resolveNote,
     );
   }
 
@@ -1185,6 +1207,7 @@ function syntaxTextWithComments(
   commentState: CommentSpanState,
   emitText: (piece: string, pieceMarks: readonly Mark[]) => JSONContent[],
   restoreRaw: (raw: string) => string,
+  resolveNote?: ResolveNoteTitle,
 ): JSONContent[] {
   const pieces: JSONContent[] = [];
   let cursor = 0;
@@ -1192,7 +1215,13 @@ function syntaxTextWithComments(
     const delimiter = value.indexOf("%%", cursor);
     if (delimiter === -1 || (!commentState.open && commentState.remainingPairs <= 0)) {
       pieces.push(
-        ...syntaxText(value.slice(cursor), commentState.open ? [...marks, hiddenComment] : marks, emitText, restoreRaw),
+        ...syntaxText(
+          value.slice(cursor),
+          commentState.open ? [...marks, hiddenComment] : marks,
+          emitText,
+          restoreRaw,
+          resolveNote,
+        ),
       );
       break;
     }
@@ -1203,6 +1232,7 @@ function syntaxTextWithComments(
           commentState.open ? [...marks, hiddenComment] : marks,
           emitText,
           restoreRaw,
+          resolveNote,
         ),
       );
     }
@@ -1222,13 +1252,34 @@ function syntaxText(
   marks: readonly Mark[],
   emitText: (piece: string, pieceMarks: readonly Mark[]) => JSONContent[],
   restoreRaw: (raw: string) => string,
+  resolveNote?: ResolveNoteTitle,
 ): JSONContent[] {
   const hidden = marks.some((mark) => mark.type === "hiddenComment");
+  const insideLink = marks.some((mark) => mark.type === "link");
   const pieces: JSONContent[] = [];
   let from = 0;
   for (const match of value.matchAll(inlineSyntax)) {
-    const { highlight: lit, note, label } = match.groups ?? {};
-    if (hidden && (note !== undefined || label !== undefined)) continue;
+    const { highlight: lit, wiki, note, label } = match.groups ?? {};
+    if (hidden && (note !== undefined || label !== undefined || wiki !== undefined)) continue;
+    if (wiki !== undefined) {
+      if (insideLink) continue;
+      const parsed = parseWikilink(restoreRaw(wiki));
+      if (parsed === undefined) continue;
+      const resolvedId = parsed.target === null ? null : resolveNote?.(parsed.target);
+      if (parsed.target !== null && resolvedId === undefined) continue;
+      pieces.push(...emitText(value.slice(from, match.index), marks));
+      pieces.push({
+        type: noteLinkTypes.mention,
+        attrs: {
+          note: resolvedId ?? null,
+          alias: parsed.alias,
+          heading: parsed.heading,
+          blockId: parsed.blockId,
+        },
+      });
+      from = match.index + match[0].length;
+      continue;
+    }
     pieces.push(...emitText(value.slice(from, match.index), marks));
     if (lit !== undefined) pieces.push(...emitText(lit, [...marks, highlight]));
     else if (note !== undefined)
@@ -1279,12 +1330,21 @@ function isInsideLiteralMark(state: EditorState): boolean {
   return false;
 }
 
+type MarkdownPasteOptions = {
+  /** The Space's Notes, used to resolve pasted Obsidian `[[Page...]]` wikilinks to UUIDs. */
+  notes?: () => readonly NoteSummary[];
+};
+
 /** Pastes Markdown text as Blocks, wherever the cursor is outside a code block. */
-export const MarkdownPaste = Extension.create({
+export const MarkdownPaste = Extension.create<MarkdownPasteOptions>({
   name: "markdownPaste",
 
+  addOptions() {
+    return { notes: undefined };
+  },
+
   addProseMirrorPlugins() {
-    const { editor } = this;
+    const { editor, options } = this;
     return [
       new Plugin({
         props: {
@@ -1300,7 +1360,11 @@ export const MarkdownPaste = Extension.create({
             }
             // Code editors such as VS Code put their own colored HTML beside the text, which is still the Markdown.
             if (data.types.includes("text/html") && !data.types.includes("vscode-editor-data")) return false;
-            const content = markdownToContent(data.getData("text/plain"), view.state.selection.$from);
+            const resolveNote: ResolveNoteTitle | undefined =
+              options.notes === undefined
+                ? undefined
+                : (title) => resolveNoteByTitle(options.notes?.() ?? [], title)?.id;
+            const content = markdownToContent(data.getData("text/plain"), view.state.selection.$from, resolveNote);
             return content !== undefined && editor.commands.insertContent(content);
           },
         },

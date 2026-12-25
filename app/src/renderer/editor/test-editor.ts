@@ -120,7 +120,7 @@ function buildEditor(
       ...textBlocks(() => {}),
       NoteLinks.configure({ spaceId, notes: () => notes, ...links }),
       Media.configure({ note: { accountId: "account", spaceId, noteId: "self" }, ...media }),
-      MarkdownPaste,
+      MarkdownPaste.configure({ notes: () => notes }),
       FindInNote,
       CommentAnchors,
       SlashMenu.configure({ render: menuRender("slash", shown) }),

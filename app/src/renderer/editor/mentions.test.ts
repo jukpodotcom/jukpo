@@ -21,6 +21,13 @@ const note = (id: string, title: string, updatedAt: number): NoteSummary => ({
 const sources: MentionSources = {
   notes: [note("self", "Launch plan", 3), note("trip", "Trip to Lisbon", 1), note("plan", "Plan B", 2)],
   self: "self",
+  selfAnchors: {
+    headings: [
+      { text: "Goals", level: 2, index: 0 },
+      { text: "Risks", level: 2, index: 1 },
+    ],
+    blockIds: [{ blockId: "dec-1", preview: "Ship Friday", blockIndex: 1 }],
+  },
 };
 
 const rows = (query: string) => matchMentions(query, sources).map((item) => item.label);
@@ -41,12 +48,59 @@ describe("matchMentions", () => {
 
   it("links a Note by its ID", () => {
     const [linked] = matchMentions("lisbon", sources);
-    expect(linked).toMatchObject({ kind: "note", noteId: "trip" });
+    expect(linked).toMatchObject({ kind: "note", noteId: "trip", alias: null });
+  });
+
+  it("matches same-page headings, block IDs, cross-page anchors, and aliases", () => {
+    expect(matchMentions("#go", sources)).toEqual([
+      {
+        kind: "heading",
+        section: "Headings",
+        noteId: null,
+        heading: "Goals",
+        alias: null,
+        label: "Goals",
+        icon: "hash",
+      },
+    ]);
+    expect(matchMentions("#^dec", sources)).toEqual([
+      {
+        kind: "block",
+        section: "Blocks",
+        noteId: null,
+        blockId: "dec-1",
+        alias: null,
+        label: "^dec-1 — Ship Friday",
+        icon: "hash",
+      },
+    ]);
+    expect(matchMentions("plan|Backup", sources)).toEqual([
+      { kind: "note", section: "Pages", noteId: "plan", alias: "Backup", label: "Plan B", icon: "file-text" },
+    ]);
+    expect(
+      matchMentions("Plan B#intro|Read", sources, {
+        headings: [{ text: "Introduction", level: 1, index: 0 }],
+        blockIds: [],
+      }),
+    ).toEqual([
+      {
+        kind: "heading",
+        section: "Headings",
+        noteId: "plan",
+        heading: "Introduction",
+        alias: "Read",
+        label: "Introduction",
+        icon: "hash",
+      },
+    ]);
   });
 });
 
 describe("MentionMenu", () => {
-  const mention = (id: string) => ({ type: "noteMention", attrs: { note: id } });
+  const mention = (id: string) => ({
+    type: "noteMention",
+    attrs: { note: id, alias: null, heading: null, blockId: null },
+  });
 
   // Types "[[" after "x " in a line holding `rest` too, and picks "Plan B".
   async function linked(...rest: JSONContent[]): Promise<JSONContent[]> {

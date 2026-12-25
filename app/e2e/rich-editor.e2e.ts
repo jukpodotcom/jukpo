@@ -1196,4 +1196,50 @@ test.describe("Desktop rich Page editor", () => {
       await expect(dialog).toBeHidden();
     });
   });
+
+  test("links Pages by alias, heading, and block ID, updates on rename, and scrolls to anchors", async ({
+    startServer,
+  }) => {
+    await withApp(startServer, async ({ page }) => {
+      await newNote(page, "Architecture");
+      const body = bodyOf(page);
+      await page.keyboard.type("## Storage");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("Use SQLite ^storage-id");
+      await expect(body.locator(".block-id-tag")).toHaveText("^storage-id");
+
+      await newNote(page, "Overview");
+      await page.keyboard.type("## Local summary");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type(
+        "[[Architecture|Arch]] [[Architecture#Storage]] [[Architecture#^storage-id]] [[#Local summary]]",
+      );
+      const links = body.locator("button.note-link");
+      await expect(links).toHaveText([
+        "Arch",
+        "Architecture › Storage",
+        "Architecture › ^storage-id",
+        "#Local summary",
+      ]);
+
+      // Clicking a same-page heading link flashes the heading in place.
+      await links.nth(3).click();
+      await expect(body.locator("h2.anchor-flash")).toHaveText("Local summary");
+
+      // Clicking a cross-page block-ID link opens the target Page and highlights the anchored Block.
+      await links.nth(2).click();
+      await expect(page.getByLabel("Page title")).toHaveValue("Architecture");
+      await expect(body.locator("p.anchor-flash")).toContainText("Use SQLite");
+
+      // Renaming the target Page updates non-aliased wikilinks while preserving custom aliases.
+      await page.getByLabel("Page title").fill("System Design");
+      await page.getByRole("treeitem", { name: "Overview" }).click();
+      await expect(body.locator("button.note-link")).toHaveText([
+        "Arch",
+        "System Design › Storage",
+        "System Design › ^storage-id",
+        "#Local summary",
+      ]);
+    });
+  });
 });

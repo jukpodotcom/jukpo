@@ -5,7 +5,7 @@
 <script lang="ts">
   import type { Editor } from "@tiptap/core";
   import type { NoteSummary } from "../../bridge";
-  import { matchMentions } from "../editor/mentions";
+  import { matchMentions, type MentionItem } from "../editor/mentions";
   import BottomSheet from "./BottomSheet.svelte";
   import Icon from "./Icon.svelte";
 
@@ -30,9 +30,15 @@
     node.focus();
   }
 
-  function link(noteId: string): void {
+  function link(item: MentionItem): void {
     onclose();
-    editor.chain().focus().insertNoteLink(noteId).run();
+    const extra =
+      item.kind === "note"
+        ? { alias: item.alias }
+        : item.kind === "heading"
+          ? { heading: item.heading, alias: item.alias }
+          : { blockId: item.blockId, alias: item.alias };
+    editor.chain().focus().insertNoteLink(item.noteId, extra).run();
   }
 </script>
 
@@ -50,13 +56,13 @@
       const first = matches.at(0);
       if (event.isComposing || event.key !== "Enter" || first === undefined) return;
       event.preventDefault();
-      link(first.noteId);
+      link(first);
     }}
   />
   <ul class="rows" aria-label="Pages">
-    {#each matches as match (match.noteId)}
+    {#each matches as match (`${match.kind}:${match.noteId ?? ""}:${match.label}`)}
       <li>
-        <button type="button" onclick={() => link(match.noteId)}>
+        <button type="button" onclick={() => link(match)}>
           <Icon name="note" icon={match.icon} />
           <span class="label">{match.label}</span>
         </button>

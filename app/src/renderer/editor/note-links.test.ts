@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import type { Editor, JSONContent } from "@tiptap/core";
 import { describe, expect, it, vi } from "vitest";
-import { after, noteEditor, noteSummary, paste, sharedNoteEditors, spaceId } from "./test-editor";
+import { scrollToNoteAnchor } from "./note-links";
+import { after, noteEditor, noteSummary, paste, sharedNoteEditors, spaceId, typeText } from "./test-editor";
 
 vi.mock("svelte", () => ({ mount: () => ({}), unmount: () => undefined }));
 vi.mock("../workspace/Icon.svelte", () => ({ default: () => undefined }));
@@ -10,7 +11,13 @@ const planId = "3b9f2c1e-8d4a-4f6b-9c2d-1e5f7a8b9c0d";
 const otherSpaceId = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
 const text = (words: string): JSONContent => ({ type: "text", text: words });
 const line = (...content: JSONContent[]): JSONContent => ({ type: "paragraph", content });
-const mention = (note: string): JSONContent => ({ type: "noteMention", attrs: { note } });
+const mention = (
+  note: string | null,
+  extra?: { alias?: string | null; heading?: string | null; blockId?: string | null },
+): JSONContent => ({
+  type: "noteMention",
+  attrs: { note, alias: extra?.alias ?? null, heading: extra?.heading ?? null, blockId: extra?.blockId ?? null },
+});
 
 const firstLine = (editor: Editor): JSONContent[] => editor.getJSON().content?.[0]?.content ?? [];
 
@@ -128,5 +135,72 @@ describe("/page", () => {
     created(pageId);
     await vi.waitFor(() => expect(opened).toEqual([pageId]));
     expect(mine.getJSON().content?.map((block) => block.content ?? [])).toEqual([[text("one")], [text("three")]]);
+  });
+});
+
+describe("Obsidian wikilinks and anchors", () => {
+  it("converts typed [[Page|alias]], [[Page#Heading]], [[#Heading]], and [[Page#^block-id]]", () => {
+    const opened: { noteId: string; anchor: unknown }[] = [];
+    const { editor } = noteEditor([line()], [noteSummary(planId, "Plan B")], {
+      open: (noteId, _mode, anchor) => opened.push({ noteId, anchor }),
+    });
+    editor.commands.setTextSelection(1);
+    typeText(editor, "[[Plan B|Alias]] [[Plan B#Goals]] [[#Local]] [[Plan B#^dec-1]] [[#^self-1]]");
+    expect(firstLine(editor)).toEqual([
+      mention(planId, { alias: "Alias" }),
+      text(" "),
+      mention(planId, { heading: "Goals" }),
+      text(" "),
+      mention(null, { heading: "Local" }),
+      text(" "),
+      mention(planId, { blockId: "dec-1" }),
+      text(" "),
+      mention(null, { blockId: "self-1" }),
+    ]);
+
+    const buttons = editor.view.dom.querySelectorAll<HTMLButtonElement>("button.note-link");
+    expect([...buttons].map((btn) => btn.textContent)).toEqual([
+      "Alias",
+      "Plan B › Goals",
+      "#Local",
+      "Plan B › ^dec-1",
+      "#^self-1",
+    ]);
+
+    buttons[1]?.click();
+    buttons[3]?.click();
+    expect(opened).toEqual([
+      { noteId: planId, anchor: { heading: "Goals" } },
+      { noteId: planId, anchor: { blockId: "dec-1" } },
+    ]);
+  });
+
+  it("leaves unknown pages, embeds ![[...]], and wikilinks in hidden comments literal", () => {
+    const { editor } = noteEditor([line()], [noteSummary(planId, "Plan B")]);
+    editor.commands.setTextSelection(1);
+    typeText(editor, "[[Unknown]] ![[Plan B]] %%[[Plan B]]%%");
+    expect(firstLine(editor)).toEqual([
+      text("[[Unknown]] ![[Plan B]] "),
+      { type: "text", text: "[[Plan B]]", marks: [{ type: "hiddenComment" }] },
+    ]);
+  });
+
+  it("decorates trailing ^block-id tokens and scrolls/flashes target headings and block IDs", () => {
+    const { editor } = noteEditor([
+      { type: "heading", attrs: { level: 2 }, content: [text("Architecture")] },
+      line(text("Key choice ^dec-42")),
+      { type: "codeBlock", content: [text("code ^not-id")] },
+    ]);
+    const badges = editor.view.dom.querySelectorAll(".block-id-tag");
+    expect(badges).toHaveLength(1);
+    expect(badges[0]?.textContent).toBe("^dec-42");
+
+    expect(scrollToNoteAnchor(editor, { blockId: "dec-42" })).toBe(true);
+    expect(editor.view.dom.querySelector(".anchor-flash")?.textContent).toContain("Key choice");
+
+    expect(scrollToNoteAnchor(editor, { heading: "architecture" })).toBe(true);
+    expect(editor.view.dom.querySelector(".anchor-flash")?.textContent).toBe("Architecture");
+
+    expect(scrollToNoteAnchor(editor, { blockId: "missing" })).toBe(false);
   });
 });

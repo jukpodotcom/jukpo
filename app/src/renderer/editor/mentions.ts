@@ -1,41 +1,83 @@
-// "[[" wikilink menu and command for inserting inline links to other Notes in the active Space.
-// Ranks Notes by prefix, word-start, then substring match, and consumes any trailing "]]" after the selection.
+// "[[" wikilink menu and command for inserting inline links to Pages, headings, and block IDs in the active Space.
+// Supports `[[Page`, `[[Page|alias`, `[[#Heading`, `[[#^block-id`, `[[Page#Heading`, and `[[Page#^block-id`.
 import { noteLinkTypes } from "@jukpo/core/note-doc";
+import type { NoteBlockAnchor, NoteHeading } from "@jukpo/core/wikilinks";
 import { Extension, type JSONContent } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
 import type { SuggestionOptions } from "@tiptap/suggestion";
 import type { NoteSummary } from "../../bridge";
-import { noteDisplayTitle } from "../tree";
+import { noteDisplayTitle, resolveNoteByTitle } from "../tree";
 import { typedMenu } from "./typed-menu";
 
 /** One row of the "[[" Note-link menu. */
-export type MentionItem = {
-  kind: "note";
-  section: "Pages";
-  noteId: string;
-  label: string;
-  icon: string | null;
+export type MentionItem =
+  | {
+      kind: "note";
+      section: "Pages";
+      noteId: string;
+      alias: string | null;
+      label: string;
+      icon: string | null;
+    }
+  | {
+      kind: "heading";
+      section: "Headings";
+      noteId: string | null;
+      heading: string;
+      alias: string | null;
+      label: string;
+      icon: string | null;
+    }
+  | {
+      kind: "block";
+      section: "Blocks";
+      noteId: string | null;
+      blockId: string;
+      alias: string | null;
+      label: string;
+      icon: string | null;
+    };
+
+export type PageAnchors = {
+  headings: readonly NoteHeading[];
+  blockIds: readonly NoteBlockAnchor[];
 };
 
 export type MentionSources = {
   notes: readonly NoteSummary[];
-  /** The Note being edited, which the menu leaves out. */
+  /** The Note being edited, which plain page results leave out. */
   self: string;
+  /** Headings and block IDs in the current Page, for `[[#...` and `[[#^...`. */
+  selfAnchors?: PageAnchors;
 };
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     mentionMenu: {
       /** Links to the Note `noteId` inline at the cursor, followed by a space to type on from. */
-      insertNoteLink: (noteId: string) => ReturnType;
+      insertNoteLink: (
+        noteId: string | null,
+        options?: { alias?: string | null; heading?: string | null; blockId?: string | null },
+      ) => ReturnType;
     };
   }
 }
 
 const shownNotes = 8;
 
-const noteLink = (noteId: string): JSONContent[] => [
-  { type: noteLinkTypes.mention, attrs: { note: noteId } },
+const noteLink = (
+  noteId: string | null,
+  options?: { alias?: string | null; heading?: string | null; blockId?: string | null },
+): JSONContent[] => [
+  {
+    type: noteLinkTypes.mention,
+    attrs: {
+      note: noteId,
+      alias: options?.alias ?? null,
+      heading: options?.heading ?? null,
+      blockId: options?.blockId ?? null,
+    },
+  },
   { type: "text", text: " " },
 ];
 
@@ -53,9 +95,60 @@ function ranked<T>(all: readonly T[], words: string, names: (item: T) => string[
     .map(({ item }) => item);
 }
 
-/** Notes matching `query`, newest first within each match tier. */
-export function matchMentions(query: string, sources: MentionSources): MentionItem[] {
-  const words = query.toLowerCase().trim();
+function matchAnchorItems(
+  anchorQuery: string,
+  noteId: string | null,
+  alias: string | null,
+  anchors: PageAnchors,
+): MentionItem[] {
+  if (anchorQuery.startsWith("^")) {
+    const words = anchorQuery.slice(1).toLowerCase().trim();
+    return ranked(anchors.blockIds, words, (item) => [item.blockId, item.preview])
+      .slice(0, shownNotes)
+      .map((item): MentionItem => ({
+        kind: "block",
+        section: "Blocks",
+        noteId,
+        blockId: item.blockId,
+        alias,
+        label: item.preview === "" ? `^${item.blockId}` : `^${item.blockId} — ${item.preview}`,
+        icon: "hash",
+      }));
+  }
+  const words = anchorQuery.toLowerCase().trim();
+  return ranked(anchors.headings, words, (item) => [item.text])
+    .slice(0, shownNotes)
+    .map((item): MentionItem => ({
+      kind: "heading",
+      section: "Headings",
+      noteId,
+      heading: item.text,
+      alias,
+      label: item.text,
+      icon: "hash",
+    }));
+}
+
+/** Notes, headings, or block IDs matching `query`, newest first within each match tier for Pages. */
+export function matchMentions(query: string, sources: MentionSources, targetAnchors?: PageAnchors): MentionItem[] {
+  const pipe = query.indexOf("|");
+  const destination = pipe === -1 ? query : query.slice(0, pipe);
+  const rawAlias = pipe === -1 ? "" : query.slice(pipe + 1).trim();
+  const alias = rawAlias === "" ? null : rawAlias;
+
+  const hash = destination.indexOf("#");
+  if (hash !== -1) {
+    const targetTitle = destination.slice(0, hash).trim();
+    const anchorQuery = destination.slice(hash + 1);
+    if (targetTitle === "") {
+      return matchAnchorItems(anchorQuery, null, alias, sources.selfAnchors ?? { headings: [], blockIds: [] });
+    }
+    const target = resolveNoteByTitle(sources.notes, targetTitle);
+    if (target === undefined || targetAnchors === undefined) return [];
+    return matchAnchorItems(anchorQuery, target.id, alias, targetAnchors);
+  }
+
+  const words = destination.toLowerCase().trim();
   const notes = ranked(
     sources.notes.filter((note) => note.id !== sources.self).toSorted((a, b) => b.updatedAt - a.updatedAt),
     words,
@@ -65,6 +158,7 @@ export function matchMentions(query: string, sources: MentionSources): MentionIt
     kind: "note",
     section: "Pages",
     noteId: note.id,
+    alias,
     label: noteDisplayTitle(note.title),
     icon: note.icon ?? "file-text",
   }));
@@ -72,16 +166,18 @@ export function matchMentions(query: string, sources: MentionSources): MentionIt
 
 type MentionMenuOptions = {
   sources: () => MentionSources;
+  loadAnchors?: (noteId: string) => Promise<PageAnchors>;
   render: SuggestionOptions<MentionItem>["render"];
 };
 
-/** Opens on "[[" and shows matching Notes through `render`; a pick, or `insertNoteLink`, inserts a `noteMention`. */
+/** Opens on "[[" and shows matching Notes, headings, or block IDs through `render`. */
 export const MentionMenu = Extension.create<MentionMenuOptions>({
   name: "mentionMenu",
 
   addOptions() {
     return {
       sources: () => ({ notes: [], self: "" }),
+      loadAnchors: undefined,
       render: undefined,
     };
   },
@@ -89,26 +185,47 @@ export const MentionMenu = Extension.create<MentionMenuOptions>({
   addCommands() {
     return {
       insertNoteLink:
-        (noteId) =>
+        (noteId, options) =>
         ({ commands }) =>
-          commands.insertContent(noteLink(noteId)),
+          commands.insertContent(noteLink(noteId, options)),
     };
   },
 
   addProseMirrorPlugins() {
-    const { sources, render } = this.options;
+    const { sources, loadAnchors, render } = this.options;
     return [
       typedMenu<MentionItem>({
         editor: this.editor,
         pluginKey: new PluginKey("mentionMenu"),
         char: "[[",
-        items: (query) => matchMentions(query, sources()),
+        canContinue: (query) =>
+          query.includes("#") || query.includes("|") || matchMentions(query, sources()).length > 0,
+        items: async (query) => {
+          const current = sources();
+          const pipe = query.indexOf("|");
+          const destination = pipe === -1 ? query : query.slice(0, pipe);
+          const hash = destination.indexOf("#");
+          if (hash > 0 && loadAnchors !== undefined) {
+            const target = resolveNoteByTitle(current.notes, destination.slice(0, hash).trim());
+            if (target !== undefined) {
+              const anchors = await loadAnchors(target.id);
+              return matchMentions(query, current, anchors);
+            }
+          }
+          return matchMentions(query, current);
+        },
         command: ({ editor, range, props }) => {
           // Only text right after the query is consumed, never a Note link or line break that follows it.
           const next = editor.state.doc.resolve(range.to).nodeAfter;
           const after = next?.isText === true ? (next.text ?? "") : "";
           const to = after.startsWith("]]") ? range.to + 2 : after.startsWith(" ") ? range.to + 1 : range.to;
-          editor.chain().focus().insertContentAt({ from: range.from, to }, noteLink(props.noteId)).run();
+          const inserted =
+            props.kind === "note"
+              ? noteLink(props.noteId, { alias: props.alias })
+              : props.kind === "heading"
+                ? noteLink(props.noteId, { heading: props.heading, alias: props.alias })
+                : noteLink(props.noteId, { blockId: props.blockId, alias: props.alias });
+          editor.chain().focus().insertContentAt({ from: range.from, to }, inserted).run();
         },
         render,
       }),
