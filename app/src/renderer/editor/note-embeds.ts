@@ -8,6 +8,7 @@ import {
   extractSectionBlocks,
   formatEmbedMarkdown,
   isValidBlockId,
+  normalizeHeadingText,
   noteLinkDisplayText,
   parseWikilink,
   wikilinkAnchorOf,
@@ -48,8 +49,8 @@ export type NoteEmbedOptions = {
   watchNotes: (redraw: () => void) => () => void;
   /** Acquires the target NoteDoc for live reading; resolves undefined if the Page cannot be opened. */
   acquireNote: (noteId: string) => Promise<AcquiredEmbedNote | undefined>;
-  /** Builds read-only Tiptap extensions for the nested preview editor, given the updated ancestor chain. */
-  previewExtensions: (nextChain: readonly string[]) => Extensions;
+  /** Builds read-only Tiptap extensions for the nested preview editor, given the target Page ID and ancestor chain. */
+  previewExtensions: (targetId: string, nextChain: readonly string[]) => Extensions;
   /** Opens the embedded Page (optionally scrolling to its heading or block-ID anchor). */
   open: (noteId: string, mode: OpenMode, anchor?: NoteAnchor) => void;
 };
@@ -65,8 +66,11 @@ const embedAttributes = {
   },
   heading: {
     default: null,
-    parseHTML: (element: HTMLElement) =>
-      isValidBlockId(element.getAttribute("data-block-id")) ? null : element.getAttribute("data-heading"),
+    parseHTML: (element: HTMLElement) => {
+      if (isValidBlockId(element.getAttribute("data-block-id"))) return null;
+      const raw = element.getAttribute("data-heading")?.trim() ?? "";
+      return raw === "" ? null : raw;
+    },
     renderHTML: (attributes: Record<string, unknown>) =>
       typeof attributes.heading === "string" && attributes.heading !== "" ? { "data-heading": attributes.heading } : {},
   },
@@ -122,7 +126,7 @@ function isEffectivelyEmpty(blocks: readonly BlockJson[]): boolean {
 
 function embedTargetKey(noteId: string, heading: string | null, blockId: string | null): string {
   if (blockId !== null) return `${noteId}#^${blockId.toLowerCase()}`;
-  if (heading !== null) return `${noteId}#${heading.trim().toLowerCase()}`;
+  if (heading !== null) return `${noteId}#${normalizeHeadingText(heading)}`;
   return noteId;
 }
 
@@ -192,7 +196,7 @@ function embedView(options: NoteEmbedOptions) {
       dom.dataset.state = kind;
     };
 
-    const renderBlocks = (blocks: readonly BlockJson[], nextChain: readonly string[]): void => {
+    const renderBlocks = (blocks: readonly BlockJson[], targetId: string, nextChain: readonly string[]): void => {
       const attrs = wikilinkAttrsOf(current.attrs);
       let slice: readonly BlockJson[] | undefined;
       if (attrs.blockId !== null) {
@@ -213,24 +217,28 @@ function embedView(options: NoteEmbedOptions) {
         return;
       }
 
-      status.hidden = true;
-      previewHost.hidden = false;
-      dom.dataset.state = "drawn";
       const content: JSONContent = { type: "doc", content: slice.map(toJsonNode) };
-      if (previewEditor === undefined) {
-        previewEditor = new Editor({
-          element: previewHost,
-          editable: false,
-          injectCSS: false,
-          extensions: options.previewExtensions(nextChain),
-          content,
-        });
-      } else if (!previewEditor.isDestroyed) {
-        previewEditor.commands.setContent(content, { emitUpdate: false });
+      try {
+        status.hidden = true;
+        previewHost.hidden = false;
+        dom.dataset.state = "drawn";
+        if (previewEditor === undefined) {
+          previewEditor = new Editor({
+            element: previewHost,
+            editable: false,
+            injectCSS: false,
+            extensions: options.previewExtensions(targetId, nextChain),
+            content,
+          });
+        } else if (!previewEditor.isDestroyed) {
+          previewEditor.commands.setContent(content, { emitUpdate: false });
+        }
+      } catch {
+        showStatus("Could not render embedded page.", "error");
       }
     };
 
-    const syncHeaderAndContent = (): void => {
+    const syncHeaderAndContent = (forceRender: boolean): void => {
       if (destroyed) return;
       const attrs = wikilinkAttrsOf(current.attrs);
       const targetId = attrs.note ?? options.selfNoteId;
@@ -258,10 +266,11 @@ function embedView(options: NoteEmbedOptions) {
 
       const targetKey = embedTargetKey(targetId, attrs.heading, attrs.blockId);
       const isWholeSelfEmbed = attrs.note === options.selfNoteId && attrs.heading === null && attrs.blockId === null;
-      const isCycle =
-        isWholeSelfEmbed ||
-        options.embedChain.includes(targetKey) ||
-        (attrs.heading === null && attrs.blockId === null && options.embedChain.includes(targetId));
+      const isWholePageCycle =
+        attrs.heading === null &&
+        attrs.blockId === null &&
+        options.embedChain.some((entry) => entry === targetId || entry.startsWith(`${targetId}#`));
+      const isCycle = isWholeSelfEmbed || options.embedChain.includes(targetKey) || isWholePageCycle;
       if (isCycle) {
         loadSeq += 1;
         releaseDoc();
@@ -277,7 +286,7 @@ function embedView(options: NoteEmbedOptions) {
 
       const nextChain = [...options.embedChain, targetKey];
       if (loadedTargetKey === targetKey && handle !== undefined) {
-        renderBlocks(handle.doc.blocks, nextChain);
+        if (forceRender) renderBlocks(handle.doc.blocks, targetId, nextChain);
         return;
       }
 
@@ -297,20 +306,23 @@ function embedView(options: NoteEmbedOptions) {
           }
           handle = acquired;
           loadedTargetKey = targetKey;
-          renderBlocks(acquired.doc.blocks, nextChain);
           stopDocWatch = acquired.doc.onUpdate(() => {
             if (!destroyed && asked === loadSeq && handle === acquired) {
-              renderBlocks(acquired.doc.blocks, nextChain);
+              renderBlocks(acquired.doc.blocks, targetId, nextChain);
             }
           });
+          renderBlocks(acquired.doc.blocks, targetId, nextChain);
         })
         .catch(() => {
-          if (!destroyed && asked === loadSeq) showStatus("Could not load embedded page.", "error");
+          if (!destroyed && asked === loadSeq) {
+            releaseDoc();
+            showStatus("Could not load embedded page.", "error");
+          }
         });
     };
 
-    syncHeaderAndContent();
-    const stopNotesWatch = options.watchNotes(syncHeaderAndContent);
+    syncHeaderAndContent(true);
+    const stopNotesWatch = options.watchNotes(() => syncHeaderAndContent(false));
 
     const openTarget = (event: MouseEvent): void => {
       if (titleButton.disabled) return;
@@ -327,12 +339,16 @@ function embedView(options: NoteEmbedOptions) {
 
     return {
       dom,
-      stopEvent: (event: Event) => event.target instanceof globalThis.Node && dom.contains(event.target),
+      stopEvent: (event: Event) => {
+        if (event.type === "dragstart") return false;
+        const target = event.target;
+        return target instanceof globalThis.Node && (titleButton.contains(target) || previewHost.contains(target));
+      },
       ignoreMutation: () => true,
       update: (updated: typeof node) => {
         if (updated.type !== node.type) return false;
         current = updated;
-        syncHeaderAndContent();
+        syncHeaderAndContent(true);
         return true;
       },
       destroy: () => {
@@ -436,6 +452,9 @@ export const NoteEmbeds = Node.create<NoteEmbedOptions>({
           const $from = state.doc.resolve(range.from);
           const $to = state.doc.resolve(range.to);
           if ($from.depth < 1) return null;
+          for (let depth = $from.depth; depth >= 0; depth -= 1) {
+            if ($from.node(depth).type.name === "table") return null;
+          }
           const parentPos = $from.before();
           const $parent = state.doc.resolve(parentPos);
           const index = $parent.index();

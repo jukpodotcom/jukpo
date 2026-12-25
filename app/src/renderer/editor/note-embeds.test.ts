@@ -43,10 +43,10 @@ describe("NoteEmbeds", () => {
       };
     };
 
-    const buildEmbeds = (embedChain: readonly string[]): AnyExtension =>
+    const buildEmbeds = (selfNoteId: string, embedChain: readonly string[]): AnyExtension =>
       NoteEmbeds.configure({
         spaceId,
-        selfNoteId: HOST_ID,
+        selfNoteId,
         embedChain,
         notes: () => currentNotes,
         watchNotes: (redraw) => {
@@ -54,10 +54,10 @@ describe("NoteEmbeds", () => {
           return () => watchers.delete(redraw);
         },
         acquireNote,
-        previewExtensions: (nextChain) => [
+        previewExtensions: (targetId, nextChain) => [
           ...textBlocks(() => {}),
-          Media.configure({ note: { accountId: "account", spaceId, noteId: HOST_ID } }),
-          buildEmbeds(nextChain),
+          Media.configure({ note: { accountId: "account", spaceId, noteId: targetId } }),
+          buildEmbeds(targetId, nextChain),
         ],
         open,
       });
@@ -69,7 +69,7 @@ describe("NoteEmbeds", () => {
       extensions: [
         ...textBlocks(() => {}),
         Media.configure({ note: { accountId: "account", spaceId, noteId: HOST_ID } }),
-        buildEmbeds([HOST_ID]),
+        buildEmbeds(HOST_ID, [HOST_ID]),
       ],
       content: { type: "doc", content: [{ type: "paragraph" }] },
     });
@@ -226,5 +226,43 @@ describe("NoteEmbeds", () => {
     expect(embeds[0]?.dataset.state).toBe("error");
     expect(embeds[0]?.querySelector(".note-embed-status")?.textContent).toBe("Deleted page.");
     expect(embeds[0]?.querySelector<HTMLButtonElement>(".note-embed-title")?.disabled).toBe(true);
+  });
+
+  it("resolves nested same-page embeds against the embedded Page and catches section-to-whole cycles", async () => {
+    const targetDoc = new NoteDoc(emptyNoteState);
+    cleanups.push(() => targetDoc.destroy());
+    targetDoc.replaceSnapshot({
+      title: "Target",
+      properties: [],
+      blocks: [
+        { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Intro" }] },
+        { type: "noteEmbed", attrs: { note: null, blockId: "b-local" } },
+        { type: "noteEmbed", attrs: { note: TARGET_ID } },
+        { type: "paragraph", content: [{ type: "text", text: "From target ^b-local" }] },
+      ],
+    });
+
+    const { editor, open } = setup(
+      [noteSummary(HOST_ID, "Host"), noteSummary(TARGET_ID, "Target")],
+      new Map([[TARGET_ID, targetDoc]]),
+    );
+
+    editor.commands.setContent({
+      type: "doc",
+      content: [{ type: "noteEmbed", attrs: { note: TARGET_ID, heading: "Intro" } }],
+    });
+    await flush();
+
+    const outer = editor.view.dom.querySelector<HTMLElement>("section.note-embed");
+    const nested = Array.from<HTMLElement>(outer?.querySelectorAll("section.note-embed") ?? []);
+    // Nested `![[#^b-local]]` resolves against Target (not Host) and opens Target on click.
+    expect(nested[0]?.dataset.state).toBe("drawn");
+    expect(nested[0]?.querySelector(".note-embed-content")?.textContent).toContain("From target");
+    nested[0]?.querySelector<HTMLButtonElement>(".note-embed-title")?.click();
+    expect(open).toHaveBeenCalledWith(TARGET_ID, "current", { blockId: "b-local" });
+
+    // Nested `![[Target]]` inside `![[Target#Intro]]` is immediately caught as a cycle.
+    expect(nested[1]?.dataset.state).toBe("error");
+    expect(nested[1]?.querySelector(".note-embed-status")?.textContent).toBe("Circular embed.");
   });
 });

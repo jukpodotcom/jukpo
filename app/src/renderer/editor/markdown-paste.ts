@@ -94,7 +94,8 @@ export function markdownToContent(
   if (blocks.length === 1 && only?.type === "paragraph" && only.content !== undefined && at.parent.isTextblock) {
     return only.content;
   }
-  return fitted(blocks, at.parent.isTextblock ? at.node(-1).type : at.parent.type);
+  const result = fitted(blocks, at.parent.isTextblock ? at.node(-1).type : at.parent.type);
+  return result.length === 0 ? undefined : result;
 }
 
 // Strips `<details>`, `<summary>...</summary>`, and `</details>` tags while preserving newlines so inner Markdown line
@@ -694,10 +695,34 @@ function fitted(blocks: readonly JSONContent[], parent: NodeType): JSONContent[]
   return blocks.flatMap((block) => {
     const type = parent.schema.nodes[block.type ?? ""];
     if (type === undefined) return [block];
-    if (!holds.has(type)) return fitted(block.content ?? [], parent);
+    if (!holds.has(type)) {
+      if (block.type === noteLinkTypes.embed) {
+        const fallback = embedAsParagraph(block, parent.schema.nodes[noteLinkTypes.mention] !== undefined);
+        return fallback === undefined ? [] : fitted([fallback], parent);
+      }
+      return fitted(block.content ?? [], parent);
+    }
     if (type.isTextblock || block.content === undefined) return [block];
     return [{ ...block, content: fitted(block.content, type) }];
   });
+}
+
+function embedAsParagraph(block: JSONContent, hasMention: boolean): JSONContent | undefined {
+  if (!hasMention) return undefined;
+  return {
+    type: "paragraph",
+    content: [
+      {
+        type: noteLinkTypes.mention,
+        attrs: {
+          note: block.attrs?.note ?? null,
+          alias: null,
+          heading: block.attrs?.heading ?? null,
+          blockId: block.attrs?.blockId ?? null,
+        },
+      },
+    ],
+  };
 }
 
 function reachableTypes(start: ContentMatch): Set<NodeType> {
@@ -767,6 +792,7 @@ function isBareAddress(node: Nodes, markdown: string): boolean {
 class Converter {
   private readonly blockTokenPattern: RegExp;
   private readonly inlineMathTokenPattern: RegExp;
+  private inHiddenBlock = false;
 
   constructor(
     private readonly links: ReadonlyMap<string, string>,
@@ -857,7 +883,10 @@ class Converter {
           if (match[1] === "H") {
             const hiddenBody = this.extracted.hiddenBlocks[id];
             if (hiddenBody !== undefined) {
+              const prevHidden = this.inHiddenBlock;
+              this.inHiddenBlock = true;
               const inner = hiddenBody.trim() === "" ? [] : this.blocks(parse(hiddenBody).children);
+              this.inHiddenBlock = prevHidden;
               const lines = linesOf(inner).filter((line) => line.content !== undefined);
               return [{ type: "hiddenCommentBlock", content: startingWithParagraph(lines) }];
             }
@@ -866,7 +895,8 @@ class Converter {
             if (latex !== undefined) return [{ type: "mathBlock", attrs: { latex } }];
           }
         }
-        const embedMatch = trimmed !== undefined ? /^!\[\[([^\r\n[\]]+)\]\]$/.exec(trimmed) : null;
+        const embedMatch =
+          !this.inHiddenBlock && trimmed !== undefined ? /^!\[\[([^\r\n[\]]+)\]\]$/.exec(trimmed) : null;
         if (embedMatch !== null) {
           const parsed = parseWikilink(this.restore(embedMatch[1] ?? ""));
           if (parsed !== undefined) {
@@ -1199,6 +1229,24 @@ function linesOf(blocks: readonly JSONContent[]): JSONContent[] {
   return blocks.flatMap((block): JSONContent[] => {
     if (block.type === "paragraph") return [block];
     if (block.type === "mathBlock") return [{ type: "paragraph", content: [{ ...block, type: "mathInline" }] }];
+    if (block.type === noteLinkTypes.embed) {
+      return [
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: noteLinkTypes.mention,
+              attrs: {
+                note: block.attrs?.note ?? null,
+                alias: null,
+                heading: block.attrs?.heading ?? null,
+                blockId: block.attrs?.blockId ?? null,
+              },
+            },
+          ],
+        },
+      ];
+    }
     if (block.type === "heading" || block.type === "codeBlock") {
       return [{ type: "paragraph", ...(block.content === undefined ? {} : { content: block.content }) }];
     }

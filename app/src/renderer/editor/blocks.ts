@@ -116,6 +116,21 @@ function nestedBox(node: ProseMirrorNode, ancestors: readonly string[]): boolean
 }
 
 function unboxedContent(box: ProseMirrorNode): Fragment {
+  if (box.type.name === noteLinkTypes.embed) {
+    const { schema } = box.type;
+    const paragraphType = schema.nodes.paragraph;
+    if (paragraphType === undefined) return Fragment.empty;
+    const mentionType = schema.nodes[noteLinkTypes.mention];
+    if (mentionType !== undefined) {
+      const mention = mentionType.create({
+        note: box.attrs.note ?? null,
+        heading: box.attrs.heading ?? null,
+        blockId: box.attrs.blockId ?? null,
+      });
+      return Fragment.from(paragraphType.create(null, mention));
+    }
+    return Fragment.from(paragraphType.create());
+  }
   if (box.type.name !== "table") return box.content;
   const blocks: ProseMirrorNode[] = [];
   box.forEach((row) => row.forEach((cell) => cell.forEach((block) => blocks.push(block))));

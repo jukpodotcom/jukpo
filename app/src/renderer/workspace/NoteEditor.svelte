@@ -298,15 +298,15 @@
               };
             },
           };
-          const buildNoteEmbeds = (embedChain: readonly string[]): AnyExtension =>
+          const buildNoteEmbeds = (selfNoteId: string, embedChain: readonly string[]): AnyExtension =>
             NoteEmbeds.configure({
               spaceId,
-              selfNoteId: openedId,
+              selfNoteId,
               embedChain,
               notes: () => spaceNotes,
               watchNotes: watch,
               acquireNote: (targetId) => notes.acquire(accountId, spaceId, targetId),
-              previewExtensions: (nextChain) => [
+              previewExtensions: (targetId, nextChain) => [
                 ...textBlocks(openLink, queryOptions),
                 NoteLinks.configure({
                   spaceId,
@@ -318,12 +318,12 @@
                 }),
                 Media.configure({
                   attachments: bridge.attachments,
-                  note: { accountId, spaceId, noteId: openedId },
+                  note: { accountId, spaceId, noteId: targetId },
                   askImageLink,
                   watchNotes: watch,
                   onerror: (error) => onerror(error),
                 }),
-                buildNoteEmbeds(nextChain),
+                buildNoteEmbeds(targetId, nextChain),
               ],
               open: (linked, mode, anchor) => onopen(linked, mode, anchor),
             });
@@ -341,7 +341,7 @@
                 createPage: () => oncreatepage?.() ?? Promise.resolve(undefined),
                 onerror: (error) => onerror(error),
               }),
-              buildNoteEmbeds([openedId]),
+              buildNoteEmbeds(openedId, [openedId]),
               Media.configure({
                 attachments: bridge.attachments,
                 note: { accountId, spaceId, noteId: openedId },

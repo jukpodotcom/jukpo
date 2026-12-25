@@ -177,9 +177,10 @@ export function queryPreview(options: QueryOptions): QueryPreview {
     element,
     show(source: string): void {
       if (destroyed) return;
-      const changed = source !== currentQuery;
+      const trimmed = source.trim();
+      const changed = trimmed !== currentQuery.trim();
       currentQuery = source;
-      if (source.trim() === "") {
+      if (trimmed === "") {
         if (timer !== undefined) {
           clearTimeout(timer);
           timer = undefined;
@@ -188,7 +189,7 @@ export function queryPreview(options: QueryOptions): QueryPreview {
         renderEmpty("Type a search query above.", "empty");
         return;
       }
-      if (!changed && element.dataset.state === "drawn") return;
+      if (!changed && (element.dataset.state !== "empty" || timer !== undefined)) return;
       scheduleRun();
     },
     refresh(): void {

@@ -685,6 +685,10 @@
   border-radius: 8px;
 }
 
+.ProseMirror .note-embed.ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+}
+
 .ProseMirror .note-embed-header {
   display: flex;
   align-items: center;

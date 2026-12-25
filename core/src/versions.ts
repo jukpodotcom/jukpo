@@ -5,6 +5,7 @@ import { sealOverheadBytes } from "./cipher";
 import { calloutOf } from "./callout";
 import {
   collectFootnoteItems,
+  noteLinkTypes,
   parseNoteProperty,
   resolveFootnoteLabels,
   taskStatusOf,
@@ -259,11 +260,11 @@ export function blockText(block: BlockJson, footnotes?: FootnoteLabelResolver): 
   if (block.type === "footnoteRef") return footnoteText(block.attrs, footnotes);
   if (block.type === "mathInline") return `$${stringAttr(block.attrs, "latex")}$`;
   if (block.type === "mathBlock") return stringAttr(block.attrs, "latex");
-  if (block.type === "noteMention") {
+  if (block.type === noteLinkTypes.mention) {
     const attrs = wikilinkAttrsOf(block.attrs);
     return formatWikilinkMarkdown(attrs.note, attrs);
   }
-  if (block.type === "noteEmbed") {
+  if (block.type === noteLinkTypes.embed) {
     const attrs = wikilinkAttrsOf(block.attrs);
     return formatEmbedMarkdown(attrs.note, attrs);
   }

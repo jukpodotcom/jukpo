@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { markdownToContent } from "./markdown-paste";
-import { after, noteEditor, paste } from "./test-editor";
+import { after, noteEditor, noteSummary, paste } from "./test-editor";
 
 vi.mock("svelte", () => ({ mount: () => ({}), unmount: () => undefined }));
 vi.mock("../workspace/Icon.svelte", () => ({ default: () => undefined }));
@@ -880,5 +880,18 @@ describe("pasting Markdown", () => {
       { type: "noteEmbed", attrs: { note: null, heading: null, blockId: "b1" } },
       paragraph(text("![[missing.png]]")),
     ]);
+    // Hidden comment blocks keep `![[...]]` literal, and table cells degrade embeds to inline mentions.
+    expect(markdownToContent("%%\n![[Roadmap]]\n%%", undefined, resolve)).toEqual([
+      { type: "hiddenCommentBlock", content: [paragraph(text("![[Roadmap]]"))] },
+    ]);
+    const cell = { type: "tableCell", content: [paragraph(text("cell"))] };
+    const { editor } = noteEditor(
+      [{ type: "table", content: [{ type: "tableRow", content: [cell] }] }],
+      [noteSummary("3b9f2c1e-8d4a-4f6b-9c2d-1e5f7a8b9c0d", "Roadmap")],
+    );
+    editor.commands.setTextSelection(after(editor, "cell"));
+    paste(editor, "![[Roadmap]]");
+    expect(JSON.stringify(editor.getJSON())).toContain("noteMention");
+    expect(JSON.stringify(editor.getJSON())).not.toContain("noteEmbed");
   });
 });
