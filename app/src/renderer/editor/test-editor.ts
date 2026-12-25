@@ -13,6 +13,7 @@ import { FindInNote } from "./find-in-note";
 import { MarkdownPaste } from "./markdown-paste";
 import { Media, type MediaOptions } from "./media";
 import { MentionMenu } from "./mentions";
+import { NoteEmbeds } from "./note-embeds";
 import { NoteLinks, type NoteLinkOptions } from "./note-links";
 import { SlashMenu } from "./slash-menu";
 
@@ -119,6 +120,7 @@ function buildEditor(
     extensions: [
       ...textBlocks(() => {}),
       NoteLinks.configure({ spaceId, notes: () => notes, ...links }),
+      NoteEmbeds.configure({ spaceId, selfNoteId: "self", embedChain: ["self"], notes: () => notes }),
       Media.configure({ note: { accountId: "account", spaceId, noteId: "self" }, ...media }),
       MarkdownPaste.configure({ notes: () => notes }),
       FindInNote,

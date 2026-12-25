@@ -143,6 +143,90 @@ export function formatWikilinkMarkdown(
   return `[[${target}${anchor}${alias}]]`;
 }
 
+/** Formats a transclusion embed as standard Obsidian `![[...]]` Markdown syntax. */
+export function formatEmbedMarkdown(
+  targetTitle: string | null,
+  attrs: { heading?: string | null; blockId?: string | null },
+): string {
+  const inner = formatWikilinkMarkdown(targetTitle, { heading: attrs.heading, blockId: attrs.blockId });
+  return inner === "" ? "" : `!${inner}`;
+}
+
+/**
+ * Extracts the Blocks under `heading` — starting at the matching heading and continuing until the next sibling heading
+ * of equal or higher level (smaller or equal `level`). Returns undefined if no matching heading exists.
+ */
+export function extractSectionBlocks(blocks: readonly BlockJson[], heading: string): BlockJson[] | undefined {
+  const wanted = normalizeHeadingText(heading);
+  if (wanted === "") return undefined;
+
+  const findInList = (list: readonly BlockJson[]): BlockJson[] | undefined => {
+    for (let i = 0; i < list.length; i += 1) {
+      const block = list[i];
+      if (block === undefined || block.type === "hiddenCommentBlock") continue;
+      if (block.type === "heading") {
+        const text = normalizeHeadingText(plainInlineText(block.content ?? []));
+        if (text === wanted) {
+          const level = headingLevelOf(block);
+          const section: BlockJson[] = [block];
+          for (let j = i + 1; j < list.length; j += 1) {
+            const next = list[j];
+            if (next === undefined) continue;
+            if (next.type === "heading" && headingLevelOf(next) <= level) break;
+            section.push(next);
+          }
+          return section;
+        }
+        continue;
+      }
+      if (block.content !== undefined) {
+        const nested = findInList(block.content);
+        if (nested !== undefined) return nested;
+      }
+    }
+    return undefined;
+  };
+  return findInList(blocks);
+}
+
+/**
+ * Finds the first visible textblock carrying trailing `^blockId` (exact match first, case-insensitive fallback).
+ * Skips hidden comment blocks and code blocks. Returns undefined when no matching Block exists.
+ */
+export function extractBlockById(blocks: readonly BlockJson[], blockId: string): BlockJson | undefined {
+  if (!isValidBlockId(blockId)) return undefined;
+  const lowerTarget = blockId.toLowerCase();
+  let exactMatch: BlockJson | undefined;
+  let caseMatch: BlockJson | undefined;
+
+  const walk = (list: readonly BlockJson[]) => {
+    for (const block of list) {
+      if (exactMatch !== undefined) return;
+      if (block.type === "hiddenCommentBlock" || block.type === "codeBlock") continue;
+      if (block.type === "paragraph" || block.type === "heading") {
+        const extracted = extractTrailingBlockId(plainInlineText(block.content ?? []));
+        if (extracted !== undefined) {
+          if (extracted.blockId === blockId) {
+            exactMatch = block;
+            return;
+          }
+          if (caseMatch === undefined && extracted.blockId.toLowerCase() === lowerTarget) {
+            caseMatch = block;
+          }
+        }
+      } else if (block.content !== undefined) {
+        walk(block.content);
+      }
+    }
+  };
+  walk(blocks);
+  return exactMatch ?? caseMatch;
+}
+
+function headingLevelOf(block: BlockJson): number {
+  return typeof block.attrs?.level === "number" ? Math.min(Math.max(Math.round(block.attrs.level), 1), 6) : 1;
+}
+
 /** Collects all visible headings in `blocks` in document order (excluding hidden comment blocks). */
 export function collectHeadings(blocks: readonly BlockJson[]): NoteHeading[] {
   const headings: NoteHeading[] = [];

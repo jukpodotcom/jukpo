@@ -16,7 +16,7 @@ import {
   type ImageSize,
   type NoteProperty,
 } from "@jukpo/core/note-doc";
-import { formatWikilinkMarkdown, wikilinkAttrsOf } from "@jukpo/core/wikilinks";
+import { formatEmbedMarkdown, formatWikilinkMarkdown, wikilinkAttrsOf } from "@jukpo/core/wikilinks";
 import { isWebAddress, untitledPageTitle, type RefusedNoteEdit } from "../bridge";
 import { inlineMediaKind, safeMarkdownFilename, sanitizeAttachmentFilename } from "../safe-extensions";
 
@@ -135,6 +135,12 @@ function createRenderer(noteTitles?: ReadonlyMap<string, string>, footnotes?: Fo
     return formatWikilinkMarkdown(target, attrs);
   }
 
+  function noteEmbed(node: BlockJson): string {
+    const attrs = wikilinkAttrsOf(node.attrs);
+    const target = attrs.note === null ? null : resolvedNoteTarget(attrs.note);
+    return formatEmbedMarkdown(target, attrs);
+  }
+
   function blocks(content: readonly BlockJson[]): string {
     return joinSections(content.map(block));
   }
@@ -180,6 +186,8 @@ function createRenderer(noteTitles?: ReadonlyMap<string, string>, footnotes?: Fo
         return fileEmbed(node);
       case noteLinkTypes.block:
         return noteLink(node);
+      case noteLinkTypes.embed:
+        return noteEmbed(node);
       default:
         // A Block this exporter does not know still keeps its words.
         if (isInline(node)) return inline([node]);

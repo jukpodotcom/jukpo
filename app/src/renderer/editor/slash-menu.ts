@@ -191,6 +191,13 @@ const slashItems: readonly SlashItem[] = [
     insert: (chain) => chain.setCodeBlock({ language: "mermaid" }),
   },
   {
+    label: "Query block",
+    icon: "search",
+    section: "Insert",
+    keywords: "search find results filter list ```query",
+    insert: (chain) => chain.setCodeBlock({ language: "query" }),
+  },
+  {
     label: "Footnote",
     icon: "superscript",
     section: "Insert",

@@ -7,7 +7,7 @@
 -->
 <script lang="ts">
   import { onMount, tick, untrack, type Snippet } from "svelte";
-  import { Editor } from "@tiptap/core";
+  import { Editor, type AnyExtension } from "@tiptap/core";
   import { Collaboration } from "@tiptap/extension-collaboration";
   import { Placeholder } from "@tiptap/extension-placeholder";
   import type { SuggestionOptions, SuggestionProps } from "@tiptap/suggestion";
@@ -30,7 +30,9 @@
   import { MarkdownPaste } from "../editor/markdown-paste";
   import { Media } from "../editor/media";
   import { MentionMenu } from "../editor/mentions";
+  import { NoteEmbeds } from "../editor/note-embeds";
   import { NoteLinks, scrollToNoteAnchor } from "../editor/note-links";
+  import type { QueryOptions } from "../editor/query-preview";
   import { sanitizePastedHtml } from "../editor/sanitize";
   import { SlashMenu } from "../editor/slash-menu";
   import { InlineTags } from "../editor/tags";
@@ -280,12 +282,57 @@
           if (stopTitle !== undefined) undo.push(stopTitle);
 
           const initialEditable = canEdit && !embedded;
+          const queryOptions: QueryOptions = {
+            search: (query) => bridge.index.search(spaceId, query),
+            open: (linked, mode) => onopen(linked, mode),
+            watchChanges: (refresh) => {
+              const stopNotes = watch(refresh);
+              const stopEvents = bridge.onWorkspaceEvent((event) => {
+                if ((event.kind === "space-changed" || event.kind === "note-updated") && event.spaceId === spaceId) {
+                  refresh();
+                }
+              });
+              return () => {
+                stopNotes();
+                stopEvents();
+              };
+            },
+          };
+          const buildNoteEmbeds = (selfNoteId: string, embedChain: readonly string[]): AnyExtension =>
+            NoteEmbeds.configure({
+              spaceId,
+              selfNoteId,
+              embedChain,
+              notes: () => spaceNotes,
+              watchNotes: watch,
+              acquireNote: (targetId) => notes.acquire(accountId, spaceId, targetId),
+              previewExtensions: (targetId, nextChain) => [
+                ...textBlocks(openLink, queryOptions),
+                NoteLinks.configure({
+                  spaceId,
+                  notes: () => spaceNotes,
+                  watchNotes: watch,
+                  open: (linked, mode, anchor) => onopen(linked, mode, anchor),
+                  createPage: () => Promise.resolve(undefined),
+                  onerror: (error) => onerror(error),
+                }),
+                Media.configure({
+                  attachments: bridge.attachments,
+                  note: { accountId, spaceId, noteId: targetId },
+                  askImageLink,
+                  watchNotes: watch,
+                  onerror: (error) => onerror(error),
+                }),
+                buildNoteEmbeds(targetId, nextChain),
+              ],
+              open: (linked, mode, anchor) => onopen(linked, mode, anchor),
+            });
           const created = new Editor({
             element: bodyHost,
             editable: initialEditable,
             injectCSS: false,
             extensions: [
-              ...textBlocks(openLink),
+              ...textBlocks(openLink, queryOptions),
               NoteLinks.configure({
                 spaceId,
                 notes: () => spaceNotes,
@@ -294,6 +341,7 @@
                 createPage: () => oncreatepage?.() ?? Promise.resolve(undefined),
                 onerror: (error) => onerror(error),
               }),
+              buildNoteEmbeds(openedId, [openedId]),
               Media.configure({
                 attachments: bridge.attachments,
                 note: { accountId, spaceId, noteId: openedId },

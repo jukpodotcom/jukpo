@@ -924,4 +924,35 @@ test.describe("Mobile rich Page editor", () => {
       await expectNoHorizontalOverflow(page);
     });
   });
+
+  test("renders live transclusion embeds and query blocks on Mobile", async ({ startServer }) => {
+    await onPhone(startServer, async (page) => {
+      await newNote(page, "Guide");
+      const body = bodyOf(page);
+      await page.keyboard.type("## Setup");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("Run npm install ^install-step");
+
+      await page.getByRole("button", { name: "Back" }).tap();
+      await newNote(page, "Hub");
+      await page.keyboard.type("![[Guide#^install-step]]");
+      const embed = body.locator("section.note-embed");
+      await expect(embed.locator(".note-embed-title")).toHaveText("Guide › ^install-step");
+      await expect(embed.locator(".note-embed-content")).toContainText("Run npm install");
+      await expectNoHorizontalOverflow(page);
+
+      await body.locator("p").last().tap();
+      await page.keyboard.type("```query ");
+      await page.keyboard.type("install");
+      const queryPanel = body.locator("section.query-preview");
+      const guideResult = queryPanel.locator(".query-result", {
+        has: page.locator(".query-result-title", { hasText: /^Guide$/ }),
+      });
+      await expect(guideResult).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+
+      await guideResult.tap();
+      await expect(page.getByLabel("Page title")).toHaveValue("Guide");
+    });
+  });
 });

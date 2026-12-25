@@ -579,6 +579,172 @@
   border-top: none;
 }
 
+/* Query blocks: live search results drawn below ```query source; a Reader sees only the results. */
+.ProseMirror .query-preview {
+  padding: 8px 10px;
+  border-top: 1px solid var(--bg-4);
+}
+
+.ProseMirror .query-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.ProseMirror .query-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--tx-4);
+  letter-spacing: 0.02em;
+}
+
+.ProseMirror .query-results {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.ProseMirror .query-result-item {
+  margin: 0;
+}
+
+.ProseMirror .query-result {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 8px;
+  font: inherit;
+  color: var(--tx);
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+}
+
+.ProseMirror .query-result:hover {
+  background: var(--bg-3);
+}
+
+.ProseMirror .query-result-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--tx);
+}
+
+.ProseMirror .query-result-path {
+  font-size: 11px;
+  color: var(--tx-4);
+}
+
+.ProseMirror .query-result-snippet {
+  font-size: 12px;
+  color: var(--tx-3);
+}
+
+.ProseMirror .query-preview mark {
+  padding: 0 2px;
+  color: inherit;
+  background: var(--accent-tint);
+  border-radius: 3px;
+}
+
+.ProseMirror .query-status {
+  margin: 2px 0;
+  font-size: 12px;
+  color: var(--tx-4);
+}
+
+.ProseMirror .query-preview[data-state="error"] .query-status {
+  color: var(--code-deletion);
+}
+
+.ProseMirror :is(.query-results, .query-status)[hidden],
+.ProseMirror:not([contenteditable="true"])
+  .code-block-wrap:has(> .query-preview[data-state="drawn"])
+  > :is(.code-block-header, pre) {
+  display: none;
+}
+
+.ProseMirror:not([contenteditable="true"]) .query-preview {
+  border-top: none;
+}
+
+/* Transclusion embeds: live read-only preview of another Page, heading section, or block ID. */
+.ProseMirror .note-embed {
+  margin: 10px 0;
+  overflow: hidden;
+  background: var(--bg-2);
+  border: 1px solid var(--bg-4);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+}
+
+.ProseMirror .note-embed.ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+}
+
+.ProseMirror .note-embed-header {
+  display: flex;
+  align-items: center;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--bg-4);
+}
+
+.ProseMirror .note-embed-title {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 2px 6px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tx-2);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+}
+
+.ProseMirror .note-embed-title:hover:not(:disabled) {
+  color: var(--accent-text);
+  background: var(--accent-tint);
+}
+
+.ProseMirror .note-embed-title:disabled {
+  color: var(--tx-4);
+  cursor: default;
+}
+
+.ProseMirror .note-embed-body {
+  padding: 8px 12px;
+}
+
+.ProseMirror .note-embed-status {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--tx-4);
+}
+
+.ProseMirror .note-embed[data-state="error"] .note-embed-status {
+  color: var(--code-deletion);
+}
+
+.ProseMirror .note-embed-content[hidden],
+.ProseMirror .note-embed-status[hidden] {
+  display: none;
+}
+
+.ProseMirror .note-embed-content .ProseMirror {
+  min-height: 0;
+  padding: 0;
+}
+
 /* Table: fills the Note's width, scrolls sideways once its columns outgrow it, and keeps room for the table bar. */
 .ProseMirror .tableWrapper {
   margin: 4px 0;
