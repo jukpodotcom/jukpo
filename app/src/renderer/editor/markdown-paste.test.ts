@@ -789,6 +789,35 @@ describe("markdownToContent", () => {
       paragraph(text("Then "), text("save", "bold"), text(" it")),
     ]);
   });
+
+  it("parses Obsidian wikilinks with aliases, headings, and block IDs when resolved", () => {
+    const resolve = (title: string) => (title === "Plan B" ? "id-plan" : undefined);
+    expect(
+      markdownToContent(
+        "See [[Plan B]], [[Plan B|Alias]], [[Plan B#Goals]], [[#Local]], [[Plan B#^dec-1]], and [[Unknown]]",
+        undefined,
+        resolve,
+      ),
+    ).toEqual([
+      paragraph(
+        text("See "),
+        { type: "noteMention", attrs: { note: "id-plan", alias: null, heading: null, blockId: null } },
+        text(", "),
+        { type: "noteMention", attrs: { note: "id-plan", alias: "Alias", heading: null, blockId: null } },
+        text(", "),
+        { type: "noteMention", attrs: { note: "id-plan", alias: null, heading: "Goals", blockId: null } },
+        text(", "),
+        { type: "noteMention", attrs: { note: null, alias: null, heading: "Local", blockId: null } },
+        text(", "),
+        { type: "noteMention", attrs: { note: "id-plan", alias: null, heading: null, blockId: "dec-1" } },
+        text(", and [[Unknown]]"),
+      ),
+    ]);
+    expect(markdownToContent("[[Unknown]]", undefined, resolve)).toBeUndefined();
+    expect(markdownToContent("%%[[Plan B]]%% and `[[Plan B]]`", undefined, resolve)).toEqual([
+      paragraph(text("[[Plan B]]", "hiddenComment"), text(" and "), text("[[Plan B]]", "code")),
+    ]);
+  });
 });
 
 describe("pasting Markdown", () => {

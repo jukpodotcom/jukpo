@@ -16,6 +16,7 @@ import {
   type ImageSize,
   type NoteProperty,
 } from "@jukpo/core/note-doc";
+import { formatWikilinkMarkdown, wikilinkAttrsOf } from "@jukpo/core/wikilinks";
 import { isWebAddress, untitledPageTitle, type RefusedNoteEdit } from "../bridge";
 import { inlineMediaKind, safeMarkdownFilename, sanitizeAttachmentFilename } from "../safe-extensions";
 
@@ -129,8 +130,9 @@ function createRenderer(noteTitles?: ReadonlyMap<string, string>, footnotes?: Fo
 
   // Uses the linked Page's title when known so exported files match each other's Obsidian filenames, else its ID.
   function noteLink(node: BlockJson): string {
-    const note = stringAttr(node, "note");
-    return note === undefined ? "" : `[[${resolvedNoteTarget(note)}]]`;
+    const attrs = wikilinkAttrsOf(node.attrs);
+    const target = attrs.note === null ? null : resolvedNoteTarget(attrs.note);
+    return formatWikilinkMarkdown(target, attrs);
   }
 
   function blocks(content: readonly BlockJson[]): string {

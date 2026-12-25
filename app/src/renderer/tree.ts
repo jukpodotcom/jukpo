@@ -33,6 +33,16 @@ export type NoteTreeNode = {
 
 export type TreeNode = FolderTreeNode | NoteTreeNode;
 
+/** Resolves a Page title to its Note in `notes` (exact case match preferred over case-insensitive). */
+export function resolveNoteByTitle(notes: readonly NoteSummary[], title: string): NoteSummary | undefined {
+  const wanted = title.trim().normalize("NFC");
+  if (wanted === "") return undefined;
+  const exact = notes.find((note) => noteDisplayTitle(note.title).normalize("NFC") === wanted);
+  if (exact !== undefined) return exact;
+  const lower = wanted.toLowerCase();
+  return notes.find((note) => noteDisplayTitle(note.title).normalize("NFC").toLowerCase() === lower);
+}
+
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
 export function noteDisplayTitle(title: string): string {

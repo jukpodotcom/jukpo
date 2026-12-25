@@ -13,6 +13,7 @@
   import type { SuggestionOptions, SuggestionProps } from "@tiptap/suggestion";
   import { yUndoPluginKey } from "@tiptap/y-tiptap";
   import type { NoteProperty, PropertyValue } from "@jukpo/core/note-doc";
+  import { collectBlockIds, collectHeadings, type NoteAnchor } from "@jukpo/core/wikilinks";
   import type { Bridge, CommentsBridge, FolderSummary, NoteSummary } from "../../bridge";
   import { textBlocks } from "../editor/blocks";
   import {
@@ -29,7 +30,7 @@
   import { MarkdownPaste } from "../editor/markdown-paste";
   import { Media } from "../editor/media";
   import { MentionMenu } from "../editor/mentions";
-  import { NoteLinks } from "../editor/note-links";
+  import { NoteLinks, scrollToNoteAnchor } from "../editor/note-links";
   import { sanitizePastedHtml } from "../editor/sanitize";
   import { SlashMenu } from "../editor/slash-menu";
   import { InlineTags } from "../editor/tags";
@@ -68,6 +69,8 @@
     onerror,
     onopen,
     oncreatepage,
+    pendingAnchor,
+    onanchorconsumed,
     layout = "desktop",
     active = true,
     covered = false,
@@ -92,10 +95,14 @@
     /** Receives the live title on every local or remote change, then null once the editor closes. */
     ontitle?: (noteId: string, title: string | null) => void;
     onerror: (error: unknown) => void;
-    /** Opens a linked Note. */
-    onopen: (noteId: string, mode: OpenMode) => void;
+    /** Opens a linked Note, optionally scrolling to a heading or block-ID anchor. */
+    onopen: (noteId: string, mode: OpenMode, anchor?: NoteAnchor) => void;
     /** Creates an empty Note beside this one, for a page Block, without opening it. */
     oncreatepage?: () => Promise<string | undefined>;
+    /** Heading or block-ID anchor to scroll to once this editor mounts or updates. */
+    pendingAnchor?: { anchor: NoteAnchor; seq: number };
+    /** Called once `pendingAnchor` has been consumed so remounts do not replay it. */
+    onanchorconsumed?: (seq: number) => void;
     layout?: "desktop" | "mobile" | "embed";
     /** True when this editor is in the active pane and should receive window shortcuts like Cmd/Ctrl+F. */
     active?: boolean;
@@ -124,6 +131,25 @@
   function closeSheet(): void {
     sheet = undefined;
     editor?.view.focus();
+  }
+
+  let lastAnchorSeq = 0;
+  let currentSelfAnchors =
+    $state.raw<() => { headings: ReturnType<typeof collectHeadings>; blockIds: ReturnType<typeof collectBlockIds> }>();
+  $effect(() => {
+    const currentEditor = editor;
+    const target = pendingAnchor;
+    if (currentEditor === undefined || target === undefined || target.seq === lastAnchorSeq) return;
+    lastAnchorSeq = target.seq;
+    onanchorconsumed?.(target.seq);
+    queueMicrotask(() => {
+      if (!currentEditor.isDestroyed) scrollToNoteAnchor(currentEditor, target.anchor);
+    });
+  });
+
+  /** Scrolls to a heading or block-ID anchor inside this Page. */
+  export function scrollToAnchor(anchor: NoteAnchor): boolean {
+    return editor === undefined ? false : scrollToNoteAnchor(editor, anchor);
   }
 
   let bodyHost = $state<HTMLDivElement>();
@@ -264,7 +290,7 @@
                 spaceId,
                 notes: () => spaceNotes,
                 watchNotes: watch,
-                open: (linked, mode) => onopen(linked, mode),
+                open: (linked, mode, anchor) => onopen(linked, mode, anchor),
                 createPage: () => oncreatepage?.() ?? Promise.resolve(undefined),
                 onerror: (error) => onerror(error),
               }),
@@ -275,14 +301,33 @@
                 watchNotes: watch,
                 onerror: (error) => onerror(error),
               }),
-              MarkdownPaste,
+              MarkdownPaste.configure({ notes: () => spaceNotes }),
               FindInNote,
               ...(comments === undefined
                 ? []
                 : [CommentAnchors.configure({ onopen: (threadId) => comments.openThread(threadId, "highlight") })]),
               SlashMenu.configure({ render: suggestionRender("Insert block") }),
               MentionMenu.configure({
-                sources: () => ({ notes: spaceNotes, self: openedId }),
+                sources: () => ({
+                  notes: spaceNotes,
+                  self: openedId,
+                  selfAnchors: () => ({
+                    headings: collectHeadings(doc.blocks),
+                    blockIds: collectBlockIds(doc.blocks),
+                  }),
+                }),
+                loadAnchors: async (targetId) => {
+                  const target = await notes.acquire(accountId, spaceId, targetId);
+                  if (target === undefined) return { headings: [], blockIds: [] };
+                  try {
+                    return {
+                      headings: collectHeadings(target.doc.blocks),
+                      blockIds: collectBlockIds(target.doc.blocks),
+                    };
+                  } finally {
+                    target.release();
+                  }
+                },
                 render: suggestionRender("Link page"),
               }),
               InlineTags.configure({
@@ -335,7 +380,14 @@
             undoState?.undoManager?.clear();
           });
           undo.push(stopRestoreWatch);
-          undo.push(() => created.destroy());
+          undo.push(() => {
+            currentSelfAnchors = undefined;
+            created.destroy();
+          });
+          currentSelfAnchors = () => ({
+            headings: collectHeadings(doc.blocks),
+            blockIds: collectBlockIds(doc.blocks),
+          });
           editor = created;
           if (focusWanted) {
             focusWanted = false;
@@ -706,7 +758,7 @@
   {#if sheet === "insert"}
     <InsertSheet {editor} onclose={closeSheet} />
   {:else if sheet === "note link"}
-    <NoteLinkSheet {editor} notes={spaceNotes} self={noteId} onclose={closeSheet} />
+    <NoteLinkSheet {editor} notes={spaceNotes} self={noteId} selfAnchors={currentSelfAnchors} onclose={closeSheet} />
   {:else}
     <WebLinkSheet {editor} onopenlink={openLink} onclose={closeSheet} />
   {/if}

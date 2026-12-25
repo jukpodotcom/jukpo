@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import type { NoteAnchor } from "@jukpo/core/wikilinks";
   import type { Bridge, CommentsBridge, FolderSummary, NoteSummary, SpaceSummary } from "../../bridge";
   import type { OpenNotes } from "../open-notes";
   import { showsReadOnlyTag } from "../space-access";
@@ -34,6 +35,8 @@
     onerror,
     onopennote,
     oncreatepage,
+    pendingAnchor,
+    onanchorconsumed,
   }: {
     notes: OpenNotes;
     bridge: Pick<Bridge, "attachments" | "index" | "web" | "onWorkspaceEvent">;
@@ -55,8 +58,10 @@
     onversions: () => void;
     ontitle: (noteId: string, title: string | null) => void;
     onerror: (error: unknown) => void;
-    onopennote: (noteId: string) => void;
+    onopennote: (noteId: string, anchor?: NoteAnchor) => void;
     oncreatepage: () => Promise<string | undefined>;
+    pendingAnchor?: { anchor: NoteAnchor; seq: number };
+    onanchorconsumed?: (seq: number) => void;
   } = $props();
 
   const path = $derived([
@@ -113,7 +118,9 @@
   {covered}
   {ontitle}
   {onerror}
-  onopen={(noteId) => onopennote(noteId)}
+  {pendingAnchor}
+  {onanchorconsumed}
+  onopen={(noteId, _mode, anchor) => onopennote(noteId, anchor)}
   {oncreatepage}
 >
   {#snippet header()}

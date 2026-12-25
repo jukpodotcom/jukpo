@@ -901,4 +901,27 @@ test.describe("Mobile rich Page editor", () => {
       await expect(webLink).toBeEnabled();
     });
   });
+
+  test("types Obsidian wikilinks with aliases and block IDs and navigates to anchors", async ({ startServer }) => {
+    await onPhone(startServer, async (page) => {
+      await newNote(page, "Guide");
+      const body = bodyOf(page);
+      await page.keyboard.type("## Setup");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("Install locally ^setup-id");
+      await expect(body.locator(".block-id-tag")).toHaveText("^setup-id");
+
+      await page.getByRole("button", { name: "Back" }).tap();
+      await newNote(page, "Index");
+      await page.keyboard.type("[[Guide|Quickstart]] [[Guide#^setup-id]]");
+      const links = body.locator("button.note-link");
+      await expect(links).toHaveText(["Quickstart", "Guide › ^setup-id"]);
+      await expectNoHorizontalOverflow(page);
+
+      await links.nth(1).tap();
+      await expect(page.getByLabel("Page title")).toHaveValue("Guide");
+      await expect(body.locator("p.anchor-flash")).toContainText("Install locally");
+      await expectNoHorizontalOverflow(page);
+    });
+  });
 });

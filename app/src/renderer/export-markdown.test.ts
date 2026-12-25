@@ -550,6 +550,35 @@ describe("refusedEditsMarkdown", () => {
     expect(result.bundle.markdown).toContain("See [[Reference material]] and [[Live page]]");
   });
 
+  it("exports wikilink aliases, heading anchors, same-page anchors, and block IDs in Obsidian syntax", () => {
+    const state = pageState((doc) => {
+      doc.title = "Notes";
+      doc.blocks = [
+        paragraph(
+          node("noteMention", [], { note: "n-live", alias: "Alias" }),
+          text(" "),
+          node("noteMention", [], { note: "n-live", heading: "Goals" }),
+          text(" "),
+          node("noteMention", [], { note: "n-live", heading: "Goals", alias: "G" }),
+          text(" "),
+          node("noteMention", [], { note: "n-live", blockId: "dec-1" }),
+          text(" "),
+          node("noteMention", [], { note: null, heading: "Local" }),
+          text(" "),
+          node("noteMention", [], { note: null, blockId: "self-1", alias: "Jump" }),
+        ),
+      ];
+    });
+    const result = refusedEditsMarkdown(
+      "Space",
+      [{ noteId: "n-1", title: "Notes", state, reason: "read-only" }],
+      new Map([["n-live", "Live page"]]),
+    );
+    expect(result.pages[0]?.markdown).toContain(
+      "[[Live page|Alias]] [[Live page#Goals]] [[Live page#Goals|G]] [[Live page#^dec-1]] [[#Local]] [[#^self-1|Jump]]",
+    );
+  });
+
   it("names the bundle without a Space name and holds nothing without Pages", () => {
     expect(refusedEditsMarkdown(" ", [])).toEqual({
       pages: [],

@@ -1,6 +1,7 @@
 <!-- Mobile single-pane workspace: a Spaces → Folders and Notes → Note stack over the shared workspace controller. -->
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import type { NoteAnchor } from "@jukpo/core/wikilinks";
   import {
     CLOSE_FLUSH_BUDGET_MS,
     type Account,
@@ -202,7 +203,10 @@
   // Leaving, losing, or locking a Space closes its Trash, search, Undo toast, and sheets; demotion closes edit UI.
   // Version history belongs to the Page shown, so leaving the Page closes it.
   $effect(() => {
-    if (view.kind !== "note") showVersions = false;
+    if (view.kind !== "note") {
+      showVersions = false;
+      pendingAnchor = undefined;
+    }
     if (view.kind === "spaces" || view.kind === "locked") {
       searchTarget = undefined;
       showTrash = false;
@@ -278,13 +282,20 @@
     const folder = folderById(folderId);
     return {
       to: folder?.name ?? active.space.name,
-      onclick: () => (pane = { kind: "contents", folderId: folder?.id ?? null }),
+      onclick: () => {
+        pendingAnchor = undefined;
+        pane = { kind: "contents", folderId: folder?.id ?? null };
+      },
     };
   }
 
-  function openNoteInPane(noteId: string, fallbackFolderId: string | null): void {
+  let pendingAnchor = $state<{ noteId: string; anchor: NoteAnchor; seq: number }>();
+  let anchorSeq = 0;
+
+  function openNoteInPane(noteId: string, fallbackFolderId: string | null, anchor?: NoteAnchor): void {
     const target = workspace.items.notes.find((candidate) => candidate.id === noteId);
     pane = { kind: "note", noteId, folderId: target !== undefined ? target.parentId : fallbackFolderId };
+    pendingAnchor = anchor === undefined ? undefined : { noteId, anchor, seq: ++anchorSeq };
   }
 
   function enterSpace(accountId: string, spaceId: string): void {
@@ -292,6 +303,7 @@
     shownSpace = { accountId, spaceId };
     searchTarget = undefined;
     showTrash = false;
+    pendingAnchor = undefined;
     undoToast.clear();
     workspace.spaces.enter(accountId, spaceId);
     pane = { kind: "contents", folderId: null };
@@ -302,6 +314,7 @@
     shownSpace = { accountId, spaceId };
     searchTarget = undefined;
     showTrash = false;
+    pendingAnchor = undefined;
     undoToast.clear();
     await workspace.spaces.enter(accountId, spaceId);
     if (seq === navSeq && workspace.active?.space.id === spaceId) {
@@ -621,9 +634,13 @@
           }}
           ontitle={(noteId, title) => workspace.items.showLiveTitle(noteId, title)}
           onerror={(error) => workspace.reportError(error)}
-          onopennote={(noteId) => {
+          pendingAnchor={pendingAnchor?.noteId === note.id ? pendingAnchor : undefined}
+          onanchorconsumed={(seq) => {
+            if (pendingAnchor?.seq === seq) pendingAnchor = undefined;
+          }}
+          onopennote={(noteId, anchor) => {
             const linked = workspace.items.notes.find((candidate) => candidate.id === noteId);
-            if (linked !== undefined) pane = { kind: "note", noteId, folderId: linked.parentId };
+            if (linked !== undefined) openNoteInPane(noteId, linked.parentId, anchor);
           }}
           oncreatepage={async () => (await workspace.items.addNote(note.parentId))?.id}
         />

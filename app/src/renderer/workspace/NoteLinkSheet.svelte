@@ -5,7 +5,7 @@
 <script lang="ts">
   import type { Editor } from "@tiptap/core";
   import type { NoteSummary } from "../../bridge";
-  import { matchMentions } from "../editor/mentions";
+  import { matchMentions, mentionItemLinkArgs, type MentionItem, type PageAnchors } from "../editor/mentions";
   import BottomSheet from "./BottomSheet.svelte";
   import Icon from "./Icon.svelte";
 
@@ -13,26 +13,30 @@
     editor,
     notes,
     self,
+    selfAnchors,
     onclose,
   }: {
     editor: Editor;
     notes: readonly NoteSummary[];
     /** The Note being edited, which the sheet leaves out. */
     self: string;
+    /** Current Page's headings and block IDs, for `#...` and `#^...` queries. */
+    selfAnchors?: () => PageAnchors;
     /** Closes the sheet and focuses `editor` again, within the tap, so the soft keyboard stays up. */
     onclose: () => void;
   } = $props();
 
   let query = $state("");
-  const matches = $derived(matchMentions(query, { notes, self }));
+  const matches = $derived(matchMentions(query, { notes, self, selfAnchors }));
 
   function focus(node: HTMLInputElement): void {
     node.focus();
   }
 
-  function link(noteId: string): void {
+  function link(item: MentionItem): void {
     onclose();
-    editor.chain().focus().insertNoteLink(noteId).run();
+    const { noteId, options } = mentionItemLinkArgs(item);
+    editor.chain().focus().insertNoteLink(noteId, options).run();
   }
 </script>
 
@@ -50,13 +54,13 @@
       const first = matches.at(0);
       if (event.isComposing || event.key !== "Enter" || first === undefined) return;
       event.preventDefault();
-      link(first.noteId);
+      link(first);
     }}
   />
   <ul class="rows" aria-label="Pages">
-    {#each matches as match (match.noteId)}
+    {#each matches as match, index (`${match.kind}:${match.noteId ?? ""}:${match.label}:${index}`)}
       <li>
-        <button type="button" onclick={() => link(match.noteId)}>
+        <button type="button" onclick={() => link(match)}>
           <Icon name="note" icon={match.icon} />
           <span class="label">{match.label}</span>
         </button>
