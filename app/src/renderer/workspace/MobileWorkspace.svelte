@@ -203,7 +203,10 @@
   // Leaving, losing, or locking a Space closes its Trash, search, Undo toast, and sheets; demotion closes edit UI.
   // Version history belongs to the Page shown, so leaving the Page closes it.
   $effect(() => {
-    if (view.kind !== "note") showVersions = false;
+    if (view.kind !== "note") {
+      showVersions = false;
+      pendingAnchor = undefined;
+    }
     if (view.kind === "spaces" || view.kind === "locked") {
       searchTarget = undefined;
       showTrash = false;

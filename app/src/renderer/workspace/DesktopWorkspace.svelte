@@ -209,8 +209,8 @@
       versionsTarget !== undefined,
   );
 
-  // Search, Trash, Version history, popovers, and the Undo toast belong to one Account's view of a Space, so they
-  // close when another Space or Account becomes active.
+  // Search, Trash, Version history, popovers, pending anchors, and the Undo toast belong to one Account's view of a
+  // Space, so they close when another Space or Account becomes active.
   $effect(() => {
     void activeSpaceKey;
     showSearch = false;
@@ -219,7 +219,23 @@
     searchFolderId = undefined;
     spaceDialog = undefined;
     iconTarget = undefined;
+    pendingAnchors = {};
     undoToast.clear();
+  });
+
+  // Drop any unconsumed anchor jump once its pane navigates to another Page or overview.
+  $effect(() => {
+    if (nav.isOpen) {
+      if (Object.values(pendingAnchors).some((entry) => entry !== undefined)) pendingAnchors = {};
+      return;
+    }
+    for (const [key, pending] of Object.entries(pendingAnchors)) {
+      const paneId = Number(key);
+      if (pending !== undefined && workspace.tabs.openNoteFor(paneId)?.id !== pending.noteId) {
+        pendingAnchors = { ...pendingAnchors, [paneId]: undefined };
+        return;
+      }
+    }
   });
 
   // A Lease lock hides the Space's Pages, and losing edit permission dismisses the icon picker and Undo toast.
