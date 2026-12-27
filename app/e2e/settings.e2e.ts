@@ -58,6 +58,7 @@ test.describe("Desktop App Settings and Account management", () => {
       expect(await autoSwatch.evaluate((el) => getComputedStyle(el).backgroundImage)).toBe(nordDefaultBg);
       await appSettings.getByText("Wide", { exact: true }).click();
       await appSettings.getByText("Large", { exact: true }).click();
+      await appSettings.getByRole("group", { name: "Editor bar" }).getByText("Hide", { exact: true }).click();
 
       const root = page.locator("html");
       await expect(root).toHaveAttribute("data-theme", "nord");
@@ -70,6 +71,14 @@ test.describe("Desktop App Settings and Account management", () => {
       await expect(appSettings).toBeHidden();
       await expect(settingsBtn).toBeFocused();
       expect(await body.evaluate((el) => getComputedStyle(el).fontSize)).toBe("17px");
+      await expect(page.getByRole("toolbar", { name: "Formatting" })).toBeHidden();
+
+      // Keyboard shortcut toggles the editor bar on the fly even while focused in the editor body.
+      await body.click();
+      await page.keyboard.press("ControlOrMeta+Shift+T");
+      await expect(page.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
+      await page.keyboard.press("ControlOrMeta+Shift+T");
+      await expect(page.getByRole("toolbar", { name: "Formatting" })).toBeHidden();
 
       await page.getByRole("button", { name: "Accounts", exact: true }).click();
       const accounts = page.getByRole("dialog", { name: "Accounts" });
@@ -123,6 +132,11 @@ test.describe("Desktop App Settings and Account management", () => {
         await expect(restartedRoot).toHaveAttribute("data-accent", "delft");
         await expect(restartedRoot).toHaveAttribute("data-page-width", "wide");
         await expect(restartedRoot).toHaveAttribute("data-editor-size", "large");
+        await restartedPage
+          .getByRole("navigation", { name: "Space sidebar" })
+          .getByRole("button", { name: "Untitled" })
+          .click();
+        await expect(restartedPage.getByRole("toolbar", { name: "Formatting" })).toBeHidden();
 
         await restartedPage.keyboard.press("ControlOrMeta+Comma");
         const reopenedSettings = restartedPage.getByRole("dialog", { name: "Settings" });
@@ -134,6 +148,7 @@ test.describe("Desktop App Settings and Account management", () => {
         await expect(restartedRoot).not.toHaveAttribute("data-page-width");
         await expect(restartedRoot).not.toHaveAttribute("data-editor-size");
         await restartedPage.keyboard.press("Escape");
+        await expect(restartedPage.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
 
         await restartedPage.getByRole("button", { name: "Accounts", exact: true }).click();
         const reopened = restartedPage.getByRole("dialog", { name: "Accounts" });

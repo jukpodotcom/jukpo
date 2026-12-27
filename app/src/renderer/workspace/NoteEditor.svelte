@@ -39,6 +39,7 @@
   import type { OpenNotes } from "../open-notes";
   import { createPageComments, type CommentFocus, type PageComments } from "../page-comments.svelte";
   import type { OpenMode } from "../tabs";
+  import { themeChoice } from "../theme-choice.svelte";
   import BlockHandle from "./BlockHandle.svelte";
   import BubbleMenuBar from "./BubbleMenuBar.svelte";
   import CommentPopover from "./CommentPopover.svelte";
@@ -710,8 +711,9 @@
 <!-- editor-styles.css styles every Page body through the `note-editor`, layout, and `note-body` classes below. -->
 <div class="note-editor {layout}">
   {#if layout === "desktop"}
-    <div class="top-bar" class:with-toolbar={editable}>
-      {#if editable}<FormattingToolbar {editor} layout="desktop" onsheet={(opened) => (sheet = opened)} />{/if}
+    {@const showToolbar = editable && themeChoice.current.showEditorBar}
+    <div class="top-bar" class:with-toolbar={showToolbar}>
+      {#if showToolbar}<FormattingToolbar {editor} layout="desktop" onsheet={(opened) => (sheet = opened)} />{/if}
       {#if find !== undefined}<div class="find-anchor">{@render findInNote(find)}</div>{/if}
     </div>
   {:else if layout === "mobile" && find !== undefined}

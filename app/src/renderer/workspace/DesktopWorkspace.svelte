@@ -13,6 +13,7 @@
   import { ancestorsOf, noteDisplayTitle } from "../tree";
   import type { SettingsTab } from "../server-admin";
   import { createWorkspaceController } from "../workspace.svelte";
+  import { themeChoice } from "../theme-choice.svelte";
   import { modKeyLabel, tooltip } from "../tooltip.svelte";
   import AppSettingsDialog from "./AppSettingsDialog.svelte";
   import CommentsPanel from "./CommentsPanel.svelte";
@@ -342,6 +343,10 @@
   function runShortcut(shortcut: DesktopShortcut): boolean {
     if (shortcut.kind === "settings") {
       openAppSettings();
+      return true;
+    }
+    if (shortcut.kind === "toggle-editor-bar") {
+      themeChoice.choose({ showEditorBar: !themeChoice.current.showEditorBar });
       return true;
     }
     if (shortcut.kind === "enter-space") {

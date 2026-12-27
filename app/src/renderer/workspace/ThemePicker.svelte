@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
   import { ACCENTS, EDITOR_SIZES, PAGE_WIDTHS, THEMES, themeChoice, type ThemeScheme } from "../theme-choice.svelte";
+  import { modKeyLabel } from "../tooltip.svelte";
   import Icon from "./Icon.svelte";
 
   let { layout = "desktop" }: { layout?: "desktop" | "mobile" } = $props();
@@ -22,6 +23,7 @@
   const activeAccent = $derived(ACCENTS.find((accent) => accent.id === current.accent) ?? ACCENTS[0]);
   const activeWidth = $derived(PAGE_WIDTHS.find((width) => width.id === current.pageWidth) ?? PAGE_WIDTHS[0]);
   const activeSize = $derived(EDITOR_SIZES.find((size) => size.id === current.editorSize) ?? EDITOR_SIZES[1]);
+  const editorBarShortcut = modKeyLabel() === "⌘" ? "⌘⇧T" : "Ctrl+Shift+T";
 
   function versionsOf(theme: (typeof THEMES)[number]): string {
     if (current.scheme === "light") return theme.light;
@@ -207,6 +209,39 @@
         {/each}
       </fieldset>
     </div>
+
+    {#if layout === "desktop"}
+      <div class="row">
+        <div class="row-copy">
+          <div class="row-title">Editor bar</div>
+          <div class="row-hint">Formatting toolbar · {editorBarShortcut}</div>
+        </div>
+        <fieldset class="track" aria-label="Editor bar">
+          <label class="pill" class:active={current.showEditorBar}>
+            <input
+              class="sr-only"
+              type="radio"
+              name="editor-bar"
+              value="show"
+              checked={current.showEditorBar}
+              onchange={() => themeChoice.choose({ showEditorBar: true })}
+            />
+            <span>Show</span>
+          </label>
+          <label class="pill" class:active={!current.showEditorBar}>
+            <input
+              class="sr-only"
+              type="radio"
+              name="editor-bar"
+              value="hide"
+              checked={!current.showEditorBar}
+              onchange={() => themeChoice.choose({ showEditorBar: false })}
+            />
+            <span>Hide</span>
+          </label>
+        </fieldset>
+      </div>
+    {/if}
   </section>
 </div>
 
