@@ -246,7 +246,7 @@
       <div class="row">
         <div class="row-copy">
           <div class="row-title">Restore tabs on startup</div>
-          <div class="row-hint">Reopen open tabs, split view, and active space</div>
+          <div class="row-hint">Reopen open tabs and split view</div>
         </div>
         <fieldset class="track" aria-label="Restore tabs on startup">
           <label class="pill" class:active={!current.restoreLayoutOnStartup}>

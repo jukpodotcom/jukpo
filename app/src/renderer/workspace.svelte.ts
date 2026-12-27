@@ -252,7 +252,7 @@ export function createWorkspaceController(
 
   function ensureInitial(): void {
     if (active !== undefined) return;
-    const saved = restoreLayout ? initialPersisted.activeSpace : undefined;
+    const saved = initialPersisted.activeSpace;
     if (saved !== undefined) {
       const savedEntry = catalog.entries.find((entry) => entry.accountId === saved.accountId);
       const savedSpace = savedEntry?.spaces.find((space) => space.id === saved.spaceId);
