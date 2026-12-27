@@ -48,6 +48,7 @@ import {
   type SplitId,
 } from "./split-layout";
 import { activeHistory, activeNoteId, type OpenMode, type TabStrip } from "./tabs";
+import { themeChoice } from "./theme-choice.svelte";
 
 export type ActiveSpace = {
   entry: AccountCatalog;
@@ -78,6 +79,7 @@ export function createWorkspaceController(
   onSpaceReverted?: (accountId: string, spaceId: string) => void,
 ) {
   const initialPersisted = readPersistedLayout();
+  const restoreLayout = themeChoice.current.restoreLayoutOnStartup;
 
   let selectedSpace = $state<{ accountId: string; spaceId: string } | undefined>(undefined);
   let sidebarOpen = $state(true);
@@ -87,7 +89,7 @@ export function createWorkspaceController(
   let trash = $state.raw<TrashItem[]>([]);
   let actionError = $state<string | undefined>(undefined);
   const layoutsBySpace = new SvelteMap<string, SpaceLayout>(
-    Object.entries(initialPersisted.spaces).map(([id, raw]) => [id, deserializeSpaceLayout(raw)]),
+    restoreLayout ? Object.entries(initialPersisted.spaces).map(([id, raw]) => [id, deserializeSpaceLayout(raw)]) : [],
   );
   const collapsedFoldersBySpace = new SvelteMap<string, SvelteSet<string>>(
     Object.entries(initialPersisted.collapsedFolders).map(([id, ids]) => [id, new SvelteSet(ids)]),
@@ -250,7 +252,7 @@ export function createWorkspaceController(
 
   function ensureInitial(): void {
     if (active !== undefined) return;
-    const saved = initialPersisted.activeSpace;
+    const saved = restoreLayout ? initialPersisted.activeSpace : undefined;
     if (saved !== undefined) {
       const savedEntry = catalog.entries.find((entry) => entry.accountId === saved.accountId);
       const savedSpace = savedEntry?.spaces.find((space) => space.id === saved.spaceId);

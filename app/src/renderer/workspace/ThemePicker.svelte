@@ -1,6 +1,7 @@
 <!--
   Device-local appearance and reading controls: Appearance (Mode, Theme grid, Flynt Accent color) and Reading & Editor
-  (Desktop Page width, editor-scoped text size). Shared by Desktop and Mobile App Settings.
+  (Desktop Page width, editor-scoped text size, Desktop Editor bar, and Desktop startup tab restoration). Shared by
+  Desktop and Mobile App Settings.
 -->
 <script lang="ts">
   import { ACCENTS, EDITOR_SIZES, PAGE_WIDTHS, THEMES, themeChoice, type ThemeScheme } from "../theme-choice.svelte";
@@ -238,6 +239,37 @@
               onchange={() => themeChoice.choose({ showEditorBar: false })}
             />
             <span>Hide</span>
+          </label>
+        </fieldset>
+      </div>
+
+      <div class="row">
+        <div class="row-copy">
+          <div class="row-title">Restore tabs on startup</div>
+          <div class="row-hint">Reopen open tabs, split view, and active space</div>
+        </div>
+        <fieldset class="track" aria-label="Restore tabs on startup">
+          <label class="pill" class:active={!current.restoreLayoutOnStartup}>
+            <input
+              class="sr-only"
+              type="radio"
+              name="restore-layout"
+              value="off"
+              checked={!current.restoreLayoutOnStartup}
+              onchange={() => themeChoice.choose({ restoreLayoutOnStartup: false })}
+            />
+            <span>Off</span>
+          </label>
+          <label class="pill" class:active={current.restoreLayoutOnStartup}>
+            <input
+              class="sr-only"
+              type="radio"
+              name="restore-layout"
+              value="on"
+              checked={current.restoreLayoutOnStartup}
+              onchange={() => themeChoice.choose({ restoreLayoutOnStartup: true })}
+            />
+            <span>On</span>
           </label>
         </fieldset>
       </div>
