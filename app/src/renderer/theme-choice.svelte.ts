@@ -60,6 +60,7 @@ export type ThemeSetting = {
   readonly accent: AccentId;
   readonly pageWidth: PageWidth;
   readonly editorSize: EditorSize;
+  readonly showEditorBar: boolean;
 };
 
 export const THEME_STORAGE_KEY = "jukpo.theme.v1";
@@ -81,6 +82,7 @@ const DEFAULT_SETTING: ThemeSetting = {
   accent: "default",
   pageWidth: "normal",
   editorSize: "default",
+  showEditorBar: true,
 };
 
 const isThemeId = (value: unknown): value is ThemeId => THEMES.some((theme) => theme.id === value);
@@ -109,7 +111,11 @@ function readSaved(storage: ThemeStorage | undefined): ThemeSetting {
       "pageWidth" in saved && isPageWidth(saved.pageWidth) ? saved.pageWidth : DEFAULT_SETTING.pageWidth;
     const editorSize =
       "editorSize" in saved && isEditorSize(saved.editorSize) ? saved.editorSize : DEFAULT_SETTING.editorSize;
-    return { theme, scheme, accent, pageWidth, editorSize };
+    const showEditorBar =
+      "showEditorBar" in saved && typeof saved.showEditorBar === "boolean"
+        ? saved.showEditorBar
+        : DEFAULT_SETTING.showEditorBar;
+    return { theme, scheme, accent, pageWidth, editorSize, showEditorBar };
   } catch {
     // Storage may be unavailable in restricted contexts, or hold something that is not JSON.
     return DEFAULT_SETTING;

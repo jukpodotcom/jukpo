@@ -49,6 +49,7 @@ describe("createThemeChoice", () => {
       accent: "default",
       pageWidth: "normal",
       editorSize: "default",
+      showEditorBar: true,
     });
     expect(root.dataset).toEqual({ theme: "flynt" });
   });
@@ -62,6 +63,7 @@ describe("createThemeChoice", () => {
       accent: "delft",
       pageWidth: "wide",
       editorSize: "large",
+      showEditorBar: false,
     });
     expect(root.dataset).toEqual({
       theme: "tokyo-night",
@@ -78,6 +80,7 @@ describe("createThemeChoice", () => {
       accent: "delft",
       pageWidth: "wide",
       editorSize: "large",
+      showEditorBar: false,
     });
     expect(nextRoot.dataset).toEqual({
       theme: "tokyo-night",
@@ -96,6 +99,7 @@ describe("createThemeChoice", () => {
       accent: "fern",
       pageWidth: "full",
       editorSize: "small",
+      showEditorBar: false,
     });
     const choice = createThemeChoice(memoryStorage({ [THEME_STORAGE_KEY]: saved }), root);
     expect(root.dataset).toEqual({
@@ -114,18 +118,26 @@ describe("createThemeChoice", () => {
       accent: "default",
       pageWidth: "normal",
       editorSize: "default",
+      showEditorBar: true,
     });
     expect(root.dataset).toEqual({ theme: "flynt" });
   });
 
   it("keeps the valid fields of a saved choice and ignores storage that throws", () => {
-    const partial = JSON.stringify({ theme: "neon", scheme: "dark", accent: "bogus", pageWidth: "wide" });
+    const partial = JSON.stringify({
+      theme: "neon",
+      scheme: "dark",
+      accent: "bogus",
+      pageWidth: "wide",
+      showEditorBar: "no",
+    });
     expect(createThemeChoice(memoryStorage({ [THEME_STORAGE_KEY]: partial }), undefined).current).toEqual({
       theme: "flynt",
       scheme: "dark",
       accent: "default",
       pageWidth: "wide",
       editorSize: "default",
+      showEditorBar: true,
     });
     expect(createThemeChoice(memoryStorage({ [THEME_STORAGE_KEY]: "{" }), undefined).current).toEqual({
       theme: "flynt",
@@ -133,6 +145,7 @@ describe("createThemeChoice", () => {
       accent: "default",
       pageWidth: "normal",
       editorSize: "default",
+      showEditorBar: true,
     });
     const broken: ThemeStorage = {
       getItem: () => {
@@ -150,6 +163,7 @@ describe("createThemeChoice", () => {
       accent: "default",
       pageWidth: "normal",
       editorSize: "default",
+      showEditorBar: true,
     });
   });
 });
