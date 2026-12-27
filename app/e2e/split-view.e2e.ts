@@ -154,7 +154,46 @@ test.describe("Desktop split view and persisted layout (S3.6)", () => {
         await device.close({ keepUserData: true });
       }
 
-      // Relaunch with the same profile: split view, tabs, divider ratio, and collapsed folder persist.
+      // Relaunch with default setting (Restore tabs on startup = Off): fresh single-pane view, collapsed folder kept.
+      const freshLaunch = await launchApp(device.userData);
+      try {
+        const { page } = freshLaunch;
+        const sidebar = page.getByRole("navigation", { name: "Space sidebar" });
+        await expect(sidebar).toBeVisible();
+        await expect(page.locator('[data-pane="pane-2"]')).toHaveCount(0);
+        await expect(page.getByRole("tab", { name: "Alpha" })).toHaveCount(0);
+        await expect(sidebar.getByRole("button", { name: "Expand Research" })).toBeVisible();
+
+        // Turn on "Restore tabs on startup", reopen split view (Alpha | Beta, 60% divider), and restart again.
+        await page.keyboard.press("ControlOrMeta+Comma");
+        const appSettings = page.getByRole("dialog", { name: "Settings" });
+        await appSettings
+          .getByRole("group", { name: "Restore tabs on startup" })
+          .getByText("On", { exact: true })
+          .click();
+        await page.keyboard.press("Escape");
+
+        await sidebar.getByRole("button", { name: "Expand Research" }).click();
+        await sidebar.getByRole("button", { name: "Alpha", exact: true }).click();
+        await sidebar.getByRole("button", { name: "Beta", exact: true }).click({ modifiers: ["ControlOrMeta"] });
+        await page.getByRole("tab", { name: "Beta" }).click({ button: "right" });
+        await page.getByRole("menuitem", { name: "Split right" }).click();
+        await expect(page.locator('[data-pane="pane-1"]').getByLabel("Page title")).toHaveValue("Alpha");
+        await expect(page.locator('[data-pane="pane-2"]').getByLabel("Page title")).toHaveValue("Beta");
+
+        const divider = page.getByRole("separator", { name: "Resize split view" });
+        await divider.focus();
+        await page.keyboard.press("ArrowRight");
+        await page.keyboard.press("ArrowRight");
+        await expect(divider).toHaveAttribute("aria-valuenow", "60");
+        await sidebar.getByRole("button", { name: "Collapse Research" }).click();
+        await expect(sidebar.getByRole("button", { name: "Expand Research" })).toBeVisible();
+        expect(freshLaunch.errors).toEqual([]);
+      } finally {
+        await freshLaunch.close({ keepUserData: true });
+      }
+
+      // Relaunch with Restore tabs on startup = On: split view, tabs, divider ratio, and collapsed folder persist.
       const reopened = await launchApp(device.userData);
       try {
         const { page } = reopened;
