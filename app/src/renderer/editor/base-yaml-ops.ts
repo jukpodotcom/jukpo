@@ -290,6 +290,66 @@ export function deleteViewFromYaml(yaml: string, viewName: string): string {
   return [...lines.slice(0, start), ...lines.slice(end)].join("\n");
 }
 
+/** Adds or updates a formula entry under top-level `formulas:` in the `.base` YAML string. */
+export function setFormulaInYaml(yaml: string, name: string, expr: string): string {
+  const cleanName = name.trim().replace(/[^a-zA-Z0-9_-]/g, "_");
+  const cleanExpr = expr.trim();
+  if (cleanName === "" || cleanExpr === "") return yaml;
+  const entryLine = `  ${cleanName}: '${escapeSingleQuoted(cleanExpr)}'`;
+  const lines = yaml.replace(/\r\n?/g, "\n").split("\n");
+  const startIdx = lines.findIndex((line) => /^formulas:\s*$/.test(line));
+  if (startIdx === -1) {
+    const trimmed = yaml.replace(/\r\n?/g, "\n").trimEnd();
+    return trimmed === "" ? `formulas:\n${entryLine}\n` : `formulas:\n${entryLine}\n\n${trimmed}\n`;
+  }
+  let endIdx = lines.length;
+  const keyPattern = new RegExp(`^\\s+${escapeRegExp(cleanName)}:\\s*`);
+  for (let i = startIdx + 1; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    if (line.trim() !== "" && !/^\s+/.test(line)) {
+      endIdx = i;
+      break;
+    }
+    if (keyPattern.test(line)) {
+      lines[i] = entryLine;
+      return lines.join("\n");
+    }
+  }
+  lines.splice(endIdx, 0, entryLine);
+  return lines.join("\n");
+}
+
+/** Removes a named formula from top-level `formulas:` in the `.base` YAML string. */
+export function deleteFormulaFromYaml(yaml: string, name: string): string {
+  const lines = yaml.replace(/\r\n?/g, "\n").split("\n");
+  const startIdx = lines.findIndex((line) => /^formulas:\s*$/.test(line));
+  if (startIdx === -1) return yaml;
+  const keyPattern = new RegExp(`^\\s+${escapeRegExp(name)}:\\s*`);
+  let removedIdx = -1;
+  let remaining = 0;
+  let endIdx = lines.length;
+  for (let i = startIdx + 1; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    if (line.trim() !== "" && !/^\s+/.test(line)) {
+      endIdx = i;
+      break;
+    }
+    if (keyPattern.test(line)) removedIdx = i;
+    else if (line.trim() !== "") remaining += 1;
+  }
+  if (removedIdx === -1) return yaml;
+  if (remaining === 0) {
+    lines.splice(startIdx, endIdx - startIdx);
+  } else {
+    lines.splice(removedIdx, 1);
+  }
+  return lines.join("\n").replace(/^\n+/, "");
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function formatYamlScalar(value: string): string {
   return /[:#[\]{},&*?|>!'"%@`]/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value;
 }
