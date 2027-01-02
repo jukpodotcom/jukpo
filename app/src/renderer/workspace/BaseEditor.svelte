@@ -1,4 +1,4 @@
-<!-- Full-pane standalone Base editor backed by NoteDoc's Y.Text("base") with live Table/Cards/List views. -->
+<!-- Full-pane standalone Base editor backed by NoteDoc's Y.Text("base") with live Table/Board/Cards/List views. -->
 <script lang="ts">
   import type { NoteDoc, PropertyValue } from "@jukpo/core/note-doc";
   import type { BaseQueryResponse } from "../../bridge";
@@ -45,7 +45,11 @@
       canEdit: () => editable,
       editProperty,
       watchChanges,
-      showSourceToggle: false,
+      showSourceToggle: editable,
+      initialSourceHidden: true,
+      onToggleSource: (editing) => {
+        editingYaml = editing;
+      },
     });
     container.replaceChildren(created.element);
     preview = created;
@@ -69,23 +73,16 @@
 </script>
 
 <div class="standalone-base">
-  {#if editable}
-    <div class="standalone-base-bar">
-      <button type="button" class="yaml-toggle" aria-pressed={editingYaml} onclick={() => (editingYaml = !editingYaml)}>
-        {editingYaml ? "Hide YAML" : "Edit YAML"}
-      </button>
+  {#if editable && editingYaml}
+    <div class="standalone-yaml-wrap">
+      <textarea
+        class="standalone-yaml"
+        aria-label="Base YAML definition"
+        spellcheck="false"
+        rows={8}
+        value={yamlText}
+        oninput={onYamlInput}></textarea>
     </div>
-    {#if editingYaml}
-      <div class="standalone-yaml-wrap">
-        <textarea
-          class="standalone-yaml"
-          aria-label="Base YAML definition"
-          spellcheck="false"
-          rows={10}
-          value={yamlText}
-          oninput={onYamlInput}></textarea>
-      </div>
-    {/if}
   {/if}
   <div class="standalone-base-host" bind:this={host}></div>
 </div>
@@ -93,51 +90,22 @@
 <style>
   .standalone-base {
     width: 100%;
-    max-width: 1120px;
-    padding: 0 28px 40px;
-    margin: 0 auto;
-  }
-
-  .standalone-base-bar {
-    display: flex;
-    justify-content: flex-end;
-    margin-bottom: 8px;
-  }
-
-  .yaml-toggle {
-    padding: 4px 10px;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--tx-3);
-    background: var(--bg-2);
-    border: 1px solid var(--bg-4);
-    border-radius: 6px;
-  }
-
-  .yaml-toggle:hover {
-    color: var(--tx);
-    background: var(--bg-3);
-  }
-
-  .yaml-toggle[aria-pressed="true"] {
-    color: var(--tx);
-    background: var(--bg-3);
-    border-color: var(--accent);
+    padding: 4px 0 40px;
   }
 
   .standalone-yaml-wrap {
-    margin-bottom: 12px;
+    margin-bottom: 14px;
   }
 
   .standalone-yaml {
     width: 100%;
-    padding: 10px 12px;
+    padding: 12px 14px;
     font-family: var(--mono);
     font-size: 12.5px;
-    line-height: 1.5;
+    line-height: 1.55;
     color: var(--tx);
     background: var(--bg-2);
-    border: 1px solid var(--bg-4);
+    border: 1px solid var(--bg-3);
     border-radius: 8px;
     resize: vertical;
   }

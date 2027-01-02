@@ -16,8 +16,12 @@ export type BasePreviewOptions = {
   editProperty: (noteId: string, key: string, value: PropertyValue | null) => Promise<void>;
   /** Subscribes to Space/Page changes that should re-run the Base; returns an unsubscribe callback. */
   watchChanges: (refresh: () => void) => () => void;
-  /** When false, hides the built-in Hide/Edit YAML toggle (used by standalone BaseEditor). */
+  /** When false, hides the YAML toggle button (e.g. for Readers). */
   showSourceToggle?: boolean;
+  /** Optional external handler for the YAML toggle button (used by standalone BaseEditor). */
+  onToggleSource?: (editing: boolean) => void;
+  /** Initial state of the YAML source panel (defaults to visible for inline blocks, hidden for standalone Bases). */
+  initialSourceHidden?: boolean;
 };
 
 export type BasePreview = {
@@ -49,36 +53,48 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
   const header = document.createElement("div");
   header.className = "base-header";
 
+  const leftGroup = document.createElement("div");
+  leftGroup.className = "base-header-left";
+
   const tabs = document.createElement("div");
   tabs.className = "base-tabs";
   tabs.setAttribute("role", "tablist");
 
+  const countLabel = document.createElement("span");
+  countLabel.className = "base-count";
+
+  leftGroup.append(tabs, countLabel);
+
   const controls = document.createElement("div");
   controls.className = "base-controls";
 
+  const filterWrap = document.createElement("div");
+  filterWrap.className = "base-filter-wrap";
+  const filterIcon = createSearchIcon();
   const filterInput = document.createElement("input");
   filterInput.type = "search";
   filterInput.className = "base-filter-input";
   filterInput.placeholder = "Filter…";
   filterInput.setAttribute("aria-label", "Filter base rows");
+  filterWrap.append(filterIcon, filterInput);
 
   const switcher = document.createElement("div");
   switcher.className = "base-layout-switcher";
   switcher.setAttribute("role", "radiogroup");
   switcher.setAttribute("aria-label", "Display layout");
 
-  const countLabel = document.createElement("span");
-  countLabel.className = "base-count";
+  let sourceHidden = options.initialSourceHidden ?? false;
 
   const sourceToggle = document.createElement("button");
   sourceToggle.type = "button";
   sourceToggle.className = "base-source-toggle";
-  sourceToggle.textContent = "Hide YAML";
-  sourceToggle.setAttribute("aria-pressed", "false");
+  sourceToggle.textContent = "YAML";
+  sourceToggle.setAttribute("aria-pressed", String(!sourceHidden));
+  sourceToggle.title = sourceHidden ? "Edit YAML" : "Hide YAML";
   if (options.showSourceToggle === false) sourceToggle.hidden = true;
 
-  controls.append(filterInput, switcher, countLabel, sourceToggle);
-  header.append(tabs, controls);
+  controls.append(filterWrap, switcher, sourceToggle);
+  header.append(leftGroup, controls);
 
   const body = document.createElement("div");
   body.className = "base-body";
@@ -98,15 +114,17 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let latest = 0;
   let destroyed = false;
-  let sourceHidden = false;
   let draggingNoteId: string | undefined;
+
+  if (sourceHidden) element.dataset.sourceHidden = "true";
 
   sourceToggle.addEventListener("mousedown", (event) => event.preventDefault());
   sourceToggle.addEventListener("click", () => {
     sourceHidden = !sourceHidden;
     element.dataset.sourceHidden = sourceHidden ? "true" : "false";
-    sourceToggle.textContent = sourceHidden ? "Edit YAML" : "Hide YAML";
-    sourceToggle.setAttribute("aria-pressed", String(sourceHidden));
+    sourceToggle.setAttribute("aria-pressed", String(!sourceHidden));
+    sourceToggle.title = sourceHidden ? "Edit YAML" : "Hide YAML";
+    options.onToggleSource?.(!sourceHidden);
   });
 
   filterInput.addEventListener("input", () => {
@@ -120,7 +138,7 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     body.hidden = true;
     tabs.replaceChildren();
     switcher.replaceChildren();
-    filterInput.hidden = true;
+    filterWrap.hidden = true;
     status.textContent = message;
     status.hidden = false;
     countLabel.textContent = state === "loading" ? "Loading…" : "Base";
@@ -480,7 +498,7 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
 
   const renderResult = (response: SuccessResponse): void => {
     lastResponse = response;
-    filterInput.hidden = false;
+    filterWrap.hidden = false;
 
     tabs.replaceChildren();
     for (const view of response.views) {
@@ -745,6 +763,24 @@ function parseEditedValue(raw: string, propType: PropertyType): PropertyValue | 
     return { type: "date", value: raw };
   }
   return { type: "text", value: raw };
+}
+
+function createSearchIcon(): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "base-filter-icon");
+  svg.setAttribute("width", "12");
+  svg.setAttribute("height", "12");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", "M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM14 14l-3.5-3.5");
+  path.setAttribute("stroke", "currentColor");
+  path.setAttribute("stroke-width", "1.5");
+  path.setAttribute("stroke-linecap", "round");
+  path.setAttribute("stroke-linejoin", "round");
+  svg.append(path);
+  return svg;
 }
 
 function createLayoutIcon(layout: BaseViewType): SVGSVGElement {
