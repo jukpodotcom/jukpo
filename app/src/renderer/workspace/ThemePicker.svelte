@@ -547,7 +547,8 @@
   .theme:has(:focus-visible),
   .switch:focus-visible,
   .accent-trigger:focus-visible,
-  .accent-reset:focus-visible {
+  .accent-reset:focus-visible,
+  .color-well-wrap:has(:focus-visible) {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
@@ -714,23 +715,25 @@
   }
 
   .color-well-wrap {
-    display: grid;
-    place-items: center;
+    position: relative;
     width: 34px;
     height: 34px;
     border-radius: 8px;
-    overflow: hidden;
-    border: 1px solid var(--bg-4);
+    background: var(--accent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tx) 16%, transparent);
     flex: none;
     cursor: pointer;
   }
 
   .color-well {
-    width: 44px;
-    height: 44px;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     padding: 0;
+    margin: 0;
     border: 0;
-    background: transparent;
+    opacity: 0;
     cursor: pointer;
   }
 
