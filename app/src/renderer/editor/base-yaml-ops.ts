@@ -254,6 +254,46 @@ function removeYamlField(block: readonly string[], fieldName: string): string[] 
   return cleaned;
 }
 
+/** Renames a view's `name:` field inside the `.base` YAML string. */
+export function renameViewInYaml(yaml: string, oldName: string, newName: string): string {
+  const trimmedNew = newName.trim();
+  if (trimmedNew === "" || trimmedNew === oldName) return yaml;
+  const lines = yaml.replace(/\r\n?/g, "\n").split("\n");
+  const safeName = formatYamlScalar(trimmedNew);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    const match = /^(\s*(?:-\s+)?name:\s*)["']?(.+?)["']?\s*$/.exec(line);
+    if (match !== null && match[2]?.trim() === oldName) {
+      lines[i] = `${match[1] ?? "    name: "}${safeName}`;
+      return lines.join("\n");
+    }
+  }
+  return yaml;
+}
+
+/** Removes a named view block from `views:` in the `.base` YAML string (keeps at least one view). */
+export function deleteViewFromYaml(yaml: string, viewName: string): string {
+  const lines = yaml.replace(/\r\n?/g, "\n").split("\n");
+  const starts: number[] = [];
+  let targetIdx = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    if (/^\s*-\s+(?:type|name):/.test(line)) starts.push(i);
+    const match = /^\s*(?:-\s+)?name:\s*["']?(.+?)["']?\s*$/.exec(line);
+    if (match !== null && match[1]?.trim() === viewName && starts.length > 0) {
+      targetIdx = starts.length - 1;
+    }
+  }
+  if (targetIdx === -1 || starts.length <= 1) return yaml;
+  const start = starts[targetIdx] ?? 0;
+  const end = starts[targetIdx + 1] ?? lines.length;
+  return [...lines.slice(0, start), ...lines.slice(end)].join("\n");
+}
+
+function formatYamlScalar(value: string): string {
+  return /[:#[\]{},&*?|>!'"%@`]/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value;
+}
+
 function escapeSingleQuoted(value: string): string {
   return value.replace(/'/g, "''");
 }

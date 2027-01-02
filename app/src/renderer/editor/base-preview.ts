@@ -11,7 +11,9 @@ import {
   applyViewDraftToYaml,
   cellToText,
   createEmptyDraft,
+  deleteViewFromYaml,
   isDraftDirty,
+  renameViewInYaml,
   type BaseFilterOp,
   type BaseSortOverride,
   type BaseViewDraft,
@@ -1084,37 +1086,140 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     // Effective groupBy property.
     const effectiveGroupBy = draft.groupBy !== undefined ? draft.groupBy : savedGroupBy;
 
-    // Show inline view tabs on the left only when the Base defines multiple saved views.
+    // Always show saved view tab(s) + "+" button (when editable); clicking the active tab renames it inline.
+    const canModifyViews = options.onSaveYaml !== undefined && options.canEdit();
     tabs.replaceChildren();
-    if (response.views.length > 1) {
-      for (const view of response.views) {
-        const tab = document.createElement("button");
-        tab.type = "button";
-        tab.className = "base-tab base-inline-tab";
-        tab.setAttribute("role", "tab");
-        const active = view.name === response.activeView.name;
-        tab.setAttribute("aria-selected", String(active));
-        tab.dataset.active = active ? "true" : "false";
-        tab.append(createLayoutIcon(active ? activeLayout : view.type), document.createTextNode(view.name));
-        if (active && dirty) {
-          const dot = document.createElement("span");
-          dot.className = "base-amber-dot";
-          dot.title = "Unsaved view changes";
-          tab.append(dot);
-        }
-        tab.addEventListener("mousedown", (event) => event.preventDefault());
-        tab.addEventListener("click", () => {
-          if (selectedViewName === view.name) return;
-          selectedViewName = view.name;
-          draft = createEmptyDraft();
-          closePopover();
+    tabs.hidden = false;
+    for (const view of response.views) {
+      const active = view.name === response.activeView.name;
+      const tab = document.createElement("button");
+      tab.type = "button";
+      tab.className = "base-tab base-inline-tab";
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-selected", String(active));
+      tab.dataset.active = active ? "true" : "false";
+      if (active && canModifyViews) tab.title = "Click to rename view";
+
+      const labelSpan = document.createElement("span");
+      labelSpan.className = "base-tab-label";
+      labelSpan.textContent = view.name;
+      tab.append(createLayoutIcon(active ? activeLayout : view.type), labelSpan);
+
+      if (active && dirty) {
+        const dot = document.createElement("span");
+        dot.className = "base-amber-dot";
+        dot.title = "Unsaved view changes";
+        tab.append(dot);
+      }
+
+      if (canModifyViews && response.views.length > 1) {
+        const removeBtn = document.createElement("span");
+        removeBtn.className = "base-tab-remove";
+        removeBtn.setAttribute("role", "button");
+        removeBtn.setAttribute("aria-label", `Delete view ${view.name}`);
+        removeBtn.title = "Delete view";
+        removeBtn.textContent = "×";
+        removeBtn.addEventListener("mousedown", (event) => event.preventDefault());
+        removeBtn.addEventListener("click", (event) => {
+          event.stopPropagation();
+          if (options.onSaveYaml === undefined) return;
+          const nextYaml = deleteViewFromYaml(currentSource, view.name);
+          if (nextYaml === currentSource) return;
+          if (active) {
+            const fallback = response.views.find((v) => v.name !== view.name);
+            selectedViewName = fallback?.name;
+            draft = createEmptyDraft();
+          }
+          currentSource = nextYaml;
+          options.onSaveYaml(nextYaml);
           void run();
         });
-        tabs.append(tab);
+        tab.append(removeBtn);
       }
-      tabs.hidden = false;
-    } else {
-      tabs.hidden = true;
+
+      const startInlineRename = (): void => {
+        if (!canModifyViews || options.onSaveYaml === undefined) return;
+        const input = document.createElement("input");
+        input.type = "text";
+        input.className = "base-tab-rename-input";
+        input.value = view.name;
+        input.setAttribute("aria-label", "Rename view");
+        const parent = labelSpan.parentNode;
+        if (parent === null) return;
+        parent.replaceChild(input, labelSpan);
+        input.focus();
+        input.select();
+
+        let done = false;
+        const commit = (): void => {
+          if (done) return;
+          done = true;
+          const nextName = input.value.trim();
+          parent.replaceChild(labelSpan, input);
+          if (nextName === "" || nextName === view.name || options.onSaveYaml === undefined) return;
+          const nextYaml = renameViewInYaml(currentSource, view.name, nextName);
+          if (nextYaml === currentSource) return;
+          selectedViewName = nextName;
+          currentSource = nextYaml;
+          options.onSaveYaml(nextYaml);
+          void run();
+        };
+        const cancel = (): void => {
+          if (done) return;
+          done = true;
+          parent.replaceChild(labelSpan, input);
+        };
+        input.addEventListener("click", (event) => event.stopPropagation());
+        input.addEventListener("keydown", (event) => {
+          event.stopPropagation();
+          if (event.key === "Enter") {
+            event.preventDefault();
+            commit();
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            cancel();
+          }
+        });
+        input.addEventListener("blur", commit);
+      };
+
+      tab.addEventListener("mousedown", (event) => {
+        if (event.target instanceof HTMLInputElement) return;
+        event.preventDefault();
+      });
+      tab.addEventListener("click", () => {
+        if (active) {
+          startInlineRename();
+          return;
+        }
+        selectedViewName = view.name;
+        draft = createEmptyDraft();
+        closePopover();
+        void run();
+      });
+      tabs.append(tab);
+    }
+
+    if (canModifyViews) {
+      const addViewBtn = document.createElement("button");
+      addViewBtn.type = "button";
+      addViewBtn.className = "base-inline-tab base-tab-plus";
+      addViewBtn.textContent = "+";
+      addViewBtn.title = "New view";
+      addViewBtn.setAttribute("aria-label", "New view");
+      addViewBtn.addEventListener("mousedown", (event) => event.preventDefault());
+      addViewBtn.addEventListener("click", () => {
+        openNamePrompt("New view", "New View", (newName) => {
+          if (options.onSaveYaml === undefined) return;
+          const nextYaml = appendViewToYaml(currentSource, newName, createEmptyDraft(), "table");
+          draft = createEmptyDraft();
+          selectedViewName = newName;
+          currentSource = nextYaml;
+          options.onSaveYaml(nextYaml);
+          void run();
+        });
+      });
+      tabs.append(addViewBtn);
     }
 
     // Layout segmented switcher (compact icon-only).

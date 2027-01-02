@@ -290,6 +290,20 @@ describe("basePreview", () => {
     expect(savedYaml[0]).toContain("name: Done Items");
     expect(savedYaml[0]).toContain('status.contains("Done")');
 
+    // Clicking the active view tab turns its label into an inline rename input.
+    const activeTab = preview.element.querySelector('button.base-tab[data-active="true"]');
+    activeTab?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const renameInput = activeTab?.querySelector("input.base-tab-rename-input");
+    expect(renameInput instanceof HTMLInputElement).toBe(true);
+    if (renameInput instanceof HTMLInputElement) {
+      renameInput.value = "Renamed View";
+      renameInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    }
+    expect(savedYaml[1]).toContain("name: Renamed View");
+
+    // "+" button is always present next to the view tabs.
+    expect(preview.element.querySelector('button[aria-label="New view"]')).not.toBeNull();
+
     preview.destroy();
   });
 });
