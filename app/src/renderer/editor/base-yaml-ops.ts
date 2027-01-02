@@ -1,8 +1,9 @@
 // Pure helpers for Base view drafts: live row filtering, YAML view updates, new-view appending, and line diffs.
 import type { BaseViewType } from "@jukpo/core/bases";
-import type { BaseCellValue, BaseResultRow } from "../../bridge";
+import type { BaseCellValue, BaseColumnSpec, BaseResultRow } from "../../bridge";
 
 export type BaseFilterOp = "is" | "is_not" | "contains";
+export type BaseFilterCombinator = "and" | "or";
 
 export type BaseFilterRule = {
   property: string;
@@ -11,15 +12,16 @@ export type BaseFilterRule = {
 };
 
 export type BaseSortOverride = {
-  readonly colId: string;
-  readonly direction: "asc" | "desc";
+  colId: string;
+  direction: "asc" | "desc";
 };
 
 export type BaseViewDraft = {
   type?: BaseViewType;
   filters: BaseFilterRule[];
-  /** `undefined` inherits saved sort; `null` explicitly clears sort; object overrides sort. */
-  sort?: BaseSortOverride | null;
+  filterCombinator: BaseFilterCombinator;
+  /** `undefined` inherits saved sort; `null` clears sort; array overrides with 1+ multi-column sort rules. */
+  sort?: BaseSortOverride[] | null;
   /** `undefined` inherits saved groupBy; `null` clears groupBy ("none"); string overrides groupBy. */
   groupBy?: string | null;
   /** `undefined` inherits saved order; string[] overrides visible columns (file.name is always first). */
@@ -29,7 +31,7 @@ export type BaseViewDraft = {
 };
 
 export function createEmptyDraft(): BaseViewDraft {
-  return { filters: [] };
+  return { filters: [], filterCombinator: "and" };
 }
 
 export function isDraftDirty(draft: BaseViewDraft, savedType: BaseViewType, savedGroupBy: string | null): boolean {
@@ -51,21 +53,25 @@ export function filterRuleToExpr(rule: BaseFilterRule): string {
   return `${rule.property}.contains("${escaped}")`;
 }
 
-/** Applies unsaved draft filter rules to the current result rows in the client. */
+/** Applies unsaved draft filter rules (AND or OR) to the current result rows in the client. */
 export function applyDraftFilters(
   rows: readonly BaseResultRow[],
   rules: readonly BaseFilterRule[],
+  combinator: BaseFilterCombinator = "and",
 ): readonly BaseResultRow[] {
   const active = rules.filter((r) => r.value.trim() !== "");
   if (active.length === 0) return rows;
+  const matchesRule = (row: BaseResultRow, rule: BaseFilterRule): boolean => {
+    const needle = rule.value.trim().toLowerCase();
+    const values = rowFieldValues(row, rule.property);
+    if (rule.op === "is") return values.some((v) => v.toLowerCase() === needle);
+    if (rule.op === "is_not") return !values.some((v) => v.toLowerCase() === needle);
+    return values.some((v) => v.toLowerCase().includes(needle));
+  };
   return rows.filter((row) =>
-    active.every((rule) => {
-      const needle = rule.value.trim().toLowerCase();
-      const values = rowFieldValues(row, rule.property);
-      if (rule.op === "is") return values.some((v) => v.toLowerCase() === needle);
-      if (rule.op === "is_not") return !values.some((v) => v.toLowerCase() === needle);
-      return values.some((v) => v.toLowerCase().includes(needle));
-    }),
+    combinator === "or"
+      ? active.some((rule) => matchesRule(row, rule))
+      : active.every((rule) => matchesRule(row, rule)),
   );
 }
 
@@ -158,12 +164,14 @@ export function applyViewDraftToYaml(yaml: string, viewName: string, draft: Base
 
   if (draft.sort !== undefined) {
     block = removeYamlField(block, "sort");
-    if (draft.sort !== null) {
-      block.push(
-        `${fieldIndent}sort:`,
-        `${fieldIndent}  - property: ${draft.sort.colId}`,
-        `${fieldIndent}    direction: ${draft.sort.direction.toUpperCase()}`,
-      );
+    if (draft.sort !== null && draft.sort.length > 0) {
+      block.push(`${fieldIndent}sort:`);
+      for (const rule of draft.sort) {
+        block.push(
+          `${fieldIndent}  - property: ${rule.colId}`,
+          `${fieldIndent}    direction: ${rule.direction.toUpperCase()}`,
+        );
+      }
     }
   }
 
@@ -173,7 +181,7 @@ export function applyViewDraftToYaml(yaml: string, viewName: string, draft: Base
     if (activeFilters.length === 1 && activeFilters[0] !== undefined) {
       block.push(`${fieldIndent}filters: '${escapeSingleQuoted(filterRuleToExpr(activeFilters[0]))}'`);
     } else {
-      block.push(`${fieldIndent}filters:`, `${fieldIndent}  and:`);
+      block.push(`${fieldIndent}filters:`, `${fieldIndent}  ${draft.filterCombinator}:`);
       for (const rule of activeFilters) {
         block.push(`${fieldIndent}    - '${escapeSingleQuoted(filterRuleToExpr(rule))}'`);
       }
@@ -219,17 +227,16 @@ export function appendViewToYaml(
   if (activeFilters.length === 1 && activeFilters[0] !== undefined) {
     newLines.push(`    filters: '${escapeSingleQuoted(filterRuleToExpr(activeFilters[0]))}'`);
   } else if (activeFilters.length > 1) {
-    newLines.push(`    filters:`, `      and:`);
+    newLines.push(`    filters:`, `      ${draft.filterCombinator}:`);
     for (const rule of activeFilters) {
       newLines.push(`        - '${escapeSingleQuoted(filterRuleToExpr(rule))}'`);
     }
   }
-  if (draft.sort !== undefined && draft.sort !== null) {
-    newLines.push(
-      `    sort:`,
-      `      - property: ${draft.sort.colId}`,
-      `        direction: ${draft.sort.direction.toUpperCase()}`,
-    );
+  if (draft.sort !== undefined && draft.sort !== null && draft.sort.length > 0) {
+    newLines.push(`    sort:`);
+    for (const rule of draft.sort) {
+      newLines.push(`      - property: ${rule.colId}`, `        direction: ${rule.direction.toUpperCase()}`);
+    }
   }
   if (draft.order !== undefined) {
     const list = draft.order.includes("file.name") ? draft.order : ["file.name", ...draft.order];
@@ -417,6 +424,21 @@ export function computeSummaryLabel(cells: readonly BaseCellValue[], summaryKind
     return `${kind === "earliest" ? "Earliest" : "Latest"} ${chosen?.display ?? "—"}`;
   }
   return "";
+}
+
+/** Serializes visible columns and rows into RFC-4180 CSV text for clipboard copy / export. */
+export function rowsToCsv(columns: readonly BaseColumnSpec[], rows: readonly BaseResultRow[]): string {
+  const escCsv = (raw: string): string => (/[",\r\n]/.test(raw) ? `"${raw.replace(/"/g, '""')}"` : raw);
+  const header = columns.map((col) => escCsv(col.label)).join(",");
+  const lines = rows.map((row) =>
+    columns
+      .map((col) => {
+        if (col.id === "file.name") return escCsv(row.name);
+        return escCsv(cellToText(row.cells[col.id] ?? { kind: "empty" }));
+      })
+      .join(","),
+  );
+  return [header, ...lines].join("\n");
 }
 
 function formatNum(value: number): string {
