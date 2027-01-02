@@ -118,4 +118,128 @@ test.describe("Obsidian Bases", () => {
       await server.stop();
     }
   });
+
+  test("exercises search, AND/OR filters, multi-sort, grouping, properties, formulas, and view tabs", async ({
+    startServer,
+  }) => {
+    const server = await startServer();
+    const device = await launchApp();
+
+    try {
+      const { page } = device;
+      await setUpAdmin(page, server);
+      const sidebar = page.getByRole("navigation", { name: "Space sidebar" });
+      await expect(sidebar).toBeVisible();
+
+      const createPage = async (title: string, status: string, priority: string) => {
+        await sidebar.getByRole("button", { name: "New", exact: true }).click();
+        await page.getByRole("menuitem", { name: "New page" }).click();
+        await page.getByLabel("Page title").fill(title);
+        await expect(sidebar.getByRole("button", { name: title, exact: true })).toBeVisible();
+        const props = page.getByRole("region", { name: "Page properties" });
+        await addProperty(page, "status", "text");
+        await props.getByLabel("status", { exact: true }).fill(status);
+        await addProperty(page, "priority", "number");
+        await props.getByLabel("priority", { exact: true }).fill(priority);
+        await props.getByLabel("priority", { exact: true }).press("Enter");
+      };
+
+      await createPage("Alpha", "Done", "2");
+      await createPage("Beta", "Backlog", "1");
+      await createPage("Gamma", "In Progress", "3");
+
+      await sidebar.getByRole("button", { name: "New", exact: true }).click();
+      await page.getByRole("menuitem", { name: "New base" }).click();
+      await page.getByLabel("Page title").fill("Tracker");
+      await expect(sidebar.getByRole("button", { name: "Tracker", exact: true })).toBeVisible();
+
+      const base = page.locator("section.base-preview").first();
+      await expect(base.locator("tbody tr")).toHaveCount(3);
+
+      // 1. Ephemeral Quick Search narrows rows without triggering the unsaved bar.
+      await base.getByRole("button", { name: "Quick search" }).click();
+      const searchInput = base.getByLabel("Filter base rows");
+      await searchInput.fill("Beta");
+      await expect(base.locator("tbody tr")).toHaveCount(1);
+      await expect(base.locator("tbody")).toContainText("Beta");
+      await expect(base.locator(".base-temp-badge")).toBeVisible();
+      await expect(base.locator(".base-unsaved-bar")).toBeHidden();
+      await base.getByRole("button", { name: "Clear filter" }).click();
+      await expect(base.locator("tbody tr")).toHaveCount(3);
+
+      // 2. Filter popover with 2 rules + OR combinator + filter chip removal.
+      await base.getByRole("button", { name: "Filter" }).click();
+      const popover = page.locator(".base-popover");
+      await popover.getByRole("button", { name: "+ Add filter rule" }).click();
+      await popover.locator(".base-rule-row").nth(0).locator("select").nth(0).selectOption("status");
+      await popover.locator(".base-rule-row").nth(0).locator("select").nth(1).selectOption("is");
+      await popover.locator(".base-rule-row").nth(0).locator("input").fill("Done");
+      await expect(base.locator("tbody tr")).toHaveCount(1);
+      await expect(base.locator(".base-filter-chip")).toHaveCount(1);
+
+      await popover.getByRole("button", { name: "+ Add filter rule" }).click();
+      await popover.locator(".base-rule-row").nth(1).locator("select").nth(0).selectOption("status");
+      await popover.locator(".base-rule-row").nth(1).locator("select").nth(1).selectOption("is");
+      await popover.locator(".base-rule-row").nth(1).locator("input").fill("Backlog");
+      // Default AND matches 0 rows; switching to OR matches Alpha + Beta (2 rows).
+      await expect(base.locator(".base-status")).toContainText("No matching pages");
+      await popover.getByLabel("Filter combinator").selectOption("or");
+      await expect(base.locator("tbody tr")).toHaveCount(2);
+      await page.keyboard.press("Escape");
+      await base.getByRole("button", { name: "Reset view" }).click();
+      await expect(base.locator("tbody tr")).toHaveCount(3);
+
+      // 3. Multi-column Sort popover orders rows by priority descending (Gamma 3, Alpha 2, Beta 1).
+      await base.getByRole("button", { name: "Sort" }).click();
+      await popover.getByRole("button", { name: "+ Add sort rule" }).click();
+      await popover.locator(".base-rule-row").nth(0).locator("select").nth(0).selectOption("priority");
+      await popover.locator(".base-rule-row").nth(0).locator("select").nth(1).selectOption("desc");
+      await expect(base.locator("tbody tr").nth(0)).toContainText("Gamma");
+      await expect(base.locator("tbody tr").nth(2)).toContainText("Beta");
+      await page.keyboard.press("Escape");
+      await base.getByRole("button", { name: "Reset view" }).click();
+
+      // 4. Group By popover groups Table rows into sections by status.
+      await base.getByRole("button", { name: "Group" }).click();
+      await popover.locator("button.base-popover-option", { hasText: /^status$/i }).click();
+      await expect(base.locator(".base-group")).toHaveCount(3);
+      await base.getByRole("button", { name: "Reset view" }).click();
+      await expect(base.locator(".base-group")).toHaveCount(0);
+
+      // 5. Properties popover toggles column visibility and adds a live Formula column.
+      await base.getByRole("button", { name: "Properties" }).click();
+      const statusCheckbox = popover.locator("label.base-popover-option", { hasText: "status" }).locator("input");
+      await statusCheckbox.uncheck();
+      await expect(base.locator("thead")).not.toContainText("status");
+      await statusCheckbox.check();
+      await expect(base.locator("thead")).toContainText("status");
+
+      await popover.getByRole("button", { name: "+ Add formula" }).click();
+      await page.getByLabel("Formula name").fill("double_prio");
+      await page.getByLabel("Formula expression").fill("priority * 2");
+      await page.getByRole("button", { name: "Save formula" }).click();
+      await expect(base.locator("thead")).toContainText("double_prio");
+      await expect(base.locator("tbody")).toContainText("6");
+
+      // 6. View tabs: "+" creates a new view, clicking active tab renames it, "×" deletes it.
+      await base.getByRole("button", { name: "New view" }).click();
+      const promptInput = page.locator(".base-prompt-card input");
+      await promptInput.fill("Sprint");
+      await page.getByRole("button", { name: "Confirm" }).click();
+      const activeTab = base.locator('button.base-tab[data-active="true"]');
+      await expect(activeTab).toContainText("Sprint");
+
+      await activeTab.click();
+      const renameInput = activeTab.locator("input.base-tab-rename-input");
+      await renameInput.fill("Q1 Sprint");
+      await renameInput.press("Enter");
+      await expect(base.locator('button.base-tab[data-active="true"]')).toContainText("Q1 Sprint");
+
+      await base.getByRole("button", { name: "Delete view Q1 Sprint" }).click();
+      await expect(base.locator("button.base-tab")).toHaveCount(1);
+    } finally {
+      await device.close();
+      await server.stop();
+    }
+  });
 });
