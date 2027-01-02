@@ -6,21 +6,21 @@ import { createSubscriber } from "svelte/reactivity";
 /** Every family has a light and a dark version, so any of them can follow the system. */
 export const THEMES = [
   { id: "flynt", name: "Flynt", light: "Light", dark: "Dark" },
-  { id: "tokyo-night", name: "Tokyo Night", light: "Day", dark: "Night" },
+  { id: "ayu", name: "Ayu", light: "Light", dark: "Dark" },
   { id: "catppuccin", name: "Catppuccin", light: "Latte", dark: "Mocha" },
   { id: "dracula", name: "Dracula", light: "Alucard", dark: "Dracula" },
+  { id: "everforest", name: "Everforest", light: "Light", dark: "Dark" },
+  { id: "flexoki", name: "Flexoki", light: "Light", dark: "Dark" },
+  { id: "github", name: "GitHub", light: "Light", dark: "Dark" },
+  { id: "gruvbox", name: "Gruvbox", light: "Light", dark: "Dark" },
+  { id: "kanagawa", name: "Kanagawa", light: "Lotus", dark: "Wave" },
+  { id: "modus", name: "Modus", light: "Operandi", dark: "Vivendi" },
+  { id: "monokai", name: "Monokai", light: "Light", dark: "Dark" },
   { id: "nord", name: "Nord", light: "Snow Storm", dark: "Polar Night" },
   { id: "one", name: "One", light: "Light", dark: "Dark" },
-  { id: "gruvbox", name: "Gruvbox", light: "Light", dark: "Dark" },
   { id: "rose-pine", name: "Rosé Pine", light: "Dawn", dark: "Main" },
   { id: "solarized", name: "Solarized", light: "Light", dark: "Dark" },
-  { id: "github", name: "GitHub", light: "Light", dark: "Dark" },
-  { id: "everforest", name: "Everforest", light: "Light", dark: "Dark" },
-  { id: "kanagawa", name: "Kanagawa", light: "Lotus", dark: "Wave" },
-  { id: "ayu", name: "Ayu", light: "Light", dark: "Dark" },
-  { id: "flexoki", name: "Flexoki", light: "Light", dark: "Dark" },
-  { id: "monokai", name: "Monokai", light: "Light", dark: "Dark" },
-  { id: "modus", name: "Modus", light: "Operandi", dark: "Vivendi" },
+  { id: "tokyo-night", name: "Tokyo Night", light: "Day", dark: "Night" },
 ] as const;
 
 export type ThemeId = (typeof THEMES)[number]["id"];
