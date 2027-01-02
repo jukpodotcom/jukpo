@@ -52,11 +52,14 @@ test.describe("Desktop App Settings and Account management", () => {
 
       await appSettings.getByText("Dark", { exact: true }).click();
       await appSettings.getByText("Nord", { exact: true }).click();
-      const autoSwatch = appSettings.locator(".swatch.auto");
-      const nordDefaultBg = await autoSwatch.evaluate((el) => getComputedStyle(el).backgroundImage);
-      expect(nordDefaultBg).toContain("rgb(136, 192, 208)");
-      await appSettings.getByRole("radio", { name: "Delft" }).check({ force: true });
-      expect(await autoSwatch.evaluate((el) => getComputedStyle(el).backgroundImage)).toBe(nordDefaultBg);
+      const accentTrigger = appSettings.getByRole("button", { name: "Accent color" });
+      await expect(accentTrigger).toContainText("Theme default");
+      await accentTrigger.click();
+      const accentPopover = appSettings.getByRole("dialog", { name: "Choose accent color" });
+      await accentPopover.getByLabel("Hex color").fill("#7aa2f7");
+      await accentPopover.getByRole("button", { name: "Done" }).click();
+      await expect(accentTrigger).toContainText("#7AA2F7");
+      await expect(appSettings.getByRole("button", { name: "Reset", exact: true })).toBeVisible();
       await appSettings.getByText("Wide", { exact: true }).click();
       await appSettings.getByRole("group", { name: "Interface text size" }).getByText("Small", { exact: true }).click();
       await appSettings.getByRole("group", { name: "Editor text size" }).getByText("Large", { exact: true }).click();
@@ -65,7 +68,7 @@ test.describe("Desktop App Settings and Account management", () => {
       const root = page.locator("html");
       await expect(root).toHaveAttribute("data-theme", "nord");
       await expect(root).toHaveAttribute("data-scheme", "dark");
-      await expect(root).toHaveAttribute("data-accent", "delft");
+      await expect(root).toHaveAttribute("data-accent", "#7AA2F7");
       await expect(root).toHaveAttribute("data-page-width", "wide");
       await expect(root).toHaveAttribute("data-interface-size", "small");
       await expect(root).toHaveAttribute("data-editor-size", "large");
@@ -133,7 +136,7 @@ test.describe("Desktop App Settings and Account management", () => {
         const restartedRoot = restartedPage.locator("html");
         await expect(restartedRoot).toHaveAttribute("data-theme", "nord");
         await expect(restartedRoot).toHaveAttribute("data-scheme", "dark");
-        await expect(restartedRoot).toHaveAttribute("data-accent", "delft");
+        await expect(restartedRoot).toHaveAttribute("data-accent", "#7AA2F7");
         await expect(restartedRoot).toHaveAttribute("data-page-width", "wide");
         await expect(restartedRoot).toHaveAttribute("data-interface-size", "small");
         await expect(restartedRoot).toHaveAttribute("data-editor-size", "large");

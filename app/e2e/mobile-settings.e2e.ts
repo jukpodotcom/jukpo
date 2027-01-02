@@ -68,7 +68,12 @@ test.describe("Mobile App Settings and Account management", () => {
           await expect(appSettings).toBeVisible();
           await expect(appSettings.getByText("Page width")).toHaveCount(0);
           await appSettings.getByText("Dark", { exact: true }).click();
-          await appSettings.getByRole("radio", { name: "Fern" }).check({ force: true });
+          const accentTrigger = appSettings.getByRole("button", { name: "Accent color" });
+          await accentTrigger.click();
+          const accentPopover = appSettings.getByRole("dialog", { name: "Choose accent color" });
+          await accentPopover.getByLabel("Hex color").fill("#40a02b");
+          await accentPopover.getByRole("button", { name: "Done" }).click();
+          await expect(accentTrigger).toContainText("#40A02B");
           await appSettings
             .getByRole("group", { name: "Interface text size" })
             .getByText("Large", { exact: true })
@@ -83,7 +88,7 @@ test.describe("Mobile App Settings and Account management", () => {
           const root = page.locator("html");
           await expect(root).toHaveAttribute("data-theme", "catppuccin");
           await expect(root).toHaveAttribute("data-scheme", "dark");
-          await expect(root).toHaveAttribute("data-accent", "fern");
+          await expect(root).toHaveAttribute("data-accent", "#40A02B");
           await expect(root).toHaveAttribute("data-interface-size", "large");
           await expect(root).toHaveAttribute("data-editor-size", "small");
 
@@ -94,7 +99,7 @@ test.describe("Mobile App Settings and Account management", () => {
           await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
           await expect(root).toHaveAttribute("data-theme", "catppuccin");
           await expect(root).toHaveAttribute("data-scheme", "dark");
-          await expect(root).toHaveAttribute("data-accent", "fern");
+          await expect(root).toHaveAttribute("data-accent", "#40A02B");
           await expect(root).toHaveAttribute("data-interface-size", "large");
           await expect(root).toHaveAttribute("data-editor-size", "small");
 

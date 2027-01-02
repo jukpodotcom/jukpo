@@ -28,21 +28,34 @@ export type ThemeId = (typeof THEMES)[number]["id"];
 /** `system` follows the device's own light or dark setting. */
 export type ThemeScheme = "system" | "light" | "dark";
 
-/** Accent override; `default` uses the chosen theme family's own accent. */
-export const ACCENTS = [
-  { id: "default", name: "Theme default" },
-  { id: "amber", name: "Amber" },
-  { id: "clay", name: "Clay" },
-  { id: "rose", name: "Rose" },
-  { id: "plum", name: "Plum" },
-  { id: "iris", name: "Iris" },
-  { id: "delft", name: "Delft" },
-  { id: "teal", name: "Teal" },
-  { id: "fern", name: "Fern" },
-  { id: "moss", name: "Moss" },
-] as const;
+/** Accent override; `default` uses the chosen theme family's own accent, or a `#RRGGBB` hex color. */
+export type AccentValue = "default" | `#${string}`;
 
-export type AccentId = (typeof ACCENTS)[number]["id"];
+const SHORT_HEX = /^#([0-9a-f]{3})$/i;
+const FULL_HEX = /^#([0-9a-f]{6})$/i;
+
+export function normalizeAccent(value: unknown): AccentValue {
+  if (typeof value !== "string") return "default";
+  const trimmed = value.trim();
+  if (trimmed === "default") return "default";
+  const full = FULL_HEX.exec(trimmed)?.[1];
+  if (full !== undefined) return `#${full.toUpperCase()}`;
+  const short = SHORT_HEX.exec(trimmed)?.[1];
+  if (short !== undefined) {
+    const [r, g, b] = short.toUpperCase();
+    return `#${r}${r}${g}${g}${b}${b}`;
+  }
+  return "default";
+}
+
+function contrastTextFor(hex: `#${string}`): string {
+  const r = parseInt(hex.slice(1, 3), 16) / 255;
+  const g = parseInt(hex.slice(3, 5), 16) / 255;
+  const b = parseInt(hex.slice(5, 7), 16) / 255;
+  const linear = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+  return luminance > 0.36 ? "#100e0c" : "#faf6e9";
+}
 
 export const PAGE_WIDTHS = [
   { id: "normal", name: "Normal", hint: "Normal · 680px" },
@@ -63,7 +76,7 @@ export type TextSize = (typeof TEXT_SIZES)[number]["id"];
 export type ThemeSetting = {
   readonly theme: ThemeId;
   readonly scheme: ThemeScheme;
-  readonly accent: AccentId;
+  readonly accent: AccentValue;
   readonly pageWidth: PageWidth;
   readonly interfaceSize: TextSize;
   readonly editorSize: TextSize;
@@ -76,7 +89,10 @@ export const THEME_STORAGE_KEY = "jukpo.theme.v1";
 export type ThemeStorage = Pick<Storage, "getItem" | "setItem">;
 
 /** The element theme.css reads the theme from. */
-export type ThemedRoot = { readonly dataset: DOMStringMap };
+export type ThemedRoot = {
+  readonly dataset: DOMStringMap;
+  readonly style?: Pick<CSSStyleDeclaration, "setProperty" | "removeProperty">;
+};
 
 export type ThemeChoiceStore = {
   readonly current: ThemeSetting;
@@ -98,7 +114,6 @@ const DEFAULT_SETTING: ThemeSetting = {
 const isThemeId = (value: unknown): value is ThemeId => THEMES.some((theme) => theme.id === value);
 const isThemeScheme = (value: unknown): value is ThemeScheme =>
   value === "system" || value === "light" || value === "dark";
-const isAccentId = (value: unknown): value is AccentId => ACCENTS.some((accent) => accent.id === value);
 const isPageWidth = (value: unknown): value is PageWidth => PAGE_WIDTHS.some((width) => width.id === value);
 const isTextSize = (value: unknown): value is TextSize => TEXT_SIZES.some((size) => size.id === value);
 
@@ -116,7 +131,7 @@ function readSaved(storage: ThemeStorage | undefined): ThemeSetting {
     if (typeof saved !== "object" || saved === null) return DEFAULT_SETTING;
     const theme = "theme" in saved && isThemeId(saved.theme) ? saved.theme : DEFAULT_SETTING.theme;
     const scheme = "scheme" in saved && isThemeScheme(saved.scheme) ? saved.scheme : DEFAULT_SETTING.scheme;
-    const accent = "accent" in saved && isAccentId(saved.accent) ? saved.accent : DEFAULT_SETTING.accent;
+    const accent = "accent" in saved ? normalizeAccent(saved.accent) : DEFAULT_SETTING.accent;
     const pageWidth =
       "pageWidth" in saved && isPageWidth(saved.pageWidth) ? saved.pageWidth : DEFAULT_SETTING.pageWidth;
     const interfaceSize =
@@ -143,8 +158,15 @@ function show(root: ThemedRoot | undefined, setting: ThemeSetting): void {
   root.dataset.theme = setting.theme;
   if (setting.scheme === "system") delete root.dataset.scheme;
   else root.dataset.scheme = setting.scheme;
-  if (setting.accent === "default") delete root.dataset.accent;
-  else root.dataset.accent = setting.accent;
+  if (setting.accent === "default") {
+    delete root.dataset.accent;
+    root.style?.removeProperty("--custom-accent");
+    root.style?.removeProperty("--custom-on-accent");
+  } else {
+    root.dataset.accent = setting.accent;
+    root.style?.setProperty("--custom-accent", setting.accent);
+    root.style?.setProperty("--custom-on-accent", contrastTextFor(setting.accent));
+  }
   if (setting.pageWidth === "normal") delete root.dataset.pageWidth;
   else root.dataset.pageWidth = setting.pageWidth;
   if (setting.interfaceSize === "default") delete root.dataset.interfaceSize;
@@ -181,7 +203,8 @@ export function createThemeChoice(storage: ThemeStorage | undefined, root: Theme
       return value;
     },
     choose(patch) {
-      apply({ ...value, ...patch });
+      const accent = patch.accent !== undefined ? normalizeAccent(patch.accent) : value.accent;
+      apply({ ...value, ...patch, accent });
     },
     reset() {
       apply({ ...DEFAULT_SETTING });
