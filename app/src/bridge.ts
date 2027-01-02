@@ -362,6 +362,7 @@ export type BaseQueryResponse =
       views: BaseViewSummary[];
       activeView: BaseViewSummary;
       columns: BaseColumnSpec[];
+      availableColumns?: BaseColumnSpec[];
       rows: BaseResultRow[];
       groups?: BaseResultGroup[];
       groupByProperty?: string | null;

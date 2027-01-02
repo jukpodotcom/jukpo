@@ -98,13 +98,7 @@ export function collectFootnoteItems(blocks: readonly BlockJson[], out: Footnote
 export type NoteKind = "page" | "base";
 
 /** Default starter YAML written into a newly created standalone Base. */
-export const defaultBaseYaml = [
-  "views:",
-  "  - type: table",
-  "    name: All Pages",
-  "    order: [file.name, file.folder, file.tags]",
-  "",
-].join("\n");
+export const defaultBaseYaml = ["views:", "  - type: table", "    name: All Pages", ""].join("\n");
 
 /** Encoded state of a Note with no title and no Blocks. */
 export const emptyNoteState: Uint8Array = Y.encodeStateAsUpdate(new Y.Doc());

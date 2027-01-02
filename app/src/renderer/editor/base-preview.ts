@@ -1035,8 +1035,10 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     } else if (kind === "props") {
       popoverEl.style.width = "230px";
       popoverEl.append(createPopoverTitle("Visible Properties"));
-      const toggleable = response.columns.filter((c) => c.id !== "file.name");
-      const activeIds = new Set(draft.order ?? toggleable.map((c) => c.id));
+      const allCols = response.availableColumns ?? response.columns;
+      const toggleable = allCols.filter((c) => c.id !== "file.name");
+      const defaultVisibleIds = response.columns.filter((c) => c.id !== "file.name").map((c) => c.id);
+      const activeIds = new Set(draft.order ?? defaultVisibleIds);
       for (const col of toggleable) {
         const label = document.createElement("label");
         label.className = "base-popover-option";
@@ -1047,12 +1049,12 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
         cb.className = "base-checkbox";
         cb.checked = activeIds.has(col.id);
         cb.addEventListener("change", () => {
-          const next = new Set(draft.order ?? toggleable.map((c) => c.id));
+          const next = new Set(draft.order ?? defaultVisibleIds);
           if (cb.checked) next.add(col.id);
           else next.delete(col.id);
           const ordered = toggleable.map((c) => c.id).filter((id) => next.has(id));
           const sameAsDefault =
-            ordered.length === toggleable.length && ordered.every((id, idx) => id === toggleable[idx]?.id);
+            ordered.length === defaultVisibleIds.length && ordered.every((id, idx) => id === defaultVisibleIds[idx]);
           draft.order = sameAsDefault ? undefined : ordered;
           renderResult(response);
         });
@@ -1294,11 +1296,12 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
       filterChipsBar.replaceChildren();
     }
 
-    // Visible columns (respecting draft.order).
+    // Visible columns (respecting draft.order across all available/discovered properties).
+    const allColumns = response.availableColumns ?? response.columns;
     const visibleColumns =
       draft.order === undefined
         ? response.columns
-        : response.columns.filter((col) => col.id === "file.name" || draft.order?.includes(col.id) === true);
+        : allColumns.filter((col) => col.id === "file.name" || draft.order?.includes(col.id) === true);
 
     // Data pipeline: Draft Filters -> Quick Search -> Column Sort.
     const draftFiltered = applyDraftFilters(response.rows, draft.filters);
@@ -1468,7 +1471,7 @@ function collectPropertyChoices(response: SuccessResponse): PropertyChoice[] {
     seen.add(id);
     out.push({ id, label });
   };
-  for (const col of response.columns) add(col.id, col.label);
+  for (const col of response.availableColumns ?? response.columns) add(col.id, col.label);
   add("file.folder", "Folder");
   for (const row of response.rows) {
     for (const key of Object.keys(row.propertyTypes)) {
@@ -1479,7 +1482,7 @@ function collectPropertyChoices(response: SuccessResponse): PropertyChoice[] {
 }
 
 function labelForProperty(response: SuccessResponse, propId: string): string {
-  const col = response.columns.find((c) => c.id === propId);
+  const col = (response.availableColumns ?? response.columns).find((c) => c.id === propId);
   if (col !== undefined) return col.label;
   if (propId === "file.folder") return "Folder";
   if (propId === "file.name") return "Page";
