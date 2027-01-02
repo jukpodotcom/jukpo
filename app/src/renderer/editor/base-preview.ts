@@ -1,5 +1,5 @@
-// Live Obsidian Base view (Table, Board, Cards, or List) with quick display switching, column sorting,
-// quick filtering, Board drag-and-drop, and two-way cell editing. Uses pure DOM nodes to satisfy the strict CSP.
+// Live Obsidian Base view (Table, Board, Cards, or List) with two-row header, dashed ephemeral search,
+// unsaved-view bar (Reset / Save to view), Board drag-and-drop, column sorting, and two-way cell editing.
 import type { BaseViewType } from "@jukpo/core/bases";
 import type { PropertyType, PropertyValue } from "@jukpo/core/note-doc";
 import type { BaseCellValue, BaseColumnSpec, BaseQueryResponse, BaseResultGroup, BaseResultRow } from "../../bridge";
@@ -22,6 +22,10 @@ export type BasePreviewOptions = {
   onToggleSource?: (editing: boolean) => void;
   /** Initial state of the YAML source panel (defaults to visible for inline blocks, hidden for standalone Bases). */
   initialSourceHidden?: boolean;
+  /** Persists updated `.base` YAML when the user clicks "Save to view" on temporary layout/sort overrides. */
+  onSaveYaml?: (nextYaml: string) => void;
+  /** Creates a new Page in the active Space when clicking "+ New page". */
+  onCreatePage?: () => Promise<void>;
 };
 
 export type BasePreview = {
@@ -50,11 +54,9 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
   element.dataset.state = "empty";
   element.setAttribute("aria-label", "Base view");
 
-  const header = document.createElement("div");
-  header.className = "base-header";
-
-  const leftGroup = document.createElement("div");
-  leftGroup.className = "base-header-left";
+  // Row 1: Underline view tabs + item count pill.
+  const tabsRow = document.createElement("div");
+  tabsRow.className = "base-tabs-row";
 
   const tabs = document.createElement("div");
   tabs.className = "base-tabs";
@@ -63,20 +65,37 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
   const countLabel = document.createElement("span");
   countLabel.className = "base-count";
 
-  leftGroup.append(tabs, countLabel);
+  tabsRow.append(tabs, countLabel);
 
-  const controls = document.createElement("div");
-  controls.className = "base-controls";
+  // Row 2: Dashed ephemeral search on left, Layout switcher + YAML + New page on right.
+  const toolbar = document.createElement("div");
+  toolbar.className = "base-toolbar";
 
   const filterWrap = document.createElement("div");
   filterWrap.className = "base-filter-wrap";
   const filterIcon = createSearchIcon();
   const filterInput = document.createElement("input");
-  filterInput.type = "search";
+  filterInput.type = "text";
   filterInput.className = "base-filter-input";
-  filterInput.placeholder = "Filter…";
+  filterInput.placeholder = "Search this view…";
   filterInput.setAttribute("aria-label", "Filter base rows");
-  filterWrap.append(filterIcon, filterInput);
+
+  const filterSuffix = document.createElement("span");
+  filterSuffix.className = "base-filter-suffix";
+  const tempBadge = document.createElement("span");
+  tempBadge.className = "base-temp-badge";
+  tempBadge.textContent = "Temp";
+  const clearBtn = document.createElement("button");
+  clearBtn.type = "button";
+  clearBtn.className = "base-filter-clear";
+  clearBtn.setAttribute("aria-label", "Clear filter");
+  clearBtn.textContent = "×";
+  clearBtn.hidden = true;
+  filterSuffix.append(tempBadge, clearBtn);
+  filterWrap.append(filterIcon, filterInput, filterSuffix);
+
+  const controls = document.createElement("div");
+  controls.className = "base-controls";
 
   const switcher = document.createElement("div");
   switcher.className = "base-layout-switcher";
@@ -93,8 +112,39 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
   sourceToggle.title = sourceHidden ? "Edit YAML" : "Hide YAML";
   if (options.showSourceToggle === false) sourceToggle.hidden = true;
 
-  controls.append(filterWrap, switcher, sourceToggle);
-  header.append(leftGroup, controls);
+  const newPageBtn = document.createElement("button");
+  newPageBtn.type = "button";
+  newPageBtn.className = "base-new-page-btn";
+  newPageBtn.textContent = "+ New page";
+  newPageBtn.hidden = options.onCreatePage === undefined || !options.canEdit();
+
+  controls.append(switcher, sourceToggle, newPageBtn);
+  toolbar.append(filterWrap, controls);
+
+  // Unsaved view modifications bar (appears when layout or sort differs from saved view).
+  const unsavedBar = document.createElement("div");
+  unsavedBar.className = "base-unsaved-bar";
+  unsavedBar.hidden = true;
+
+  const unsavedLabel = document.createElement("span");
+  unsavedLabel.className = "base-unsaved-label";
+  const unsavedDot = document.createElement("span");
+  unsavedDot.className = "base-amber-dot";
+  const unsavedText = document.createElement("span");
+  unsavedLabel.append(unsavedDot, unsavedText);
+
+  const unsavedActions = document.createElement("div");
+  unsavedActions.className = "base-unsaved-actions";
+  const resetBtn = document.createElement("button");
+  resetBtn.type = "button";
+  resetBtn.className = "base-unsaved-reset";
+  resetBtn.textContent = "Reset";
+  const saveViewBtn = document.createElement("button");
+  saveViewBtn.type = "button";
+  saveViewBtn.className = "base-unsaved-save";
+  saveViewBtn.textContent = "Save to view";
+  unsavedActions.append(resetBtn, saveViewBtn);
+  unsavedBar.append(unsavedLabel, unsavedActions);
 
   const body = document.createElement("div");
   body.className = "base-body";
@@ -103,7 +153,7 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
   const status = document.createElement("p");
   status.className = "base-status";
 
-  element.append(header, body, status);
+  element.append(tabsRow, toolbar, unsavedBar, body, status);
 
   let currentSource = "";
   let selectedViewName: string | undefined;
@@ -127,9 +177,50 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     options.onToggleSource?.(!sourceHidden);
   });
 
+  newPageBtn.addEventListener("mousedown", (event) => event.preventDefault());
+  newPageBtn.addEventListener("click", () => {
+    if (options.onCreatePage === undefined) return;
+    void options.onCreatePage().then(() => scheduleRun(20));
+  });
+
   filterInput.addEventListener("input", () => {
     filterText = filterInput.value;
+    clearBtn.hidden = filterText === "";
+    tempBadge.hidden = filterText !== "";
     if (lastResponse !== undefined) renderResult(lastResponse);
+  });
+
+  clearBtn.addEventListener("mousedown", (event) => event.preventDefault());
+  clearBtn.addEventListener("click", () => {
+    filterText = "";
+    filterInput.value = "";
+    clearBtn.hidden = true;
+    tempBadge.hidden = false;
+    filterInput.focus();
+    if (lastResponse !== undefined) renderResult(lastResponse);
+  });
+
+  resetBtn.addEventListener("mousedown", (event) => event.preventDefault());
+  resetBtn.addEventListener("click", () => {
+    layoutOverride = undefined;
+    sortOverride = undefined;
+    if (lastResponse !== undefined) renderResult(lastResponse);
+  });
+
+  saveViewBtn.addEventListener("mousedown", (event) => event.preventDefault());
+  saveViewBtn.addEventListener("click", () => {
+    if (lastResponse === undefined || options.onSaveYaml === undefined) return;
+    const nextYaml = applyViewOverridesToYaml(
+      currentSource,
+      lastResponse.activeView.name,
+      layoutOverride,
+      sortOverride,
+    );
+    layoutOverride = undefined;
+    sortOverride = undefined;
+    currentSource = nextYaml;
+    options.onSaveYaml(nextYaml);
+    void run();
   });
 
   const renderStatus = (message: string, state: "empty" | "loading" | "error"): void => {
@@ -138,18 +229,22 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     body.hidden = true;
     tabs.replaceChildren();
     switcher.replaceChildren();
-    filterWrap.hidden = true;
+    toolbar.hidden = true;
+    unsavedBar.hidden = true;
     status.textContent = message;
     status.hidden = false;
     countLabel.textContent = state === "loading" ? "Loading…" : "Base";
     element.dataset.state = state;
   };
 
-  const openPageButton = (noteId: string, label: string, className: string): HTMLButtonElement => {
+  const openPageButton = (noteId: string, label: string, className: string, withIcon = false): HTMLButtonElement => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = className;
-    button.textContent = label || "Untitled";
+    if (withIcon) button.append(createPageIcon());
+    const span = document.createElement("span");
+    span.textContent = label || "Untitled";
+    button.append(span);
     const open = (event: MouseEvent) => {
       event.preventDefault();
       options.open(noteId, openModeForEvent(event));
@@ -193,7 +288,7 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
   const buildCellContent = (row: BaseResultRow, col: BaseColumnSpec): Node => {
     const cell: BaseCellValue = row.cells[col.id] ?? { kind: "empty" };
     if (col.id === "file.name") {
-      return openPageButton(row.noteId, row.name, "base-page-link");
+      return openPageButton(row.noteId, row.name, "base-page-link", true);
     }
 
     const editableKey = col.editableKey;
@@ -211,7 +306,7 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     }
 
     if (cell.kind === "link") {
-      if (cell.noteId !== null) return openPageButton(cell.noteId, cell.label, "base-page-link");
+      if (cell.noteId !== null) return openPageButton(cell.noteId, cell.label, "base-page-link", false);
       const span = document.createElement("span");
       span.textContent = cell.label;
       return span;
@@ -240,14 +335,20 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
 
     if (!canEditCell || propType === "list" || propType === "tags" || propType === "page") {
       const span = document.createElement("span");
-      span.className = displayText === "" ? "base-cell-empty" : "base-cell-text";
+      span.className =
+        displayText === "" ? "base-cell-empty" : cell.kind === "date" ? "base-mono-date" : "base-cell-text";
       span.textContent = displayText === "" ? "—" : displayText;
       return span;
     }
 
     const button = document.createElement("button");
     button.type = "button";
-    button.className = displayText === "" ? "base-cell-edit empty" : "base-cell-edit";
+    button.className =
+      displayText === ""
+        ? "base-cell-edit empty"
+        : cell.kind === "date"
+          ? "base-cell-edit base-mono-date"
+          : "base-cell-edit";
     button.textContent = displayText === "" ? "—" : displayText;
     button.setAttribute("aria-label", `Edit ${col.label} for ${row.name}`);
 
@@ -350,6 +451,19 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     }
     table.append(thead, tbody);
     wrap.append(table);
+
+    if (options.onCreatePage !== undefined && options.canEdit()) {
+      const addRowBtn = document.createElement("button");
+      addRowBtn.type = "button";
+      addRowBtn.className = "base-new-row-btn";
+      addRowBtn.textContent = "+ New page";
+      addRowBtn.addEventListener("mousedown", (event) => event.preventDefault());
+      addRowBtn.addEventListener("click", () => {
+        void options.onCreatePage?.().then(() => scheduleRun(20));
+      });
+      wrap.append(addRowBtn);
+    }
+
     return wrap;
   };
 
@@ -372,7 +486,7 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
 
     const title = document.createElement("div");
     title.className = "base-card-title";
-    title.append(openPageButton(row.noteId, row.name, "base-page-link"));
+    title.append(openPageButton(row.noteId, row.name, "base-page-link", true));
     card.append(title);
 
     if (detailCols.length > 0) {
@@ -459,6 +573,8 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
   };
 
   const renderList = (columns: readonly BaseColumnSpec[], rows: readonly BaseResultRow[]): HTMLElement => {
+    const wrap = document.createElement("div");
+    wrap.className = "base-list-wrap";
     const ul = document.createElement("ul");
     ul.className = "base-list";
     const detailCols = columns.filter((col) => col.id !== "file.name");
@@ -466,7 +582,7 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     for (const row of rows) {
       const li = document.createElement("li");
       li.className = "base-list-item";
-      li.append(openPageButton(row.noteId, row.name, "base-page-link"));
+      li.append(openPageButton(row.noteId, row.name, "base-page-link", true));
 
       if (detailCols.length > 0) {
         const fields = document.createElement("span");
@@ -481,7 +597,8 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
       }
       ul.append(li);
     }
-    return ul;
+    wrap.append(ul);
+    return wrap;
   };
 
   const renderRowsForLayout = (
@@ -498,7 +615,8 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
 
   const renderResult = (response: SuccessResponse): void => {
     lastResponse = response;
-    filterWrap.hidden = false;
+    toolbar.hidden = false;
+    newPageBtn.hidden = options.onCreatePage === undefined || !options.canEdit();
 
     tabs.replaceChildren();
     for (const view of response.views) {
@@ -509,7 +627,7 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
       const active = view.name === response.activeView.name;
       tab.setAttribute("aria-selected", String(active));
       tab.dataset.active = active ? "true" : "false";
-      tab.textContent = view.name;
+      tab.append(createLayoutIcon(view.type), document.createTextNode(view.name));
       tab.addEventListener("mousedown", (event) => event.preventDefault());
       tab.addEventListener("click", () => {
         if (selectedViewName === view.name) return;
@@ -522,6 +640,10 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     }
 
     const activeLayout: BaseViewType = layoutOverride ?? response.activeView.type;
+    const layoutDirty = layoutOverride !== undefined && layoutOverride !== response.activeView.type;
+    const isDirty = layoutDirty || sortOverride !== undefined;
+
+    switcher.classList.toggle("is-dirty", layoutDirty);
     switcher.replaceChildren();
     for (const opt of layoutOptions) {
       const btn = document.createElement("button");
@@ -536,10 +658,22 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
       btn.addEventListener("mousedown", (event) => event.preventDefault());
       btn.addEventListener("click", () => {
         if (activeLayout === opt.id) return;
-        layoutOverride = opt.id;
+        layoutOverride = opt.id === response.activeView.type ? undefined : opt.id;
         renderResult(response);
       });
       switcher.append(btn);
+    }
+
+    if (isDirty) {
+      const parts: string[] = [];
+      if (layoutDirty) parts.push(`layout (${activeLayout})`);
+      if (sortOverride !== undefined)
+        parts.push(`sort (${sortOverride.colId} ${sortOverride.direction.toUpperCase()})`);
+      unsavedText.textContent = `View ${parts.join(" & ")} modified (unsaved)`;
+      saveViewBtn.hidden = options.onSaveYaml === undefined || !options.canEdit();
+      unsavedBar.hidden = false;
+    } else {
+      unsavedBar.hidden = true;
     }
 
     const filteredRows = applyQuickFilter(response.rows, filterText);
@@ -644,6 +778,86 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
       stopWatch();
     },
   };
+}
+
+function applyViewOverridesToYaml(
+  yaml: string,
+  viewName: string,
+  nextLayout: BaseViewType | undefined,
+  nextSort: SortState,
+): string {
+  const lines = yaml.replace(/\r\n?/g, "\n").split("\n");
+  // Locate the view block matching `name: <viewName>` (or the first `- type:` if there is only one view).
+  let viewStart = -1;
+  let viewEnd = lines.length;
+  let firstViewStart = -1;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    if (/^\s*-\s+(?:type|name):/.test(line)) {
+      if (firstViewStart === -1) firstViewStart = i;
+      if (viewStart !== -1) {
+        viewEnd = i;
+        break;
+      }
+    }
+    const nameMatch = /^\s*(?:-\s+)?name:\s*["']?(.+?)["']?\s*$/.exec(line);
+    if (nameMatch !== null && nameMatch[1]?.trim() === viewName) {
+      // Walk back to the `- ` line starting this view item.
+      let back = i;
+      while (back > 0 && !/^\s*-\s+/.test(lines[back] ?? "")) back--;
+      viewStart = back;
+    }
+  }
+  if (viewStart === -1) viewStart = firstViewStart;
+  if (viewStart === -1) return yaml;
+
+  const block = lines.slice(viewStart, viewEnd);
+  const itemIndentMatch = /^(\s*)-\s+/.exec(block[0] ?? "");
+  const baseIndent = itemIndentMatch?.[1] ?? "  ";
+  const fieldIndent = `${baseIndent}  `;
+
+  if (nextLayout !== undefined) {
+    let replaced = false;
+    for (let i = 0; i < block.length; i++) {
+      const cur = block[i] ?? "";
+      if (/^\s*(?:-\s+)?type:\s*/.test(cur)) {
+        block[i] = cur.replace(/(type:\s*)\S+/, `$1${nextLayout}`);
+        replaced = true;
+        break;
+      }
+    }
+    if (!replaced) block.splice(1, 0, `${fieldIndent}type: ${nextLayout}`);
+  }
+
+  if (nextSort !== undefined) {
+    // Remove any existing `sort:` block inside this view, then append the new one.
+    const cleaned: string[] = [];
+    let skippingSort = false;
+    let sortIndentLen = 0;
+    for (const cur of block) {
+      const sortMatch = /^(\s*)sort:\s*/.exec(cur);
+      if (sortMatch !== null) {
+        skippingSort = true;
+        sortIndentLen = (sortMatch[1] ?? "").length;
+        continue;
+      }
+      if (skippingSort) {
+        const curIndent = /^(\s*)/.exec(cur)?.[1]?.length ?? 0;
+        if (cur.trim() === "" || curIndent > sortIndentLen) continue;
+        skippingSort = false;
+      }
+      cleaned.push(cur);
+    }
+    cleaned.push(
+      `${fieldIndent}sort:`,
+      `${fieldIndent}  - property: ${nextSort.colId}`,
+      `${fieldIndent}    direction: ${nextSort.direction.toUpperCase()}`,
+    );
+    return [...lines.slice(0, viewStart), ...cleaned, ...lines.slice(viewEnd)].join("\n");
+  }
+
+  return [...lines.slice(0, viewStart), ...block, ...lines.slice(viewEnd)].join("\n");
 }
 
 function buildBoardGroups(
@@ -777,6 +991,24 @@ function createSearchIcon(): SVGSVGElement {
   path.setAttribute("d", "M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM14 14l-3.5-3.5");
   path.setAttribute("stroke", "currentColor");
   path.setAttribute("stroke-width", "1.5");
+  path.setAttribute("stroke-linecap", "round");
+  path.setAttribute("stroke-linejoin", "round");
+  svg.append(path);
+  return svg;
+}
+
+function createPageIcon(): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "base-page-icon");
+  svg.setAttribute("width", "14");
+  svg.setAttribute("height", "14");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", "M4.5 2h5l3 3v8.5a.5.5 0 0 1-.5.5H4.5a.5.5 0 0 1-.5-.5v-11a.5.5 0 0 1 .5-.5zM9.5 2v3h3");
+  path.setAttribute("stroke", "currentColor");
+  path.setAttribute("stroke-width", "1.35");
   path.setAttribute("stroke-linecap", "round");
   path.setAttribute("stroke-linejoin", "round");
   svg.append(path);

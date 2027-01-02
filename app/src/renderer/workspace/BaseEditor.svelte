@@ -12,6 +12,7 @@
     open,
     editProperty,
     watchChanges,
+    onCreatePage,
   }: {
     doc: NoteDoc;
     editable: boolean;
@@ -19,6 +20,7 @@
     open: (noteId: string, mode: OpenMode) => void;
     editProperty: (noteId: string, key: string, value: PropertyValue | null) => Promise<void>;
     watchChanges: (refresh: () => void) => () => void;
+    onCreatePage?: () => Promise<void>;
   } = $props();
 
   let yamlText = $state("");
@@ -50,6 +52,12 @@
       onToggleSource: (editing) => {
         editingYaml = editing;
       },
+      onSaveYaml: (nextYaml) => {
+        if (!editable) return;
+        yamlText = nextYaml;
+        doc.setBaseYaml(nextYaml);
+      },
+      ...(onCreatePage !== undefined ? { onCreatePage } : {}),
     });
     container.replaceChildren(created.element);
     preview = created;

@@ -792,6 +792,12 @@
         open={baseViewOptions.open}
         editProperty={baseViewOptions.editProperty}
         watchChanges={baseViewOptions.watchChanges}
+        onCreatePage={oncreatepage !== undefined
+          ? async () => {
+              const created = await oncreatepage();
+              if (created !== undefined) onopen(created, "new-tab");
+            }
+          : undefined}
       />
     {/if}
 

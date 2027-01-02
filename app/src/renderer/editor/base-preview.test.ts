@@ -163,24 +163,28 @@ describe("basePreview", () => {
       totalMatched: 2,
     };
 
+    const savedYaml: string[] = [];
     const preview = basePreview({
       query: async () => response,
       open: () => {},
       canEdit: () => true,
       editProperty: async () => {},
       watchChanges: () => () => {},
+      onSaveYaml: (next) => savedYaml.push(next),
     });
 
     preview.show("views:\n  - type: table\n    name: All Pages\n");
     await vi.advanceTimersByTimeAsync(250);
 
-    // Click Page header to sort ascending (Alpha before Beta).
+    // Click Page header to sort ascending (Alpha before Beta) and show unsaved bar.
     const sortButtons = [...preview.element.querySelectorAll("button.base-sort-btn")];
     sortButtons[0]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     const sortedNames = [...preview.element.querySelectorAll("tbody button.base-page-link")].map(
       (el) => el.textContent,
     );
     expect(sortedNames).toEqual(["Alpha", "Beta"]);
+    const unsavedBar = preview.element.querySelector(".base-unsaved-bar");
+    expect(unsavedBar instanceof HTMLElement && !unsavedBar.hidden).toBe(true);
 
     // Quick display switcher flips directly to Board without re-querying YAML.
     const layoutBtns = [...preview.element.querySelectorAll("button.base-layout-btn")];
@@ -192,6 +196,13 @@ describe("basePreview", () => {
     );
     expect(colHeads).toEqual(["Doing", "Todo"]);
 
+    // Save to view writes updated type and sort back to YAML.
+    preview.element
+      .querySelector("button.base-unsaved-save")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(savedYaml[0]).toContain("type: board");
+    expect(savedYaml[0]).toContain("property: file.name");
+
     // Quick filter narrows visible rows live.
     const filterInput = preview.element.querySelector("input.base-filter-input");
     expect(filterInput instanceof HTMLInputElement).toBe(true);
@@ -199,7 +210,7 @@ describe("basePreview", () => {
       filterInput.value = "alpha";
       filterInput.dispatchEvent(new Event("input", { bubbles: true }));
     }
-    expect(preview.element.querySelectorAll(".base-card")).toHaveLength(1);
+    expect(preview.element.querySelectorAll("tbody tr")).toHaveLength(1);
     expect(preview.element.querySelector(".base-count")?.textContent).toBe("1 of 2 pages");
 
     preview.destroy();
