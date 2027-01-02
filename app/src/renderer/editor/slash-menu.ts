@@ -209,7 +209,7 @@ const slashItems: readonly SlashItem[] = [
         content: [
           {
             type: "text",
-            text: "views:\n  - type: table\n    name: Table\n    order: [file.name, file.folder, file.tags]\n",
+            text: "views:\n  - type: table\n    name: Table\n",
           },
         ],
       }),

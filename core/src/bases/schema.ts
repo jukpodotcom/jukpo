@@ -4,7 +4,7 @@
 import { parseExpr, type Expr } from "./expr";
 import { parseYaml, type YamlObject, type YamlValue } from "./yaml";
 
-export type BaseViewType = "table" | "cards" | "list";
+export type BaseViewType = "table" | "board" | "cards" | "list";
 export type BaseSortDirection = "asc" | "desc";
 
 export type BaseFilterNode =
@@ -191,8 +191,8 @@ function parseViews(raw: YamlValue | undefined, errors: string[]): BaseViewDefin
       continue;
     }
     const rawType = item.type ?? "table";
-    if (rawType !== "table" && rawType !== "cards" && rawType !== "list") {
-      errors.push(`${path}.type: expected 'table', 'cards', or 'list'.`);
+    if (rawType !== "table" && rawType !== "board" && rawType !== "cards" && rawType !== "list") {
+      errors.push(`${path}.type: expected 'table', 'board', 'cards', or 'list'.`);
       continue;
     }
     const name = typeof item.name === "string" && item.name.trim() !== "" ? item.name : capitalize(rawType);

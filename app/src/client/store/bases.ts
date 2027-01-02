@@ -4,6 +4,7 @@
 import {
   evaluateBase,
   parseBase,
+  propertyToBaseValue,
   valueToString,
   type BaseDefinition,
   type BaseQueryResult,
@@ -236,14 +237,41 @@ function formatBaseQueryResponse(
     editableKey: editablePropertyKey(id),
   }));
 
+  const availableIds: string[] = [];
+  const seenAvailable = new Set<string>();
+  const addAvailable = (id: string): void => {
+    if (seenAvailable.has(id)) return;
+    seenAvailable.add(id);
+    availableIds.push(id);
+  };
+  for (const id of evaluated.columns) addAvailable(id);
+  const discoveredProps = new Set<string>();
+  for (const row of evaluated.rows) {
+    for (const key of Object.keys(row.record.properties)) discoveredProps.add(key);
+  }
+  for (const key of [...discoveredProps].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }))) {
+    addAvailable(key);
+  }
+  for (const key of Object.keys(definition.formulas)) addAvailable(`formula.${key}`);
+  for (const builtin of ["file.folder", "file.tags", "file.ctime", "file.mtime"]) addAvailable(builtin);
+
+  const availableColumns: BaseColumnSpec[] = availableIds.map((id) => ({
+    id,
+    label: columnLabel(definition, id),
+    editableKey: editablePropertyKey(id),
+  }));
+
   const serializeRow = (row: BaseRow): BaseResultRow => {
     const cells: Record<string, BaseCellValue> = {};
-    for (const col of evaluated.columns) {
+    for (const col of availableIds) {
       const err = row.errors[col];
-      cells[col] =
-        err !== undefined
-          ? { kind: "error", message: err }
-          : serializeBaseValue(row.values[col] ?? null, recordNameById, recordIdByName);
+      if (err !== undefined) {
+        cells[col] = { kind: "error", message: err };
+      } else if (col in row.values) {
+        cells[col] = serializeBaseValue(row.values[col] ?? null, recordNameById, recordIdByName);
+      } else {
+        cells[col] = serializeBaseValue(resolveExtraColumnValue(row.record, col), recordNameById, recordIdByName);
+      }
     }
     const propertyTypes: Record<string, PropertyType> = {};
     for (const [key, prop] of Object.entries(row.record.properties)) {
@@ -269,10 +297,25 @@ function formatBaseQueryResponse(
     views: definition.views.map((view) => ({ name: view.name, type: view.type })),
     activeView: { name: evaluated.view.name, type: evaluated.view.type },
     columns,
+    availableColumns,
     rows,
     ...(groups !== undefined ? { groups } : {}),
+    groupByProperty: evaluated.view.groupBy?.property ?? null,
     totalMatched: evaluated.totalMatched,
   };
+}
+
+function resolveExtraColumnValue(record: BaseRecord, colId: string): BaseValue {
+  if (colId === "file.name") return record.name;
+  if (colId === "file.folder") return record.folder;
+  if (colId === "file.tags") return record.tags;
+  if (colId === "file.ctime") {
+    return record.createdAt === null ? null : { kind: "date", ms: record.createdAt, hasTime: true };
+  }
+  if (colId === "file.mtime") return { kind: "date", ms: record.updatedAt, hasTime: true };
+  const key = colId.startsWith("note.") ? colId.slice("note.".length) : colId;
+  const prop = record.properties[key];
+  return prop !== undefined ? propertyToBaseValue(prop) : null;
 }
 
 function columnLabel(definition: BaseDefinition, id: string): string {

@@ -44,7 +44,6 @@ export function evaluateBase(
   options: BaseQueryOptions = {},
 ): BaseQueryResult {
   const view = selectView(definition, options.viewName);
-  const columns = resolveColumns(definition, view);
   const nowMs = options.nowMs ?? Date.now();
 
   const recordsById = new Map<string, BaseRecord>();
@@ -64,7 +63,10 @@ export function evaluateBase(
     readonly groupKey: BaseValue;
   };
 
-  const matched: EvaluatedEntry[] = [];
+  const matchedRecords: {
+    readonly record: BaseRecord;
+    readonly evaluator: ReturnType<typeof createRecordEvaluator>;
+  }[] = [];
 
   for (const record of records) {
     const evaluator = createRecordEvaluator({
@@ -78,7 +80,14 @@ export function evaluateBase(
 
     if (definition.filters !== undefined && !matchesFilter(definition.filters, evaluator)) continue;
     if (view.filters !== undefined && !matchesFilter(view.filters, evaluator)) continue;
+    matchedRecords.push({ record, evaluator });
+  }
 
+  const columns = resolveColumns(definition, view, matchedRecords);
+
+  const matched: EvaluatedEntry[] = [];
+
+  for (const { record, evaluator } of matchedRecords) {
     const values: Record<string, BaseValue> = Object.create(null);
     const errors: Record<string, string> = Object.create(null);
 
@@ -160,11 +169,25 @@ function selectView(definition: BaseDefinition, viewName: string | undefined): B
   return definition.views[0] ?? { type: "table", name: "Table" };
 }
 
-function resolveColumns(definition: BaseDefinition, view: BaseViewDefinition): readonly string[] {
+function resolveColumns(
+  definition: BaseDefinition,
+  view: BaseViewDefinition,
+  matched: readonly { readonly record: BaseRecord }[],
+): readonly string[] {
   if (view.order !== undefined && view.order.length > 0) return view.order;
   const cols: string[] = ["file.name"];
   for (const key of Object.keys(definition.formulas)) {
     cols.push(`formula.${key}`);
+  }
+  const discovered = new Set<string>();
+  for (const { record } of matched) {
+    for (const key of Object.keys(record.properties)) discovered.add(key);
+  }
+  if (discovered.size > 0) {
+    const sorted = [...discovered].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+    for (const key of sorted) cols.push(key);
+  } else {
+    cols.push("file.folder", "file.tags");
   }
   return cols;
 }

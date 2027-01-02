@@ -156,7 +156,19 @@ function languagePickerView(
       return;
     }
     if (baseView === undefined) {
-      baseView = basePreview(baseOptions);
+      baseView = basePreview({
+        ...baseOptions,
+        onSaveYaml: (nextYaml) => {
+          const position = getPos();
+          if (!editor.isEditable || position === undefined) return;
+          const from = position + 1;
+          const to = position + shown.nodeSize - 1;
+          const textNode = nextYaml === "" ? null : editor.state.schema.text(nextYaml);
+          const tr =
+            textNode === null ? editor.state.tr.delete(from, to) : editor.state.tr.replaceWith(from, to, textNode);
+          editor.view.dispatch(tr);
+        },
+      });
       dom.append(baseView.element);
     }
     baseView.show(shown.textContent);

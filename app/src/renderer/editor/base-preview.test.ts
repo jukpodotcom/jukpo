@@ -123,4 +123,187 @@ describe("basePreview", () => {
     expect(preview.element.querySelector(".base-status")?.textContent).toContain("Line 1: Bad YAML");
     preview.destroy();
   });
+
+  test("switches Table/Board/Cards/List via quick layout switcher, sorts columns, and filters live", async () => {
+    vi.useFakeTimers();
+    const response: BaseQueryResponse = {
+      ok: true,
+      views: [{ name: "All Pages", type: "table" }],
+      activeView: { name: "All Pages", type: "table" },
+      columns: [
+        { id: "file.name", label: "Page", editableKey: null },
+        { id: "status", label: "status", editableKey: "status" },
+        { id: "priority", label: "priority", editableKey: "priority" },
+      ],
+      rows: [
+        {
+          noteId: "n1",
+          name: "Beta",
+          folder: "Work",
+          cells: {
+            "file.name": { kind: "string", value: "Beta" },
+            status: { kind: "string", value: "Doing" },
+            priority: { kind: "number", value: 2 },
+          },
+          propertyTypes: { status: "text", priority: "number" },
+        },
+        {
+          noteId: "n2",
+          name: "Alpha",
+          folder: "Work",
+          cells: {
+            "file.name": { kind: "string", value: "Alpha" },
+            status: { kind: "string", value: "Todo" },
+            priority: { kind: "number", value: 5 },
+          },
+          propertyTypes: { status: "text", priority: "number" },
+        },
+      ],
+      groupByProperty: null,
+      totalMatched: 2,
+    };
+
+    const savedYaml: string[] = [];
+    const preview = basePreview({
+      query: async () => response,
+      open: () => {},
+      canEdit: () => true,
+      editProperty: async () => {},
+      watchChanges: () => () => {},
+      onSaveYaml: (next) => savedYaml.push(next),
+    });
+
+    preview.show("views:\n  - type: table\n    name: All Pages\n");
+    await vi.advanceTimersByTimeAsync(250);
+
+    // Click Page header to sort ascending (Alpha before Beta) and show unsaved bar.
+    const sortButtons = [...preview.element.querySelectorAll("button.base-sort-btn")];
+    sortButtons[0]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const sortedNames = [...preview.element.querySelectorAll("tbody button.base-page-link")].map(
+      (el) => el.textContent,
+    );
+    expect(sortedNames).toEqual(["Alpha", "Beta"]);
+    const unsavedBar = preview.element.querySelector(".base-unsaved-bar");
+    expect(unsavedBar instanceof HTMLElement && !unsavedBar.hidden).toBe(true);
+
+    // Quick display switcher flips directly to Board without re-querying YAML.
+    const layoutBtns = [...preview.element.querySelectorAll("button.base-layout-btn")];
+    expect(layoutBtns.map((b) => b.getAttribute("aria-label"))).toEqual(["Table", "Board", "Cards", "List"]);
+    layoutBtns[1]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(preview.element.querySelector(".base-board")).not.toBeNull();
+    const colHeads = [...preview.element.querySelectorAll(".base-board-col-head span:first-child")].map(
+      (el) => el.textContent,
+    );
+    expect(colHeads).toEqual(["Doing", "Todo"]);
+
+    // Save to view writes updated type and sort back to YAML.
+    preview.element
+      .querySelector("button.base-unsaved-save")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(savedYaml[0]).toContain("type: board");
+    expect(savedYaml[0]).toContain("property: file.name");
+
+    // Quick filter narrows visible rows live.
+    const filterInput = preview.element.querySelector("input.base-filter-input");
+    expect(filterInput instanceof HTMLInputElement).toBe(true);
+    if (filterInput instanceof HTMLInputElement) {
+      filterInput.value = "alpha";
+      filterInput.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    expect(preview.element.querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(preview.element.querySelector(".base-count")?.textContent).toBe("1 of 2 pages");
+
+    preview.destroy();
+  });
+
+  test("supports Filter/Group/Properties popovers, Save as new, and compact 4-row limit", async () => {
+    vi.useFakeTimers();
+    const rows = [1, 2, 3, 4, 5].map((i) => ({
+      noteId: `n${i}`,
+      name: `Page ${i}`,
+      folder: i % 2 === 0 ? "Design" : "Engineering",
+      cells: {
+        "file.name": { kind: "string" as const, value: `Page ${i}` },
+        status: { kind: "string" as const, value: i === 1 ? "Done" : "In Progress" },
+      },
+      propertyTypes: { status: "text" as const },
+    }));
+
+    const response: BaseQueryResponse = {
+      ok: true,
+      views: [{ name: "All", type: "table" }],
+      activeView: { name: "All", type: "table" },
+      columns: [
+        { id: "file.name", label: "Name", editableKey: null },
+        { id: "status", label: "Status", editableKey: "status" },
+      ],
+      rows,
+      groupByProperty: null,
+      totalMatched: rows.length,
+    };
+
+    const savedYaml: string[] = [];
+    const preview = basePreview({
+      query: async () => response,
+      open: () => {},
+      canEdit: () => true,
+      editProperty: async () => {},
+      watchChanges: () => () => {},
+      onSaveYaml: (next) => savedYaml.push(next),
+      rowLimit: 4,
+    });
+
+    preview.show("views:\n  - type: table\n    name: All\n");
+    await vi.advanceTimersByTimeAsync(250);
+
+    // Compact mode limits initial display to 4 rows with an expand toggle.
+    expect(preview.element.querySelectorAll("tbody tr")).toHaveLength(4);
+    const expandBtn = preview.element.querySelector("button.base-inline-expand-link");
+    expect(expandBtn?.textContent).toContain("Show all 5 pages");
+    expandBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(preview.element.querySelectorAll("tbody tr")).toHaveLength(5);
+
+    // Filter popover adds a rule and renders an active filter chip.
+    const filterBtn = preview.element.querySelector('button[aria-label="Filter"]');
+    filterBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const popover = document.body.querySelector(".base-popover");
+    popover?.querySelector("button.base-popover-add")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const valInput = popover?.querySelector("input.base-field-input");
+    if (valInput instanceof HTMLInputElement) {
+      valInput.value = "Done";
+      valInput.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    expect(preview.element.querySelectorAll(".base-filter-chip")).toHaveLength(1);
+    expect(preview.element.querySelectorAll("tbody tr")).toHaveLength(1);
+
+    // Save as new appends a second view to YAML via the prompt modal.
+    preview.element
+      .querySelector("button.base-unsaved-secondary")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const promptInput = document.body.querySelector(".base-prompt-card input");
+    if (promptInput instanceof HTMLInputElement) {
+      promptInput.value = "Done Items";
+    }
+    document.body
+      .querySelector(".base-prompt-card button.base-new-page-btn")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(savedYaml[0]).toContain("name: Done Items");
+    expect(savedYaml[0]).toContain('status.contains("Done")');
+
+    // Clicking the active view tab turns its label into an inline rename input.
+    const activeTab = preview.element.querySelector('button.base-tab[data-active="true"]');
+    activeTab?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const renameInput = activeTab?.querySelector("input.base-tab-rename-input");
+    expect(renameInput instanceof HTMLInputElement).toBe(true);
+    if (renameInput instanceof HTMLInputElement) {
+      renameInput.value = "Renamed View";
+      renameInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    }
+    expect(savedYaml[1]).toContain("name: Renamed View");
+
+    // "+" button is always present next to the view tabs.
+    expect(preview.element.querySelector('button[aria-label="New view"]')).not.toBeNull();
+
+    preview.destroy();
+  });
 });
