@@ -148,7 +148,7 @@
 
   h2 {
     margin: 0;
-    font-size: 14px;
+    font-size: 1.4rem;
     font-weight: 600;
     letter-spacing: -0.015em;
     color: var(--tx);
@@ -157,7 +157,7 @@
 
   .subtitle {
     overflow: hidden;
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx-3);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -187,7 +187,7 @@
     min-height: 0;
     padding: 10px 16px 14px;
     overflow-y: auto;
-    font-size: 13px;
+    font-size: 1.3rem;
     line-height: 1.45;
     color: var(--tx-2);
   }
@@ -234,11 +234,11 @@
     }
 
     h2 {
-      font-size: 17px;
+      font-size: 1.7rem;
     }
 
     .subtitle {
-      font-size: 14px;
+      font-size: 1.4rem;
     }
 
     .close {
@@ -251,7 +251,7 @@
       flex: 1;
       gap: 16px;
       padding: 16px max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left));
-      font-size: 15px;
+      font-size: 1.5rem;
     }
 
     footer {

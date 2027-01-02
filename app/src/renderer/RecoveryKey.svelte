@@ -171,7 +171,7 @@
     list-style: none;
     padding: 10px 12px;
     margin: 0 0 10px;
-    font-size: 12px;
+    font-size: 1.2rem;
     background: var(--bg-3);
     border-radius: 6px;
     color: var(--tx);

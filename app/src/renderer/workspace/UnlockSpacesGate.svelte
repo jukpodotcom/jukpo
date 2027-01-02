@@ -117,7 +117,7 @@
 
   h2 {
     margin: 0;
-    font-size: 17px;
+    font-size: 1.7rem;
     font-weight: 600;
     letter-spacing: -0.015em;
     color: var(--tx);
@@ -125,7 +125,7 @@
 
   p {
     margin: 0;
-    font-size: 13px;
+    font-size: 1.3rem;
     line-height: 1.5;
     color: var(--tx-3);
   }
@@ -146,13 +146,13 @@
   }
 
   .name {
-    font-size: 13px;
+    font-size: 1.3rem;
     font-weight: 500;
     color: var(--tx);
   }
 
   .meta {
-    font-size: 11.5px;
+    font-size: 1.15rem;
     color: var(--tx-3);
   }
 

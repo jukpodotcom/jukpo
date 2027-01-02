@@ -251,7 +251,7 @@
     min-height: 0;
     height: 24px;
     padding: 0 5px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     color: var(--tx);
     background: transparent;
     border: none;
@@ -301,7 +301,7 @@
     gap: 2px;
     max-width: 100%;
     padding: 1px 6px;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     font-weight: 500;
     line-height: 1.4;
     color: var(--tx-2);
@@ -343,7 +343,7 @@
     min-height: 0;
     height: 20px;
     padding: 0 3px;
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx);
     background: transparent;
     border: none;
@@ -374,7 +374,7 @@
     gap: 4px;
     max-width: 100%;
     padding: 1px 6px;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 500;
     color: var(--accent-text);
     background: var(--accent-tint);
@@ -395,7 +395,7 @@
 
   .prop-empty {
     padding: 0 5px;
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx-4);
   }
 
@@ -435,18 +435,18 @@
   .mobile .chip-input {
     min-height: 36px;
     height: 36px;
-    font-size: 16px;
+    font-size: 1.6rem;
   }
 
   .mobile .prop-page-link {
     min-height: 36px;
     padding: 6px 10px;
-    font-size: 14px;
+    font-size: 1.4rem;
   }
 
   .prop-input.mobile,
   .mobile .prop-input {
     height: 36px;
-    font-size: 16px;
+    font-size: 1.6rem;
   }
 </style>

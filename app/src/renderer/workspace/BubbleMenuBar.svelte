@@ -369,7 +369,7 @@
     min-width: 26px;
     height: 26px;
     padding: 0 6px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     color: var(--tx-2);
     background: none;
     border-radius: 5px;
@@ -425,7 +425,7 @@
   .link input {
     width: 240px;
     padding: 4px 8px;
-    font-size: 13px;
+    font-size: 1.3rem;
     border-radius: 6px;
   }
 </style>

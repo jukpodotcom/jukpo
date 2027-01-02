@@ -117,7 +117,7 @@
 
   .field-label {
     margin-bottom: -6px;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 500;
     color: var(--tx-2);
   }
@@ -126,7 +126,7 @@
     height: 32px;
     padding: 0 8px;
     font: inherit;
-    font-size: 13px;
+    font-size: 1.3rem;
     color: var(--tx);
     background: var(--bg-3);
     border: 1px solid transparent;
@@ -142,7 +142,7 @@
   @media (max-width: 520px), (pointer: coarse) {
     select {
       height: 44px;
-      font-size: 16px;
+      font-size: 1.6rem;
     }
   }
 </style>

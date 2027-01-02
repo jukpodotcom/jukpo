@@ -115,7 +115,7 @@
     min-width: 0;
     padding: 0;
     font: inherit;
-    font-size: 22px;
+    font-size: 2.2rem;
     font-weight: 600;
     line-height: 1.25;
     letter-spacing: -0.02em;

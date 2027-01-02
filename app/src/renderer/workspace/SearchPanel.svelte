@@ -370,7 +370,7 @@
     height: 34px;
     padding: 0;
     font: inherit;
-    font-size: 13.5px;
+    font-size: 1.35rem;
     color: var(--tx);
     background: none;
     border: none;
@@ -390,7 +390,7 @@
 
   h2 {
     margin: 4px 6px 5px;
-    font-size: 11px;
+    font-size: 1.1rem;
     font-weight: 600;
     color: var(--tx-4);
   }
@@ -442,7 +442,7 @@
 
   .title {
     overflow: hidden;
-    font-size: 13px;
+    font-size: 1.3rem;
     font-weight: 500;
     line-height: 18px;
     text-overflow: ellipsis;
@@ -454,7 +454,7 @@
     max-width: 45%;
     margin-left: auto;
     overflow: hidden;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     color: var(--tx-4);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -463,7 +463,7 @@
   .snippet {
     display: -webkit-box;
     overflow: hidden;
-    font-size: 12px;
+    font-size: 1.2rem;
     line-height: 1.4;
     color: var(--tx-3);
     -webkit-box-orient: vertical;
@@ -486,7 +486,7 @@
   .empty {
     margin: 0;
     padding: 28px 12px;
-    font-size: 13px;
+    font-size: 1.3rem;
     color: var(--tx-3);
     text-align: center;
   }
@@ -497,7 +497,7 @@
     flex-wrap: wrap;
     gap: 6px 12px;
     padding: 4px 12px 10px;
-    font-size: 11px;
+    font-size: 1.1rem;
     color: var(--tx-4);
   }
 
@@ -509,7 +509,7 @@
     margin-right: 3px;
     padding: 0 4px;
     font-family: inherit;
-    font-size: 10.5px;
+    font-size: 1.05rem;
     color: var(--tx-3);
     background: var(--bg-3);
     border-radius: 4px;
@@ -563,7 +563,7 @@
 
   .panel.mobile .query input {
     height: 42px;
-    font-size: 16px;
+    font-size: 1.6rem;
   }
 
   .clear {
@@ -590,7 +590,7 @@
     justify-content: center;
     min-height: 44px;
     padding: 0 8px;
-    font-size: 16px;
+    font-size: 1.6rem;
     font-weight: 500;
     color: var(--accent-text);
     background: transparent;
@@ -609,7 +609,7 @@
 
   .panel.mobile h2 {
     margin: 0 4px 8px;
-    font-size: 12px;
+    font-size: 1.2rem;
     letter-spacing: 0.04em;
     text-transform: uppercase;
   }
@@ -651,22 +651,22 @@
   }
 
   .panel.mobile .title {
-    font-size: 15px;
+    font-size: 1.5rem;
     line-height: 20px;
     color: var(--tx);
   }
 
   .panel.mobile .path {
-    font-size: 12.5px;
+    font-size: 1.25rem;
   }
 
   .panel.mobile .snippet {
-    font-size: 13.5px;
+    font-size: 1.35rem;
     line-height: 1.4;
   }
 
   .panel.mobile .empty {
     padding: 40px 16px;
-    font-size: 15px;
+    font-size: 1.5rem;
   }
 </style>

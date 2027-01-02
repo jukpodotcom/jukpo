@@ -333,7 +333,7 @@
     gap: 8px;
     height: 28px;
     padding: 0 8px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     color: var(--tx-2);
     text-align: left;
     background: none;

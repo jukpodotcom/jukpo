@@ -277,21 +277,21 @@
   }
 
   .section-label {
-    font-size: 11.5px;
+    font-size: 1.15rem;
     font-weight: 600;
     letter-spacing: 0.02em;
     color: inherit;
   }
 
   .section-count {
-    font-size: 11.5px;
+    font-size: 1.15rem;
     font-weight: 400;
     color: var(--tx-4);
   }
 
   .section-toggle {
     padding: 2px 7px;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     font-weight: 500;
     color: var(--tx-3);
     background: transparent;
@@ -312,7 +312,7 @@
   .tasks-done {
     margin: 0;
     padding: 7px 10px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     color: var(--tx-4);
     background: var(--bg-2);
     border-radius: 7px;
@@ -367,7 +367,7 @@
     gap: 10px;
     min-width: 0;
     padding: 0;
-    font-size: 13px;
+    font-size: 1.3rem;
     color: var(--tx);
     text-align: left;
     background: none;
@@ -390,7 +390,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     color: var(--tx-4);
   }
 
@@ -401,7 +401,7 @@
   .list-more {
     align-self: flex-start;
     padding: 4px 8px;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 500;
     color: var(--tx-3);
     background: transparent;
@@ -433,18 +433,18 @@
   }
 
   .block.mobile .section-label {
-    font-size: 13px;
+    font-size: 1.3rem;
   }
 
   .block.mobile .section-count {
-    font-size: 12.5px;
+    font-size: 1.25rem;
   }
 
   .block.mobile .section-toggle {
     min-height: 44px;
     margin: -10px -8px -10px 0;
     padding: 0 10px;
-    font-size: 13px;
+    font-size: 1.3rem;
     color: var(--accent-text);
     border-radius: 8px;
     -webkit-tap-highlight-color: transparent;
@@ -461,7 +461,7 @@
 
   .block.mobile .tasks-done {
     padding: 12px 14px;
-    font-size: 14px;
+    font-size: 1.4rem;
     border-radius: 12px;
   }
 
@@ -504,7 +504,7 @@
     min-height: 44px;
     justify-content: center;
     padding: 8px 0;
-    font-size: 15px;
+    font-size: 1.5rem;
     -webkit-tap-highlight-color: transparent;
   }
 
@@ -519,13 +519,13 @@
 
   .block.mobile .task-source {
     max-width: 100%;
-    font-size: 12.5px;
+    font-size: 1.25rem;
   }
 
   .block.mobile .list-more {
     min-height: 44px;
     padding: 0 10px;
-    font-size: 13.5px;
+    font-size: 1.35rem;
     color: var(--accent-text);
     -webkit-tap-highlight-color: transparent;
   }

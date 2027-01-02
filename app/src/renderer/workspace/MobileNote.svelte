@@ -166,7 +166,7 @@
     min-width: 16px;
     height: 16px;
     padding: 0 4px;
-    font-size: 10.5px;
+    font-size: 1.05rem;
     font-weight: 600;
     line-height: 16px;
     color: var(--bg);
@@ -179,7 +179,7 @@
     align-items: center;
     gap: 4px;
     margin-bottom: 18px;
-    font-size: 13px;
+    font-size: 1.3rem;
     color: var(--tx-4);
   }
 
@@ -207,7 +207,7 @@
     gap: 4px;
     margin-left: 4px;
     padding: 2px 8px;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 500;
     color: var(--tx-3);
     background: var(--bg-3);
@@ -242,7 +242,7 @@
   }
 
   .icon-btn :global(.icon-emoji) {
-    font-size: 28px;
+    font-size: 2.8rem;
     line-height: 1;
   }
 </style>

@@ -58,7 +58,7 @@
     gap: 12px;
     min-height: 52px;
     padding: 0 16px 0 12px;
-    font-size: 16px;
+    font-size: 1.6rem;
     font-weight: 500;
     color: var(--tx);
     text-align: left;

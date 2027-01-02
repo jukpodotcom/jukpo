@@ -312,7 +312,7 @@
   h1 {
     margin: 0 0 18px;
     padding: 0 4px;
-    font-size: 30px;
+    font-size: 3rem;
   }
 
   .group + .group {
@@ -348,7 +348,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 13px;
+    font-size: 1.3rem;
     font-weight: 600;
     color: var(--tx-2);
   }
@@ -377,13 +377,13 @@
   }
 
   .who-server {
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx-4);
   }
 
   .who-status {
     overflow: hidden;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     color: var(--tx-3);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -400,7 +400,7 @@
     gap: 6px;
     min-height: 44px;
     padding: 0 12px;
-    font-size: 14px;
+    font-size: 1.4rem;
     font-weight: 600;
     color: var(--accent-text);
     background: transparent;
@@ -462,13 +462,13 @@
   }
 
   .name {
-    font-size: 16px;
+    font-size: 1.6rem;
     font-weight: 600;
     color: var(--tx);
   }
 
   .meta {
-    font-size: 13px;
+    font-size: 1.3rem;
     color: var(--tx-3);
   }
 
@@ -482,7 +482,7 @@
     align-items: center;
     gap: 4px;
     padding: 3px 8px;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 500;
     color: var(--tx-3);
     background: var(--bg-3);
@@ -514,7 +514,7 @@
   .quiet-note {
     margin: 0;
     padding: 8px 4px;
-    font-size: 14px;
+    font-size: 1.4rem;
     color: var(--tx-3);
   }
 

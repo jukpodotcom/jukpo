@@ -502,7 +502,7 @@
 
   h3 {
     margin: 0;
-    font-size: 11px;
+    font-size: 1.1rem;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -548,7 +548,7 @@
     height: 26px;
     padding: 0 8px 0 28px;
     font: inherit;
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx);
     background: var(--bg-3);
     border: 1px solid transparent;
@@ -590,7 +590,7 @@
     flex: none;
     width: 26px;
     height: 26px;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 600;
     color: var(--tx-2);
     background: var(--bg-4);
@@ -618,12 +618,12 @@
   }
 
   .sub {
-    font-size: 11.5px;
+    font-size: 1.15rem;
     color: var(--tx-3);
   }
 
   .link {
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx-2);
     user-select: all;
   }
@@ -636,7 +636,7 @@
 
   .tag {
     padding: 2px 8px;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     font-weight: 500;
     border-radius: 5px;
   }
@@ -663,7 +663,7 @@
     gap: 10px;
     min-width: 0;
     padding: 8px 10px;
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--ember-on-tint);
     background: var(--ember-tint);
     border-radius: 6px;
@@ -743,7 +743,7 @@
     max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
     padding: 16px;
     overflow-y: auto;
-    font-size: 13px;
+    font-size: 1.3rem;
     line-height: 1.45;
     color: var(--tx-2);
     overflow-wrap: anywhere;
@@ -758,7 +758,7 @@
   }
 
   .confirm-title {
-    font-size: 14px;
+    font-size: 1.4rem;
     letter-spacing: -0.015em;
     text-transform: none;
     color: var(--tx);
@@ -788,7 +788,7 @@
 
   .manage.mobile .rename input {
     min-height: 44px;
-    font-size: 16px;
+    font-size: 1.6rem;
   }
 
   .manage.mobile .rename button,
@@ -797,7 +797,7 @@
   .manage.mobile .row > button.secondary {
     min-height: 44px;
     padding: 0 14px;
-    font-size: 14px;
+    font-size: 1.4rem;
   }
 
   .manage.mobile .row > button.secondary {
@@ -816,7 +816,7 @@
   .manage.mobile .filter input {
     height: 40px;
     padding-left: 34px;
-    font-size: 16px;
+    font-size: 1.6rem;
     border-radius: 10px;
   }
 
@@ -858,18 +858,18 @@
   .manage.mobile .invite-actions button {
     min-height: 44px;
     padding: 0 12px;
-    font-size: 14px;
+    font-size: 1.4rem;
   }
 
   .confirm-backdrop.mobile .confirm {
     gap: 12px;
     padding: 18px;
-    font-size: 14px;
+    font-size: 1.4rem;
     border-radius: 14px;
   }
 
   .confirm-backdrop.mobile .confirm-title {
-    font-size: 16px;
+    font-size: 1.6rem;
   }
 
   .confirm-backdrop.mobile .confirm-actions {
@@ -879,6 +879,6 @@
   .confirm-backdrop.mobile .confirm-actions button {
     flex: 1;
     min-height: 44px;
-    font-size: 15px;
+    font-size: 1.5rem;
   }
 </style>

@@ -408,7 +408,7 @@
     max-width: 180px;
     padding: 0 8px;
     overflow: hidden;
-    font-size: 14px;
+    font-size: 1.4rem;
     color: var(--tx-3);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -488,7 +488,7 @@
     min-width: 0;
     margin: 0;
     overflow-wrap: anywhere;
-    font-size: 24px;
+    font-size: 2.4rem;
     line-height: 1.2;
   }
 
@@ -498,7 +498,7 @@
     align-items: center;
     gap: 5px;
     margin: 0;
-    font-size: 13px;
+    font-size: 1.3rem;
     color: var(--tx-4);
   }
 
@@ -515,7 +515,7 @@
     width: 100%;
     min-height: 44px;
     padding: 0 14px;
-    font-size: 14.5px;
+    font-size: 1.45rem;
     color: var(--tx-4);
     text-align: left;
     background: var(--bg-2);
@@ -612,13 +612,13 @@
   }
 
   .name {
-    font-size: 16px;
+    font-size: 1.6rem;
     font-weight: 500;
     color: var(--tx);
   }
 
   .meta {
-    font-size: 13px;
+    font-size: 1.3rem;
     color: var(--tx-3);
   }
 
@@ -645,13 +645,13 @@
 
   .empty p {
     margin: 0;
-    font-size: 15px;
+    font-size: 1.5rem;
     color: var(--tx-3);
   }
 
   .empty .hint {
     margin-top: 4px;
-    font-size: 13px;
+    font-size: 1.3rem;
     color: var(--tx-4);
   }
 
@@ -663,7 +663,7 @@
     min-height: 48px;
     margin-top: 8px;
     padding: 0 14px;
-    font-size: 14.5px;
+    font-size: 1.45rem;
     font-weight: 500;
     color: var(--tx-2);
     background: var(--bg-2);
@@ -687,7 +687,7 @@
 
   .trash-count {
     padding: 2px 8px;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 600;
     color: var(--tx-2);
     background: var(--bg-3);

@@ -187,7 +187,7 @@
     margin: 0;
     padding: 8px 12px 2px;
     overflow: hidden;
-    font-size: 13px;
+    font-size: 1.3rem;
     font-weight: 600;
     color: var(--tx-3);
     text-overflow: ellipsis;
@@ -214,7 +214,7 @@
     min-height: 50px;
     padding: 0 16px;
     flex: none;
-    font-size: 15.5px;
+    font-size: 1.55rem;
     font-weight: 500;
     color: var(--tx);
     text-align: left;
@@ -268,7 +268,7 @@
 
   .cancel {
     min-height: 50px;
-    font-size: 15.5px;
+    font-size: 1.55rem;
     font-weight: 600;
     color: var(--tx);
     background: var(--bg);

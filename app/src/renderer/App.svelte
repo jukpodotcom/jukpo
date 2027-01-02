@@ -176,7 +176,7 @@
 
   .loading-label {
     margin: 0;
-    font-size: 14px;
+    font-size: 1.4rem;
     color: var(--tx-4);
   }
 </style>

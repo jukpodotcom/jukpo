@@ -345,7 +345,7 @@
     min-width: 0;
     height: 100%;
     padding: 0 4px 0 10px;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 500;
     color: inherit;
     text-align: left;

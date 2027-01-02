@@ -85,7 +85,7 @@
     display: block;
     max-height: 96px;
     padding: 3px 0;
-    font-size: 13px;
+    font-size: 1.3rem;
     line-height: 1.5;
     resize: none;
     background: none;
@@ -127,7 +127,7 @@
   .mobile textarea {
     min-height: 0;
     padding: 6px 0;
-    font-size: 16px;
+    font-size: 1.6rem;
   }
 
   .mobile .send {

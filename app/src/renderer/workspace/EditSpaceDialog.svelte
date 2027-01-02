@@ -273,7 +273,7 @@
   }
 
   .head h2 {
-    font-size: 14px;
+    font-size: 1.4rem;
     font-weight: 600;
     white-space: nowrap;
   }
@@ -311,7 +311,7 @@
   }
 
   .section-label {
-    font-size: 11.5px;
+    font-size: 1.15rem;
     font-weight: 500;
     color: var(--tx-3);
   }
@@ -321,7 +321,7 @@
     min-width: 0;
     height: 32px;
     padding: 0 10px;
-    font-size: 13px;
+    font-size: 1.3rem;
     font-weight: 500;
     border-radius: 6px;
   }
@@ -340,7 +340,7 @@
   }
 
   .color-name {
-    font-size: 11.5px;
+    font-size: 1.15rem;
     color: var(--tx-4);
   }
 
@@ -354,7 +354,7 @@
 
   .seg-btn {
     padding: 2px 8px;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     font-weight: 500;
     color: var(--tx-3);
     background: transparent;
@@ -399,7 +399,7 @@
     height: 24px;
     flex: none;
     font-family: Georgia, "Times New Roman", serif;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     color: var(--tx-3);
     background: var(--bg-2);
     border-radius: 6px;
@@ -412,14 +412,14 @@
   }
 
   .monogram-copy strong {
-    font-size: 12.5px;
+    font-size: 1.25rem;
     font-weight: 600;
     color: var(--tx);
   }
 
   .monogram-copy p {
     margin: 0;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     line-height: 1.4;
     color: var(--tx-3);
   }
@@ -433,7 +433,7 @@
   .monogram-input {
     flex: 1;
     padding: 5px 8px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     font-weight: 500;
     background: var(--bg-2);
     border-radius: 6px;
@@ -441,7 +441,7 @@
 
   .auto-btn {
     padding: 5px 9px;
-    font-size: 12px;
+    font-size: 1.2rem;
     background: var(--bg-2);
     border-radius: 6px;
     flex: none;
@@ -458,7 +458,7 @@
 
   .foot :global(button) {
     padding: 5px 11px;
-    font-size: 12px;
+    font-size: 1.2rem;
     border-radius: 6px;
   }
 
@@ -529,7 +529,7 @@
   }
 
   .dialog.mobile .head h2 {
-    font-size: 17px;
+    font-size: 1.7rem;
   }
 
   .dialog.mobile .body {
@@ -551,7 +551,7 @@
   .dialog.mobile .name-input,
   .dialog.mobile .monogram-input {
     height: 44px;
-    font-size: 16px;
+    font-size: 1.6rem;
   }
 
   .dialog.mobile .foot {

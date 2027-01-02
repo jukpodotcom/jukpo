@@ -83,7 +83,7 @@
     min-width: 44px;
     min-height: 44px;
     padding: 0 10px;
-    font-size: 13px;
+    font-size: 1.3rem;
     font-weight: 500;
     color: var(--tx-2);
     white-space: nowrap;

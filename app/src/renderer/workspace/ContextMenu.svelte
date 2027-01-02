@@ -183,7 +183,7 @@
     gap: 8px;
     width: 100%;
     padding: 5px 8px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     font-weight: 500;
     color: var(--tx-2);
     background: transparent;

@@ -309,7 +309,7 @@
 
   h2 {
     margin: 0;
-    font-size: 15px;
+    font-size: 1.5rem;
     font-weight: 600;
   }
 
@@ -320,7 +320,7 @@
     min-height: 44px;
     margin-left: -10px;
     padding: 0 10px 0 4px;
-    font-size: 15px;
+    font-size: 1.5rem;
     font-weight: 500;
     color: var(--accent-text);
     background: transparent;
@@ -374,7 +374,7 @@
   [role="tab"] {
     min-height: 36px;
     padding: 0 12px;
-    font-size: 13px;
+    font-size: 1.3rem;
     font-weight: 500;
     color: var(--tx-3);
     background: none;
@@ -409,7 +409,7 @@
 
   .empty {
     margin: 28px 8px;
-    font-size: 14px;
+    font-size: 1.4rem;
     line-height: 1.5;
     color: var(--tx-4);
     text-align: center;
@@ -444,7 +444,7 @@
     align-items: stretch;
     gap: 8px;
     margin: 0;
-    font-size: 13px;
+    font-size: 1.3rem;
     line-height: 1.45;
     color: var(--tx-3);
   }
@@ -476,7 +476,7 @@
     align-items: center;
     gap: 6px;
     margin: 0;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     font-style: italic;
     color: var(--tx-4);
   }
@@ -491,7 +491,7 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
   }
 
   .avatar {
@@ -500,7 +500,7 @@
     place-items: center;
     width: 20px;
     height: 20px;
-    font-size: 10.5px;
+    font-size: 1.05rem;
     font-weight: 600;
     color: var(--tx-2);
     background: var(--bg-3);
@@ -522,7 +522,7 @@
   }
 
   .preview {
-    font-size: 14px;
+    font-size: 1.4rem;
     line-height: 1.45;
     color: var(--tx-2);
     display: -webkit-box;
@@ -534,7 +534,7 @@
   }
 
   .count {
-    font-size: 12.5px;
+    font-size: 1.25rem;
     font-weight: 500;
     color: var(--accent-text);
   }

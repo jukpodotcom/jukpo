@@ -18,7 +18,7 @@
     display: grid;
     place-items: center;
     pointer-events: none;
-    font-size: 13px;
+    font-size: 1.3rem;
     font-weight: 600;
     color: var(--accent-text);
     background: color-mix(in srgb, var(--accent-tint) 75%, transparent);

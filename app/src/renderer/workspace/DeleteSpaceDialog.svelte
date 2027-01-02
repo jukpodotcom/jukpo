@@ -85,7 +85,7 @@
   }
 
   label {
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx-2);
   }
 </style>

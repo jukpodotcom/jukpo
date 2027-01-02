@@ -81,7 +81,7 @@
   input {
     min-height: 48px;
     padding: 0 14px;
-    font-size: 16px;
+    font-size: 1.6rem;
     border-radius: 12px;
   }
 

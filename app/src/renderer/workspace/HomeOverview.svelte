@@ -141,7 +141,7 @@
 
   h1 {
     margin: 0;
-    font-size: 21px;
+    font-size: 2.1rem;
     font-weight: 700;
     line-height: 1.2;
     letter-spacing: -0.02em;
@@ -154,7 +154,7 @@
     align-items: center;
     gap: 5px;
     margin: 0;
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx-3);
   }
 
@@ -166,7 +166,7 @@
 
   h2 {
     margin: 0;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     font-weight: 600;
     letter-spacing: 0.02em;
     color: var(--tx-4);
@@ -203,7 +203,7 @@
     align-items: center;
     gap: 4px;
     padding: 2px 7px;
-    font-size: 11px;
+    font-size: 1.1rem;
     font-weight: 500;
     color: var(--tx-3);
     background: var(--bg-3);
@@ -232,7 +232,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 13px;
+    font-size: 1.3rem;
     font-weight: 600;
     color: var(--tx);
   }
@@ -241,14 +241,14 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     color: var(--tx-4);
   }
 
   .empty-msg {
     margin: 0;
     padding: 12px 10px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     color: var(--tx-4);
     background: var(--bg-2);
     border-radius: 8px;

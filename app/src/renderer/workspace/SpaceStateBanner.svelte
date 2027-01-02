@@ -47,7 +47,7 @@
     gap: 6px 10px;
     margin: 10px 16px 0;
     padding: 7px 8px 7px 10px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     line-height: 1.4;
     color: var(--delft-on-tint);
     background: var(--delft-tint);
@@ -78,7 +78,7 @@
     flex: none;
     margin-left: auto;
     padding: 3px 9px;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 600;
     color: inherit;
     background: transparent;

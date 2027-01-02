@@ -1,6 +1,6 @@
 <!--
-  Device-local App Settings dialog (Appearance: Mode, Theme, Accent color; Reading & Editor: Page width on Desktop and
-  Editor text size), separate from Account and Server management. Shared by Desktop and Mobile.
+  Device-local App Settings dialog (Appearance: Mode, Theme, Accent color, Interface text size; Reading & Editor: Page
+  width on Desktop and Editor text size), separate from Account and Server management. Shared by Desktop and Mobile.
 -->
 <script lang="ts">
   import { onMount } from "svelte";
@@ -153,7 +153,7 @@
 
   h2 {
     margin: 0;
-    font-size: 17px;
+    font-size: 1.7rem;
     font-weight: 600;
     letter-spacing: -0.015em;
     line-height: 1.3;
@@ -162,7 +162,7 @@
 
   .sub {
     margin: 2px 0 0;
-    font-size: 13px;
+    font-size: 1.3rem;
     color: var(--tx-3);
   }
 
@@ -243,7 +243,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx-4);
   }
 
@@ -258,7 +258,7 @@
   .reset-btn {
     padding: 6px 12px;
     border-radius: 8px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     font-weight: 500;
     color: var(--tx-3);
     background: transparent;
@@ -266,7 +266,7 @@
 
   .dialog.mobile .reset-btn {
     min-height: 44px;
-    font-size: 13.5px;
+    font-size: 1.35rem;
   }
 
   .reset-btn:hover {

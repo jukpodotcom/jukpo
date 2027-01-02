@@ -388,7 +388,7 @@
     justify-content: space-between;
     gap: 8px;
     padding: 6px 8px 6px 12px;
-    font-size: 12px;
+    font-size: 1.2rem;
     background: var(--done-soft);
     border-bottom: 1px solid color-mix(in srgb, var(--done) 15%, transparent);
   }
@@ -409,7 +409,7 @@
 
   .strip-action {
     padding: 2px 8px;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     font-weight: 600;
     color: var(--done);
     background: none;
@@ -428,7 +428,7 @@
     min-width: 0;
     margin: 0;
     padding: 10px 12px 0;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     font-style: italic;
     color: var(--tx-3);
   }
@@ -513,7 +513,7 @@
     place-items: center;
     width: var(--avatar);
     height: var(--avatar);
-    font-size: 11px;
+    font-size: 1.1rem;
     font-weight: 600;
     color: var(--tx);
     background: var(--bg-4);
@@ -521,7 +521,7 @@
   }
 
   .reply .avatar {
-    font-size: 10px;
+    font-size: 1rem;
   }
 
   .who {
@@ -535,7 +535,7 @@
   .author {
     min-width: 0;
     overflow: hidden;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     font-weight: 600;
     color: var(--tx);
     text-overflow: ellipsis;
@@ -545,13 +545,13 @@
   .when,
   .edited {
     flex: none;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     color: var(--tx-3);
     white-space: nowrap;
   }
 
   .edited {
-    font-size: 11px;
+    font-size: 1.1rem;
     color: var(--tx-4);
   }
 
@@ -608,7 +608,7 @@
   .body {
     margin-top: 0;
     margin-bottom: 0;
-    font-size: 13px;
+    font-size: 1.3rem;
     line-height: 1.5;
     color: var(--tx);
     overflow-wrap: anywhere;
@@ -623,7 +623,7 @@
     width: 100%;
     margin-bottom: 8px;
     padding: 6px 8px;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 500;
     color: var(--tx-3);
     text-align: left;
@@ -645,7 +645,7 @@
     place-items: center;
     width: 16px;
     height: 16px;
-    font-size: 9px;
+    font-size: 0.9rem;
     font-weight: 600;
     color: var(--tx);
     background: var(--bg-4);
@@ -666,7 +666,7 @@
   .confirm-text {
     flex: 1;
     min-width: 0;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     font-weight: 500;
     color: var(--tx);
     white-space: nowrap;
@@ -686,12 +686,12 @@
   }
 
   .inline-confirm .confirm-text {
-    font-size: 12px;
+    font-size: 1.2rem;
   }
 
   .inline-confirm button {
     padding: 2px 8px;
-    font-size: 12px;
+    font-size: 1.2rem;
     border-radius: 6px;
   }
 
@@ -719,6 +719,6 @@
   .thread.mobile .confirm button {
     min-height: 36px;
     padding: 0 12px;
-    font-size: 13.5px;
+    font-size: 1.35rem;
   }
 </style>

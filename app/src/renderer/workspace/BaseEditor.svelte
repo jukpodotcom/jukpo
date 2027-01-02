@@ -226,7 +226,7 @@
   }
 
   .yaml-panel-title {
-    font-size: 11.5px;
+    font-size: 1.15rem;
     font-weight: 600;
     color: var(--tx-3);
   }
@@ -246,7 +246,7 @@
     gap: 5px;
     padding: 2px 8px;
     font: inherit;
-    font-size: 11px;
+    font-size: 1.1rem;
     font-weight: 500;
     color: var(--tx-3);
     background: transparent;
@@ -275,7 +275,7 @@
   .yaml-panel-btn {
     padding: 3px 8px;
     font: inherit;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     color: var(--tx-3);
     background: transparent;
     border: 1px solid transparent;
@@ -295,7 +295,7 @@
     margin: 0;
     padding: 10px 14px;
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: 1.2rem;
     line-height: 1.55;
     color: var(--tx);
     background: var(--bg);

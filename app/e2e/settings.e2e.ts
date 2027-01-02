@@ -36,6 +36,7 @@ test.describe("Desktop App Settings and Account management", () => {
       const body = page.getByRole("textbox", { name: "Page body" });
       await expect(body).toBeVisible();
       expect(await body.evaluate((el) => getComputedStyle(el).fontSize)).toBe("14px");
+      expect(await page.evaluate(() => getComputedStyle(document.body).fontSize)).toBe("14px");
 
       const settingsBtn = page.getByRole("button", { name: "Settings", exact: true });
       await settingsBtn.focus();
@@ -57,7 +58,8 @@ test.describe("Desktop App Settings and Account management", () => {
       await appSettings.getByRole("radio", { name: "Delft" }).check({ force: true });
       expect(await autoSwatch.evaluate((el) => getComputedStyle(el).backgroundImage)).toBe(nordDefaultBg);
       await appSettings.getByText("Wide", { exact: true }).click();
-      await appSettings.getByText("Large", { exact: true }).click();
+      await appSettings.getByRole("group", { name: "Interface text size" }).getByText("Small", { exact: true }).click();
+      await appSettings.getByRole("group", { name: "Editor text size" }).getByText("Large", { exact: true }).click();
       await appSettings.getByRole("group", { name: "Editor bar" }).getByText("Hide", { exact: true }).click();
 
       const root = page.locator("html");
@@ -65,11 +67,13 @@ test.describe("Desktop App Settings and Account management", () => {
       await expect(root).toHaveAttribute("data-scheme", "dark");
       await expect(root).toHaveAttribute("data-accent", "delft");
       await expect(root).toHaveAttribute("data-page-width", "wide");
+      await expect(root).toHaveAttribute("data-interface-size", "small");
       await expect(root).toHaveAttribute("data-editor-size", "large");
 
       await page.keyboard.press("Escape");
       await expect(appSettings).toBeHidden();
       await expect(settingsBtn).toBeFocused();
+      expect(await page.evaluate(() => getComputedStyle(document.body).fontSize)).toBe("12px");
       expect(await body.evaluate((el) => getComputedStyle(el).fontSize)).toBe("17px");
       await expect(page.getByRole("toolbar", { name: "Formatting" })).toBeHidden();
 
@@ -131,7 +135,9 @@ test.describe("Desktop App Settings and Account management", () => {
         await expect(restartedRoot).toHaveAttribute("data-scheme", "dark");
         await expect(restartedRoot).toHaveAttribute("data-accent", "delft");
         await expect(restartedRoot).toHaveAttribute("data-page-width", "wide");
+        await expect(restartedRoot).toHaveAttribute("data-interface-size", "small");
         await expect(restartedRoot).toHaveAttribute("data-editor-size", "large");
+        expect(await restartedPage.evaluate(() => getComputedStyle(document.body).fontSize)).toBe("12px");
         await restartedPage
           .getByRole("navigation", { name: "Space sidebar" })
           .getByRole("button", { name: "Untitled" })
@@ -146,7 +152,9 @@ test.describe("Desktop App Settings and Account management", () => {
         await expect(restartedRoot).not.toHaveAttribute("data-scheme");
         await expect(restartedRoot).not.toHaveAttribute("data-accent");
         await expect(restartedRoot).not.toHaveAttribute("data-page-width");
+        await expect(restartedRoot).not.toHaveAttribute("data-interface-size");
         await expect(restartedRoot).not.toHaveAttribute("data-editor-size");
+        expect(await restartedPage.evaluate(() => getComputedStyle(document.body).fontSize)).toBe("14px");
         await restartedPage.keyboard.press("Escape");
         await expect(restartedPage.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
 

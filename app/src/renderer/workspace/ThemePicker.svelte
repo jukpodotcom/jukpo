@@ -1,10 +1,10 @@
 <!--
-  Device-local appearance and reading controls: Appearance (Mode, Theme grid, Flynt Accent color) and Reading & Editor
-  (Desktop Page width, editor-scoped text size, Desktop Editor bar, and Desktop startup tab restoration). Shared by
-  Desktop and Mobile App Settings.
+  Device-local appearance and reading controls: Appearance (Mode, Theme grid, Flynt Accent color, Interface text size)
+  and Reading & Editor (Desktop Page width, editor-scoped text size, Desktop Editor bar, and Desktop startup tab
+  restoration). Shared by Desktop and Mobile App Settings.
 -->
 <script lang="ts">
-  import { ACCENTS, EDITOR_SIZES, PAGE_WIDTHS, THEMES, themeChoice, type ThemeScheme } from "../theme-choice.svelte";
+  import { ACCENTS, PAGE_WIDTHS, TEXT_SIZES, THEMES, themeChoice, type ThemeScheme } from "../theme-choice.svelte";
   import { modKeyLabel } from "../tooltip.svelte";
   import Icon from "./Icon.svelte";
 
@@ -23,7 +23,8 @@
   const activeTheme = $derived(THEMES.find((theme) => theme.id === current.theme) ?? THEMES[0]);
   const activeAccent = $derived(ACCENTS.find((accent) => accent.id === current.accent) ?? ACCENTS[0]);
   const activeWidth = $derived(PAGE_WIDTHS.find((width) => width.id === current.pageWidth) ?? PAGE_WIDTHS[0]);
-  const activeSize = $derived(EDITOR_SIZES.find((size) => size.id === current.editorSize) ?? EDITOR_SIZES[1]);
+  const activeInterfaceSize = $derived(TEXT_SIZES.find((size) => size.id === current.interfaceSize) ?? TEXT_SIZES[1]);
+  const activeEditorSize = $derived(TEXT_SIZES.find((size) => size.id === current.editorSize) ?? TEXT_SIZES[1]);
   const editorBarShortcut = modKeyLabel() === "⌘" ? "⌘⇧T" : "Ctrl+Shift+T";
 
   function versionsOf(theme: (typeof THEMES)[number]): string {
@@ -144,6 +145,29 @@
         {/each}
       </fieldset>
     </div>
+
+    <div class="row">
+      <div class="row-copy">
+        <div class="row-title">Interface text size</div>
+        <div class="row-hint">{activeInterfaceSize.hint}</div>
+      </div>
+      <fieldset class="track" aria-label="Interface text size">
+        {#each TEXT_SIZES as size (size.id)}
+          <label class="pill" class:active={current.interfaceSize === size.id}>
+            <input
+              class="sr-only"
+              type="radio"
+              name="interface-size"
+              value={size.id}
+              checked={current.interfaceSize === size.id}
+              onchange={() => themeChoice.choose({ interfaceSize: size.id })}
+            />
+            <span class="aa {size.id}" aria-hidden="true">Aa</span>
+            <span>{size.name}</span>
+          </label>
+        {/each}
+      </fieldset>
+    </div>
   </section>
 
   <hr class="divider" />
@@ -191,10 +215,10 @@
     <div class="row">
       <div class="row-copy">
         <div class="row-title">Editor text size</div>
-        <div class="row-hint">{activeSize.hint}</div>
+        <div class="row-hint">{activeEditorSize.hint}</div>
       </div>
       <fieldset class="track" aria-label="Editor text size">
-        {#each EDITOR_SIZES as size (size.id)}
+        {#each TEXT_SIZES as size (size.id)}
           <label class="pill" class:active={current.editorSize === size.id}>
             <input
               class="sr-only"
@@ -291,7 +315,7 @@
   }
 
   .section-label {
-    font-size: 11px;
+    font-size: 1.1rem;
     font-weight: 600;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -331,14 +355,14 @@
   }
 
   .row-title {
-    font-size: 13.5px;
+    font-size: 1.35rem;
     font-weight: 500;
     color: var(--tx);
   }
 
   .row-hint {
     margin-top: 2px;
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx-3);
   }
 
@@ -366,7 +390,7 @@
     height: 30px;
     padding: 0 11px;
     border-radius: 7px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     font-weight: 500;
     color: var(--tx-3);
     background: transparent;
@@ -382,7 +406,7 @@
   .picker.mobile .pill {
     flex: 1;
     height: 40px;
-    font-size: 13.5px;
+    font-size: 1.35rem;
   }
 
   .pill:hover:not(.active) {
@@ -450,7 +474,7 @@
   }
 
   .active-label {
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 500;
     color: var(--tx-3);
   }
@@ -458,7 +482,7 @@
   .accent-pill {
     padding: 2px 8px;
     border-radius: 6px;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 500;
     color: var(--accent-text);
     background: var(--accent-tint);
@@ -685,14 +709,14 @@
   }
 
   .name {
-    font-size: 12.5px;
+    font-size: 1.25rem;
     font-weight: 500;
     line-height: 1.25;
     color: var(--tx);
   }
 
   .versions {
-    font-size: 11px;
+    font-size: 1.1rem;
     line-height: 1.25;
     color: var(--tx-4);
   }

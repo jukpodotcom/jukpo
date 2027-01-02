@@ -414,7 +414,7 @@
 
   h2 {
     margin: 0;
-    font-size: 14px;
+    font-size: 1.4rem;
     font-weight: 600;
     letter-spacing: -0.015em;
     color: var(--tx);
@@ -422,7 +422,7 @@
 
   .page-tag {
     overflow: hidden;
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx-3);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -456,7 +456,7 @@
     flex: none;
     margin: 0;
     padding: 8px 10px;
-    font-size: 13px;
+    font-size: 1.3rem;
     color: var(--clay-text);
     background: var(--clay-tint);
     border-radius: 6px;
@@ -467,7 +467,7 @@
     flex: none;
     margin: 0;
     padding: 8px 10px;
-    font-size: 13px;
+    font-size: 1.3rem;
     color: var(--ember-on-tint);
     background: var(--ember-tint);
     border-radius: 8px;
@@ -476,7 +476,7 @@
   .loading {
     margin: 0;
     padding: 24px;
-    font-size: 13px;
+    font-size: 1.3rem;
     color: var(--tx-3);
     text-align: center;
   }
@@ -498,7 +498,7 @@
 
   .empty-title {
     margin: 4px 0 0;
-    font-size: 13.5px;
+    font-size: 1.35rem;
     font-weight: 500;
     color: var(--tx-2);
   }
@@ -506,7 +506,7 @@
   .empty-sub {
     max-width: 320px;
     margin: 0;
-    font-size: 12px;
+    font-size: 1.2rem;
   }
 
   .panes {
@@ -553,7 +553,7 @@
 
   .when {
     display: block;
-    font-size: 13px;
+    font-size: 1.3rem;
     font-weight: 500;
     color: var(--tx);
   }
@@ -568,13 +568,13 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx-3);
   }
 
   .was-titled {
     overflow: hidden;
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx-3);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -582,7 +582,7 @@
 
   .pending {
     padding: 0 6px;
-    font-size: 10.5px;
+    font-size: 1.05rem;
     font-weight: 600;
     line-height: 16px;
     color: var(--clay-text);
@@ -611,7 +611,7 @@
 
   .saved-by {
     margin: 0;
-    font-size: 13px;
+    font-size: 1.3rem;
     font-weight: 500;
     color: var(--tx);
   }
@@ -634,7 +634,7 @@
   .ghost,
   .primary {
     padding: 5px 12px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     font-weight: 500;
     border-radius: 6px;
   }
@@ -692,7 +692,7 @@
   .dialog.mobile h2 {
     flex: 1;
     min-width: 0;
-    font-size: 17px;
+    font-size: 1.7rem;
   }
 
   .dialog.mobile .icon-close {
@@ -704,7 +704,7 @@
   .dialog.mobile .ghost {
     min-height: 44px;
     padding: 0 14px;
-    font-size: 13.5px;
+    font-size: 1.35rem;
   }
 
   .back {
@@ -713,7 +713,7 @@
     gap: 6px;
     min-height: 44px;
     padding: 0 10px 0 6px;
-    font-size: 16px;
+    font-size: 1.6rem;
     color: var(--accent-text);
     background: none;
     border-radius: 10px;
@@ -757,12 +757,12 @@
   }
 
   .dialog.mobile .when {
-    font-size: 15px;
+    font-size: 1.5rem;
   }
 
   .dialog.mobile .who,
   .dialog.mobile .was-titled {
-    font-size: 13px;
+    font-size: 1.3rem;
   }
 
   .dialog.mobile .detail {
@@ -775,7 +775,7 @@
   }
 
   .dialog.mobile .saved-by {
-    font-size: 15px;
+    font-size: 1.5rem;
   }
 
   .dialog.mobile .diff-scroll {
@@ -791,7 +791,7 @@
   .dialog.mobile .primary {
     flex: 1;
     min-height: 44px;
-    font-size: 15px;
+    font-size: 1.5rem;
     border-radius: 10px;
   }
 </style>

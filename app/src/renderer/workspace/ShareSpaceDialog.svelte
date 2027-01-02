@@ -255,7 +255,7 @@
     height: 30px;
     padding: 0 8px;
     font: inherit;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     color: var(--tx);
     background: var(--bg-3);
     border: 1px solid transparent;
@@ -304,7 +304,7 @@
     width: 26px;
     height: 26px;
     flex: none;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 600;
     color: var(--tx-2);
     background: var(--bg-4);
@@ -330,13 +330,13 @@
   }
 
   .username {
-    font-size: 11.5px;
+    font-size: 1.15rem;
     color: var(--tx-3);
   }
 
   .pill {
     padding: 0 6px;
-    font-size: 10.5px;
+    font-size: 1.05rem;
     font-weight: 600;
     color: var(--delft-on-tint);
     background: var(--delft-tint);
@@ -346,7 +346,7 @@
   .role-badge {
     flex: none;
     padding: 2px 8px;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     font-weight: 500;
     color: var(--tx-3);
     background: var(--bg-4);
@@ -389,7 +389,7 @@
     select,
     .member-role {
       height: 44px;
-      font-size: 16px;
+      font-size: 1.6rem;
     }
 
     .person {

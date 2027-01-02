@@ -132,7 +132,7 @@
     align-items: center;
     gap: 4px;
     padding: 12px 18px 0;
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx-4);
     flex: none;
   }
@@ -155,7 +155,7 @@
     align-items: center;
     gap: 4px;
     padding: 1px 7px;
-    font-size: 11px;
+    font-size: 1.1rem;
     font-weight: 500;
     color: var(--tx-3);
     background: var(--bg-2);
@@ -173,7 +173,7 @@
     gap: 4px;
     height: 24px;
     padding: 0 6px;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     font-weight: 600;
     color: var(--tx-3);
     background: none;

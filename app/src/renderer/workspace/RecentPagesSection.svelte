@@ -196,7 +196,7 @@
 
   h2 {
     margin: 0;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     font-weight: 600;
     letter-spacing: 0.02em;
     color: var(--tx-4);
@@ -213,7 +213,7 @@
 
   .filter-btn {
     padding: 3px 8px;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     font-weight: 500;
     color: var(--tx-3);
     background: none;
@@ -232,7 +232,7 @@
   .empty-msg {
     margin: 0;
     padding: 12px 10px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     color: var(--tx-4);
     background: var(--bg-2);
     border-radius: 8px;
@@ -321,7 +321,7 @@
 
   .page-title {
     overflow: hidden;
-    font-size: 13px;
+    font-size: 1.3rem;
     font-weight: 500;
     line-height: 1.3;
     color: var(--tx);
@@ -334,7 +334,7 @@
     align-items: center;
     gap: 6px;
     min-width: 0;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     line-height: 1.3;
     color: var(--tx-4);
   }
@@ -349,7 +349,7 @@
     flex: none;
     max-width: 120px;
     overflow: hidden;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     line-height: 1.3;
     color: var(--tx-3);
     text-overflow: ellipsis;
@@ -358,7 +358,7 @@
 
   .page-time {
     flex: none;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     line-height: 1.3;
     color: var(--tx-4);
     white-space: nowrap;
@@ -375,7 +375,7 @@
   }
 
   .block.mobile h2 {
-    font-size: 13px;
+    font-size: 1.3rem;
   }
 
   .filter-trigger {
@@ -386,7 +386,7 @@
     min-height: 44px;
     margin: -10px -8px -10px 0;
     padding: 0 10px;
-    font-size: 13.5px;
+    font-size: 1.35rem;
     font-weight: 500;
     color: var(--accent-text);
     background: transparent;
@@ -441,22 +441,22 @@
   }
 
   .block.mobile .page-title {
-    font-size: 15px;
+    font-size: 1.5rem;
   }
 
   .block.mobile .page-space {
     gap: 4px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
   }
 
   .block.mobile .page-editor,
   .block.mobile .page-time {
-    font-size: 12px;
+    font-size: 1.2rem;
   }
 
   .block.mobile .empty-msg {
     padding: 14px 4px;
-    font-size: 14px;
+    font-size: 1.4rem;
     background: none;
     border-radius: 0;
   }

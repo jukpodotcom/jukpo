@@ -86,7 +86,7 @@
 
   h2 {
     margin: 0 0 6px;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 600;
     letter-spacing: 0;
     color: var(--tx-4);
@@ -105,7 +105,7 @@
     width: calc(100% + 16px);
     margin: 0 -8px;
     padding: 5px 8px;
-    font-size: 14px;
+    font-size: 1.4rem;
     color: var(--tx-2);
     text-align: left;
     background: none;
@@ -133,7 +133,7 @@
     max-width: 40%;
     margin-left: auto;
     overflow: hidden;
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx-4);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -145,13 +145,13 @@
     }
 
     h2 {
-      font-size: 13px;
+      font-size: 1.3rem;
     }
 
     button {
       gap: 10px;
       min-height: 44px;
-      font-size: 15px;
+      font-size: 1.5rem;
       border-radius: 8px;
     }
 

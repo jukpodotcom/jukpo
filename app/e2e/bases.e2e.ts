@@ -237,6 +237,16 @@ test.describe("Obsidian Bases", () => {
 
       await base.getByRole("button", { name: "Delete view Q1 Sprint" }).click();
       await expect(base.locator("button.base-tab")).toHaveCount(1);
+
+      // 7. Interface text size scales Bases UI typography.
+      const tab = base.locator("button.base-tab").first();
+      const defaultTabSize = await tab.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+      await page.keyboard.press("ControlOrMeta+Comma");
+      const settings = page.getByRole("dialog", { name: "Settings" });
+      await settings.getByRole("group", { name: "Interface text size" }).getByText("Large", { exact: true }).click();
+      await page.keyboard.press("Escape");
+      const largeTabSize = await tab.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+      expect(largeTabSize).toBeGreaterThan(defaultTabSize);
     } finally {
       await device.close();
       await server.stop();

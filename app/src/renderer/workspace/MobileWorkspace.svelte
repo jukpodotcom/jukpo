@@ -877,7 +877,7 @@
     align-items: center;
     gap: 10px;
     padding: 6px 8px 6px 14px;
-    font-size: 14px;
+    font-size: 1.4rem;
     color: var(--ember-on-tint);
     background: var(--ember-tint);
     border-radius: 12px;
@@ -914,7 +914,7 @@
     align-items: center;
     gap: 8px;
     padding: 6px 8px 6px 14px;
-    font-size: 13.5px;
+    font-size: 1.35rem;
     color: var(--tx);
     background: var(--bg-3);
     border-radius: 12px;
@@ -931,7 +931,7 @@
   .undo-btn {
     min-height: 36px;
     padding: 0 12px;
-    font-size: 13.5px;
+    font-size: 1.35rem;
     font-weight: 600;
     color: var(--accent-text);
     background: var(--accent-tint);

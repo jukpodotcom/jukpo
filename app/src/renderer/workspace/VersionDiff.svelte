@@ -242,7 +242,7 @@
     display: flex;
     flex-direction: column;
     gap: 18px;
-    font-size: 14px;
+    font-size: 1.4rem;
     line-height: 1.6;
     color: var(--tx);
   }
@@ -255,7 +255,7 @@
 
   h3 {
     margin: 0;
-    font-size: 11px;
+    font-size: 1.1rem;
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -265,7 +265,7 @@
   .same {
     margin: 0;
     padding: 8px 12px;
-    font-size: 13px;
+    font-size: 1.3rem;
     color: var(--tx-3);
     background: var(--bg-3);
     border-radius: 8px;
@@ -275,7 +275,7 @@
     display: inline-block;
     margin-left: 6px;
     padding: 1px 6px;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     font-weight: 500;
     color: var(--tx-3);
     background: var(--bg-3);
@@ -284,7 +284,7 @@
 
   .title-diff {
     margin: 0;
-    font-size: 19px;
+    font-size: 1.9rem;
     font-weight: 600;
     letter-spacing: -0.015em;
     overflow-wrap: anywhere;
@@ -349,7 +349,7 @@
     grid-template-columns: minmax(80px, 140px) minmax(0, 1fr);
     gap: 12px;
     align-items: baseline;
-    font-size: 13px;
+    font-size: 1.3rem;
   }
 
   dt {
@@ -415,13 +415,13 @@
   }
 
   .block.heading {
-    font-size: 16px;
+    font-size: 1.6rem;
     font-weight: 600;
   }
 
   .block.codeBlock {
     font-family: var(--mono);
-    font-size: 12.5px;
+    font-size: 1.25rem;
   }
 
   .block.blockquote {
@@ -429,12 +429,12 @@
   }
 
   .mobile {
-    font-size: 15px;
+    font-size: 1.5rem;
   }
 
   .mobile .property {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
-    font-size: 14px;
+    font-size: 1.4rem;
   }
 </style>

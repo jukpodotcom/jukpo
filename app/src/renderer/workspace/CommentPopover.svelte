@@ -189,7 +189,7 @@
   }
 
   .title {
-    font-size: 13px;
+    font-size: 1.3rem;
     font-weight: 600;
     color: var(--tx);
   }
@@ -221,7 +221,7 @@
     align-items: center;
     gap: 6px;
     margin: 0;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-style: italic;
     color: var(--tx-4);
   }

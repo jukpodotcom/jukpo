@@ -391,7 +391,7 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 500;
     color: var(--tx-4);
     background: transparent;
@@ -440,7 +440,7 @@
     gap: 4px;
     padding: 2px 5px 2px 0;
     margin: 0 0 4px;
-    font-size: 11px;
+    font-size: 1.1rem;
     font-weight: 600;
     letter-spacing: 0.02em;
     color: var(--tx-4);
@@ -532,7 +532,7 @@
     min-height: 0;
     height: 24px;
     padding: 0 4px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     font-weight: 500;
     color: var(--tx-3);
     background: transparent;
@@ -550,7 +550,7 @@
     flex: 1;
     min-width: 0;
     padding: 0 4px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     font-weight: 500;
     color: var(--tx-3);
     overflow: hidden;
@@ -582,7 +582,7 @@
     min-height: 0;
     height: 26px;
     padding: 0 8px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     color: var(--tx);
     background: var(--bg-3);
     border: none;
@@ -592,7 +592,7 @@
   .add-type {
     height: 26px;
     padding: 0 6px;
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx-2);
     background: var(--bg-3);
     border: none;
@@ -609,7 +609,7 @@
   .add-cancel {
     height: 26px;
     padding: 0 9px;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 500;
     border-radius: 5px;
   }
@@ -627,7 +627,7 @@
   .add-error {
     flex-basis: 100%;
     margin: 0;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     color: var(--ember-text);
   }
 
@@ -650,7 +650,7 @@
 
   .prop-empty-trigger.mobile .prop-add-quiet {
     min-height: 44px;
-    font-size: 13px;
+    font-size: 1.3rem;
   }
 
   .properties.mobile .prop-toggle {
@@ -683,23 +683,23 @@
 
   .properties.mobile .prop-add-row {
     min-height: 44px;
-    font-size: 13px;
+    font-size: 1.3rem;
   }
 
   .properties.mobile .prop-key-input {
     height: 36px;
-    font-size: 16px;
+    font-size: 1.6rem;
   }
 
   .properties.mobile .add-key,
   .properties.mobile .add-type {
     height: 44px;
-    font-size: 16px;
+    font-size: 1.6rem;
   }
 
   .properties.mobile .add-submit,
   .properties.mobile .add-cancel {
     height: 44px;
-    font-size: 14px;
+    font-size: 1.4rem;
   }
 </style>

@@ -115,7 +115,7 @@
     align-items: center;
     gap: 6px;
     padding: 5px 8px;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 500;
     color: var(--tx-2);
     background: transparent;
@@ -163,12 +163,12 @@
 
   .picker.mobile .picker-head h2 {
     margin: 0;
-    font-size: 17px;
+    font-size: 1.7rem;
     font-weight: 600;
   }
 
   .picker.mobile .reset {
     margin-top: auto;
-    font-size: 15px;
+    font-size: 1.5rem;
   }
 </style>
