@@ -123,4 +123,85 @@ describe("basePreview", () => {
     expect(preview.element.querySelector(".base-status")?.textContent).toContain("Line 1: Bad YAML");
     preview.destroy();
   });
+
+  test("switches Table/Board/Cards/List via quick layout switcher, sorts columns, and filters live", async () => {
+    vi.useFakeTimers();
+    const response: BaseQueryResponse = {
+      ok: true,
+      views: [{ name: "All Pages", type: "table" }],
+      activeView: { name: "All Pages", type: "table" },
+      columns: [
+        { id: "file.name", label: "Page", editableKey: null },
+        { id: "status", label: "status", editableKey: "status" },
+        { id: "priority", label: "priority", editableKey: "priority" },
+      ],
+      rows: [
+        {
+          noteId: "n1",
+          name: "Beta",
+          folder: "Work",
+          cells: {
+            "file.name": { kind: "string", value: "Beta" },
+            status: { kind: "string", value: "Doing" },
+            priority: { kind: "number", value: 2 },
+          },
+          propertyTypes: { status: "text", priority: "number" },
+        },
+        {
+          noteId: "n2",
+          name: "Alpha",
+          folder: "Work",
+          cells: {
+            "file.name": { kind: "string", value: "Alpha" },
+            status: { kind: "string", value: "Todo" },
+            priority: { kind: "number", value: 5 },
+          },
+          propertyTypes: { status: "text", priority: "number" },
+        },
+      ],
+      groupByProperty: null,
+      totalMatched: 2,
+    };
+
+    const preview = basePreview({
+      query: async () => response,
+      open: () => {},
+      canEdit: () => true,
+      editProperty: async () => {},
+      watchChanges: () => () => {},
+    });
+
+    preview.show("views:\n  - type: table\n    name: All Pages\n");
+    await vi.advanceTimersByTimeAsync(250);
+
+    // Click Page header to sort ascending (Alpha before Beta).
+    const sortButtons = [...preview.element.querySelectorAll("button.base-sort-btn")];
+    sortButtons[0]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const sortedNames = [...preview.element.querySelectorAll("tbody button.base-page-link")].map(
+      (el) => el.textContent,
+    );
+    expect(sortedNames).toEqual(["Alpha", "Beta"]);
+
+    // Quick display switcher flips directly to Board without re-querying YAML.
+    const layoutBtns = [...preview.element.querySelectorAll("button.base-layout-btn")];
+    expect(layoutBtns.map((b) => b.textContent)).toEqual(["Table", "Board", "Cards", "List"]);
+    layoutBtns[1]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(preview.element.querySelector(".base-board")).not.toBeNull();
+    const colHeads = [...preview.element.querySelectorAll(".base-board-col-head span:first-child")].map(
+      (el) => el.textContent,
+    );
+    expect(colHeads).toEqual(["Doing", "Todo"]);
+
+    // Quick filter narrows visible rows live.
+    const filterInput = preview.element.querySelector("input.base-filter-input");
+    expect(filterInput instanceof HTMLInputElement).toBe(true);
+    if (filterInput instanceof HTMLInputElement) {
+      filterInput.value = "alpha";
+      filterInput.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    expect(preview.element.querySelectorAll(".base-card")).toHaveLength(1);
+    expect(preview.element.querySelector(".base-count")?.textContent).toBe("1 of 2 pages");
+
+    preview.destroy();
+  });
 });

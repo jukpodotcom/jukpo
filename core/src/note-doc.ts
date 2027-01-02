@@ -101,14 +101,8 @@ export type NoteKind = "page" | "base";
 export const defaultBaseYaml = [
   "views:",
   "  - type: table",
-  "    name: Table",
+  "    name: All Pages",
   "    order: [file.name, file.folder, file.tags]",
-  "  - type: cards",
-  "    name: Cards",
-  "    order: [file.name, file.folder, file.tags]",
-  "  - type: list",
-  "    name: List",
-  "    order: [file.name, file.folder]",
   "",
 ].join("\n");
 

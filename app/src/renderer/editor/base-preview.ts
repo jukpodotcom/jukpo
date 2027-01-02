@@ -1,7 +1,8 @@
-// Live Obsidian Base view (Table, Cards, or List) drawn under a ```base code block with two-way cell editing.
-// Renders purely with DOM nodes (no innerHTML, no inline styles) to satisfy the strict Content-Security-Policy.
+// Live Obsidian Base view (Table, Board, Cards, or List) with quick display switching, column sorting,
+// quick filtering, Board drag-and-drop, and two-way cell editing. Uses pure DOM nodes to satisfy the strict CSP.
+import type { BaseViewType } from "@jukpo/core/bases";
 import type { PropertyType, PropertyValue } from "@jukpo/core/note-doc";
-import type { BaseCellValue, BaseColumnSpec, BaseQueryResponse, BaseResultRow, BaseViewSummary } from "../../bridge";
+import type { BaseCellValue, BaseColumnSpec, BaseQueryResponse, BaseResultGroup, BaseResultRow } from "../../bridge";
 import { openModeForEvent, type OpenMode } from "../tabs";
 
 export type BasePreviewOptions = {
@@ -26,9 +27,18 @@ export type BasePreview = {
   destroy(): void;
 };
 
-const settleMs = 200;
+type SuccessResponse = Extract<BaseQueryResponse, { ok: true }>;
+type SortState = { readonly colId: string; readonly direction: "asc" | "desc" } | undefined;
 
-/** Creates a live Base preview panel mounted below a ```base code block. */
+const settleMs = 200;
+const layoutOptions: readonly { readonly id: BaseViewType; readonly label: string }[] = [
+  { id: "table", label: "Table" },
+  { id: "board", label: "Board" },
+  { id: "cards", label: "Cards" },
+  { id: "list", label: "List" },
+];
+
+/** Creates a live Base preview panel mounted below a ```base code block or inside BaseEditor. */
 export function basePreview(options: BasePreviewOptions): BasePreview {
   const element = document.createElement("section");
   element.className = "base-preview";
@@ -43,8 +53,19 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
   tabs.className = "base-tabs";
   tabs.setAttribute("role", "tablist");
 
-  const meta = document.createElement("div");
-  meta.className = "base-meta";
+  const controls = document.createElement("div");
+  controls.className = "base-controls";
+
+  const filterInput = document.createElement("input");
+  filterInput.type = "search";
+  filterInput.className = "base-filter-input";
+  filterInput.placeholder = "Filter…";
+  filterInput.setAttribute("aria-label", "Filter base rows");
+
+  const switcher = document.createElement("div");
+  switcher.className = "base-layout-switcher";
+  switcher.setAttribute("role", "radiogroup");
+  switcher.setAttribute("aria-label", "Display layout");
 
   const countLabel = document.createElement("span");
   countLabel.className = "base-count";
@@ -54,13 +75,10 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
   sourceToggle.className = "base-source-toggle";
   sourceToggle.textContent = "Hide YAML";
   sourceToggle.setAttribute("aria-pressed", "false");
+  if (options.showSourceToggle === false) sourceToggle.hidden = true;
 
-  if (options.showSourceToggle === false) {
-    sourceToggle.hidden = true;
-  }
-
-  meta.append(countLabel, sourceToggle);
-  header.append(tabs, meta);
+  controls.append(filterInput, switcher, countLabel, sourceToggle);
+  header.append(tabs, controls);
 
   const body = document.createElement("div");
   body.className = "base-body";
@@ -73,10 +91,15 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
 
   let currentSource = "";
   let selectedViewName: string | undefined;
+  let layoutOverride: BaseViewType | undefined;
+  let sortOverride: SortState;
+  let filterText = "";
+  let lastResponse: SuccessResponse | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let latest = 0;
   let destroyed = false;
   let sourceHidden = false;
+  let draggingNoteId: string | undefined;
 
   sourceToggle.addEventListener("mousedown", (event) => event.preventDefault());
   sourceToggle.addEventListener("click", () => {
@@ -86,10 +109,18 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     sourceToggle.setAttribute("aria-pressed", String(sourceHidden));
   });
 
+  filterInput.addEventListener("input", () => {
+    filterText = filterInput.value;
+    if (lastResponse !== undefined) renderResult(lastResponse);
+  });
+
   const renderStatus = (message: string, state: "empty" | "loading" | "error"): void => {
+    lastResponse = undefined;
     body.replaceChildren();
     body.hidden = true;
     tabs.replaceChildren();
+    switcher.replaceChildren();
+    filterInput.hidden = true;
     status.textContent = message;
     status.hidden = false;
     countLabel.textContent = state === "loading" ? "Loading…" : "Base";
@@ -180,15 +211,7 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
       return wrap;
     }
 
-    const displayText =
-      cell.kind === "empty"
-        ? ""
-        : cell.kind === "number"
-          ? String(cell.value)
-          : cell.kind === "date"
-            ? cell.display
-            : cell.value;
-
+    const displayText = cellText(cell);
     const propType: PropertyType =
       (editableKey !== null ? row.propertyTypes[editableKey] : undefined) ??
       (cell.kind === "number" ? "number" : cell.kind === "date" ? "date" : "text");
@@ -268,7 +291,31 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     for (const col of columns) {
       const th = document.createElement("th");
       th.scope = "col";
-      th.textContent = col.label;
+      const sortBtn = document.createElement("button");
+      sortBtn.type = "button";
+      sortBtn.className = "base-sort-btn";
+      const activeSort = sortOverride?.colId === col.id ? sortOverride.direction : undefined;
+      if (activeSort !== undefined) {
+        th.setAttribute("aria-sort", activeSort === "asc" ? "ascending" : "descending");
+        sortBtn.dataset.sort = activeSort;
+      }
+      const label = document.createElement("span");
+      label.textContent = col.label;
+      sortBtn.append(label);
+      if (activeSort !== undefined) {
+        const arrow = document.createElement("span");
+        arrow.className = "base-sort-arrow";
+        arrow.textContent = activeSort === "asc" ? "↑" : "↓";
+        sortBtn.append(arrow);
+      }
+      sortBtn.addEventListener("mousedown", (event) => event.preventDefault());
+      sortBtn.addEventListener("click", () => {
+        if (sortOverride?.colId !== col.id) sortOverride = { colId: col.id, direction: "asc" };
+        else if (sortOverride.direction === "asc") sortOverride = { colId: col.id, direction: "desc" };
+        else sortOverride = undefined;
+        if (lastResponse !== undefined) renderResult(lastResponse);
+      });
+      th.append(sortBtn);
       headRow.append(th);
     }
     thead.append(headRow);
@@ -288,39 +335,109 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     return wrap;
   };
 
+  const renderCard = (row: BaseResultRow, detailCols: readonly BaseColumnSpec[], draggable: boolean): HTMLElement => {
+    const card = document.createElement("article");
+    card.className = "base-card";
+    if (draggable) {
+      card.draggable = true;
+      card.classList.add("draggable");
+      card.addEventListener("dragstart", (event) => {
+        draggingNoteId = row.noteId;
+        event.dataTransfer?.setData("text/plain", row.noteId);
+        card.classList.add("dragging");
+      });
+      card.addEventListener("dragend", () => {
+        draggingNoteId = undefined;
+        card.classList.remove("dragging");
+      });
+    }
+
+    const title = document.createElement("div");
+    title.className = "base-card-title";
+    title.append(openPageButton(row.noteId, row.name, "base-page-link"));
+    card.append(title);
+
+    if (detailCols.length > 0) {
+      const dl = document.createElement("dl");
+      dl.className = "base-card-fields";
+      for (const col of detailCols) {
+        const field = document.createElement("div");
+        field.className = "base-card-field";
+        const dt = document.createElement("dt");
+        dt.textContent = col.label;
+        const dd = document.createElement("dd");
+        dd.append(buildCellContent(row, col));
+        field.append(dt, dd);
+        dl.append(field);
+      }
+      card.append(dl);
+    }
+    return card;
+  };
+
   const renderCards = (columns: readonly BaseColumnSpec[], rows: readonly BaseResultRow[]): HTMLElement => {
     const grid = document.createElement("div");
     grid.className = "base-cards";
     const detailCols = columns.filter((col) => col.id !== "file.name");
+    for (const row of rows) grid.append(renderCard(row, detailCols, false));
+    return grid;
+  };
 
-    for (const row of rows) {
-      const card = document.createElement("article");
-      card.className = "base-card";
+  const renderBoard = (
+    response: SuccessResponse,
+    columns: readonly BaseColumnSpec[],
+    rows: readonly BaseResultRow[],
+  ): HTMLElement => {
+    const board = document.createElement("div");
+    board.className = "base-board";
 
-      const title = document.createElement("div");
-      title.className = "base-card-title";
-      title.append(openPageButton(row.noteId, row.name, "base-page-link"));
-      card.append(title);
+    const { groups, editableGroupKey, groupColId } = buildBoardGroups(response, columns, rows);
+    const detailCols = columns.filter((col) => col.id !== "file.name" && col.id !== groupColId);
+    const canDrag = editableGroupKey !== null && options.canEdit();
 
-      if (detailCols.length > 0) {
-        const dl = document.createElement("dl");
-        dl.className = "base-card-fields";
-        for (const col of detailCols) {
-          const field = document.createElement("div");
-          field.className = "base-card-field";
-          const dt = document.createElement("dt");
-          dt.textContent = col.label;
-          const dd = document.createElement("dd");
-          dd.append(buildCellContent(row, col));
-          field.append(dt, dd);
-          dl.append(field);
-        }
-        card.append(dl);
+    for (const group of groups) {
+      const colEl = document.createElement("div");
+      colEl.className = "base-board-col";
+
+      const head = document.createElement("div");
+      head.className = "base-board-col-head";
+      const title = document.createElement("span");
+      title.textContent = group.label === "" ? "Uncategorized" : group.label;
+      const count = document.createElement("span");
+      count.className = "base-group-count";
+      count.textContent = String(group.rows.length);
+      head.append(title, count);
+
+      const cardsWrap = document.createElement("div");
+      cardsWrap.className = "base-board-cards";
+      for (const row of group.rows) {
+        cardsWrap.append(renderCard(row, detailCols, canDrag));
       }
 
-      grid.append(card);
+      if (canDrag && editableGroupKey !== null) {
+        colEl.addEventListener("dragover", (event) => {
+          if (draggingNoteId === undefined) return;
+          event.preventDefault();
+          colEl.classList.add("drop-target");
+        });
+        colEl.addEventListener("dragleave", () => {
+          colEl.classList.remove("drop-target");
+        });
+        colEl.addEventListener("drop", (event) => {
+          event.preventDefault();
+          colEl.classList.remove("drop-target");
+          const movedId = draggingNoteId ?? event.dataTransfer?.getData("text/plain");
+          draggingNoteId = undefined;
+          if (!movedId) return;
+          const nextValue: PropertyValue | null = group.label === "" ? null : { type: "text", value: group.label };
+          commitEdit(movedId, editableGroupKey, nextValue);
+        });
+      }
+
+      colEl.append(head, cardsWrap);
+      board.append(colEl);
     }
-    return grid;
+    return board;
   };
 
   const renderList = (columns: readonly BaseColumnSpec[], rows: readonly BaseResultRow[]): HTMLElement => {
@@ -349,17 +466,22 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     return ul;
   };
 
-  const renderRowsForView = (
-    view: BaseViewSummary,
+  const renderRowsForLayout = (
+    layout: BaseViewType,
+    response: SuccessResponse,
     columns: readonly BaseColumnSpec[],
     rows: readonly BaseResultRow[],
   ): HTMLElement => {
-    if (view.type === "cards") return renderCards(columns, rows);
-    if (view.type === "list") return renderList(columns, rows);
+    if (layout === "board") return renderBoard(response, columns, rows);
+    if (layout === "cards") return renderCards(columns, rows);
+    if (layout === "list") return renderList(columns, rows);
     return renderTable(columns, rows);
   };
 
-  const renderResult = (response: Extract<BaseQueryResponse, { ok: true }>): void => {
+  const renderResult = (response: SuccessResponse): void => {
+    lastResponse = response;
+    filterInput.hidden = false;
+
     tabs.replaceChildren();
     for (const view of response.views) {
       const tab = document.createElement("button");
@@ -374,27 +496,58 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
       tab.addEventListener("click", () => {
         if (selectedViewName === view.name) return;
         selectedViewName = view.name;
+        layoutOverride = undefined;
+        sortOverride = undefined;
         void run();
       });
       tabs.append(tab);
     }
 
-    const shown = response.rows.length;
+    const activeLayout: BaseViewType = layoutOverride ?? response.activeView.type;
+    switcher.replaceChildren();
+    for (const opt of layoutOptions) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "base-layout-btn";
+      btn.setAttribute("role", "radio");
+      const checked = activeLayout === opt.id;
+      btn.setAttribute("aria-checked", String(checked));
+      btn.dataset.active = checked ? "true" : "false";
+      btn.title = `${opt.label} view`;
+      btn.append(createLayoutIcon(opt.id), document.createTextNode(opt.label));
+      btn.addEventListener("mousedown", (event) => event.preventDefault());
+      btn.addEventListener("click", () => {
+        if (activeLayout === opt.id) return;
+        layoutOverride = opt.id;
+        renderResult(response);
+      });
+      switcher.append(btn);
+    }
+
+    const filteredRows = applyQuickFilter(response.rows, filterText);
+    const orderedRows = applyColumnSort(filteredRows, sortOverride);
+
+    const shown = orderedRows.length;
     const total = response.totalMatched;
     countLabel.textContent =
       shown === total ? (total === 1 ? "1 page" : `${total} pages`) : `${shown} of ${total} pages`;
 
-    if (response.rows.length === 0) {
+    if (orderedRows.length === 0) {
       body.replaceChildren();
       body.hidden = true;
-      status.textContent = "No matching pages.";
+      status.textContent = filterText.trim() !== "" ? "No matching pages for filter." : "No matching pages.";
       status.hidden = false;
       element.dataset.state = "drawn";
       return;
     }
 
-    if (response.groups !== undefined) {
-      const groupNodes = response.groups.map((group) => {
+    if (activeLayout === "board") {
+      body.replaceChildren(renderBoard(response, response.columns, orderedRows));
+    } else if (response.groups !== undefined && sortOverride === undefined) {
+      const visibleGroups = response.groups
+        .map((group) => ({ label: group.label, rows: applyQuickFilter(group.rows, filterText) }))
+        .filter((group) => group.rows.length > 0);
+      const groupNodes = visibleGroups.map((group) => {
         const section = document.createElement("div");
         section.className = "base-group";
         const heading = document.createElement("div");
@@ -405,12 +558,12 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
         count.className = "base-group-count";
         count.textContent = String(group.rows.length);
         heading.append(name, count);
-        section.append(heading, renderRowsForView(response.activeView, response.columns, group.rows));
+        section.append(heading, renderRowsForLayout(activeLayout, response, response.columns, group.rows));
         return section;
       });
       body.replaceChildren(...groupNodes);
     } else {
-      body.replaceChildren(renderRowsForView(response.activeView, response.columns, response.rows));
+      body.replaceChildren(renderRowsForLayout(activeLayout, response, response.columns, orderedRows));
     }
 
     body.hidden = false;
@@ -475,6 +628,113 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
   };
 }
 
+function buildBoardGroups(
+  response: SuccessResponse,
+  columns: readonly BaseColumnSpec[],
+  rows: readonly BaseResultRow[],
+): { groups: BaseResultGroup[]; editableGroupKey: string | null; groupColId: string | null } {
+  const explicitProp = response.groupByProperty ?? null;
+  if (response.groups !== undefined && explicitProp !== null) {
+    const allowedIds = new Set(rows.map((r) => r.noteId));
+    const filtered = response.groups
+      .map((g) => ({ label: g.label, rows: g.rows.filter((r) => allowedIds.has(r.noteId)) }))
+      .filter((g) => g.rows.length > 0 || response.rows.length === rows.length);
+    const editableKey =
+      explicitProp.startsWith("file.") || explicitProp.startsWith("formula.") || explicitProp.startsWith("this.")
+        ? null
+        : explicitProp.startsWith("note.")
+          ? explicitProp.slice("note.".length)
+          : explicitProp;
+    return { groups: filtered, editableGroupKey: editableKey, groupColId: explicitProp };
+  }
+
+  const editableCol = columns.find((col) => {
+    if (col.editableKey === null) return false;
+    return rows.some((r) => {
+      const c = r.cells[col.id];
+      return c !== undefined && (c.kind === "string" || c.kind === "empty");
+    });
+  });
+
+  const groupColId = editableCol?.id ?? "file.folder";
+  const editableGroupKey = editableCol?.editableKey ?? null;
+  const buckets = new Map<string, BaseResultRow[]>();
+
+  for (const row of rows) {
+    const label = groupColId === "file.folder" ? row.folder : cellText(row.cells[groupColId] ?? { kind: "empty" });
+    let list = buckets.get(label);
+    if (list === undefined) {
+      list = [];
+      buckets.set(label, list);
+    }
+    list.push(row);
+  }
+
+  const groups: BaseResultGroup[] = [...buckets.entries()]
+    .sort((a, b) => {
+      if (a[0] === "" && b[0] !== "") return 1;
+      if (b[0] === "" && a[0] !== "") return -1;
+      return a[0].localeCompare(b[0], undefined, { numeric: true, sensitivity: "base" });
+    })
+    .map(([label, groupRows]) => ({ label, rows: groupRows }));
+
+  return { groups, editableGroupKey, groupColId };
+}
+
+function applyQuickFilter(rows: readonly BaseResultRow[], rawFilter: string): readonly BaseResultRow[] {
+  const needle = rawFilter.trim().toLowerCase();
+  if (needle === "") return rows;
+  return rows.filter((row) => {
+    if (row.name.toLowerCase().includes(needle) || row.folder.toLowerCase().includes(needle)) return true;
+    for (const cell of Object.values(row.cells)) {
+      if (cellText(cell).toLowerCase().includes(needle)) return true;
+    }
+    return false;
+  });
+}
+
+function applyColumnSort(rows: readonly BaseResultRow[], sort: SortState): readonly BaseResultRow[] {
+  if (sort === undefined) return rows;
+  const { colId, direction } = sort;
+  return [...rows].sort((a, b) => {
+    const ca =
+      colId === "file.name" ? ({ kind: "string", value: a.name } as const) : (a.cells[colId] ?? { kind: "empty" });
+    const cb =
+      colId === "file.name" ? ({ kind: "string", value: b.name } as const) : (b.cells[colId] ?? { kind: "empty" });
+    const aEmpty = ca.kind === "empty";
+    const bEmpty = cb.kind === "empty";
+    if (aEmpty && bEmpty) return 0;
+    if (aEmpty) return 1;
+    if (bEmpty) return -1;
+    let cmp: number;
+    if (ca.kind === "number" && cb.kind === "number") cmp = ca.value - cb.value;
+    else if (ca.kind === "boolean" && cb.kind === "boolean") cmp = Number(ca.value) - Number(cb.value);
+    else cmp = cellText(ca).localeCompare(cellText(cb), undefined, { numeric: true, sensitivity: "base" });
+    return direction === "asc" ? cmp : -cmp;
+  });
+}
+
+function cellText(cell: BaseCellValue): string {
+  switch (cell.kind) {
+    case "empty":
+      return "";
+    case "boolean":
+      return cell.value ? "true" : "false";
+    case "number":
+      return String(cell.value);
+    case "string":
+      return cell.value;
+    case "date":
+      return cell.display;
+    case "link":
+      return cell.label;
+    case "list":
+      return cell.items.join(", ");
+    case "error":
+      return cell.message;
+  }
+}
+
 function parseEditedValue(raw: string, propType: PropertyType): PropertyValue | null | "invalid" {
   if (raw === "") return null;
   if (propType === "number") {
@@ -485,4 +745,34 @@ function parseEditedValue(raw: string, propType: PropertyType): PropertyValue | 
     return { type: "date", value: raw };
   }
   return { type: "text", value: raw };
+}
+
+function createLayoutIcon(layout: BaseViewType): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("width", "12");
+  svg.setAttribute("height", "12");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("stroke", "currentColor");
+  path.setAttribute("stroke-width", "1.4");
+  path.setAttribute("stroke-linecap", "round");
+  path.setAttribute("stroke-linejoin", "round");
+  switch (layout) {
+    case "table":
+      path.setAttribute("d", "M2.5 3h11v10h-11zM2.5 6.5h11M6.5 6.5v6.5");
+      break;
+    case "board":
+      path.setAttribute("d", "M2.5 3h3v10h-3zM6.75 3h3v7h-3zM11 3h2.5v8.5H11z");
+      break;
+    case "cards":
+      path.setAttribute("d", "M2.5 3h4.5v4.5h-4.5zM9 3h4.5v4.5H9zM2.5 9h4.5v4h-4.5zM9 9h4.5v4H9z");
+      break;
+    case "list":
+      path.setAttribute("d", "M5.5 4.5h8M5.5 8h8M5.5 11.5h8M2.5 4.5h.01M2.5 8h.01M2.5 11.5h.01");
+      break;
+  }
+  svg.append(path);
+  return svg;
 }

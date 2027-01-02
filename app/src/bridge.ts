@@ -364,6 +364,7 @@ export type BaseQueryResponse =
       columns: BaseColumnSpec[];
       rows: BaseResultRow[];
       groups?: BaseResultGroup[];
+      groupByProperty?: string | null;
       totalMatched: number;
     }
   | { ok: false; errors: readonly string[] };

@@ -271,6 +271,7 @@ function formatBaseQueryResponse(
     columns,
     rows,
     ...(groups !== undefined ? { groups } : {}),
+    groupByProperty: evaluated.view.groupBy?.property ?? null,
     totalMatched: evaluated.totalMatched,
   };
 }
