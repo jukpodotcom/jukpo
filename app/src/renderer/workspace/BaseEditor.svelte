@@ -329,4 +329,19 @@
     background: var(--accent-tint);
     border-left: 2px solid var(--accent);
   }
+
+  @media (max-width: 520px), (pointer: coarse) {
+    .yaml-panel-header {
+      flex-wrap: wrap;
+    }
+
+    .yaml-panel-tab,
+    .yaml-panel-btn {
+      min-height: 36px;
+    }
+
+    .standalone-yaml {
+      font-size: max(16px, 1.3rem);
+    }
+  }
 </style>

@@ -138,10 +138,12 @@
   {#snippet leading()}
     {#if canEdit}
       <button type="button" class="icon-btn" aria-label="Change page icon" onclick={onpickicon}>
-        <Icon name="note" icon={note.icon} />
+        <Icon name={note.kind === "base" ? "table" : "note"} icon={note.icon} />
       </button>
     {:else}
-      <span class="icon-btn" aria-hidden="true"><Icon name="note" icon={note.icon} /></span>
+      <span class="icon-btn" aria-hidden="true">
+        <Icon name={note.kind === "base" ? "table" : "note"} icon={note.icon} />
+      </span>
     {/if}
   {/snippet}
 </NoteEditor>
