@@ -29,10 +29,11 @@ import type { NoteSummary } from "../../bridge";
 import { openModeForEvent, type OpenMode } from "../tabs";
 import { noteDisplayTitle, resolveNoteByTitle } from "../tree";
 import Icon from "../workspace/Icon.svelte";
+import { basePreview, type BasePreview, type BasePreviewOptions } from "./base-preview";
 
 /** Acquired NoteDoc handle used by a live embed to read and subscribe to target changes. */
 export type AcquiredEmbedNote = {
-  readonly doc: Pick<NoteDoc, "blocks" | "onUpdate">;
+  readonly doc: Pick<NoteDoc, "blocks" | "onUpdate"> & Partial<Pick<NoteDoc, "kind" | "baseYaml" | "setBaseYaml">>;
   release(): void;
 };
 
@@ -53,6 +54,8 @@ export type NoteEmbedOptions = {
   previewExtensions: (targetId: string, nextChain: readonly string[]) => Extensions;
   /** Opens the embedded Page (optionally scrolling to its heading or block-ID anchor). */
   open: (noteId: string, mode: OpenMode, anchor?: NoteAnchor) => void;
+  /** Live Base preview options used when transcluding a standalone Base (`![[MyBase]]` or `![[MyBase#View]]`). */
+  base?: BasePreviewOptions;
 };
 
 const MAX_EMBED_DEPTH = 4;
@@ -160,9 +163,9 @@ function embedView(options: NoteEmbedOptions) {
     body.append(status, previewHost);
     dom.append(header, body);
 
-    const drawIcon = (name: "note" | "link", icon: string | null) =>
+    const drawIcon = (name: "note" | "link" | "table", icon: string | null) =>
       mount(Icon, { target: titleButton, anchor: label, props: { name, icon } });
-    let shownName: "note" | "link" = "note";
+    let shownName: "note" | "link" | "table" = "note";
     let shownIcon: string | null = null;
     let icon = drawIcon(shownName, shownIcon);
 
@@ -173,6 +176,7 @@ function embedView(options: NoteEmbedOptions) {
     let handle: AcquiredEmbedNote | undefined;
     let stopDocWatch: (() => void) | undefined;
     let previewEditor: Editor | undefined;
+    let previewBase: BasePreview | undefined;
 
     const releaseDoc = (): void => {
       stopDocWatch?.();
@@ -185,8 +189,40 @@ function embedView(options: NoteEmbedOptions) {
     const destroyPreview = (): void => {
       previewEditor?.destroy();
       previewEditor = undefined;
+      previewBase?.destroy();
+      previewBase = undefined;
       previewHost.replaceChildren();
       previewHost.hidden = true;
+    };
+
+    const renderBaseDoc = (doc: AcquiredEmbedNote["doc"]): void => {
+      if (options.base === undefined) {
+        showStatus("Base preview unavailable.", "empty");
+        return;
+      }
+      const attrs = wikilinkAttrsOf(current.attrs);
+      status.hidden = true;
+      previewHost.hidden = false;
+      dom.dataset.state = "drawn";
+      if (previewBase === undefined) {
+        previewEditor?.destroy();
+        previewEditor = undefined;
+        previewBase = basePreview({
+          ...options.base,
+          rowLimit: 4,
+          showSourceToggle: false,
+          ...(attrs.heading !== null ? { initialViewName: attrs.heading } : {}),
+          ...(doc.setBaseYaml !== undefined
+            ? {
+                onSaveYaml: (nextYaml) => {
+                  doc.setBaseYaml?.(nextYaml);
+                },
+              }
+            : {}),
+        });
+        previewHost.replaceChildren(previewBase.element);
+      }
+      previewBase.show(doc.baseYaml ?? "");
     };
 
     const showStatus = (message: string, kind: "empty" | "error" | "loading"): void => {
@@ -248,7 +284,8 @@ function embedView(options: NoteEmbedOptions) {
       titleButton.disabled = attrs.note !== null && linked === undefined;
       dom.setAttribute("aria-label", `Embedded page: ${label.textContent}`);
 
-      const nextName: "note" | "link" = attrs.note === null ? "link" : "note";
+      const nextName: "note" | "link" | "table" =
+        attrs.note === null ? "link" : linked?.kind === "base" ? "table" : "note";
       const nextIcon = attrs.note === null ? "hash" : (linked?.icon ?? null);
       if (nextName !== shownName || nextIcon !== shownIcon) {
         void unmount(icon);
@@ -286,7 +323,10 @@ function embedView(options: NoteEmbedOptions) {
 
       const nextChain = [...options.embedChain, targetKey];
       if (loadedTargetKey === targetKey && handle !== undefined) {
-        if (forceRender) renderBlocks(handle.doc.blocks, targetId, nextChain);
+        if (forceRender) {
+          if (handle.doc.kind === "base") renderBaseDoc(handle.doc);
+          else renderBlocks(handle.doc.blocks, targetId, nextChain);
+        }
         return;
       }
 
@@ -306,12 +346,14 @@ function embedView(options: NoteEmbedOptions) {
           }
           handle = acquired;
           loadedTargetKey = targetKey;
+          const renderCurrent = (): void => {
+            if (acquired.doc.kind === "base") renderBaseDoc(acquired.doc);
+            else renderBlocks(acquired.doc.blocks, targetId, nextChain);
+          };
           stopDocWatch = acquired.doc.onUpdate(() => {
-            if (!destroyed && asked === loadSeq && handle === acquired) {
-              renderBlocks(acquired.doc.blocks, targetId, nextChain);
-            }
+            if (!destroyed && asked === loadSeq && handle === acquired) renderCurrent();
           });
-          renderBlocks(acquired.doc.blocks, targetId, nextChain);
+          renderCurrent();
         })
         .catch(() => {
           if (!destroyed && asked === loadSeq) {
