@@ -15,6 +15,12 @@ export const THEMES = [
   { id: "rose-pine", name: "Rosé Pine", light: "Dawn", dark: "Main" },
   { id: "solarized", name: "Solarized", light: "Light", dark: "Dark" },
   { id: "github", name: "GitHub", light: "Light", dark: "Dark" },
+  { id: "everforest", name: "Everforest", light: "Light", dark: "Dark" },
+  { id: "kanagawa", name: "Kanagawa", light: "Lotus", dark: "Wave" },
+  { id: "ayu", name: "Ayu", light: "Light", dark: "Dark" },
+  { id: "flexoki", name: "Flexoki", light: "Light", dark: "Dark" },
+  { id: "monokai", name: "Monokai", light: "Light", dark: "Dark" },
+  { id: "modus", name: "Modus", light: "Operandi", dark: "Vivendi" },
 ] as const;
 
 export type ThemeId = (typeof THEMES)[number]["id"];
