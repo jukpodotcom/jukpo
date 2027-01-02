@@ -35,6 +35,7 @@ export type BaseRecord = {
   readonly tags: readonly string[];
   readonly links: readonly string[];
   readonly backlinks: readonly string[];
+  readonly embeds?: readonly string[];
   readonly properties: Readonly<Record<string, NoteProperty>>;
   readonly size?: number;
 };
@@ -97,6 +98,32 @@ export function evalExpr(expr: Expr, ctx: EvalContext): EvalResult {
     formulaStack: new Set(),
     nowMs: ctx.nowMs ?? Date.now(),
     locals: undefined,
+    steps: 0,
+  };
+  return runEval(expr, runtime);
+}
+
+/** Evaluates a custom column summary expression with `values` bound to the column's evaluated values. */
+export function evalSummaryExpr(expr: Expr, values: readonly BaseValue[], nowMs = Date.now()): EvalResult {
+  const emptyRecord: BaseRecord = {
+    id: "",
+    name: "",
+    folder: "",
+    path: "",
+    createdAt: null,
+    updatedAt: nowMs,
+    tags: [],
+    links: [],
+    backlinks: [],
+    embeds: [],
+    properties: {},
+  };
+  const runtime: Runtime = {
+    ctx: { record: emptyRecord, nowMs },
+    formulaCache: new Map(),
+    formulaStack: new Set(),
+    nowMs,
+    locals: { values: [...values] },
     steps: 0,
   };
   return runEval(expr, runtime);
@@ -389,6 +416,8 @@ function getFileProperty(record: BaseRecord, prop: string): BaseValue {
       return record.links.map((id) => ({ kind: "link", target: id, label: null }));
     case "backlinks":
       return record.backlinks.map((id) => ({ kind: "link", target: id, label: null }));
+    case "embeds":
+      return (record.embeds ?? []).map((id) => ({ kind: "link", target: id, label: null }));
     case "properties":
       return recordPropertiesObject(record);
     case "size":
@@ -843,6 +872,35 @@ function callListMethod(list: readonly BaseValue[], method: string, args: readon
         else out.push(item);
       }
       return out;
+    }
+    case "sum": {
+      const nums = list.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+      return nums.reduce((acc, n) => acc + n, 0);
+    }
+    case "mean": {
+      const nums = list.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+      return nums.length === 0 ? null : nums.reduce((acc, n) => acc + n, 0) / nums.length;
+    }
+    case "median": {
+      const nums = list.filter((v): v is number => typeof v === "number" && Number.isFinite(v)).sort((a, b) => a - b);
+      if (nums.length === 0) return null;
+      const mid = Math.floor(nums.length / 2);
+      return nums.length % 2 === 1 ? (nums[mid] ?? null) : ((nums[mid - 1] ?? 0) + (nums[mid] ?? 0)) / 2;
+    }
+    case "stddev": {
+      const nums = list.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+      if (nums.length === 0) return null;
+      const avg = nums.reduce((acc, n) => acc + n, 0) / nums.length;
+      const variance = nums.reduce((acc, n) => acc + (n - avg) ** 2, 0) / nums.length;
+      return Math.sqrt(variance);
+    }
+    case "min": {
+      const nums = list.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+      return nums.length === 0 ? null : Math.min(...nums);
+    }
+    case "max": {
+      const nums = list.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+      return nums.length === 0 ? null : Math.max(...nums);
     }
     default:
       throw new EvalError(`Unknown list method '${method}'.`);

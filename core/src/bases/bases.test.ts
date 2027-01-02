@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { evalExpr, evaluateBase, parseBase, parseExpr, parseYaml, type BaseRecord } from "./index";
+import { evalExpr, evalSummaryExpr, evaluateBase, parseBase, parseExpr, parseYaml, type BaseRecord } from "./index";
 
 function makeRecord(overrides: Partial<BaseRecord> & { id: string; name: string }): BaseRecord {
   const folder = overrides.folder ?? "";
@@ -335,6 +335,44 @@ views:
     expect(parsed.definition.views[0]?.cardSize).toBe(280);
     expect(parsed.definition.views[0]?.rowHeight).toBe("tall");
     expect(parsed.definition.views[0]?.columnSize).toEqual({ "file.name": 240 });
+  });
+
+  test("parses top-level custom summaries, evaluates values.mean/median/sum, and exposes file.embeds", () => {
+    const yaml = [
+      "summaries:",
+      "  avg_score: 'values.mean().round(1)'",
+      "  med_score: 'values.median()'",
+      "views:",
+      "  - type: table",
+      "    name: All",
+      "    summaries:",
+      "      score: avg_score",
+    ].join("\n");
+    const parsed = parseBase(yaml);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const avgExpr = parsed.definition.summaries.avg_score;
+    const medExpr = parsed.definition.summaries.med_score;
+    expect(avgExpr).toBeDefined();
+    expect(medExpr).toBeDefined();
+    if (avgExpr !== undefined) {
+      const res = evalSummaryExpr(avgExpr, [2, 4, 5, null]);
+      expect(res.ok).toBe(true);
+      if (res.ok) expect(res.value).toBe(3.7);
+    }
+    if (medExpr !== undefined) {
+      const res = evalSummaryExpr(medExpr, [10, 2, 4]);
+      expect(res.ok).toBe(true);
+      if (res.ok) expect(res.value).toBe(4);
+    }
+
+    const embedsParsed = parseExpr("file.embeds.length");
+    expect(embedsParsed.ok).toBe(true);
+    if (!embedsParsed.ok) return;
+    const record: BaseRecord = { ...makeRecord({ id: "n1", name: "Hub" }), embeds: ["n2", "n3"] };
+    const embedsRes = evalExpr(embedsParsed.expr, { record });
+    expect(embedsRes.ok).toBe(true);
+    if (embedsRes.ok) expect(embedsRes.value).toBe(2);
   });
 
   test("fuzz: parseYaml, parseExpr, and parseBase never throw on arbitrary strings", () => {

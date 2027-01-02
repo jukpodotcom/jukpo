@@ -4,6 +4,7 @@ export {
   compareBaseValues,
   createRecordEvaluator,
   evalExpr,
+  evalSummaryExpr,
   isTruthy,
   parseDateString,
   parseDurationString,
