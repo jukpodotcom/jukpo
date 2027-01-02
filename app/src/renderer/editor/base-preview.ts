@@ -722,7 +722,9 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     const wrap = document.createElement("div");
     wrap.className = "base-table-wrap";
     const table = document.createElement("table");
-    table.className = "base-table";
+    const rowHeight = lastResponse?.tableOptions?.rowHeight;
+    table.className = rowHeight !== undefined ? `base-table base-row-${rowHeight}` : "base-table";
+    const savedColSizes = lastResponse?.tableOptions?.columnSize ?? {};
 
     const thead = document.createElement("thead");
     const headRow = document.createElement("tr");
@@ -730,6 +732,11 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     for (const col of columns) {
       const th = document.createElement("th");
       th.scope = "col";
+      const colWidth = draft.columnSize?.[col.id] ?? savedColSizes[col.id];
+      if (colWidth !== undefined) {
+        th.style.width = `${colWidth}px`;
+        th.style.minWidth = `${colWidth}px`;
+      }
       const sortBtn = document.createElement("button");
       sortBtn.type = "button";
       sortBtn.className = "base-sort-btn";
@@ -759,6 +766,31 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
         if (lastResponse !== undefined) renderResult(lastResponse);
       });
       th.append(sortBtn);
+
+      const resizeHandle = document.createElement("span");
+      resizeHandle.className = "base-col-resize";
+      resizeHandle.setAttribute("aria-hidden", "true");
+      resizeHandle.addEventListener("mousedown", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const startX = event.clientX;
+        const startWidth = th.getBoundingClientRect().width || colWidth || 140;
+        let latestWidth = Math.round(startWidth);
+        const onMove = (moveEvent: MouseEvent): void => {
+          latestWidth = Math.max(60, Math.min(800, Math.round(startWidth + (moveEvent.clientX - startX))));
+          th.style.width = `${latestWidth}px`;
+          th.style.minWidth = `${latestWidth}px`;
+        };
+        const onUp = (): void => {
+          window.removeEventListener("mousemove", onMove);
+          window.removeEventListener("mouseup", onUp);
+          draft.columnSize = { ...(draft.columnSize ?? {}), [col.id]: latestWidth };
+          if (lastResponse !== undefined) renderResult(lastResponse);
+        };
+        window.addEventListener("mousemove", onMove);
+        window.addEventListener("mouseup", onUp);
+      });
+      th.append(resizeHandle);
       headRow.append(th);
     }
     thead.append(headRow);
@@ -866,6 +898,10 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
         img.alt = row.name;
         img.loading = "lazy";
         img.className = cardOptions.imageFit === "contain" ? "base-card-img contain" : "base-card-img";
+        if (cardOptions.imageAspectRatio !== undefined) {
+          img.style.aspectRatio = String(cardOptions.imageAspectRatio);
+          img.style.height = "auto";
+        }
         cover.append(img);
         card.append(cover);
       }
@@ -1478,7 +1514,9 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
       draft.groupBy !== undefined && (draft.groupBy === null ? savedGroupBy !== null : draft.groupBy !== savedGroupBy);
     const orderDirty = draft.order !== undefined;
     const summariesDirty = draft.summaries !== undefined && Object.keys(draft.summaries).length > 0;
-    const dirty = layoutDirty || filtersDirty || sortDirty || groupDirty || orderDirty || summariesDirty;
+    const colSizeDirty = draft.columnSize !== undefined && Object.keys(draft.columnSize).length > 0;
+    const dirty =
+      layoutDirty || filtersDirty || sortDirty || groupDirty || orderDirty || summariesDirty || colSizeDirty;
 
     // Effective groupBy property.
     const effectiveGroupBy = draft.groupBy !== undefined ? draft.groupBy : savedGroupBy;

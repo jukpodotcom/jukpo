@@ -28,6 +28,8 @@ export type BaseViewDraft = {
   order?: string[];
   /** Per-column summary overrides (`null` clears a saved summary for that column). */
   summaries?: Record<string, string | null>;
+  /** Per-column pixel width overrides from dragging Table column borders. */
+  columnSize?: Record<string, number>;
 };
 
 export function createEmptyDraft(): BaseViewDraft {
@@ -42,7 +44,8 @@ export function isDraftDirty(draft: BaseViewDraft, savedType: BaseViewType, save
     draft.groupBy !== undefined && (draft.groupBy === null ? savedGroupBy !== null : draft.groupBy !== savedGroupBy);
   const orderDirty = draft.order !== undefined;
   const summariesDirty = draft.summaries !== undefined && Object.keys(draft.summaries).length > 0;
-  return typeDirty || filtersDirty || sortDirty || groupDirty || orderDirty || summariesDirty;
+  const colSizeDirty = draft.columnSize !== undefined && Object.keys(draft.columnSize).length > 0;
+  return typeDirty || filtersDirty || sortDirty || groupDirty || orderDirty || summariesDirty || colSizeDirty;
 }
 
 /** Converts a UI filter rule into an Obsidian `.base` expression string understood by `@jukpo/core/bases`. */
@@ -205,6 +208,17 @@ export function applyViewDraftToYaml(yaml: string, viewName: string, draft: Base
     }
   }
 
+  if (draft.columnSize !== undefined && Object.keys(draft.columnSize).length > 0) {
+    const merged = mergeSavedColumnSizes(block, draft.columnSize);
+    block = removeYamlField(block, "columnSize");
+    if (Object.keys(merged).length > 0) {
+      block.push(`${fieldIndent}columnSize:`);
+      for (const [col, width] of Object.entries(merged)) {
+        block.push(`${fieldIndent}  ${col}: ${Math.round(width)}`);
+      }
+    }
+  }
+
   return [...lines.slice(0, viewStart), ...block, ...lines.slice(viewEnd)].join("\n");
 }
 
@@ -249,6 +263,12 @@ export function appendViewToYaml(
       for (const [col, kind] of entries) {
         newLines.push(`      ${col}: ${formatYamlScalar(kind)}`);
       }
+    }
+  }
+  if (draft.columnSize !== undefined && Object.keys(draft.columnSize).length > 0) {
+    newLines.push(`    columnSize:`);
+    for (const [col, width] of Object.entries(draft.columnSize)) {
+      newLines.push(`      ${col}: ${Math.round(width)}`);
     }
   }
 
@@ -443,6 +463,38 @@ export function rowsToCsv(columns: readonly BaseColumnSpec[], rows: readonly Bas
 
 function formatNum(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/\.?0+$/, "");
+}
+
+function mergeSavedColumnSizes(
+  block: readonly string[],
+  overrides: Readonly<Record<string, number>>,
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  let inColSize = false;
+  let baseIndentLen = 0;
+  for (const cur of block) {
+    const startMatch = /^(\s*)columnSize:\s*$/.exec(cur);
+    if (startMatch !== null) {
+      inColSize = true;
+      baseIndentLen = (startMatch[1] ?? "").length;
+      continue;
+    }
+    if (inColSize) {
+      const curIndent = /^(\s*)/.exec(cur)?.[1]?.length ?? 0;
+      if (cur.trim() !== "" && curIndent <= baseIndentLen) {
+        inColSize = false;
+        continue;
+      }
+      const entryMatch = /^\s+([^:\s]+):\s*(\d+)\s*$/.exec(cur);
+      if (entryMatch !== null && entryMatch[1] !== undefined && entryMatch[2] !== undefined) {
+        out[entryMatch[1]] = Number(entryMatch[2]);
+      }
+    }
+  }
+  for (const [col, width] of Object.entries(overrides)) {
+    out[col] = Math.round(width);
+  }
+  return out;
 }
 
 function mergeSavedSummaries(
