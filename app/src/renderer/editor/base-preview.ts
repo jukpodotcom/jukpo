@@ -1498,9 +1498,13 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
 
     const rect = anchor.getBoundingClientRect();
     const popWidth = popoverEl.offsetWidth || 240;
-    const left = Math.min(rect.left, window.innerWidth - popWidth - 14);
+    const popHeight = popoverEl.offsetHeight || 200;
+    const left = Math.min(rect.left, window.innerWidth - popWidth - 12);
+    const fitsBelow = rect.bottom + 6 + popHeight <= window.innerHeight - 12;
+    const rawTop = fitsBelow ? rect.bottom + 6 : rect.top - popHeight - 6;
+    const top = Math.max(12, Math.min(rawTop, Math.max(12, window.innerHeight - popHeight - 12)));
     popoverEl.style.left = `${Math.max(12, left)}px`;
-    popoverEl.style.top = `${rect.bottom + 6}px`;
+    popoverEl.style.top = `${top}px`;
   };
 
   const renderResult = (response: SuccessResponse): void => {
