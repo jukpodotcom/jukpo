@@ -113,6 +113,34 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     return button;
   };
 
+  const commitEdit = (noteId: string, key: string, value: PropertyValue | null): void => {
+    void options.editProperty(noteId, key, value).then(
+      () => scheduleRun(20),
+      () => scheduleRun(20),
+    );
+  };
+
+  const createCheckbox = (
+    row: BaseResultRow,
+    col: BaseColumnSpec,
+    checked: boolean,
+    editableKey: string | null,
+  ): HTMLInputElement => {
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.className = "base-checkbox";
+    input.checked = checked;
+    const enabled = editableKey !== null && options.canEdit();
+    input.disabled = !enabled;
+    input.setAttribute("aria-label", `${col.label} for ${row.name}`);
+    if (enabled && editableKey !== null) {
+      input.addEventListener("change", () => {
+        commitEdit(row.noteId, editableKey, { type: "checkbox", value: input.checked });
+      });
+    }
+    return input;
+  };
+
   const buildCellContent = (row: BaseResultRow, col: BaseColumnSpec): Node => {
     const cell: BaseCellValue = row.cells[col.id] ?? { kind: "empty" };
     if (col.id === "file.name") {
@@ -130,26 +158,11 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     }
 
     if (cell.kind === "boolean") {
-      const input = document.createElement("input");
-      input.type = "checkbox";
-      input.className = "base-checkbox";
-      input.checked = cell.value;
-      input.disabled = !canEditCell;
-      input.setAttribute("aria-label", `${col.label} for ${row.name}`);
-      if (canEditCell) {
-        input.addEventListener("change", () => {
-          void options
-            .editProperty(row.noteId, editableKey, { type: "checkbox", value: input.checked })
-            .then(() => scheduleRun(20));
-        });
-      }
-      return input;
+      return createCheckbox(row, col, cell.value, editableKey);
     }
 
     if (cell.kind === "link") {
-      if (cell.noteId !== null) {
-        return openPageButton(cell.noteId, cell.label, "base-page-link");
-      }
+      if (cell.noteId !== null) return openPageButton(cell.noteId, cell.label, "base-page-link");
       const span = document.createElement("span");
       span.textContent = cell.label;
       return span;
@@ -176,31 +189,15 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
             ? cell.display
             : cell.value;
 
-    if (!canEditCell) {
-      const span = document.createElement("span");
-      span.className = displayText === "" ? "base-cell-empty" : "base-cell-text";
-      span.textContent = displayText === "" ? "—" : displayText;
-      return span;
-    }
-
     const propType: PropertyType =
-      row.propertyTypes[editableKey] ?? (cell.kind === "number" ? "number" : cell.kind === "date" ? "date" : "text");
+      (editableKey !== null ? row.propertyTypes[editableKey] : undefined) ??
+      (cell.kind === "number" ? "number" : cell.kind === "date" ? "date" : "text");
 
-    if (propType === "checkbox") {
-      const input = document.createElement("input");
-      input.type = "checkbox";
-      input.className = "base-checkbox";
-      input.checked = false;
-      input.setAttribute("aria-label", `${col.label} for ${row.name}`);
-      input.addEventListener("change", () => {
-        void options
-          .editProperty(row.noteId, editableKey, { type: "checkbox", value: input.checked })
-          .then(() => scheduleRun(20));
-      });
-      return input;
+    if (canEditCell && propType === "checkbox") {
+      return createCheckbox(row, col, false, editableKey);
     }
 
-    if (propType === "list" || propType === "tags" || propType === "page") {
+    if (!canEditCell || propType === "list" || propType === "tags" || propType === "page") {
       const span = document.createElement("span");
       span.className = displayText === "" ? "base-cell-empty" : "base-cell-text";
       span.textContent = displayText === "" ? "—" : displayText;
@@ -238,7 +235,7 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
         button.textContent = raw === "" ? "—" : raw;
         button.className = raw === "" ? "base-cell-edit empty" : "base-cell-edit";
         parent.replaceChild(button, input);
-        void options.editProperty(row.noteId, editableKey, next).then(() => scheduleRun(20));
+        commitEdit(row.noteId, editableKey, next);
       };
       const cancel = () => {
         if (finished) return;

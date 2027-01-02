@@ -675,8 +675,8 @@
   border-top: none;
 }
 
-/* Base blocks: live Obsidian Base views (Table, Cards, List) drawn below ```base YAML source. */
-.ProseMirror .base-preview {
+/* Base blocks: live Obsidian Base views (Table, Cards, List) for both ```base blocks and standalone Bases. */
+.base-preview {
   padding: 10px 12px 12px;
   border-top: 1px solid var(--bg-4);
 }
@@ -693,7 +693,7 @@
   border-top: none;
 }
 
-.ProseMirror .base-header {
+.base-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -702,13 +702,13 @@
   margin-bottom: 8px;
 }
 
-.ProseMirror .base-tabs {
+.base-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
 }
 
-.ProseMirror .base-tab {
+.base-tab {
   padding: 3px 9px;
   font-size: 12px;
   font-weight: 500;
@@ -718,31 +718,31 @@
   border-radius: 6px;
 }
 
-.ProseMirror .base-tab:hover {
+.base-tab:hover {
   color: var(--tx);
   background: var(--bg-3);
 }
 
-.ProseMirror .base-tab[data-active="true"] {
+.base-tab[data-active="true"] {
   color: var(--tx);
   background: var(--bg-3);
   border-color: var(--bg-4);
 }
 
-.ProseMirror .base-meta {
+.base-meta {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-left: auto;
 }
 
-.ProseMirror .base-count {
+.base-count {
   font-size: 11px;
   font-weight: 600;
   color: var(--tx-4);
 }
 
-.ProseMirror .base-source-toggle {
+.base-source-toggle {
   padding: 2px 7px;
   font-size: 11px;
   font-weight: 500;
@@ -751,7 +751,7 @@
   border-radius: 5px;
 }
 
-.ProseMirror .base-source-toggle:hover {
+.base-source-toggle:hover {
   color: var(--tx);
   background: var(--bg-4);
 }
@@ -760,25 +760,25 @@
   display: none;
 }
 
-.ProseMirror .base-status {
+.base-status {
   margin: 4px 0;
   font-size: 12px;
   color: var(--tx-4);
 }
 
-.ProseMirror .base-preview[data-state="error"] .base-status {
+.base-preview[data-state="error"] .base-status {
   color: var(--code-deletion);
 }
 
-.ProseMirror :is(.base-body, .base-status)[hidden] {
+:is(.base-body, .base-status)[hidden] {
   display: none;
 }
 
-.ProseMirror .base-group + .base-group {
+.base-group + .base-group {
   margin-top: 12px;
 }
 
-.ProseMirror .base-group-title {
+.base-group-title {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -788,7 +788,7 @@
   color: var(--tx-2);
 }
 
-.ProseMirror .base-group-count {
+.base-group-count {
   padding: 0 6px;
   font-size: 11px;
   font-weight: 500;
@@ -797,20 +797,20 @@
   border-radius: 999px;
 }
 
-.ProseMirror .base-table-wrap {
+.base-table-wrap {
   overflow-x: auto;
   border: 1px solid var(--bg-4);
   border-radius: 8px;
 }
 
-.ProseMirror .base-table {
+.base-table {
   width: 100%;
   margin: 0;
   border-collapse: collapse;
   font-size: 12.5px;
 }
 
-.ProseMirror .base-table th {
+.base-table th {
   padding: 6px 10px;
   font-size: 11px;
   font-weight: 600;
@@ -821,48 +821,48 @@
   border-bottom: 1px solid var(--bg-4);
 }
 
-.ProseMirror .base-table td {
+.base-table td {
   padding: 6px 10px;
   color: var(--tx-2);
   vertical-align: middle;
   border-bottom: 1px solid var(--bg-3);
 }
 
-.ProseMirror .base-table tbody tr:last-child td {
+.base-table tbody tr:last-child td {
   border-bottom: none;
 }
 
-.ProseMirror .base-table tbody tr:hover td {
+.base-table tbody tr:hover td {
   background: color-mix(in srgb, var(--bg-3) 50%, transparent);
 }
 
-.ProseMirror .base-cards {
+.base-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 8px;
 }
 
-.ProseMirror .base-card {
+.base-card {
   padding: 10px 12px;
   background: var(--bg);
   border: 1px solid var(--bg-4);
   border-radius: 8px;
 }
 
-.ProseMirror .base-card-title {
+.base-card-title {
   margin-bottom: 6px;
   font-size: 13px;
   font-weight: 600;
 }
 
-.ProseMirror .base-card-fields {
+.base-card-fields {
   display: flex;
   flex-direction: column;
   gap: 4px;
   margin: 0;
 }
 
-.ProseMirror .base-card-field {
+.base-card-field {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -870,18 +870,18 @@
   font-size: 12px;
 }
 
-.ProseMirror .base-card-field dt {
+.base-card-field dt {
   color: var(--tx-4);
   flex-shrink: 0;
 }
 
-.ProseMirror .base-card-field dd {
+.base-card-field dd {
   margin: 0;
   color: var(--tx-2);
   text-align: right;
 }
 
-.ProseMirror .base-list {
+.base-list {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -890,7 +890,7 @@
   list-style: none;
 }
 
-.ProseMirror .base-list-item {
+.base-list-item {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -901,11 +901,11 @@
   border-radius: 6px;
 }
 
-.ProseMirror .base-list-item:hover {
+.base-list-item:hover {
   background: var(--bg-3);
 }
 
-.ProseMirror .base-list-fields {
+.base-list-fields {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -914,7 +914,7 @@
   color: var(--tx-3);
 }
 
-.ProseMirror .base-page-link {
+.base-page-link {
   padding: 0;
   font: inherit;
   font-weight: 500;
@@ -925,17 +925,17 @@
   border-radius: 4px;
 }
 
-.ProseMirror .base-page-link:hover {
+.base-page-link:hover {
   text-decoration: underline;
 }
 
-.ProseMirror .base-pills {
+.base-pills {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 4px;
 }
 
-.ProseMirror .base-pill {
+.base-pill {
   padding: 1px 6px;
   font-size: 11px;
   color: var(--tx-2);
@@ -943,7 +943,7 @@
   border-radius: 999px;
 }
 
-.ProseMirror .base-checkbox {
+.base-checkbox {
   width: 15px;
   height: 15px;
   margin: 0;
@@ -951,7 +951,7 @@
   cursor: pointer;
 }
 
-.ProseMirror .base-cell-edit {
+.base-cell-edit {
   padding: 1px 4px;
   margin: -1px -4px;
   font: inherit;
@@ -961,16 +961,16 @@
   border-radius: 4px;
 }
 
-.ProseMirror .base-cell-edit.empty,
-.ProseMirror .base-cell-empty {
+.base-cell-edit.empty,
+.base-cell-empty {
   color: var(--tx-5);
 }
 
-.ProseMirror .base-cell-edit:hover {
+.base-cell-edit:hover {
   background: var(--bg-3);
 }
 
-.ProseMirror .base-cell-input {
+.base-cell-input {
   width: 100%;
   min-width: 72px;
   padding: 2px 6px;
@@ -982,7 +982,7 @@
   border-radius: 4px;
 }
 
-.ProseMirror .base-cell-error {
+.base-cell-error {
   font-size: 11.5px;
   color: var(--code-deletion);
 }

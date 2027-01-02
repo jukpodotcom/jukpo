@@ -87,7 +87,7 @@
       </div>
     {/if}
   {/if}
-  <div class="standalone-base-host ProseMirror" bind:this={host}></div>
+  <div class="standalone-base-host" bind:this={host}></div>
 </div>
 
 <style>
