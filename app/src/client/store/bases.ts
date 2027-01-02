@@ -299,6 +299,7 @@ function formatBaseQueryResponse(
     columns,
     availableColumns,
     formulas: definition.formulaSources,
+    ...(evaluated.view.summaries !== undefined ? { summaries: evaluated.view.summaries } : {}),
     rows,
     ...(groups !== undefined ? { groups } : {}),
     groupByProperty: evaluated.view.groupBy?.property ?? null,

@@ -310,6 +310,13 @@ views:
     expect(run('if(file.size > 1000, "large", "small")')).toBe("large");
   });
 
+  test("parses view summaries mapping from YAML", () => {
+    const parsed = parseBase("views:\n  - type: table\n    name: All\n    summaries:\n      priority: Sum\n");
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.definition.views[0]?.summaries).toEqual({ priority: "Sum" });
+  });
+
   test("fuzz: parseYaml, parseExpr, and parseBase never throw on arbitrary strings", () => {
     fc.assert(
       fc.property(fc.string({ maxLength: 200 }), (input) => {

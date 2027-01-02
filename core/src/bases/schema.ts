@@ -35,6 +35,7 @@ export type BaseViewDefinition = {
   readonly sort?: readonly BaseSortRule[];
   readonly groupBy?: BaseGroupBy;
   readonly limit?: number;
+  readonly summaries?: Readonly<Record<string, string>>;
 };
 
 export type BaseDefinition = {
@@ -201,6 +202,7 @@ function parseViews(raw: YamlValue | undefined, errors: string[]): BaseViewDefin
     const sort = parseSortRules(item.sort, `${path}.sort`, errors);
     const groupBy = parseGroupBy(item.groupBy, `${path}.groupBy`, errors);
     const limit = parseLimit(item.limit, `${path}.limit`, errors);
+    const summaries = parseSummaries(item.summaries, `${path}.summaries`, errors);
 
     views.push({
       type: rawType,
@@ -210,6 +212,7 @@ function parseViews(raw: YamlValue | undefined, errors: string[]): BaseViewDefin
       ...(sort !== undefined ? { sort } : {}),
       ...(groupBy !== undefined ? { groupBy } : {}),
       ...(limit !== undefined ? { limit } : {}),
+      ...(summaries !== undefined ? { summaries } : {}),
     });
   }
   return views;
@@ -270,6 +273,23 @@ function parseDirection(raw: YamlValue | undefined, path: string, errors: string
   }
   errors.push(`${path}: expected 'ASC' or 'DESC'.`);
   return "asc";
+}
+
+function parseSummaries(
+  raw: YamlValue | undefined,
+  path: string,
+  errors: string[],
+): Record<string, string> | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!isYamlObject(raw)) {
+    errors.push(`${path}: expected a mapping of column names to summary types.`);
+    return undefined;
+  }
+  const out: Record<string, string> = Object.create(null);
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value === "string" && value.trim() !== "") out[key] = value.trim();
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 function parseLimit(raw: YamlValue | undefined, path: string, errors: string[]): number | undefined {

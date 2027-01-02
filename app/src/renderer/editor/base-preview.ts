@@ -10,6 +10,7 @@ import {
   applyDraftFilters,
   applyViewDraftToYaml,
   cellToText,
+  computeSummaryLabel,
   createEmptyDraft,
   deleteFormulaFromYaml,
   deleteViewFromYaml,
@@ -64,8 +65,24 @@ export type BasePreview = {
 };
 
 type SuccessResponse = Extract<BaseQueryResponse, { ok: true }>;
-type PopoverKind = "filter" | "sort" | "group" | "props";
+type PopoverKind = "filter" | "sort" | "group" | "props" | "summary";
 type PropertyChoice = { readonly id: string; readonly label: string };
+
+const summaryChoices: readonly { readonly id: string; readonly label: string }[] = [
+  { id: "", label: "None" },
+  { id: "Filled", label: "Filled" },
+  { id: "Empty", label: "Empty" },
+  { id: "Unique", label: "Unique" },
+  { id: "Sum", label: "Sum" },
+  { id: "Average", label: "Average" },
+  { id: "Min", label: "Min" },
+  { id: "Max", label: "Max" },
+  { id: "Range", label: "Range" },
+  { id: "Checked", label: "Checked" },
+  { id: "Unchecked", label: "Unchecked" },
+  { id: "Earliest", label: "Earliest" },
+  { id: "Latest", label: "Latest" },
+];
 
 const settleMs = 200;
 const layoutOptions: readonly { readonly id: BaseViewType; readonly label: string }[] = [
@@ -216,7 +233,7 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
   let filterText = "";
   let inlineSearchOpen = false;
   let inlineCollapsed = true;
-  let activePopover: { kind: PopoverKind; anchor: HTMLElement } | undefined;
+  let activePopover: { kind: PopoverKind; anchor: HTMLElement; summaryColId?: string } | undefined;
   let lastResponse: SuccessResponse | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let latest = 0;
@@ -748,6 +765,60 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
       tbody.append(tr);
     }
     table.append(thead, tbody);
+
+    const savedSummaries = lastResponse?.summaries ?? {};
+    const effectiveSummary = (colId: string): string | undefined => {
+      if (draft.summaries !== undefined && Object.prototype.hasOwnProperty.call(draft.summaries, colId)) {
+        return draft.summaries[colId] ?? undefined;
+      }
+      return savedSummaries[colId];
+    };
+    const hasAnySummary = columns.some((col) => effectiveSummary(col.id) !== undefined);
+    const canConfigureSummary = options.onSaveYaml !== undefined && options.canEdit();
+
+    if (hasAnySummary || canConfigureSummary) {
+      const tfoot = document.createElement("tfoot");
+      const footRow = document.createElement("tr");
+      footRow.className = hasAnySummary ? "base-summary-row has-summary" : "base-summary-row";
+      for (const col of columns) {
+        const td = document.createElement("td");
+        const activeKind = effectiveSummary(col.id);
+        const colCells: BaseCellValue[] = rows.map((row) =>
+          col.id === "file.name"
+            ? ({ kind: "string", value: row.name } as const)
+            : (row.cells[col.id] ?? { kind: "empty" }),
+        );
+        const text = activeKind !== undefined ? computeSummaryLabel(colCells, activeKind) : "";
+        if (canConfigureSummary) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = text !== "" ? "base-summary-btn active" : "base-summary-btn";
+          btn.textContent = text !== "" ? text : "Calculate";
+          btn.setAttribute("aria-label", `Summary for ${col.label}`);
+          btn.addEventListener("mousedown", (event) => event.preventDefault());
+          btn.addEventListener("click", (event) => {
+            event.stopPropagation();
+            if (activePopover?.kind === "summary" && activePopover.summaryColId === col.id) {
+              closePopover();
+              return;
+            }
+            if (lastResponse === undefined) return;
+            activePopover = { kind: "summary", anchor: btn, summaryColId: col.id };
+            renderPopover(lastResponse);
+          });
+          td.append(btn);
+        } else if (text !== "") {
+          const span = document.createElement("span");
+          span.className = "base-summary-text";
+          span.textContent = text;
+          td.append(span);
+        }
+        footRow.append(td);
+      }
+      tfoot.append(footRow);
+      table.append(tfoot);
+    }
+
     wrap.append(table);
 
     return wrap;
@@ -1195,6 +1266,44 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
         });
         popoverEl.append(addFormulaBtn);
       }
+    } else if (kind === "summary" && activePopover.summaryColId !== undefined) {
+      const colId = activePopover.summaryColId;
+      popoverEl.style.width = "190px";
+      popoverEl.append(createPopoverTitle(`Summary · ${labelForProperty(response, colId)}`));
+      const saved = response.summaries?.[colId];
+      const current =
+        draft.summaries !== undefined && Object.prototype.hasOwnProperty.call(draft.summaries, colId)
+          ? (draft.summaries[colId] ?? "")
+          : (saved ?? "");
+      for (const choice of summaryChoices) {
+        const opt = document.createElement("button");
+        opt.type = "button";
+        const active = current.toLowerCase() === choice.id.toLowerCase();
+        opt.className = active ? "base-popover-option active" : "base-popover-option";
+        const name = document.createElement("span");
+        name.textContent = choice.label;
+        opt.append(name);
+        if (active) {
+          const check = document.createElement("span");
+          check.textContent = "✓";
+          opt.append(check);
+        }
+        opt.addEventListener("click", () => {
+          const nextSummaries = { ...(draft.summaries ?? {}) };
+          if (choice.id === "") {
+            if (saved === undefined) delete nextSummaries[colId];
+            else nextSummaries[colId] = null;
+          } else if (saved === choice.id) {
+            delete nextSummaries[colId];
+          } else {
+            nextSummaries[colId] = choice.id;
+          }
+          draft.summaries = Object.keys(nextSummaries).length > 0 ? nextSummaries : undefined;
+          closePopover();
+          renderResult(response);
+        });
+        popoverEl.append(opt);
+      }
     }
 
     const rect = anchor.getBoundingClientRect();
@@ -1217,7 +1326,8 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     const groupDirty =
       draft.groupBy !== undefined && (draft.groupBy === null ? savedGroupBy !== null : draft.groupBy !== savedGroupBy);
     const orderDirty = draft.order !== undefined;
-    const dirty = layoutDirty || filtersDirty || sortDirty || groupDirty || orderDirty;
+    const summariesDirty = draft.summaries !== undefined && Object.keys(draft.summaries).length > 0;
+    const dirty = layoutDirty || filtersDirty || sortDirty || groupDirty || orderDirty || summariesDirty;
 
     // Effective groupBy property.
     const effectiveGroupBy = draft.groupBy !== undefined ? draft.groupBy : savedGroupBy;

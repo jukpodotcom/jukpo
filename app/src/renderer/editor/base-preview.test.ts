@@ -323,6 +323,20 @@ describe("basePreview", () => {
     expect(savedYaml[2]).toContain("formulas:");
     expect(savedYaml[2]).toContain('badge: \'if(status == "Done", "ok", "open")\'');
 
+    // Clicking a Table summary cell computes a live summary and persists `summaries:` on Save to view.
+    const sumBtn = preview.element.querySelector('button[aria-label="Summary for Status"]');
+    sumBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const uniqueOpt = [...document.body.querySelectorAll(".base-popover button.base-popover-option")].find((b) =>
+      b.textContent?.includes("Unique"),
+    );
+    uniqueOpt?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(preview.element.querySelector('button[aria-label="Summary for Status"]')?.textContent).toBe("Unique 2");
+    preview.element
+      .querySelector("button.base-unsaved-save")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(savedYaml[3]).toContain("summaries:");
+    expect(savedYaml[3]).toContain("status: Unique");
+
     preview.destroy();
   });
 });
