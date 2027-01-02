@@ -167,10 +167,7 @@ test.describe("Desktop split view and persisted layout (S3.6)", () => {
         // Turn on "Restore tabs on startup", reopen split view (Alpha | Beta, 60% divider), and restart again.
         await page.keyboard.press("ControlOrMeta+Comma");
         const appSettings = page.getByRole("dialog", { name: "Settings" });
-        await appSettings
-          .getByRole("group", { name: "Restore tabs on startup" })
-          .getByText("On", { exact: true })
-          .click();
+        await appSettings.getByRole("switch", { name: "Restore tabs on startup" }).click();
         await page.keyboard.press("Escape");
 
         await sidebar.getByRole("button", { name: "Expand Research" }).click();

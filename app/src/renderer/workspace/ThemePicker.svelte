@@ -241,30 +241,17 @@
           <div class="row-title">Editor bar</div>
           <div class="row-hint">Formatting toolbar · {editorBarShortcut}</div>
         </div>
-        <fieldset class="track" aria-label="Editor bar">
-          <label class="pill" class:active={current.showEditorBar}>
-            <input
-              class="sr-only"
-              type="radio"
-              name="editor-bar"
-              value="show"
-              checked={current.showEditorBar}
-              onchange={() => themeChoice.choose({ showEditorBar: true })}
-            />
-            <span>Show</span>
-          </label>
-          <label class="pill" class:active={!current.showEditorBar}>
-            <input
-              class="sr-only"
-              type="radio"
-              name="editor-bar"
-              value="hide"
-              checked={!current.showEditorBar}
-              onchange={() => themeChoice.choose({ showEditorBar: false })}
-            />
-            <span>Hide</span>
-          </label>
-        </fieldset>
+        <button
+          type="button"
+          class="switch"
+          class:on={current.showEditorBar}
+          role="switch"
+          aria-checked={current.showEditorBar}
+          aria-label="Editor bar"
+          onclick={() => themeChoice.choose({ showEditorBar: !current.showEditorBar })}
+        >
+          <span class="switch-thumb" aria-hidden="true"></span>
+        </button>
       </div>
 
       <div class="row">
@@ -272,30 +259,17 @@
           <div class="row-title">Restore tabs on startup</div>
           <div class="row-hint">Reopen open tabs and split view</div>
         </div>
-        <fieldset class="track" aria-label="Restore tabs on startup">
-          <label class="pill" class:active={!current.restoreLayoutOnStartup}>
-            <input
-              class="sr-only"
-              type="radio"
-              name="restore-layout"
-              value="off"
-              checked={!current.restoreLayoutOnStartup}
-              onchange={() => themeChoice.choose({ restoreLayoutOnStartup: false })}
-            />
-            <span>Off</span>
-          </label>
-          <label class="pill" class:active={current.restoreLayoutOnStartup}>
-            <input
-              class="sr-only"
-              type="radio"
-              name="restore-layout"
-              value="on"
-              checked={current.restoreLayoutOnStartup}
-              onchange={() => themeChoice.choose({ restoreLayoutOnStartup: true })}
-            />
-            <span>On</span>
-          </label>
-        </fieldset>
+        <button
+          type="button"
+          class="switch"
+          class:on={current.restoreLayoutOnStartup}
+          role="switch"
+          aria-checked={current.restoreLayoutOnStartup}
+          aria-label="Restore tabs on startup"
+          onclick={() => themeChoice.choose({ restoreLayoutOnStartup: !current.restoreLayoutOnStartup })}
+        >
+          <span class="switch-thumb" aria-hidden="true"></span>
+        </button>
       </div>
     {/if}
   </section>
@@ -450,9 +424,55 @@
 
   .pill:has(:focus-visible),
   .accent-opt:has(:focus-visible),
-  .theme:has(:focus-visible) {
+  .theme:has(:focus-visible),
+  .switch:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+  }
+
+  .switch {
+    display: inline-flex;
+    align-items: center;
+    width: 38px;
+    height: 22px;
+    padding: 2px;
+    border-radius: 999px;
+    border: 1px solid var(--bg-4);
+    background: var(--bg-3);
+    cursor: pointer;
+    flex: none;
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease;
+  }
+
+  .switch:hover {
+    border-color: var(--bg-5);
+  }
+
+  .switch.on {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .switch.on:hover {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+  }
+
+  .switch-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--tx-3);
+    transition:
+      transform 140ms ease,
+      background-color 140ms ease;
+  }
+
+  .switch.on .switch-thumb {
+    background: var(--on-accent);
+    transform: translateX(16px);
   }
 
   .block {
