@@ -722,6 +722,20 @@
   --on-accent: light-dark(#faf6e9, #100e0c);
 }
 
+[data-accent^="#"] {
+  --accent: var(--custom-accent);
+  --accent-hover: light-dark(
+    color-mix(in srgb, var(--custom-accent) 82%, black),
+    color-mix(in srgb, var(--custom-accent) 82%, white)
+  );
+  --accent-text: var(--custom-accent);
+  --accent-tint: light-dark(
+    color-mix(in srgb, var(--custom-accent) 18%, var(--bg)),
+    color-mix(in srgb, var(--custom-accent) 24%, var(--bg))
+  );
+  --on-accent: var(--custom-on-accent);
+}
+
 [data-page-width="wide"] {
   --page-max-width: 960px;
 }

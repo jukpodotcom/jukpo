@@ -1,10 +1,17 @@
 <!--
-  Device-local appearance and reading controls: Appearance (Mode, Theme grid, Flynt Accent color, Interface text size)
-  and Reading & Editor (Desktop Page width, editor-scoped text size, Desktop Editor bar, and Desktop startup tab
+  Device-local appearance and reading controls: Appearance (Mode, Theme grid, custom Accent color pill, Interface text
+  size) and Reading & Editor (Desktop Page width, editor-scoped text size, Desktop Editor bar, and Desktop startup tab
   restoration). Shared by Desktop and Mobile App Settings.
 -->
 <script lang="ts">
-  import { ACCENTS, PAGE_WIDTHS, TEXT_SIZES, THEMES, themeChoice, type ThemeScheme } from "../theme-choice.svelte";
+  import {
+    normalizeAccent,
+    PAGE_WIDTHS,
+    TEXT_SIZES,
+    THEMES,
+    themeChoice,
+    type ThemeScheme,
+  } from "../theme-choice.svelte";
   import { modKeyLabel } from "../tooltip.svelte";
   import Icon from "./Icon.svelte";
 
@@ -21,11 +28,92 @@
     current.scheme === "system" ? ["light", "dark"] : [current.scheme],
   );
   const activeTheme = $derived(THEMES.find((theme) => theme.id === current.theme) ?? THEMES[0]);
-  const activeAccent = $derived(ACCENTS.find((accent) => accent.id === current.accent) ?? ACCENTS[0]);
   const activeWidth = $derived(PAGE_WIDTHS.find((width) => width.id === current.pageWidth) ?? PAGE_WIDTHS[0]);
   const activeInterfaceSize = $derived(TEXT_SIZES.find((size) => size.id === current.interfaceSize) ?? TEXT_SIZES[1]);
   const activeEditorSize = $derived(TEXT_SIZES.find((size) => size.id === current.editorSize) ?? TEXT_SIZES[1]);
   const editorBarShortcut = modKeyLabel() === "⌘" ? "⌘⇧T" : "Ctrl+Shift+T";
+
+  let accentOpen = $state(false);
+  let hexDraft = $state("");
+  let accentControlEl = $state<HTMLDivElement>();
+  let dotEl = $state<HTMLSpanElement>();
+
+  function computedDotHex(): string {
+    if (dotEl === undefined) return "#d59c3a";
+    const bg = getComputedStyle(dotEl).backgroundColor;
+    const match = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(bg);
+    if (match === null) return "#d59c3a";
+    const hex = [match[1], match[2], match[3]]
+      .map((n) => Number(n).toString(16).padStart(2, "0"))
+      .join("")
+      .toUpperCase();
+    return `#${hex}`;
+  }
+
+  const pickerHex = $derived(
+    current.accent === "default" ? computedDotHex().toLowerCase() : current.accent.toLowerCase(),
+  );
+
+  function toggleAccentPopover(): void {
+    accentOpen = !accentOpen;
+    if (accentOpen) {
+      hexDraft = current.accent === "default" ? computedDotHex() : current.accent;
+    }
+  }
+
+  function applyColor(raw: string): void {
+    const normalized = normalizeAccent(raw);
+    if (normalized !== "default") {
+      hexDraft = normalized;
+      themeChoice.choose({ accent: normalized });
+    }
+  }
+
+  function onHexInput(event: Event): void {
+    if (!(event.currentTarget instanceof HTMLInputElement)) return;
+    const next = event.currentTarget.value.trim();
+    hexDraft = next;
+    const prefixed = next.startsWith("#") ? next : `#${next}`;
+    const normalized = normalizeAccent(prefixed);
+    if (normalized !== "default" && prefixed.length === 7) {
+      themeChoice.choose({ accent: normalized });
+    }
+  }
+
+  function onHexKeydown(event: KeyboardEvent): void {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      const prefixed = hexDraft.startsWith("#") ? hexDraft : `#${hexDraft}`;
+      applyColor(prefixed);
+      accentOpen = false;
+    }
+  }
+
+  function resetAccent(): void {
+    themeChoice.choose({ accent: "default" });
+    hexDraft = "";
+    accentOpen = false;
+  }
+
+  $effect(() => {
+    if (!accentOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && accentControlEl?.contains(event.target)) return;
+      accentOpen = false;
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      accentOpen = false;
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  });
 
   function versionsOf(theme: (typeof THEMES)[number]): string {
     if (current.scheme === "light") return theme.light;
@@ -114,39 +202,69 @@
       </fieldset>
     </div>
 
-    <div class="block">
-      <div class="block-head accent-head">
-        <span class="row-title">Accent color</span>
-        <span class="accent-pill">{activeAccent.name}</span>
+    <div class="row">
+      <div class="row-copy">
+        <div class="row-title">Accent color</div>
+        <div class="row-hint">
+          {current.accent === "default" ? "Following theme default" : "Custom accent color"}
+        </div>
       </div>
-      <fieldset class="swatch-row" aria-label="Accent">
-        {#each ACCENTS as accent (accent.id)}
-          {@const chosen = current.accent === accent.id}
-          {@const isDefault = accent.id === "default"}
-          <label
-            class="accent-opt"
-            class:chosen
-            title={accent.name}
-            data-theme={isDefault ? current.theme : undefined}
-            data-scheme={isDefault && current.scheme !== "system" ? current.scheme : undefined}
-            data-accent={isDefault ? undefined : accent.id}
-          >
-            <input
-              class="sr-only"
-              type="radio"
-              name="theme-accent"
-              value={accent.id}
-              checked={chosen}
-              onchange={() => themeChoice.choose({ accent: accent.id })}
-            />
-            <span class="swatch" class:auto={isDefault} aria-hidden="true"></span>
-            <span class="sr-only">{accent.name}</span>
-          </label>
-          {#if isDefault}
-            <span class="swatch-divider" aria-hidden="true"></span>
-          {/if}
-        {/each}
-      </fieldset>
+      <div class="accent-control" bind:this={accentControlEl}>
+        {#if current.accent !== "default"}
+          <button type="button" class="accent-reset" onclick={resetAccent}>Reset</button>
+        {/if}
+        <button
+          type="button"
+          class="accent-trigger"
+          aria-label="Accent color"
+          aria-haspopup="dialog"
+          aria-expanded={accentOpen}
+          onclick={toggleAccentPopover}
+        >
+          <span class="accent-dot" bind:this={dotEl} aria-hidden="true"></span>
+          <span class="accent-value" class:mono={current.accent !== "default"}>
+            {current.accent === "default" ? "Theme default" : current.accent}
+          </span>
+        </button>
+
+        {#if accentOpen}
+          <div class="accent-popover" role="dialog" aria-label="Choose accent color">
+            <div class="accent-popover-row">
+              <label class="color-well-wrap" title="Open color picker">
+                <input
+                  class="color-well"
+                  type="color"
+                  aria-label="Pick accent color"
+                  value={pickerHex}
+                  oninput={(event) => applyColor(event.currentTarget.value)}
+                />
+              </label>
+              <input
+                class="hex-input"
+                type="text"
+                aria-label="Hex color"
+                placeholder="#7AA2F7"
+                maxlength="7"
+                spellcheck="false"
+                value={hexDraft}
+                oninput={onHexInput}
+                onkeydown={onHexKeydown}
+              />
+            </div>
+            <div class="accent-popover-foot">
+              <button
+                type="button"
+                class="accent-popover-reset"
+                disabled={current.accent === "default"}
+                onclick={resetAccent}
+              >
+                Reset to default
+              </button>
+              <button type="button" class="accent-popover-done" onclick={() => (accentOpen = false)}>Done</button>
+            </div>
+          </div>
+        {/if}
+      </div>
     </div>
 
     <div class="row">
@@ -426,9 +544,10 @@
   }
 
   .pill:has(:focus-visible),
-  .accent-opt:has(:focus-visible),
   .theme:has(:focus-visible),
-  .switch:focus-visible {
+  .switch:focus-visible,
+  .accent-trigger:focus-visible,
+  .accent-reset:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
@@ -491,95 +610,190 @@
     gap: 10px;
   }
 
-  .accent-head {
-    justify-content: flex-start;
-    gap: 8px;
-  }
-
   .active-label {
     font-size: 1.2rem;
     font-weight: 500;
     color: var(--tx-3);
   }
 
-  .accent-pill {
-    padding: 2px 8px;
-    border-radius: 6px;
+  .accent-control {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+  }
+
+  .picker.mobile .accent-control {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .accent-reset {
+    padding: 5px 8px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--tx-3);
+    font: inherit;
     font-size: 1.2rem;
     font-weight: 500;
-    color: var(--accent-text);
-    background: var(--accent-tint);
-  }
-
-  .swatch-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px;
-    padding: 4px 2px;
-  }
-
-  .picker.mobile .swatch-row {
-    gap: 4px;
-  }
-
-  .accent-opt {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
     cursor: pointer;
     transition:
-      transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-      box-shadow 180ms ease;
+      color 140ms ease,
+      background-color 140ms ease;
   }
 
-  .picker.mobile .accent-opt {
-    width: 44px;
-    height: 44px;
+  .accent-reset:hover {
+    color: var(--tx);
+    background: var(--bg-3);
   }
 
-  .accent-opt:hover {
-    transform: scale(1.12);
+  .accent-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 11px 5px 8px;
+    border: 1px solid var(--bg-4);
+    border-radius: 10px;
+    background: var(--bg);
+    color: var(--tx);
+    font: inherit;
+    font-size: 1.25rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+      border-color 140ms ease,
+      background-color 140ms ease;
   }
 
-  .picker.mobile .accent-opt:hover {
-    transform: none;
+  .picker.mobile .accent-trigger {
+    min-height: 44px;
+    padding: 6px 14px 6px 10px;
+    background: var(--bg-2);
   }
 
-  .swatch {
-    width: 28px;
-    height: 28px;
+  .accent-trigger:hover {
+    border-color: var(--bg-5);
+  }
+
+  .accent-dot {
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
     background: var(--accent);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tx) 12%, transparent);
-    transition: box-shadow 180ms ease;
-  }
-
-  .accent-opt.chosen .swatch {
-    box-shadow:
-      0 0 0 2.5px var(--bg-2),
-      0 0 0 4.5px var(--accent);
-  }
-
-  .picker.mobile .accent-opt.chosen .swatch {
-    box-shadow:
-      0 0 0 2.5px var(--bg),
-      0 0 0 4.5px var(--accent);
-  }
-
-  .swatch.auto {
-    background: linear-gradient(135deg, var(--tx-4) 50%, var(--accent) 50%);
-  }
-
-  .swatch-divider {
-    width: 1px;
-    height: 20px;
-    margin: 0 2px;
-    background: var(--bg-4);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tx) 16%, transparent);
     flex: none;
+  }
+
+  .accent-value.mono {
+    font-family: var(--mono);
+    font-size: 1.2rem;
+  }
+
+  .accent-popover {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 20;
+    width: 224px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    background: var(--bg-2);
+    border: 1px solid var(--bg-4);
+    border-radius: 12px;
+    box-shadow: var(--dialog-shadow);
+  }
+
+  .accent-popover-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .color-well-wrap {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--bg-4);
+    flex: none;
+    cursor: pointer;
+  }
+
+  .color-well {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .hex-input {
+    flex: 1;
+    min-width: 0;
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid var(--bg-4);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--tx);
+    font-family: var(--mono);
+    font-size: 1.25rem;
+  }
+
+  .hex-input:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+
+  .accent-popover-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--bg-3);
+  }
+
+  .accent-popover-reset,
+  .accent-popover-done {
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 6px;
+    font: inherit;
+    font-size: 1.2rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .accent-popover-reset {
+    background: transparent;
+    color: var(--tx-3);
+  }
+
+  .accent-popover-reset:hover:not(:disabled) {
+    color: var(--tx);
+    background: var(--bg-3);
+  }
+
+  .accent-popover-reset:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .accent-popover-done {
+    background: var(--bg-3);
+    color: var(--tx);
+  }
+
+  .accent-popover-done:hover {
+    background: var(--bg-4);
   }
 
   .themes {
