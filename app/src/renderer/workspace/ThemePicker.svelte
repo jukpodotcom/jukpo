@@ -142,6 +142,9 @@
             <span class="swatch" class:auto={isDefault} aria-hidden="true"></span>
             <span class="sr-only">{accent.name}</span>
           </label>
+          {#if isDefault}
+            <span class="swatch-divider" aria-hidden="true"></span>
+          {/if}
         {/each}
       </fieldset>
     </div>
@@ -409,17 +412,17 @@
   }
 
   .aa.small {
-    font-size: 11px;
-    opacity: 0.75;
+    font-size: 10px;
+    opacity: 0.72;
   }
 
   .aa.default {
-    font-size: 12.5px;
-    opacity: 0.85;
+    font-size: 13px;
+    opacity: 0.88;
   }
 
   .aa.large {
-    font-size: 14px;
+    font-size: 16.5px;
   }
 
   .pill:has(:focus-visible),
@@ -569,6 +572,14 @@
 
   .swatch.auto {
     background: linear-gradient(135deg, var(--tx-4) 50%, var(--accent) 50%);
+  }
+
+  .swatch-divider {
+    width: 1px;
+    height: 20px;
+    margin: 0 2px;
+    background: var(--bg-4);
+    flex: none;
   }
 
   .themes {
