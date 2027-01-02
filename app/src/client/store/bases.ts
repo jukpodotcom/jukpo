@@ -47,9 +47,9 @@ export type BasesStore = {
 
 export function createBasesStore(driver: SqlDriver): BasesStore {
   async function loadRecords(spaceId: string): Promise<BaseRecord[]> {
-    const [noteRows, folderRows, propertyRows, tagRows, linkRows] = await Promise.all([
+    const [noteRows, folderRows, propertyRows, tagRows, linkRows, attachmentRows] = await Promise.all([
       driver.query(
-        `select id, title, parent_id, created_at, updated_at
+        `select id, title, parent_id, created_at, updated_at, coalesce(length(state), 0) as size
          from notes
          where space_id = ? and deleted_at is null and erased = 0 and kind = 'page'
          order by updated_at desc, id asc`,
@@ -74,6 +74,13 @@ export function createBasesStore(driver: SqlDriver): BasesStore {
          from note_links l
          join notes n on n.space_id = l.space_id and n.id = l.from_note_id
          where l.space_id = ? and n.deleted_at is null and n.erased = 0`,
+        [spaceId],
+      ),
+      driver.query(
+        `select a.note_id, a.attachment_id
+         from note_attachments a
+         join notes n on n.space_id = a.space_id and n.id = a.note_id
+         where a.space_id = ? and n.deleted_at is null and n.erased = 0`,
         [spaceId],
       ),
     ]);
@@ -149,6 +156,18 @@ export function createBasesStore(driver: SqlDriver): BasesStore {
       incoming.push(fromId);
     }
 
+    const embedsByNote = new Map<string, string[]>();
+    for (const row of attachmentRows) {
+      const noteId = stringCol(row, "note_id");
+      const attId = stringCol(row, "attachment_id");
+      let list = embedsByNote.get(noteId);
+      if (list === undefined) {
+        list = [];
+        embedsByNote.set(noteId, list);
+      }
+      list.push(attId);
+    }
+
     const records: BaseRecord[] = [];
     for (const row of noteRows) {
       const id = stringCol(row, "id");
@@ -166,6 +185,8 @@ export function createBasesStore(driver: SqlDriver): BasesStore {
         tags: tagsByNote.get(id) ?? [],
         links: linksByNote.get(id) ?? [],
         backlinks: backlinksByNote.get(id) ?? [],
+        embeds: embedsByNote.get(id) ?? [],
+        size: nullableNumberCol(row, "size") ?? 0,
         properties: propsByNote.get(id) ?? {},
       });
     }
