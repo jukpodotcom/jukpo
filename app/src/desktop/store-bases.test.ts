@@ -121,6 +121,22 @@ views:
       expect(res.result.rows[0]?.values["file.folder"]).toBe("Projects/2026");
       expect(res.result.rows[0]?.values["formula.score"]).toBe(30);
       expect(res.result.rows[0]?.values["formula.hub_name"]).toBe("Alpha Hub");
+
+      // Standalone Base documents carry kind="base", store starter YAML, and are excluded from Page Base rows.
+      const standalone = await store.notes.create(accountId, spaceId, {
+        title: "All Projects",
+        kind: "base",
+      });
+      expect(standalone.kind).toBe("base");
+      const baseDoc = new NoteDoc(standalone.state);
+      try {
+        expect(baseDoc.kind).toBe("base");
+        expect(baseDoc.baseYaml).toContain("type: table");
+      } finally {
+        baseDoc.destroy();
+      }
+      const listed = await store.bases.loadRecords(spaceId);
+      expect(listed.some((r) => r.id === standalone.id)).toBe(false);
     } finally {
       await store.close();
     }

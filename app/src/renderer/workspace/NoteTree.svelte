@@ -1,7 +1,7 @@
 <!-- Hierarchical drag-and-drop Folders and Notes tree with guide lines, hover tools, sorting, and inline naming. -->
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import type { FolderSummary, NoteSummary, TreeItem } from "../../bridge";
+  import type { FolderSummary, NoteKind, NoteSummary, TreeItem } from "../../bridge";
   import { createNoteSortPreference } from "../note-sort-preference.svelte";
   import type { SplitEdge } from "../split-layout";
   import { openModeForEvent, type OpenMode } from "../tabs";
@@ -43,7 +43,7 @@
     onexpandfolder: (folderId: string) => void;
     onopen: (noteId: string, mode: OpenMode) => void;
     onopenfolder?: (folderId: string) => void;
-    oncreatenote: (parentId: string | null) => void;
+    oncreatenote: (parentId: string | null, kind?: NoteKind) => void;
     oncreatefolder: (parentId: string | null, name: string) => Promise<FolderSummary | undefined>;
     onrenamefolder: (folderId: string, name: string) => void;
     onpickicon: (item: TreeItem, current: string | null, at: { x: number; y: number }) => void;
@@ -130,9 +130,9 @@
     }
   }
 
-  function startNewNote(parentId: string | null): void {
+  function startNewNote(parentId: string | null, kind?: NoteKind): void {
     reveal(parentId);
-    oncreatenote(parentId);
+    oncreatenote(parentId, kind);
   }
 
   function startNewFolder(parentId: string | null): void {
@@ -163,6 +163,7 @@
     if (!canEdit) return [];
     return [
       { label: "New page", icon: "compose", run: () => startNewNote(folder.id) },
+      { label: "New base", icon: "table", run: () => startNewNote(folder.id, "base") },
       { label: "New folder", icon: "folder-plus", run: () => startNewFolder(folder.id) },
       { label: "Rename", icon: "rename", run: () => (renaming = { folderId: folder.id, name: folder.name }) },
       {
@@ -293,6 +294,7 @@
       trigger,
       actions: [
         { label: "New page", icon: "compose", run: () => startNewNote(createTargetId) },
+        { label: "New base", icon: "table", run: () => startNewNote(createTargetId, "base") },
         { label: "New folder", icon: "folder-plus", run: () => startNewFolder(createTargetId) },
       ],
     };
@@ -544,7 +546,7 @@
               menu = { label: title, at: { x: event.clientX, y: event.clientY }, actions: noteActions(note) };
             }}
           >
-            <Icon name="note" icon={note.icon} />
+            <Icon name={note.kind === "base" ? "table" : "note"} icon={note.icon} />
             <span class="name">{title}</span>
           </button>
           <span class="hover-tools">

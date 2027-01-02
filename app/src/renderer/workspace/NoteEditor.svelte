@@ -12,7 +12,7 @@
   import { Placeholder } from "@tiptap/extension-placeholder";
   import type { SuggestionOptions, SuggestionProps } from "@tiptap/suggestion";
   import { yUndoPluginKey } from "@tiptap/y-tiptap";
-  import type { NoteProperty, PropertyValue } from "@jukpo/core/note-doc";
+  import type { NoteDoc, NoteProperty, PropertyValue } from "@jukpo/core/note-doc";
   import { collectBlockIds, collectHeadings, type NoteAnchor } from "@jukpo/core/wikilinks";
   import type { Bridge, CommentsBridge, FolderSummary, NoteSummary } from "../../bridge";
   import type { BasePreviewOptions } from "../editor/base-preview";
@@ -41,6 +41,7 @@
   import { createPageComments, type CommentFocus, type PageComments } from "../page-comments.svelte";
   import type { OpenMode } from "../tabs";
   import { themeChoice } from "../theme-choice.svelte";
+  import BaseEditor from "./BaseEditor.svelte";
   import BlockHandle from "./BlockHandle.svelte";
   import BubbleMenuBar from "./BubbleMenuBar.svelte";
   import CommentPopover from "./CommentPopover.svelte";
@@ -159,6 +160,8 @@
   let bodyHost = $state<HTMLDivElement>();
   let editor = $state.raw<Editor>();
   let titleView = $state<NoteTitle>();
+  let baseDoc = $state.raw<NoteDoc>();
+  let baseViewOptions = $state.raw<BasePreviewOptions>();
 
   // Link titles redraw whenever the Space's Notes change, such as a renamed Note, and so do the matches they hold.
   let redraws: (() => void)[] = [];
@@ -322,6 +325,15 @@
             },
             watchChanges: queryOptions.watchChanges,
           };
+          if (!embedded && doc.kind === "base") {
+            baseDoc = doc;
+            baseViewOptions = baseOptions;
+            undo.push(() => {
+              baseDoc = undefined;
+              baseViewOptions = undefined;
+            });
+            return;
+          }
           const buildNoteEmbeds = (selfNoteId: string, embedChain: readonly string[]): AnyExtension =>
             NoteEmbeds.configure({
               spaceId,
@@ -734,7 +746,7 @@
 <!-- editor-styles.css styles every Page body through the `note-editor`, layout, and `note-body` classes below. -->
 <div class="note-editor {layout}">
   {#if layout === "desktop"}
-    {@const showToolbar = editable && themeChoice.current.showEditorBar}
+    {@const showToolbar = editable && baseDoc === undefined && themeChoice.current.showEditorBar}
     <div class="top-bar" class:with-toolbar={showToolbar}>
       {#if showToolbar}<FormattingToolbar {editor} layout="desktop" onsheet={(opened) => (sheet = opened)} />{/if}
       {#if find !== undefined}<div class="find-anchor">{@render findInNote(find)}</div>{/if}
@@ -755,7 +767,7 @@
         ontitle={(title) => ontitle?.(openedId, title)}
         onenter={enterBody}
       />
-      {#if propertyActions !== undefined}
+      {#if baseDoc === undefined && propertyActions !== undefined}
         <PagePropertiesBar
           layout={layout === "mobile" ? "mobile" : "desktop"}
           properties={noteProperties}
@@ -772,14 +784,25 @@
       {/if}
     {/if}
 
-    <div class="note-body" bind:this={bodyHost}></div>
+    {#if baseDoc !== undefined && baseViewOptions !== undefined}
+      <BaseEditor
+        doc={baseDoc}
+        {editable}
+        query={baseViewOptions.query}
+        open={baseViewOptions.open}
+        editProperty={baseViewOptions.editProperty}
+        watchChanges={baseViewOptions.watchChanges}
+      />
+    {/if}
 
-    {#if !isEmbed}
+    <div class="note-body" hidden={baseDoc !== undefined} bind:this={bodyHost}></div>
+
+    {#if !isEmbed && baseDoc === undefined}
       <LinkedFrom index={bridge.index} {spaceId} {noteId} notes={spaceNotes} folders={spaceFolders} {onopen} />
     {/if}
   </div>
 
-  {#if layout === "mobile"}
+  {#if layout === "mobile" && baseDoc === undefined}
     {#if editable}
       <FormattingToolbar
         {editor}

@@ -18,7 +18,7 @@ import {
   normalizeCommentBody,
   type CommentEventPayload,
 } from "@jukpo/core/comments";
-import { NoteDoc, type PropertyType } from "@jukpo/core/note-doc";
+import { NoteDoc, type NoteKind, type PropertyType } from "@jukpo/core/note-doc";
 import { diffVersionSnapshot, encodeVersionPayload, type VersionSnapshot } from "@jukpo/core/versions";
 import {
   isCommentAnchor,
@@ -655,11 +655,18 @@ export function createWorkspaceClient({
     },
 
     notes: {
-      async create(accountId: string, spaceId: string, parentId: string | null, title?: string): Promise<NoteSummary> {
+      async create(
+        accountId: string,
+        spaceId: string,
+        parentId: string | null,
+        title?: string,
+        kind?: NoteKind,
+      ): Promise<NoteSummary> {
         await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
         const created = await store.notes.create(accountId, spaceId, {
           parentId,
           ...(title !== undefined ? { title } : {}),
+          ...(kind !== undefined ? { kind } : {}),
         });
         sync.notifyLocalEdit(accountId, spaceId);
         emitEvent({ kind: "space-changed", spaceId });
@@ -1080,6 +1087,7 @@ function toNoteSummary(row: StoredNoteSummary): NoteSummary {
   return {
     id: row.id,
     spaceId: row.spaceId,
+    ...(row.kind === "base" ? { kind: "base" as const } : {}),
     parentId: row.parentId,
     title: row.title,
     icon: row.icon,

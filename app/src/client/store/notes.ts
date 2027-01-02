@@ -1,6 +1,6 @@
 // CRDT-primary Note persistence, SQL projections, remote merges, and atomic outbox queueing.
 // Every write that changes a Note updates its materialized links, Attachment references, tasks, properties, and FTS.
-import { emptyNoteState, mergeDocumentUpdates, NoteDoc } from "@jukpo/core/note-doc";
+import { defaultBaseYaml, emptyNoteState, mergeDocumentUpdates, NoteDoc, type NoteKind } from "@jukpo/core/note-doc";
 import { encodeVersionPayload, type VersionSnapshot } from "@jukpo/core/versions";
 import type { PropertyKeySuggestion, RecentPage, RecentPageEditor, RecentPageFilter } from "../../bridge";
 import { normalizeSpaceColor } from "../../space-look";
@@ -36,6 +36,7 @@ import {
 export type StoredNoteSummary = {
   spaceId: string;
   id: string;
+  kind: NoteKind;
   title: string;
   parentId: string | null;
   icon: string | null;
@@ -62,7 +63,7 @@ export type NotesStore = {
   create(
     accountId: string,
     spaceId: string,
-    input?: { id?: string; parentId?: string | null; title?: string; now?: number },
+    input?: { id?: string; parentId?: string | null; title?: string; kind?: NoteKind; baseYaml?: string; now?: number },
   ): Promise<StoredNote>;
   get(spaceId: string, noteId: string): Promise<StoredNote | undefined>;
   /** Pages in the Space, neither deleted nor erased, oldest first. */
@@ -159,14 +160,20 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
       const id = input.id ?? crypto.randomUUID();
       const now = input.now ?? Date.now();
       const doc = new NoteDoc(emptyNoteState);
-      let initialDelta: Uint8Array | undefined;
+      const deltas: Uint8Array[] = [];
+      const docKind: NoteKind = input.kind === "base" ? "base" : "page";
       try {
+        doc.onEdit((delta) => {
+          deltas.push(delta);
+        });
         if (input.title) {
-          doc.onEdit((delta) => {
-            initialDelta = delta;
-          });
           doc.title = input.title;
         }
+        if (docKind === "base") {
+          doc.setKind("base");
+          doc.setBaseYaml(input.baseYaml ?? defaultBaseYaml);
+        }
+        const initialDelta = deltas.length > 0 ? mergeDocumentUpdates(deltas) : undefined;
         const state = doc.state;
         const title = doc.title;
 
@@ -178,10 +185,10 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
           const authorId = await accountUserIdTx(tx, accountId);
 
           await tx.execute(
-            `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at,
+            `insert into notes (space_id, id, kind, state, title, parent_id, icon, created_at, updated_at, deleted_at,
                                 erased, last_edited_by, unfiled_by)
-             values (?, ?, ?, ?, ?, null, ?, ?, null, 0, ?, ?)`,
-            [spaceId, id, state, title, input.parentId ?? null, now, now, authorId, accountId],
+             values (?, ?, ?, ?, ?, ?, null, ?, ?, null, 0, ?, ?)`,
+            [spaceId, id, docKind, state, title, input.parentId ?? null, now, now, authorId, accountId],
           );
           await indexPageTx(tx, spaceId, id, doc);
           await applyTreeEditTx(
@@ -195,7 +202,8 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
             await enqueueChangeTx(tx, accountId, spaceId, id, initialDelta, readTo, now);
           }
           const rows = await tx.query(
-            `select space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, unfiled_by
+            `select space_id, id, kind, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased,
+                    unfiled_by
              from notes where space_id = ? and id = ?`,
             [spaceId, id],
           );
@@ -210,7 +218,8 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
 
     async get(spaceId, noteId) {
       const rows = await driver.query(
-        `select space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, unfiled_by
+        `select space_id, id, kind, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased,
+                unfiled_by
          from notes where space_id = ? and id = ?`,
         [spaceId, noteId],
       );
@@ -219,7 +228,7 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
 
     async list(spaceId) {
       const rows = await driver.query(
-        `select space_id, id, title, parent_id, icon, created_at, updated_at, deleted_at, erased
+        `select space_id, id, kind, title, parent_id, icon, created_at, updated_at, deleted_at, erased
          from notes
          where space_id = ? and deleted_at is null and erased = 0
          order by created_at asc, id asc`,
@@ -230,7 +239,8 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
 
     async linkedFrom(spaceId, noteId) {
       const rows = await driver.query(
-        `select n.space_id, n.id, n.title, n.parent_id, n.icon, n.created_at, n.updated_at, n.deleted_at, n.erased
+        `select n.space_id, n.id, n.kind, n.title, n.parent_id, n.icon, n.created_at, n.updated_at, n.deleted_at,
+                n.erased
          from note_links l
          join notes n on n.space_id = l.space_id and n.id = l.from_note_id
          where l.space_id = ? and l.to_note_id = ? and n.deleted_at is null and n.erased = 0
@@ -401,9 +411,9 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
         try {
           doc.apply(delta);
           await tx.execute(
-            `update notes set state = ?, title = ?, updated_at = ?, last_edited_by = ?
+            `update notes set kind = ?, state = ?, title = ?, updated_at = ?, last_edited_by = ?
              where space_id = ? and id = ?`,
-            [doc.state, doc.title, now, authorId, spaceId, noteId],
+            [doc.kind, doc.state, doc.title, now, authorId, spaceId, noteId],
           );
           references = await storeNoteReferencesTx(tx, spaceId, noteId, doc);
           await storeNoteTasksTx(tx, spaceId, noteId, doc);
@@ -422,7 +432,8 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
         await enqueueChangeTx(tx, accountId, spaceId, noteId, delta, readTo, now);
 
         const rows = await tx.query(
-          `select space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, unfiled_by
+          `select space_id, id, kind, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased,
+                  unfiled_by
            from notes where space_id = ? and id = ?`,
           [spaceId, noteId],
         );
@@ -503,7 +514,8 @@ export function createNotesStore(driver: SqlDriver): NotesStore {
         await enqueueChangeTx(tx, accountId, spaceId, noteId, update, readTo, now);
 
         const rows = await tx.query(
-          `select space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, unfiled_by
+          `select space_id, id, kind, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased,
+                  unfiled_by
            from notes where space_id = ? and id = ?`,
           [spaceId, noteId],
         );
@@ -653,10 +665,10 @@ async function applyNoteUpdate(
         const editor = authorId ?? null;
         if (!existing) {
           await tx.execute(
-            `insert into notes (space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at,
+            `insert into notes (space_id, id, kind, state, title, parent_id, icon, created_at, updated_at, deleted_at,
                                 erased, last_edited_by, unfiled_by)
-             values (?, ?, ?, ?, null, null, ?, ?, null, 0, ?, ?)`,
-            [spaceId, noteId, nextState, title, now, now, editor, insertUnfiledBy],
+             values (?, ?, ?, ?, ?, null, null, ?, ?, null, 0, ?, ?)`,
+            [spaceId, noteId, doc.kind, nextState, title, now, now, editor, insertUnfiledBy],
           );
         } else if (prevState !== null && bytesEqual(prevState, nextState)) {
           changed = false;
@@ -679,9 +691,9 @@ async function applyNoteUpdate(
           }
         } else {
           await tx.execute(
-            `update notes set state = ?, title = ?, updated_at = ?, last_edited_by = ?
+            `update notes set kind = ?, state = ?, title = ?, updated_at = ?, last_edited_by = ?
              where space_id = ? and id = ?`,
-            [nextState, title, now, editor, spaceId, noteId],
+            [doc.kind, nextState, title, now, editor, spaceId, noteId],
           );
         }
         if (changed) {
@@ -701,7 +713,7 @@ async function applyNoteUpdate(
     }
 
     const savedRows = await tx.query(
-      `select space_id, id, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, unfiled_by
+      `select space_id, id, kind, state, title, parent_id, icon, created_at, updated_at, deleted_at, erased, unfiled_by
        from notes where space_id = ? and id = ?`,
       [spaceId, noteId],
     );
@@ -717,9 +729,11 @@ async function accountUserIdTx(tx: SqlConnection, accountId: string): Promise<st
 }
 
 function toStoredNoteSummary(row: SqlRow): StoredNoteSummary {
+  const rawKind = row.kind;
   return {
     spaceId: stringCol(row, "space_id"),
     id: stringCol(row, "id"),
+    kind: rawKind === "base" ? "base" : "page",
     title: stringCol(row, "title"),
     parentId: nullableStringCol(row, "parent_id"),
     icon: nullableStringCol(row, "icon"),

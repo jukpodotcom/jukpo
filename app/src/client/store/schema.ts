@@ -13,7 +13,7 @@ import { createSearchIndexTx } from "./search";
 import type { SpaceRefusal } from "../../bridge";
 import type { LocalSpaceRole } from "./spaces";
 
-export const STORE_SCHEMA_VERSION = 14;
+export const STORE_SCHEMA_VERSION = 15;
 
 const v1Statements: readonly string[] = [
   `create table if not exists accounts (
@@ -351,6 +351,9 @@ const v13Statements: readonly string[] = [
 // Schema v14 adds `filed_at` to `note_versions` conditionally in `initializeStoreSchema` below.
 const v14Statements: readonly string[] = [];
 
+// Schema v15 adds `kind` ('page' | 'base') to `notes` conditionally in `initializeStoreSchema` below.
+const v15Statements: readonly string[] = [];
+
 const migrations: readonly (readonly string[])[] = [
   v1Statements,
   v2Statements,
@@ -366,6 +369,7 @@ const migrations: readonly (readonly string[])[] = [
   v12Statements,
   v13Statements,
   v14Statements,
+  v15Statements,
 ];
 
 export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
@@ -452,6 +456,14 @@ export async function initializeStoreSchema(driver: SqlDriver): Promise<void> {
          )`,
       );
       await tx.execute(`delete from note_versions where record_number is not null and filed_at is null`);
+    }
+    if (version < 15) {
+      const columns = await tx.query(`pragma table_info(notes)`);
+      if (!columns.some((col) => stringCol(col, "name") === "kind")) {
+        await tx.execute(
+          `alter table notes add column kind text not null default 'page' check (kind in ('page', 'base'))`,
+        );
+      }
     }
     await tx.execute(`pragma user_version = ${STORE_SCHEMA_VERSION}`);
   });

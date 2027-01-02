@@ -1,6 +1,14 @@
 <!-- Resizable Space sidebar with Space title header, quiet Search trigger, NoteTree, and compact account footer. -->
 <script lang="ts">
-  import type { Account, ConnectionState, FolderSummary, NoteSummary, SpaceSummary, TreeItem } from "../../bridge";
+  import type {
+    Account,
+    ConnectionState,
+    FolderSummary,
+    NoteKind,
+    NoteSummary,
+    SpaceSummary,
+    TreeItem,
+  } from "../../bridge";
   import { describeConnection, roleLabels } from "../format";
   import { personDisplayName } from "../server-admin";
   import { spaceCapabilities } from "../space-access";
@@ -63,7 +71,7 @@
     onoverview: () => void;
     onopenfolder: (folderId: string) => void;
     onopen: (noteId: string, mode: OpenMode) => void;
-    oncreatenote: (parentId: string | null) => void;
+    oncreatenote: (parentId: string | null, kind?: NoteKind) => void;
     oncreatefolder: (parentId: string | null, name: string) => Promise<FolderSummary | undefined>;
     onrenamefolder: (folderId: string, name: string) => void;
     onpickicon: (item: TreeItem, current: string | null, at: { x: number; y: number }) => void;

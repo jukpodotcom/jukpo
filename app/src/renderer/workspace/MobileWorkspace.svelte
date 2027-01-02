@@ -8,6 +8,7 @@
     type AccountCatalog,
     type Bridge,
     type FolderSummary,
+    type NoteKind,
     type NoteSummary,
     type SpaceSummary,
     type TreeItem,
@@ -365,6 +366,7 @@
   function showAddMenu(spaceId: string, folderId: string | null): void {
     const actions: MenuAction[] = [
       { label: "New page", icon: "compose", run: () => void createNote(folderId) },
+      { label: "New base", icon: "table", run: () => void createNote(folderId, undefined, "base") },
       { label: "New folder", icon: "folder-plus", run: () => askNewFolder(spaceId, folderId) },
     ];
     if (findReadme(workspace.items.notes, folderId) === undefined) {
@@ -379,12 +381,12 @@
 
   let creatingNote = $state(false);
 
-  async function createNote(folderId: string | null, title?: string): Promise<void> {
+  async function createNote(folderId: string | null, title?: string, kind?: NoteKind): Promise<void> {
     if (creatingNote) return;
     const expectedSpaceId = workspace.active?.space.id;
     creatingNote = true;
     try {
-      const created = await workspace.items.createNote(folderId, title);
+      const created = await workspace.items.createNote(folderId, title, kind);
       if (
         created !== undefined &&
         pane.kind === "contents" &&

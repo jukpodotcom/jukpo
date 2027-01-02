@@ -2,7 +2,14 @@
 <script lang="ts">
   import { onMount, tick, type Snippet } from "svelte";
   import type { NoteAnchor } from "@jukpo/core/wikilinks";
-  import { CLOSE_FLUSH_BUDGET_MS, type Account, type Bridge, type SpaceSummary, type TreeItem } from "../../bridge";
+  import {
+    CLOSE_FLUSH_BUDGET_MS,
+    type Account,
+    type Bridge,
+    type NoteKind,
+    type SpaceSummary,
+    type TreeItem,
+  } from "../../bridge";
   import { createCatalogStore } from "../catalog.svelte";
   import { createConnectionAlerts } from "../connection-alerts.svelte";
   import { createOpenNotes } from "../open-notes";
@@ -291,11 +298,12 @@
     };
   });
 
-  function noteInfo(noteId: string): { title: string; icon: string | null } {
+  function noteInfo(noteId: string): { title: string; icon: string | null; kind?: NoteKind } {
     const found = workspace.items.notes.find((note) => note.id === noteId);
     return {
       title: noteDisplayTitle(found?.title ?? ""),
       icon: found?.icon ?? null,
+      ...(found?.kind !== undefined ? { kind: found.kind } : {}),
     };
   }
 
@@ -316,8 +324,8 @@
     catalog.clearError();
   }
 
-  async function createNoteAndShow(parentId: string | null, title?: string): Promise<void> {
-    const created = await nav.createPage(parentId, title);
+  async function createNoteAndShow(parentId: string | null, title?: string, kind?: NoteKind): Promise<void> {
+    const created = await nav.createPage(parentId, title, kind);
     if (created !== undefined && title !== undefined) {
       void tick().then(() => activeEditor()?.focusBody());
     }
@@ -517,8 +525,8 @@
           nav.close();
           workspace.tabs.open(noteId, mode);
         }}
-        oncreatenote={(parentId) => {
-          void createNoteAndShow(parentId);
+        oncreatenote={(parentId, kind) => {
+          void createNoteAndShow(parentId, undefined, kind);
         }}
         oncreatefolder={(parentId, name) => workspace.items.createFolder(parentId, name)}
         onrenamefolder={(folderId, name) => void workspace.items.renameFolder(folderId, name)}

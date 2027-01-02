@@ -15,6 +15,8 @@ export type BasePreviewOptions = {
   editProperty: (noteId: string, key: string, value: PropertyValue | null) => Promise<void>;
   /** Subscribes to Space/Page changes that should re-run the Base; returns an unsubscribe callback. */
   watchChanges: (refresh: () => void) => () => void;
+  /** When false, hides the built-in Hide/Edit YAML toggle (used by standalone BaseEditor). */
+  showSourceToggle?: boolean;
 };
 
 export type BasePreview = {
@@ -52,6 +54,10 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
   sourceToggle.className = "base-source-toggle";
   sourceToggle.textContent = "Hide YAML";
   sourceToggle.setAttribute("aria-pressed", "false");
+
+  if (options.showSourceToggle === false) {
+    sourceToggle.hidden = true;
+  }
 
   meta.append(countLabel, sourceToggle);
   header.append(tabs, meta);

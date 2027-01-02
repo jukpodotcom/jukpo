@@ -2,7 +2,7 @@
 import { hasExactKeys, isUsername as isUsernameText, userChanges, type UserChange } from "@jukpo/core";
 import type { BaseViewType } from "@jukpo/core/bases";
 import type { CommentAnchor, CommentStatus } from "@jukpo/core/comments";
-import type { PropertyType } from "@jukpo/core/note-doc";
+import type { NoteKind, PropertyType } from "@jukpo/core/note-doc";
 import type { VersionDiff, VersionSnapshot } from "@jukpo/core/versions";
 import { isServerOrigin } from "./server-address";
 import { isNullableItemIcon, isSpaceColor, type SpaceColor, type SpaceLook } from "./space-look";
@@ -23,6 +23,7 @@ export {
 export { isNonEmptyBytes, isWorkspaceEvent, type WorkspaceEvent } from "./workspace-events";
 export type { UserChange } from "@jukpo/core";
 export { isCommentAnchor, isCommentStatus, type CommentAnchor, type CommentStatus } from "@jukpo/core/comments";
+export type { NoteKind } from "@jukpo/core/note-doc";
 export type { BlockChange, PropertyChange, TextChange, VersionDiff, VersionSnapshot } from "@jukpo/core/versions";
 
 export type Role = "admin" | "user";
@@ -185,6 +186,7 @@ export type FolderSummary = {
 export type NoteSummary = {
   id: string;
   spaceId: string;
+  kind?: NoteKind;
   parentId: string | null;
   title: string;
   icon: string | null;
@@ -398,7 +400,13 @@ export type SpacesBridge = {
 
 /** A Page's content: creating it, opening its Yjs state, and saving local edits. */
 export type NotesBridge = {
-  create(accountId: string, spaceId: string, parentId: string | null, title?: string): Promise<NoteSummary>;
+  create(
+    accountId: string,
+    spaceId: string,
+    parentId: string | null,
+    title?: string,
+    kind?: NoteKind,
+  ): Promise<NoteSummary>;
   /** Resolves undefined when the Page does not exist or has been erased. */
   load(spaceId: string, noteId: string): Promise<NoteSnapshot | undefined>;
   /** Merges one local Yjs update into the Page and queues it for sync. */
@@ -679,6 +687,9 @@ export const isOptionalPositiveInteger = (value: unknown): value is number | und
 
 export const isOptionalRecentPageFilter = (value: unknown): value is RecentPageFilter | undefined =>
   value === undefined || value === "all" || value === "you" || value === "other";
+
+export const isOptionalNoteKind = (value: unknown): value is NoteKind | undefined =>
+  value === undefined || value === "page" || value === "base";
 
 export function isOptionalBaseQueryOptions(value: unknown): value is BaseQueryRequestOptions | undefined {
   if (value === undefined) return true;

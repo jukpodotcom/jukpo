@@ -70,7 +70,8 @@ const bridge: Bridge = {
     dropRefusedEdits: (accountId, spaceId, noteId) => invoke("spaces", "dropRefusedEdits", accountId, spaceId, noteId),
   },
   notes: {
-    create: (accountId, spaceId, parentId, title) => invoke("notes", "create", accountId, spaceId, parentId, title),
+    create: (accountId, spaceId, parentId, title, kind) =>
+      invoke("notes", "create", accountId, spaceId, parentId, title, kind),
     load: (spaceId, noteId) => invoke("notes", "load", spaceId, noteId),
     saveUpdate: (accountId, spaceId, noteId, update) =>
       invoke("notes", "saveUpdate", accountId, spaceId, noteId, update),

@@ -31,7 +31,7 @@ export function createBasesStore(driver: SqlDriver): BasesStore {
       driver.query(
         `select id, title, parent_id, created_at, updated_at
          from notes
-         where space_id = ? and deleted_at is null and erased = 0
+         where space_id = ? and deleted_at is null and erased = 0 and kind = 'page'
          order by updated_at desc, id asc`,
         [spaceId],
       ),
