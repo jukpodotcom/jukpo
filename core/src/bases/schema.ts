@@ -27,6 +27,8 @@ export type BasePropertyConfig = {
   readonly displayName?: string;
 };
 
+export type BaseImageFit = "cover" | "contain";
+
 export type BaseViewDefinition = {
   readonly type: BaseViewType;
   readonly name: string;
@@ -36,6 +38,9 @@ export type BaseViewDefinition = {
   readonly groupBy?: BaseGroupBy;
   readonly limit?: number;
   readonly summaries?: Readonly<Record<string, string>>;
+  readonly image?: string;
+  readonly imageFit?: BaseImageFit;
+  readonly cardSize?: number;
 };
 
 export type BaseDefinition = {
@@ -203,6 +208,16 @@ function parseViews(raw: YamlValue | undefined, errors: string[]): BaseViewDefin
     const groupBy = parseGroupBy(item.groupBy, `${path}.groupBy`, errors);
     const limit = parseLimit(item.limit, `${path}.limit`, errors);
     const summaries = parseSummaries(item.summaries, `${path}.summaries`, errors);
+    const image = typeof item.image === "string" && item.image.trim() !== "" ? item.image.trim() : undefined;
+    const imageFit: BaseImageFit | undefined =
+      item.imageFit === "cover" || item.imageFit === "contain" ? item.imageFit : undefined;
+    const cardSize =
+      typeof item.cardSize === "number" &&
+      Number.isFinite(item.cardSize) &&
+      item.cardSize >= 120 &&
+      item.cardSize <= 640
+        ? Math.round(item.cardSize)
+        : undefined;
 
     views.push({
       type: rawType,
@@ -213,6 +228,9 @@ function parseViews(raw: YamlValue | undefined, errors: string[]): BaseViewDefin
       ...(groupBy !== undefined ? { groupBy } : {}),
       ...(limit !== undefined ? { limit } : {}),
       ...(summaries !== undefined ? { summaries } : {}),
+      ...(image !== undefined ? { image } : {}),
+      ...(imageFit !== undefined ? { imageFit } : {}),
+      ...(cardSize !== undefined ? { cardSize } : {}),
     });
   }
   return views;

@@ -310,11 +310,24 @@ views:
     expect(run('if(file.size > 1000, "large", "small")')).toBe("large");
   });
 
-  test("parses view summaries mapping from YAML", () => {
-    const parsed = parseBase("views:\n  - type: table\n    name: All\n    summaries:\n      priority: Sum\n");
+  test("parses view summaries and cards image/size options from YAML", () => {
+    const yaml = [
+      "views:",
+      "  - type: cards",
+      "    name: Gallery",
+      "    image: cover",
+      "    imageFit: contain",
+      "    cardSize: 280",
+      "    summaries:",
+      "      priority: Sum",
+    ].join("\n");
+    const parsed = parseBase(yaml);
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
     expect(parsed.definition.views[0]?.summaries).toEqual({ priority: "Sum" });
+    expect(parsed.definition.views[0]?.image).toBe("cover");
+    expect(parsed.definition.views[0]?.imageFit).toBe("contain");
+    expect(parsed.definition.views[0]?.cardSize).toBe(280);
   });
 
   test("fuzz: parseYaml, parseExpr, and parseBase never throw on arbitrary strings", () => {

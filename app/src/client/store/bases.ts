@@ -292,6 +292,15 @@ function formatBaseQueryResponse(
     rows: group.rows.map(serializeRow),
   }));
 
+  const cardOptions =
+    evaluated.view.image !== undefined || evaluated.view.imageFit !== undefined || evaluated.view.cardSize !== undefined
+      ? {
+          ...(evaluated.view.image !== undefined ? { image: evaluated.view.image } : {}),
+          ...(evaluated.view.imageFit !== undefined ? { imageFit: evaluated.view.imageFit } : {}),
+          ...(evaluated.view.cardSize !== undefined ? { cardSize: evaluated.view.cardSize } : {}),
+        }
+      : undefined;
+
   return {
     ok: true,
     views: definition.views.map((view) => ({ name: view.name, type: view.type })),
@@ -300,6 +309,7 @@ function formatBaseQueryResponse(
     availableColumns,
     formulas: definition.formulaSources,
     ...(evaluated.view.summaries !== undefined ? { summaries: evaluated.view.summaries } : {}),
+    ...(cardOptions !== undefined ? { cardOptions } : {}),
     rows,
     ...(groups !== undefined ? { groups } : {}),
     groupByProperty: evaluated.view.groupBy?.property ?? null,

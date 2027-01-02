@@ -3,7 +3,15 @@
 // Board column + Add, drag-and-drop, column sorting, and two-way cell editing.
 import type { BaseViewType } from "@jukpo/core/bases";
 import type { PropertyType, PropertyValue } from "@jukpo/core/note-doc";
-import type { BaseCellValue, BaseColumnSpec, BaseQueryResponse, BaseResultGroup, BaseResultRow } from "../../bridge";
+import type {
+  BaseCardOptions,
+  BaseCellValue,
+  BaseColumnSpec,
+  BaseQueryResponse,
+  BaseResultGroup,
+  BaseResultRow,
+} from "../../bridge";
+import { publicImageUrl } from "../../external-image-url";
 import { openModeForEvent, type OpenMode } from "../tabs";
 import {
   appendViewToYaml,
@@ -16,6 +24,7 @@ import {
   deleteViewFromYaml,
   isDraftDirty,
   renameViewInYaml,
+  rowsToCsv,
   setFormulaInYaml,
   type BaseFilterOp,
   type BaseSortOverride,
@@ -717,14 +726,14 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
 
     const thead = document.createElement("thead");
     const headRow = document.createElement("tr");
-    const activeSortObj = draft.sort ?? undefined;
+    const primarySort = draft.sort !== undefined && draft.sort !== null ? draft.sort[0] : undefined;
     for (const col of columns) {
       const th = document.createElement("th");
       th.scope = "col";
       const sortBtn = document.createElement("button");
       sortBtn.type = "button";
       sortBtn.className = "base-sort-btn";
-      const activeSort = activeSortObj?.colId === col.id ? activeSortObj.direction : undefined;
+      const activeSort = primarySort?.colId === col.id ? primarySort.direction : undefined;
       if (activeSort !== undefined) {
         th.setAttribute("aria-sort", activeSort === "asc" ? "ascending" : "descending");
         sortBtn.dataset.sort = activeSort;
@@ -740,10 +749,10 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
       }
       sortBtn.addEventListener("mousedown", (event) => event.preventDefault());
       sortBtn.addEventListener("click", () => {
-        if (draft.sort === undefined || draft.sort === null || draft.sort.colId !== col.id) {
-          draft.sort = { colId: col.id, direction: "asc" };
-        } else if (draft.sort.direction === "asc") {
-          draft.sort = { colId: col.id, direction: "desc" };
+        if (primarySort === undefined || primarySort.colId !== col.id) {
+          draft.sort = [{ colId: col.id, direction: "asc" }];
+        } else if (primarySort.direction === "asc") {
+          draft.sort = [{ colId: col.id, direction: "desc" }];
         } else {
           draft.sort = undefined;
         }
@@ -824,7 +833,12 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     return wrap;
   };
 
-  const renderCard = (row: BaseResultRow, detailCols: readonly BaseColumnSpec[], draggable: boolean): HTMLElement => {
+  const renderCard = (
+    row: BaseResultRow,
+    detailCols: readonly BaseColumnSpec[],
+    draggable: boolean,
+    cardOptions?: BaseCardOptions,
+  ): HTMLElement => {
     const card = document.createElement("article");
     card.className = "base-card";
     if (draggable) {
@@ -839,6 +853,22 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
         draggingNoteId = undefined;
         card.classList.remove("dragging");
       });
+    }
+
+    if (cardOptions?.image !== undefined) {
+      const rawUrl = cellToText(row.cells[cardOptions.image] ?? { kind: "empty" });
+      const parsed = publicImageUrl(rawUrl);
+      if (parsed !== undefined) {
+        const cover = document.createElement("div");
+        cover.className = "base-card-cover";
+        const img = document.createElement("img");
+        img.src = parsed.href;
+        img.alt = row.name;
+        img.loading = "lazy";
+        img.className = cardOptions.imageFit === "contain" ? "base-card-img contain" : "base-card-img";
+        cover.append(img);
+        card.append(cover);
+      }
     }
 
     const title = document.createElement("div");
@@ -864,11 +894,18 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     return card;
   };
 
-  const renderCards = (columns: readonly BaseColumnSpec[], rows: readonly BaseResultRow[]): HTMLElement => {
+  const renderCards = (
+    columns: readonly BaseColumnSpec[],
+    rows: readonly BaseResultRow[],
+    cardOptions?: BaseCardOptions,
+  ): HTMLElement => {
     const grid = document.createElement("div");
     grid.className = "base-cards";
-    const detailCols = columns.filter((col) => col.id !== "file.name");
-    for (const row of rows) grid.append(renderCard(row, detailCols, false));
+    if (cardOptions?.cardSize !== undefined) {
+      grid.style.setProperty("--base-card-min", `${cardOptions.cardSize}px`);
+    }
+    const detailCols = columns.filter((col) => col.id !== "file.name" && col.id !== cardOptions?.image);
+    for (const row of rows) grid.append(renderCard(row, detailCols, false, cardOptions));
     return grid;
   };
 
@@ -984,7 +1021,7 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     effectiveGroupBy: string | null,
   ): HTMLElement => {
     if (layout === "board") return renderBoard(response, columns, rows, effectiveGroupBy);
-    if (layout === "cards") return renderCards(columns, rows);
+    if (layout === "cards") return renderCards(columns, rows, response.cardOptions);
     if (layout === "list") return renderList(columns, rows);
     return renderTable(columns, rows);
   };
@@ -1082,6 +1119,31 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
         });
       }
 
+      if (draft.filters.length >= 2) {
+        const combRow = document.createElement("div");
+        combRow.className = "base-combinator-row";
+        const combLabel = document.createElement("span");
+        combLabel.textContent = "Match";
+        const combSel = document.createElement("select");
+        combSel.className = "base-field-select";
+        combSel.setAttribute("aria-label", "Filter combinator");
+        const andOpt = document.createElement("option");
+        andOpt.value = "and";
+        andOpt.textContent = "All rules (AND)";
+        andOpt.selected = draft.filterCombinator === "and";
+        const orOpt = document.createElement("option");
+        orOpt.value = "or";
+        orOpt.textContent = "Any rule (OR)";
+        orOpt.selected = draft.filterCombinator === "or";
+        combSel.append(andOpt, orOpt);
+        combSel.addEventListener("change", () => {
+          draft.filterCombinator = combSel.value === "or" ? "or" : "and";
+          renderResult(response);
+        });
+        combRow.append(combLabel, combSel);
+        popoverEl.append(combRow);
+      }
+
       const addBtn = document.createElement("button");
       addBtn.type = "button";
       addBtn.className = "base-popover-add";
@@ -1094,55 +1156,85 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
       });
       popoverEl.append(addBtn);
     } else if (kind === "sort") {
-      popoverEl.style.width = "260px";
-      const hasSort = draft.sort !== undefined && draft.sort !== null;
-      const header = createPopoverTitle("Sort Order", hasSort ? "Clear" : undefined, () => {
+      popoverEl.style.width = "280px";
+      const rules = draft.sort ?? [];
+      const header = createPopoverTitle("Sort Order", rules.length > 0 ? "Clear" : undefined, () => {
         draft.sort = null;
         renderResult(response);
         closePopover();
       });
       popoverEl.append(header);
 
-      const currentSort: BaseSortOverride = draft.sort ?? {
-        colId: choices[0]?.id ?? "file.name",
-        direction: "asc",
-      };
-      const row = document.createElement("div");
-      row.className = "base-rule-row";
+      if (rules.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "base-popover-empty";
+        empty.textContent = "No sort rules applied.";
+        popoverEl.append(empty);
+      } else {
+        rules.forEach((rule, index) => {
+          const row = document.createElement("div");
+          row.className = "base-rule-row";
 
-      const propSel = document.createElement("select");
-      propSel.className = "base-field-select base-flex-1";
-      for (const choice of choices) {
-        const opt = document.createElement("option");
-        opt.value = choice.id;
-        opt.textContent = choice.label;
-        opt.selected = currentSort.colId === choice.id;
-        propSel.append(opt);
+          const propSel = document.createElement("select");
+          propSel.className = "base-field-select base-flex-1";
+          for (const choice of choices) {
+            const opt = document.createElement("option");
+            opt.value = choice.id;
+            opt.textContent = choice.label;
+            opt.selected = rule.colId === choice.id;
+            propSel.append(opt);
+          }
+
+          const dirSel = document.createElement("select");
+          dirSel.className = "base-field-select";
+          const ascOpt = document.createElement("option");
+          ascOpt.value = "asc";
+          ascOpt.textContent = "Asc ↑";
+          ascOpt.selected = rule.direction === "asc";
+          const descOpt = document.createElement("option");
+          descOpt.value = "desc";
+          descOpt.textContent = "Desc ↓";
+          descOpt.selected = rule.direction === "desc";
+          dirSel.append(ascOpt, descOpt);
+
+          const updateRule = (): void => {
+            const next = [...(draft.sort ?? [])];
+            next[index] = { colId: propSel.value, direction: dirSel.value === "desc" ? "desc" : "asc" };
+            draft.sort = next;
+            renderResult(response);
+          };
+          propSel.addEventListener("change", updateRule);
+          dirSel.addEventListener("change", updateRule);
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "base-rule-remove";
+          delBtn.textContent = "×";
+          delBtn.setAttribute("aria-label", "Remove sort rule");
+          delBtn.addEventListener("click", () => {
+            const next = (draft.sort ?? []).filter((_, i) => i !== index);
+            draft.sort = next.length > 0 ? next : null;
+            renderResult(response);
+            renderPopover(response);
+          });
+
+          row.append(propSel, dirSel, delBtn);
+          popoverEl.append(row);
+        });
       }
 
-      const dirSel = document.createElement("select");
-      dirSel.className = "base-field-select";
-      const ascOpt = document.createElement("option");
-      ascOpt.value = "asc";
-      ascOpt.textContent = "Asc ↑";
-      ascOpt.selected = currentSort.direction === "asc";
-      const descOpt = document.createElement("option");
-      descOpt.value = "desc";
-      descOpt.textContent = "Desc ↓";
-      descOpt.selected = currentSort.direction === "desc";
-      dirSel.append(ascOpt, descOpt);
-
-      const applySortChange = (): void => {
-        draft.sort = {
-          colId: propSel.value,
-          direction: dirSel.value === "desc" ? "desc" : "asc",
-        };
+      const addSortBtn = document.createElement("button");
+      addSortBtn.type = "button";
+      addSortBtn.className = "base-popover-add";
+      addSortBtn.textContent = "+ Add sort rule";
+      addSortBtn.addEventListener("click", () => {
+        const used = new Set((draft.sort ?? []).map((r) => r.colId));
+        const nextCol = choices.find((c) => !used.has(c.id))?.id ?? choices[0]?.id ?? "file.name";
+        draft.sort = [...(draft.sort ?? []), { colId: nextCol, direction: "asc" }];
         renderResult(response);
-      };
-      propSel.addEventListener("change", applySortChange);
-      dirSel.addEventListener("change", applySortChange);
-      row.append(propSel, dirSel);
-      popoverEl.append(row);
+        renderPopover(response);
+      });
+      popoverEl.append(addSortBtn);
     } else if (kind === "group") {
       popoverEl.style.width = "210px";
       popoverEl.append(createPopoverTitle("Group By"));
@@ -1178,32 +1270,91 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
         popoverEl.append(opt);
       }
     } else if (kind === "props") {
-      popoverEl.style.width = "230px";
+      popoverEl.style.width = "240px";
       popoverEl.append(createPopoverTitle("Visible Properties"));
       const allCols = response.availableColumns ?? response.columns;
-      const toggleable = allCols.filter((c) => c.id !== "file.name");
+      const baseToggleable = allCols.filter((c) => c.id !== "file.name");
       const defaultVisibleIds = response.columns.filter((c) => c.id !== "file.name").map((c) => c.id);
-      const activeIds = new Set(draft.order ?? defaultVisibleIds);
-      for (const col of toggleable) {
+      const currentOrder = draft.order ?? defaultVisibleIds;
+      const activeIds = new Set(currentOrder);
+      // Display active columns first in their chosen order, followed by unchecked columns.
+      const colById = new Map(baseToggleable.map((c) => [c.id, c]));
+      const orderedCols: BaseColumnSpec[] = [];
+      for (const id of currentOrder) {
+        const found = colById.get(id);
+        if (found !== undefined) orderedCols.push(found);
+      }
+      for (const col of baseToggleable) {
+        if (!activeIds.has(col.id)) orderedCols.push(col);
+      }
+
+      let draggingColId: string | undefined;
+      for (const col of orderedCols) {
         const label = document.createElement("label");
-        label.className = "base-popover-option";
+        label.className = "base-popover-option base-prop-option";
+        label.draggable = true;
+        label.addEventListener("dragstart", (event) => {
+          draggingColId = col.id;
+          event.dataTransfer?.setData("text/plain", col.id);
+          label.classList.add("dragging");
+        });
+        label.addEventListener("dragend", () => {
+          draggingColId = undefined;
+          label.classList.remove("dragging");
+        });
+        label.addEventListener("dragover", (event) => {
+          if (draggingColId === undefined || draggingColId === col.id) return;
+          event.preventDefault();
+          label.classList.add("drop-target");
+        });
+        label.addEventListener("dragleave", () => label.classList.remove("drop-target"));
+        label.addEventListener("drop", (event) => {
+          event.preventDefault();
+          label.classList.remove("drop-target");
+          const fromId = draggingColId;
+          draggingColId = undefined;
+          if (fromId === undefined || fromId === col.id) return;
+          const visibleList = [...(draft.order ?? defaultVisibleIds)];
+          if (!visibleList.includes(fromId)) visibleList.push(fromId);
+          if (!visibleList.includes(col.id)) visibleList.push(col.id);
+          const fromIdx = visibleList.indexOf(fromId);
+          const toIdx = visibleList.indexOf(col.id);
+          if (fromIdx === -1 || toIdx === -1) return;
+          visibleList.splice(fromIdx, 1);
+          visibleList.splice(toIdx, 0, fromId);
+          draft.order = visibleList;
+          renderResult(response);
+          renderPopover(response);
+        });
+
+        const left = document.createElement("span");
+        left.className = "base-prop-left";
+        const grip = document.createElement("span");
+        grip.className = "base-prop-grip";
+        grip.textContent = "⋮⋮";
+        grip.setAttribute("aria-hidden", "true");
         const text = document.createElement("span");
         text.textContent = col.label;
+        left.append(grip, text);
+
         const cb = document.createElement("input");
         cb.type = "checkbox";
         cb.className = "base-checkbox";
         cb.checked = activeIds.has(col.id);
         cb.addEventListener("change", () => {
-          const next = new Set(draft.order ?? defaultVisibleIds);
-          if (cb.checked) next.add(col.id);
-          else next.delete(col.id);
-          const ordered = toggleable.map((c) => c.id).filter((id) => next.has(id));
+          const current = [...(draft.order ?? defaultVisibleIds)];
+          const next = cb.checked
+            ? current.includes(col.id)
+              ? current
+              : [...current, col.id]
+            : current.filter((id) => id !== col.id);
           const sameAsDefault =
-            ordered.length === defaultVisibleIds.length && ordered.every((id, idx) => id === defaultVisibleIds[idx]);
-          draft.order = sameAsDefault ? undefined : ordered;
+            next.length === defaultVisibleIds.length && next.every((id, idx) => id === defaultVisibleIds[idx]);
+          draft.order = sameAsDefault ? undefined : next;
           renderResult(response);
+          renderPopover(response);
         });
-        label.append(text, cb);
+        label.append(left, cb);
         popoverEl.append(label);
       }
 
@@ -1540,15 +1691,26 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
       filterChipsBar.replaceChildren();
     }
 
-    // Visible columns (respecting draft.order across all available/discovered properties).
+    // Visible columns (respecting draft.order & custom drag order across all available properties).
     const allColumns = response.availableColumns ?? response.columns;
-    const visibleColumns =
-      draft.order === undefined
-        ? response.columns
-        : allColumns.filter((col) => col.id === "file.name" || draft.order?.includes(col.id) === true);
+    let visibleColumns: readonly BaseColumnSpec[];
+    if (draft.order === undefined) {
+      visibleColumns = response.columns;
+    } else {
+      const byId = new Map(allColumns.map((col) => [col.id, col]));
+      const ordered: BaseColumnSpec[] = [];
+      const nameCol = byId.get("file.name");
+      if (nameCol !== undefined) ordered.push(nameCol);
+      for (const id of draft.order) {
+        if (id === "file.name") continue;
+        const col = byId.get(id);
+        if (col !== undefined) ordered.push(col);
+      }
+      visibleColumns = ordered;
+    }
 
-    // Data pipeline: Draft Filters -> Quick Search -> Column Sort.
-    const draftFiltered = applyDraftFilters(response.rows, draft.filters);
+    // Data pipeline: Draft Filters -> Quick Search -> Multi-Column Sort.
+    const draftFiltered = applyDraftFilters(response.rows, draft.filters, draft.filterCombinator);
     const searchedRows = applyQuickFilter(draftFiltered, filterText);
     const orderedRows = applyColumnSort(searchedRows, draft.sort ?? undefined);
 
@@ -1621,6 +1783,24 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
         renderResult(response);
       });
       footerActions.append(toggleBtn);
+    }
+    if (orderedRows.length > 0) {
+      const csvBtn = document.createElement("button");
+      csvBtn.type = "button";
+      csvBtn.className = "base-inline-expand-link muted";
+      csvBtn.textContent = "Copy CSV";
+      csvBtn.addEventListener("click", () => {
+        const csv = rowsToCsv(visibleColumns, orderedRows);
+        const clipboard = navigator.clipboard;
+        if (typeof clipboard?.writeText !== "function") return;
+        void clipboard.writeText(csv).then(() => {
+          csvBtn.textContent = "Copied CSV";
+          setTimeout(() => {
+            csvBtn.textContent = "Copy CSV";
+          }, 1500);
+        });
+      });
+      footerActions.append(csvBtn);
     }
     if (options.onCreatePage !== undefined && options.canEdit()) {
       const addBtn = document.createElement("button");
@@ -1803,32 +1983,37 @@ function applyQuickFilter(rows: readonly BaseResultRow[], rawFilter: string): re
   });
 }
 
-function applyColumnSort(rows: readonly BaseResultRow[], sort: BaseSortOverride | undefined): readonly BaseResultRow[] {
-  if (sort === undefined) return rows;
-  const { colId, direction } = sort;
+function applyColumnSort(
+  rows: readonly BaseResultRow[],
+  sorts: readonly BaseSortOverride[] | undefined,
+): readonly BaseResultRow[] {
+  if (sorts === undefined || sorts.length === 0) return rows;
   return [...rows].sort((a, b) => {
-    const ca =
-      colId === "file.name"
-        ? ({ kind: "string", value: a.name } as const)
-        : colId === "file.folder"
-          ? ({ kind: "string", value: a.folder } as const)
-          : (a.cells[colId] ?? { kind: "empty" });
-    const cb =
-      colId === "file.name"
-        ? ({ kind: "string", value: b.name } as const)
-        : colId === "file.folder"
-          ? ({ kind: "string", value: b.folder } as const)
-          : (b.cells[colId] ?? { kind: "empty" });
-    const aEmpty = ca.kind === "empty";
-    const bEmpty = cb.kind === "empty";
-    if (aEmpty && bEmpty) return 0;
-    if (aEmpty) return 1;
-    if (bEmpty) return -1;
-    let cmp: number;
-    if (ca.kind === "number" && cb.kind === "number") cmp = ca.value - cb.value;
-    else if (ca.kind === "boolean" && cb.kind === "boolean") cmp = Number(ca.value) - Number(cb.value);
-    else cmp = cellToText(ca).localeCompare(cellToText(cb), undefined, { numeric: true, sensitivity: "base" });
-    return direction === "asc" ? cmp : -cmp;
+    for (const { colId, direction } of sorts) {
+      const ca =
+        colId === "file.name"
+          ? ({ kind: "string", value: a.name } as const)
+          : colId === "file.folder"
+            ? ({ kind: "string", value: a.folder } as const)
+            : (a.cells[colId] ?? { kind: "empty" });
+      const cb =
+        colId === "file.name"
+          ? ({ kind: "string", value: b.name } as const)
+          : colId === "file.folder"
+            ? ({ kind: "string", value: b.folder } as const)
+            : (b.cells[colId] ?? { kind: "empty" });
+      const aEmpty = ca.kind === "empty";
+      const bEmpty = cb.kind === "empty";
+      if (aEmpty && bEmpty) continue;
+      if (aEmpty) return 1;
+      if (bEmpty) return -1;
+      let cmp: number;
+      if (ca.kind === "number" && cb.kind === "number") cmp = ca.value - cb.value;
+      else if (ca.kind === "boolean" && cb.kind === "boolean") cmp = Number(ca.value) - Number(cb.value);
+      else cmp = cellToText(ca).localeCompare(cellToText(cb), undefined, { numeric: true, sensitivity: "base" });
+      if (cmp !== 0) return direction === "asc" ? cmp : -cmp;
+    }
+    return 0;
   });
 }
 

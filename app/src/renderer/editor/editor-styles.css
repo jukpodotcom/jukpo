@@ -1287,6 +1287,37 @@
   font-size: 11.5px;
 }
 
+.base-combinator-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 11.5px;
+  color: var(--tx-3);
+}
+
+.base-prop-option.dragging {
+  opacity: 0.45;
+}
+
+.base-prop-option.drop-target {
+  background: var(--accent-tint);
+}
+
+.base-prop-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.base-prop-grip {
+  font-size: 11px;
+  color: var(--tx-5);
+  cursor: grab;
+  letter-spacing: -1px;
+}
+
 .base-prompt-backdrop {
   position: fixed;
   inset: 0;
@@ -1731,8 +1762,27 @@
 
 .base-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(var(--base-card-min, 236px), 1fr));
   gap: 12px;
+}
+
+.base-card-cover {
+  margin: -13px -14px 10px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--bg-3);
+  border-radius: 9px 9px 0 0;
+  background: var(--bg-2);
+}
+
+.base-card-img {
+  display: block;
+  width: 100%;
+  height: 132px;
+  object-fit: cover;
+}
+
+.base-card-img.contain {
+  object-fit: contain;
 }
 
 .base-card {

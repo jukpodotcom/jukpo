@@ -337,6 +337,26 @@ describe("basePreview", () => {
     expect(savedYaml[3]).toContain("summaries:");
     expect(savedYaml[3]).toContain("status: Unique");
 
+    // Multi-column sort popover adds multiple sort rules and persists all of them.
+    preview.element
+      .querySelector('button[aria-label="Sort"]')
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    document.body
+      .querySelector(".base-popover button.base-popover-add")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    document.body
+      .querySelector(".base-popover button.base-popover-add")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(document.body.querySelectorAll(".base-popover .base-rule-row")).toHaveLength(2);
+    preview.element
+      .querySelector("button.base-unsaved-save")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(savedYaml[4]).toContain("property: file.name");
+    expect(savedYaml[4]).toContain("property: status");
+
+    // Copy CSV button is rendered in the footer.
+    expect(preview.element.querySelector(".base-inline-footer")?.textContent).toContain("Copy CSV");
+
     preview.destroy();
   });
 });
