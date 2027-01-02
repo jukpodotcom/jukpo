@@ -60,7 +60,7 @@ test.describe("Desktop App Settings and Account management", () => {
       await appSettings.getByText("Wide", { exact: true }).click();
       await appSettings.getByRole("group", { name: "Interface text size" }).getByText("Small", { exact: true }).click();
       await appSettings.getByRole("group", { name: "Editor text size" }).getByText("Large", { exact: true }).click();
-      await appSettings.getByRole("group", { name: "Editor bar" }).getByText("Hide", { exact: true }).click();
+      await appSettings.getByRole("switch", { name: "Editor bar" }).click();
 
       const root = page.locator("html");
       await expect(root).toHaveAttribute("data-theme", "nord");
