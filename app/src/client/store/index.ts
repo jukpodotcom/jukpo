@@ -2,6 +2,7 @@
 import type { SqlDriver } from "../ports";
 import { createAccountsStore, type AccountsStore } from "./accounts";
 import { createAttachmentsStore, type AttachmentsStore } from "./attachments";
+import { createBasesStore, type BasesStore } from "./bases";
 import { createCommentsStore, type CommentsStore } from "./comments";
 import { createFoldersStore, type FoldersStore } from "./folders";
 import { createKnownUsersStore, type KnownUsersStore } from "./known-users";
@@ -29,6 +30,7 @@ export type Store = {
   comments: CommentsStore;
   versions: VersionsStore;
   search: SearchStore;
+  bases: BasesStore;
   close(): Promise<void>;
 };
 
@@ -48,6 +50,7 @@ export async function openStore(driver: SqlDriver): Promise<Store> {
     comments: createCommentsStore(driver),
     versions: createVersionsStore(driver),
     search: createSearchStore(driver),
+    bases: createBasesStore(driver),
     close: () => driver.close(),
   };
 }
@@ -63,6 +66,7 @@ export type {
   StoredAttachment,
   StoredAttachmentState,
 } from "./attachments";
+export type { BasesStore, SpaceBaseQueryOptions, SpaceBaseYamlResult } from "./bases";
 export type { CommentsStore, ConfirmedCommentEvent, PendingCommentEvent, StoredCommentThread } from "./comments";
 export type { FoldersStore, StoredFolder } from "./folders";
 export type { KnownUser, KnownUsersStore, PinKnownUserInput, PinResult } from "./known-users";
