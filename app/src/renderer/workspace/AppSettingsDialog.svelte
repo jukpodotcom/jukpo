@@ -93,16 +93,12 @@
     place-items: center;
     padding: 20px;
     background: var(--modal-backdrop);
-    backdrop-filter: blur(5px);
-    -webkit-backdrop-filter: blur(5px);
   }
 
   .backdrop.mobile {
     padding: 0;
     display: flex;
     background: var(--bg);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
   }
 
   .dialog {
