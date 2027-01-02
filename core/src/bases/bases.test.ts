@@ -15,6 +15,7 @@ function makeRecord(overrides: Partial<BaseRecord> & { id: string; name: string 
     links: overrides.links ?? [],
     backlinks: overrides.backlinks ?? [],
     properties: overrides.properties ?? {},
+    ...(overrides.size !== undefined ? { size: overrides.size } : {}),
   };
 }
 
@@ -281,6 +282,32 @@ views:
     expect(result.rows[0]?.values["formula.same_project"]).toBe(true);
     expect(result.rows[1]?.values["formula.same_project"]).toBe(false);
     expect(result.groups?.map((g) => g.label)).toEqual(["open", "review"]);
+  });
+
+  test("evaluates higher-order list methods (filter, map, reduce) and file.size", () => {
+    const record = makeRecord({
+      id: "n1",
+      name: "Scores",
+      tags: ["eng", "api", "ops"],
+      size: 4096,
+      properties: {
+        nums: { key: "nums", type: "list", value: ["1", "2", "3", "4"] },
+      },
+    });
+    const run = (source: string) => {
+      const parsed = parseExpr(source);
+      expect(parsed.ok).toBe(true);
+      if (!parsed.ok) return null;
+      const res = evalExpr(parsed.expr, { record });
+      expect(res.ok).toBe(true);
+      return res.ok ? res.value : null;
+    };
+
+    expect(run('file.tags.filter(value != "ops")')).toEqual(["eng", "api"]);
+    expect(run("nums.map(number(value) * 10)")).toEqual([10, 20, 30, 40]);
+    expect(run("nums.reduce(acc + number(value), 0)")).toBe(10);
+    expect(run("file.size")).toBe(4096);
+    expect(run('if(file.size > 1000, "large", "small")')).toBe("large");
   });
 
   test("fuzz: parseYaml, parseExpr, and parseBase never throw on arbitrary strings", () => {

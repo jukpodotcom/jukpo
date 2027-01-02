@@ -363,6 +363,7 @@ export type BaseQueryResponse =
       activeView: BaseViewSummary;
       columns: BaseColumnSpec[];
       availableColumns?: BaseColumnSpec[];
+      formulas?: Readonly<Record<string, string>>;
       rows: BaseResultRow[];
       groups?: BaseResultGroup[];
       groupByProperty?: string | null;

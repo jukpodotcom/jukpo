@@ -304,6 +304,25 @@ describe("basePreview", () => {
     // "+" button is always present next to the view tabs.
     expect(preview.element.querySelector('button[aria-label="New view"]')).not.toBeNull();
 
+    // Properties popover includes "+ Add formula" which persists to top-level `formulas:`.
+    preview.element
+      .querySelector('button[aria-label="Properties"]')
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    document.body
+      .querySelector(".base-popover button.base-popover-add")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const fName = document.body.querySelector('input[aria-label="Formula name"]');
+    const fExpr = document.body.querySelector('input[aria-label="Formula expression"]');
+    if (fName instanceof HTMLInputElement && fExpr instanceof HTMLInputElement) {
+      fName.value = "badge";
+      fExpr.value = 'if(status == "Done", "ok", "open")';
+    }
+    document.body
+      .querySelector(".base-prompt-card button.base-new-page-btn")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(savedYaml[2]).toContain("formulas:");
+    expect(savedYaml[2]).toContain('badge: \'if(status == "Done", "ok", "open")\'');
+
     preview.destroy();
   });
 });

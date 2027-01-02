@@ -298,6 +298,7 @@ function formatBaseQueryResponse(
     activeView: { name: evaluated.view.name, type: evaluated.view.type },
     columns,
     availableColumns,
+    formulas: definition.formulaSources,
     rows,
     ...(groups !== undefined ? { groups } : {}),
     groupByProperty: evaluated.view.groupBy?.property ?? null,

@@ -11,9 +11,11 @@ import {
   applyViewDraftToYaml,
   cellToText,
   createEmptyDraft,
+  deleteFormulaFromYaml,
   deleteViewFromYaml,
   isDraftDirty,
   renameViewInYaml,
+  setFormulaInYaml,
   type BaseFilterOp,
   type BaseSortOverride,
   type BaseViewDraft,
@@ -294,6 +296,76 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     promptBackdrop = backdrop;
     input.focus();
     input.select();
+  };
+
+  const openFormulaModal = (
+    initialName: string,
+    initialExpr: string,
+    onConfirm: (name: string, expr: string) => void,
+  ): void => {
+    closePrompt();
+    const backdrop = document.createElement("div");
+    backdrop.className = "base-prompt-backdrop";
+    const card = document.createElement("div");
+    card.className = "base-prompt-card";
+    const heading = document.createElement("div");
+    heading.className = "base-prompt-title";
+    heading.textContent = initialName === "" ? "Add formula" : `Edit formula: ${initialName}`;
+
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.className = "base-field-input";
+    nameInput.placeholder = "Formula name (e.g. days_open)";
+    nameInput.value = initialName;
+    nameInput.setAttribute("aria-label", "Formula name");
+
+    const exprInput = document.createElement("input");
+    exprInput.type = "text";
+    exprInput.className = "base-field-input base-formula-expr-input";
+    exprInput.placeholder = 'Expression (e.g. if(status == "Done", "✓", "○"))';
+    exprInput.value = initialExpr;
+    exprInput.setAttribute("aria-label", "Formula expression");
+
+    const actions = document.createElement("div");
+    actions.className = "base-prompt-actions";
+    const cancelBtn = document.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.className = "base-unsaved-reset";
+    cancelBtn.textContent = "Cancel";
+    const okBtn = document.createElement("button");
+    okBtn.type = "button";
+    okBtn.className = "base-new-page-btn";
+    okBtn.textContent = "Save formula";
+    actions.append(cancelBtn, okBtn);
+    card.append(heading, nameInput, exprInput, actions);
+    backdrop.append(card);
+
+    const submit = (): void => {
+      const name = nameInput.value.trim();
+      const expr = exprInput.value.trim();
+      if (name === "" || expr === "") return;
+      closePrompt();
+      onConfirm(name, expr);
+    };
+    cancelBtn.addEventListener("click", closePrompt);
+    okBtn.addEventListener("click", submit);
+    backdrop.addEventListener("click", (event) => {
+      if (event.target === backdrop) closePrompt();
+    });
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        submit();
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        closePrompt();
+      }
+    };
+    nameInput.addEventListener("keydown", onKey);
+    exprInput.addEventListener("keydown", onKey);
+    document.body.append(backdrop);
+    promptBackdrop = backdrop;
+    (initialName === "" ? nameInput : exprInput).focus();
   };
 
   const notifyDraftChange = (response: SuccessResponse | undefined): void => {
@@ -1062,6 +1134,66 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
         });
         label.append(text, cb);
         popoverEl.append(label);
+      }
+
+      if (options.onSaveYaml !== undefined && options.canEdit()) {
+        const divider = document.createElement("div");
+        divider.className = "base-popover-divider";
+        popoverEl.append(divider, createPopoverTitle("Formulas"));
+
+        const formulaEntries = Object.entries(response.formulas ?? {});
+        for (const [fname, fexpr] of formulaEntries) {
+          const frow = document.createElement("div");
+          frow.className = "base-formula-row";
+          const fbtn = document.createElement("button");
+          fbtn.type = "button";
+          fbtn.className = "base-popover-option base-flex-1";
+          fbtn.title = fexpr;
+          fbtn.textContent = fname;
+          fbtn.addEventListener("click", () => {
+            closePopover();
+            openFormulaModal(fname, fexpr, (nextName, nextExpr) => {
+              if (options.onSaveYaml === undefined) return;
+              let nextYaml = currentSource;
+              if (nextName !== fname) nextYaml = deleteFormulaFromYaml(nextYaml, fname);
+              nextYaml = setFormulaInYaml(nextYaml, nextName, nextExpr);
+              currentSource = nextYaml;
+              options.onSaveYaml(nextYaml);
+              void run();
+            });
+          });
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "base-rule-remove";
+          delBtn.textContent = "×";
+          delBtn.setAttribute("aria-label", `Delete formula ${fname}`);
+          delBtn.addEventListener("click", () => {
+            if (options.onSaveYaml === undefined) return;
+            const nextYaml = deleteFormulaFromYaml(currentSource, fname);
+            currentSource = nextYaml;
+            options.onSaveYaml(nextYaml);
+            closePopover();
+            void run();
+          });
+          frow.append(fbtn, delBtn);
+          popoverEl.append(frow);
+        }
+
+        const addFormulaBtn = document.createElement("button");
+        addFormulaBtn.type = "button";
+        addFormulaBtn.className = "base-popover-add";
+        addFormulaBtn.textContent = "+ Add formula";
+        addFormulaBtn.addEventListener("click", () => {
+          closePopover();
+          openFormulaModal("", "", (nextName, nextExpr) => {
+            if (options.onSaveYaml === undefined) return;
+            const nextYaml = setFormulaInYaml(currentSource, nextName, nextExpr);
+            currentSource = nextYaml;
+            options.onSaveYaml(nextYaml);
+            void run();
+          });
+        });
+        popoverEl.append(addFormulaBtn);
       }
     }
 

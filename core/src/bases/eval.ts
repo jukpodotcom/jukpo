@@ -36,6 +36,7 @@ export type BaseRecord = {
   readonly links: readonly string[];
   readonly backlinks: readonly string[];
   readonly properties: Readonly<Record<string, NoteProperty>>;
+  readonly size?: number;
 };
 
 export type BaseFileValue = {
@@ -84,6 +85,7 @@ type Runtime = {
   readonly formulaCache: Map<string, BaseValue>;
   readonly formulaStack: Set<string>;
   readonly nowMs: number;
+  locals: Readonly<Record<string, BaseValue>> | undefined;
   steps: number;
 };
 
@@ -94,6 +96,7 @@ export function evalExpr(expr: Expr, ctx: EvalContext): EvalResult {
     formulaCache: new Map(),
     formulaStack: new Set(),
     nowMs: ctx.nowMs ?? Date.now(),
+    locals: undefined,
     steps: 0,
   };
   return runEval(expr, runtime);
@@ -110,6 +113,7 @@ export function createRecordEvaluator(ctx: EvalContext): {
     formulaCache: new Map(),
     formulaStack: new Set(),
     nowMs: ctx.nowMs ?? Date.now(),
+    locals: undefined,
     steps: 0,
   };
 
@@ -261,6 +265,9 @@ function evaluate(expr: Expr, runtime: Runtime): BaseValue {
 }
 
 function resolveIdent(name: string, runtime: Runtime): BaseValue {
+  if (runtime.locals !== undefined && Object.prototype.hasOwnProperty.call(runtime.locals, name)) {
+    return runtime.locals[name] ?? null;
+  }
   if (name === "file") return { kind: "file", record: runtime.ctx.record };
   if (name === "this") {
     return runtime.ctx.host !== undefined ? { kind: "file", record: runtime.ctx.host } : null;
@@ -384,6 +391,8 @@ function getFileProperty(record: BaseRecord, prop: string): BaseValue {
       return record.backlinks.map((id) => ({ kind: "link", target: id, label: null }));
     case "properties":
       return recordPropertiesObject(record);
+    case "size":
+      return record.size ?? 0;
     case "file":
       return { kind: "file", record };
     default:
@@ -549,10 +558,59 @@ function evalCall(callee: Expr, args: readonly Expr[], runtime: Runtime): BaseVa
   }
   if (callee.kind === "member") {
     const receiver = evaluate(callee.object, runtime);
+    if (
+      Array.isArray(receiver) &&
+      (callee.property === "filter" || callee.property === "map" || callee.property === "reduce")
+    ) {
+      return evalHigherOrderListMethod(receiver, callee.property, args, runtime);
+    }
     const evaluatedArgs = args.map((arg) => evaluate(arg, runtime));
     return callMethod(receiver, callee.property, evaluatedArgs, runtime);
   }
   throw new EvalError("Expression is not callable.");
+}
+
+function evalHigherOrderListMethod(
+  list: readonly BaseValue[],
+  method: "filter" | "map" | "reduce",
+  args: readonly Expr[],
+  runtime: Runtime,
+): BaseValue {
+  const body = args[0];
+  if (body === undefined) throw new EvalError(`List.${method}() requires an expression argument.`);
+  const prevLocals = runtime.locals;
+  try {
+    if (method === "filter") {
+      const out: BaseValue[] = [];
+      for (let i = 0; i < list.length; i++) {
+        tick(runtime);
+        const value = list[i] ?? null;
+        runtime.locals = { ...prevLocals, value, index: i };
+        if (isTruthy(evaluate(body, runtime))) out.push(value);
+      }
+      return out;
+    }
+    if (method === "map") {
+      const out: BaseValue[] = [];
+      for (let i = 0; i < list.length; i++) {
+        tick(runtime);
+        const value = list[i] ?? null;
+        runtime.locals = { ...prevLocals, value, index: i };
+        out.push(evaluate(body, runtime));
+      }
+      return out;
+    }
+    let acc: BaseValue = args[1] !== undefined ? evaluate(args[1], runtime) : null;
+    for (let i = 0; i < list.length; i++) {
+      tick(runtime);
+      const value = list[i] ?? null;
+      runtime.locals = { ...prevLocals, acc, value, index: i };
+      acc = evaluate(body, runtime);
+    }
+    return acc;
+  } finally {
+    runtime.locals = prevLocals;
+  }
 }
 
 function callGlobal(name: string, args: readonly Expr[], runtime: Runtime): BaseValue {
