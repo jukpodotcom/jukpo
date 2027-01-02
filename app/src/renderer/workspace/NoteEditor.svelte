@@ -380,6 +380,7 @@
                 buildNoteEmbeds(targetId, nextChain),
               ],
               open: (linked, mode, anchor) => onopen(linked, mode, anchor),
+              base: inlineBaseOptions,
             });
           const created = new Editor({
             element: bodyHost,

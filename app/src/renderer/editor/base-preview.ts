@@ -49,6 +49,8 @@ export type BasePreviewOptions = {
   onDraftChange?: (snapshot: BaseDraftSnapshot) => void;
   /** When set (e.g. 4 for inline Markdown embeds), caps initial rows with a Show all / Collapse toggle. */
   rowLimit?: number;
+  /** Optional initial view name (e.g. from `![[MyBase#Active Board]]` transclusion). */
+  initialViewName?: string;
 };
 
 export type BasePreview = {
@@ -207,7 +209,7 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
   let promptBackdrop: HTMLElement | undefined;
 
   let currentSource = "";
-  let selectedViewName: string | undefined;
+  let selectedViewName: string | undefined = options.initialViewName;
   let draft: BaseViewDraft = createEmptyDraft();
   let filterText = "";
   let inlineSearchOpen = false;

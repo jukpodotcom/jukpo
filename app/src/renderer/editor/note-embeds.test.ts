@@ -2,7 +2,8 @@
 import { emptyNoteState, NoteDoc } from "@jukpo/core/note-doc";
 import { Editor, type AnyExtension } from "@tiptap/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { NoteSummary } from "../../bridge";
+import type { BaseQueryResponse, NoteSummary } from "../../bridge";
+import type { BasePreviewOptions } from "./base-preview";
 import { textBlocks } from "./blocks";
 import { Media } from "./media";
 import { NoteEmbeds, type AcquiredEmbedNote } from "./note-embeds";
@@ -28,7 +29,7 @@ describe("NoteEmbeds", () => {
     while (cleanups.length > 0) cleanups.pop()?.();
   });
 
-  function setup(initialNotes: NoteSummary[], docs: Map<string, NoteDoc>) {
+  function setup(initialNotes: NoteSummary[], docs: Map<string, NoteDoc>, base?: BasePreviewOptions) {
     let currentNotes = initialNotes;
     const watchers = new Set<() => void>();
     const open = vi.fn();
@@ -60,6 +61,7 @@ describe("NoteEmbeds", () => {
           buildEmbeds(targetId, nextChain),
         ],
         open,
+        ...(base !== undefined ? { base } : {}),
       });
 
     const host = document.createElement("div");
@@ -264,5 +266,64 @@ describe("NoteEmbeds", () => {
     // Nested `![[Target]]` inside `![[Target#Intro]]` is immediately caught as a cycle.
     expect(nested[1]?.dataset.state).toBe("error");
     expect(nested[1]?.querySelector(".note-embed-status")?.textContent).toBe("Circular embed.");
+  });
+
+  it("transcludes a standalone Base with optional #ViewName and persists saved view tweaks", async () => {
+    const baseDoc = new NoteDoc(emptyNoteState);
+    baseDoc.setKind("base");
+    baseDoc.setBaseYaml("views:\n  - type: table\n    name: All\n  - type: board\n    name: Active Board\n");
+
+    const queries: { source: string; viewName: string | undefined }[] = [];
+    const baseOptions: BasePreviewOptions = {
+      query: async (source, viewName): Promise<BaseQueryResponse> => {
+        queries.push({ source, viewName });
+        return {
+          ok: true,
+          views: [
+            { name: "All", type: "table" },
+            { name: "Active Board", type: "board" },
+          ],
+          activeView:
+            viewName === "Active Board" ? { name: "Active Board", type: "board" } : { name: "All", type: "table" },
+          columns: [{ id: "file.name", label: "Page", editableKey: null }],
+          rows: [
+            {
+              noteId: OTHER_ID,
+              name: "Roadmap",
+              folder: "Eng",
+              cells: { "file.name": { kind: "string", value: "Roadmap" } },
+              propertyTypes: {},
+            },
+          ],
+          groupByProperty: null,
+          totalMatched: 1,
+        };
+      },
+      open: () => {},
+      canEdit: () => true,
+      editProperty: async () => {},
+      watchChanges: () => () => {},
+    };
+
+    const baseSummary: NoteSummary = { ...noteSummary(TARGET_ID, "Projects"), kind: "base" };
+    const { editor } = setup([noteSummary(HOST_ID, "Host"), baseSummary], new Map([[TARGET_ID, baseDoc]]), baseOptions);
+
+    editor.commands.setContent({
+      type: "doc",
+      content: [{ type: "noteEmbed", attrs: { note: TARGET_ID, heading: "Active Board" } }],
+    });
+    await flush();
+    await new Promise((resolve) => setTimeout(resolve, 250));
+
+    const embed = editor.view.dom.querySelector<HTMLElement>("section.note-embed");
+    expect(embed?.dataset.state).toBe("drawn");
+    expect(embed?.querySelector(".base-preview")).not.toBeNull();
+    expect(queries[0]?.viewName).toBe("Active Board");
+    expect(embed?.querySelector(".base-board")).not.toBeNull();
+
+    // Switching layout and clicking Save to view writes back to the standalone Base's Y.Text("base").
+    embed?.querySelector<HTMLButtonElement>('button[aria-label="List"]')?.click();
+    embed?.querySelector<HTMLButtonElement>("button.base-unsaved-save")?.click();
+    expect(baseDoc.baseYaml).toContain("type: list");
   });
 });
