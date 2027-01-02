@@ -1,4 +1,4 @@
-<!-- Full-pane standalone Base editor backed by NoteDoc's Y.Text("base") with a slide-over YAML drawer. -->
+<!-- Full-pane standalone Base editor backed by NoteDoc's Y.Text("base") with a collapsible YAML panel above. -->
 <script lang="ts">
   import type { NoteDoc, PropertyValue } from "@jukpo/core/note-doc";
   import type { BaseQueryResponse } from "../../bridge";
@@ -24,7 +24,7 @@
   } = $props();
 
   let yamlText = $state("");
-  let drawerYaml = $state("");
+  let editorYaml = $state("");
   let editingYaml = $state(false);
   let draftDirty = $state(false);
   let previewYaml = $state("");
@@ -42,12 +42,12 @@
   $effect(() => {
     const activeDoc = doc;
     yamlText = activeDoc.baseYaml;
-    drawerYaml = activeDoc.baseYaml;
+    editorYaml = activeDoc.baseYaml;
     const stop = activeDoc.onEdit(() => {
       const next = activeDoc.baseYaml;
       if (next !== yamlText) {
         yamlText = next;
-        drawerYaml = next;
+        editorYaml = next;
       }
     });
     return stop;
@@ -60,7 +60,7 @@
   $effect(() => {
     if (!editingYaml) return;
     const onKeydown = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") closeDrawer();
+      if (event.key === "Escape") closeYamlPanel();
     };
     window.addEventListener("keydown", onKeydown);
     return () => window.removeEventListener("keydown", onKeydown);
@@ -79,12 +79,12 @@
       initialSourceHidden: true,
       onToggleSource: (editing) => {
         editingYaml = editing;
-        if (editing) drawerYaml = yamlText;
+        if (editing) editorYaml = yamlText;
       },
       onSaveYaml: (nextYaml) => {
         if (!editable) return;
         yamlText = nextYaml;
-        drawerYaml = nextYaml;
+        editorYaml = nextYaml;
         doc.setBaseYaml(nextYaml);
       },
       onDraftChange: (snapshot) => {
@@ -106,19 +106,21 @@
     preview?.show(yamlText);
   });
 
-  function closeDrawer(): void {
+  function closeYamlPanel(): void {
     editingYaml = false;
     preview?.setSourceOpen(false);
   }
 
-  function applyDrawerYaml(): void {
-    if (!editable) return;
-    yamlText = drawerYaml;
-    doc.setBaseYaml(drawerYaml);
+  function onYamlInput(event: Event): void {
+    if (!editable || !(event.currentTarget instanceof HTMLTextAreaElement)) return;
+    const next = event.currentTarget.value;
+    editorYaml = next;
+    yamlText = next;
+    doc.setBaseYaml(next);
   }
 
   async function copyYaml(): Promise<void> {
-    const text = yamlTab === "preview" && draftDirty ? previewYaml : drawerYaml;
+    const text = yamlTab === "preview" && draftDirty ? previewYaml : editorYaml;
     try {
       await navigator.clipboard.writeText(text);
       copied = true;
@@ -132,84 +134,61 @@
 </script>
 
 <div class="standalone-base">
-  <div class="standalone-base-host" bind:this={host}></div>
-
-  {#if editable}
-    <aside class="yaml-drawer" class:open={editingYaml} aria-label="Base YAML configuration" aria-hidden={!editingYaml}>
-      <div class="yaml-drawer-header">
-        <span class="yaml-drawer-title">Base YAML</span>
-        <div class="yaml-drawer-header-actions">
-          <button type="button" class="yaml-drawer-btn" onclick={copyYaml}>{copied ? "Copied" : "Copy"}</button>
-          <button type="button" class="yaml-drawer-close" aria-label="Close YAML drawer" onclick={closeDrawer}>
-            ✕
-          </button>
-        </div>
-      </div>
-
-      {#if draftDirty}
-        <div class="yaml-drawer-mode-bar">
-          <div class="yaml-drawer-tabs" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              class="yaml-drawer-tab"
-              class:active={yamlTab === "saved"}
-              aria-selected={yamlTab === "saved"}
-              onclick={() => (yamlTab = "saved")}
-            >
-              Saved YAML
-            </button>
-            <button
-              type="button"
-              role="tab"
-              class="yaml-drawer-tab preview"
-              class:active={yamlTab === "preview"}
-              aria-selected={yamlTab === "preview"}
-              onclick={() => (yamlTab = "preview")}
-            >
-              <span class="yaml-amber-dot"></span>
-              <span>Preview (unsaved)</span>
-            </button>
-          </div>
-        </div>
-      {/if}
-
-      <div class="yaml-drawer-body">
-        {#if yamlTab === "preview" && draftDirty}
-          <pre class="yaml-drawer-preview">{#each diffLines as item, i (i)}<span
-                class="yaml-preview-line"
-                class:yaml-diff-line={item.changed}>{item.line || " "}</span
-              >{/each}</pre>
-        {:else}
-          <textarea
-            class="yaml-drawer-textarea"
-            aria-label="Base YAML definition"
-            spellcheck="false"
-            bind:value={drawerYaml}></textarea>
-        {/if}
-      </div>
-
-      <div class="yaml-drawer-footer">
-        <span class="yaml-drawer-status">
-          {#if yamlTab === "preview" && draftDirty}
-            Previewing unsaved view overrides
-          {:else if draftDirty}
-            Showing saved YAML (draft pending)
-          {:else}
-            Synced with saved views
+  {#if editable && editingYaml}
+    <section class="standalone-yaml-panel" aria-label="Base YAML configuration">
+      <div class="yaml-panel-header">
+        <div class="yaml-panel-left">
+          <span class="yaml-panel-title">YAML</span>
+          {#if draftDirty}
+            <div class="yaml-panel-tabs" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                class="yaml-panel-tab"
+                class:active={yamlTab === "saved"}
+                aria-selected={yamlTab === "saved"}
+                onclick={() => (yamlTab = "saved")}
+              >
+                Saved
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="yaml-panel-tab preview"
+                class:active={yamlTab === "preview"}
+                aria-selected={yamlTab === "preview"}
+                onclick={() => (yamlTab = "preview")}
+              >
+                <span class="yaml-amber-dot"></span>
+                <span>Preview (unsaved)</span>
+              </button>
+            </div>
           {/if}
-        </span>
-        <button
-          type="button"
-          class="yaml-drawer-apply"
-          disabled={yamlTab === "preview" && draftDirty}
-          onclick={applyDrawerYaml}
-        >
-          Apply YAML
-        </button>
+        </div>
+        <div class="yaml-panel-actions">
+          <button type="button" class="yaml-panel-btn" onclick={copyYaml}>{copied ? "Copied" : "Copy"}</button>
+          <button type="button" class="yaml-panel-btn" aria-label="Hide YAML" onclick={closeYamlPanel}>Hide</button>
+        </div>
       </div>
-    </aside>
+
+      {#if yamlTab === "preview" && draftDirty}
+        <pre class="standalone-yaml-preview">{#each diffLines as item, i (i)}<span
+              class="yaml-preview-line"
+              class:yaml-diff-line={item.changed}>{item.line || " "}</span
+            >{/each}</pre>
+      {:else}
+        <textarea
+          class="standalone-yaml"
+          aria-label="Base YAML definition"
+          spellcheck="false"
+          rows={8}
+          value={editorYaml}
+          oninput={onYamlInput}></textarea>
+      {/if}
+    </section>
   {/if}
+
+  <div class="standalone-base-host" bind:this={host}></div>
 </div>
 
 <style>
@@ -222,103 +201,66 @@
     padding: 0;
   }
 
-  .yaml-drawer {
-    position: fixed;
-    top: 0;
-    right: 0;
-    z-index: 60;
-    display: flex;
-    flex-direction: column;
-    width: 390px;
-    max-width: 92vw;
-    height: 100vh;
-    background: var(--bg);
-    border-left: 1px solid var(--bg-4);
-    box-shadow: var(--dialog-shadow);
-    transform: translateX(100%);
-    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  .standalone-yaml-panel {
+    margin-bottom: 12px;
+    overflow: hidden;
+    background: var(--bg-2);
+    border: 1px solid var(--bg-3);
+    border-radius: 10px;
   }
 
-  .yaml-drawer.open {
-    transform: translateX(0);
-  }
-
-  .yaml-drawer-header {
+  .yaml-panel-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 46px;
-    padding: 0 14px;
-    background: var(--bg-2);
-    border-bottom: 1px solid var(--bg-4);
+    gap: 8px;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--bg-3);
   }
 
-  .yaml-drawer-title {
-    font-size: 12.5px;
-    font-weight: 600;
-    color: var(--tx);
-  }
-
-  .yaml-drawer-header-actions {
+  .yaml-panel-left,
+  .yaml-panel-actions {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
   }
 
-  .yaml-drawer-btn,
-  .yaml-drawer-close {
-    padding: 4px 8px;
-    font: inherit;
+  .yaml-panel-title {
     font-size: 11.5px;
+    font-weight: 600;
     color: var(--tx-3);
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 5px;
-    cursor: pointer;
   }
 
-  .yaml-drawer-btn:hover,
-  .yaml-drawer-close:hover {
-    color: var(--tx);
-    background: var(--bg-3);
-  }
-
-  .yaml-drawer-mode-bar {
-    padding: 8px 14px;
-    background: var(--bg-2);
-    border-bottom: 1px solid var(--bg-4);
-  }
-
-  .yaml-drawer-tabs {
+  .yaml-panel-tabs {
     display: inline-flex;
     gap: 2px;
     padding: 2px;
     background: var(--bg);
-    border: 1px solid var(--bg-4);
-    border-radius: 7px;
+    border: 1px solid var(--bg-3);
+    border-radius: 6px;
   }
 
-  .yaml-drawer-tab {
+  .yaml-panel-tab {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 4px 10px;
+    padding: 2px 8px;
     font: inherit;
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 500;
     color: var(--tx-3);
     background: transparent;
     border: none;
-    border-radius: 5px;
+    border-radius: 4px;
     cursor: pointer;
   }
 
-  .yaml-drawer-tab.active {
+  .yaml-panel-tab.active {
     color: var(--tx);
     background: var(--bg-3);
   }
 
-  .yaml-drawer-tab.preview.active {
+  .yaml-panel-tab.preview.active {
     color: var(--accent-text);
     background: var(--accent-tint);
   }
@@ -330,85 +272,61 @@
     border-radius: 50%;
   }
 
-  .yaml-drawer-body {
-    display: flex;
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
+  .yaml-panel-btn {
+    padding: 3px 8px;
+    font: inherit;
+    font-size: 11.5px;
+    color: var(--tx-3);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    cursor: pointer;
   }
 
-  .yaml-drawer-textarea,
-  .yaml-drawer-preview {
-    flex: 1;
+  .yaml-panel-btn:hover {
+    color: var(--tx);
+    background: var(--bg-3);
+  }
+
+  .standalone-yaml,
+  .standalone-yaml-preview {
+    display: block;
     width: 100%;
     margin: 0;
-    padding: 14px 16px;
+    padding: 10px 14px;
     font-family: var(--mono);
     font-size: 12px;
-    line-height: 1.6;
+    line-height: 1.55;
     color: var(--tx);
-    background: transparent;
+    background: var(--bg);
     border: none;
-    resize: none;
   }
 
-  .yaml-drawer-textarea:focus {
+  .standalone-yaml {
+    resize: vertical;
+  }
+
+  .standalone-yaml:focus {
     outline: none;
   }
 
-  .yaml-drawer-preview {
-    white-space: pre;
+  .standalone-yaml-preview {
+    max-height: 240px;
     overflow: auto;
+    white-space: pre;
   }
 
   .yaml-preview-line {
     display: block;
-    min-height: 1.6em;
+    min-height: 1.55em;
   }
 
   .yaml-diff-line {
-    width: calc(100% + 32px);
-    margin: 0 -16px;
-    padding: 0 16px;
+    width: calc(100% + 28px);
+    margin: 0 -14px;
+    padding: 0 14px;
     color: var(--accent-text);
     background: var(--accent-tint);
     border-left: 2px solid var(--accent);
-  }
-
-  .yaml-drawer-footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 10px 14px;
-    background: var(--bg-2);
-    border-top: 1px solid var(--bg-4);
-  }
-
-  .yaml-drawer-status {
-    font-size: 11px;
-    color: var(--tx-4);
-  }
-
-  .yaml-drawer-apply {
-    padding: 5px 11px;
-    font: inherit;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--on-accent);
-    background: var(--accent);
-    border: 1px solid var(--accent);
-    border-radius: 6px;
-    cursor: pointer;
-  }
-
-  .yaml-drawer-apply:hover:not(:disabled) {
-    background: var(--accent-hover);
-    border-color: var(--accent-hover);
-  }
-
-  .yaml-drawer-apply:disabled {
-    opacity: 0.45;
-    cursor: default;
   }
 </style>
