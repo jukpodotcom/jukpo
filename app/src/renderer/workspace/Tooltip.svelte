@@ -65,7 +65,7 @@
 <style>
   .tooltip {
     position: fixed;
-    z-index: 60;
+    z-index: 95;
     display: inline-flex;
     align-items: center;
     gap: 7px;

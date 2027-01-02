@@ -1479,7 +1479,18 @@
 }
 
 .base-preview-compact .base-body {
-  padding: 10px;
+  padding: 12px;
+}
+
+.base-preview-compact .base-body:has(> .base-table-wrap),
+.base-preview-compact .base-body:has(> .base-list-wrap) {
+  padding: 0;
+}
+
+.base-preview-compact .base-body > .base-table-wrap,
+.base-preview-compact .base-body > .base-list-wrap {
+  border: none;
+  border-radius: 0;
 }
 
 .base-preview-compact .base-unsaved-bar,

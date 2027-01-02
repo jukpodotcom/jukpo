@@ -13,6 +13,7 @@ import type {
 } from "../../bridge";
 import { publicImageUrl } from "../../external-image-url";
 import { openModeForEvent, type OpenMode } from "../tabs";
+import { attachTooltip } from "../tooltip-dom";
 import {
   appendViewToYaml,
   applyDraftFilters,
@@ -151,9 +152,9 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
   const openSearchBtn = document.createElement("button");
   openSearchBtn.type = "button";
   openSearchBtn.className = "base-ctrl-btn base-ctrl-icon";
-  openSearchBtn.title = "Quick search (session only, /)";
   openSearchBtn.setAttribute("aria-label", "Quick search");
   openSearchBtn.append(createSvgIcon("search"));
+  attachTooltip(openSearchBtn, { label: "Quick search", keys: "/" });
 
   const switcher = document.createElement("div");
   switcher.className = "base-layout-switcher";
@@ -172,7 +173,7 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
   sourceToggle.className = "base-source-toggle";
   sourceToggle.textContent = "YAML";
   sourceToggle.setAttribute("aria-pressed", String(!sourceHidden));
-  sourceToggle.title = sourceHidden ? "Open YAML" : "Close YAML";
+  attachTooltip(sourceToggle, () => (sourceHidden ? "Open YAML" : "Close YAML"));
   if (options.showSourceToggle === false) sourceToggle.hidden = true;
 
   leftGroup.append(sourceToggle, tabs);
@@ -449,7 +450,6 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     sourceHidden = !sourceHidden;
     element.dataset.sourceHidden = sourceHidden ? "true" : "false";
     sourceToggle.setAttribute("aria-pressed", String(!sourceHidden));
-    sourceToggle.title = sourceHidden ? "Open YAML" : "Close YAML";
     options.onToggleSource?.(!sourceHidden);
   });
 
@@ -1370,8 +1370,8 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
           const fbtn = document.createElement("button");
           fbtn.type = "button";
           fbtn.className = "base-popover-option base-flex-1";
-          fbtn.title = fexpr;
           fbtn.textContent = fname;
+          attachTooltip(fbtn, fexpr);
           fbtn.addEventListener("click", () => {
             closePopover();
             openFormulaModal(fname, fexpr, (nextName, nextExpr) => {
@@ -1495,7 +1495,7 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
       tab.setAttribute("role", "tab");
       tab.setAttribute("aria-selected", String(active));
       tab.dataset.active = active ? "true" : "false";
-      if (active && canModifyViews) tab.title = "Click to rename view";
+      if (active && canModifyViews) attachTooltip(tab, "Click to rename view");
 
       const labelSpan = document.createElement("span");
       labelSpan.className = "base-tab-label";
@@ -1505,7 +1505,7 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
       if (active && dirty) {
         const dot = document.createElement("span");
         dot.className = "base-amber-dot";
-        dot.title = "Unsaved view changes";
+        attachTooltip(dot, "Unsaved view changes");
         tab.append(dot);
       }
 
@@ -1514,7 +1514,7 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
         removeBtn.className = "base-tab-remove";
         removeBtn.setAttribute("role", "button");
         removeBtn.setAttribute("aria-label", `Delete view ${view.name}`);
-        removeBtn.title = "Delete view";
+        attachTooltip(removeBtn, "Delete view");
         removeBtn.textContent = "×";
         removeBtn.addEventListener("mousedown", (event) => event.preventDefault());
         removeBtn.addEventListener("click", (event) => {
@@ -1602,8 +1602,8 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
       addViewBtn.type = "button";
       addViewBtn.className = "base-inline-tab base-tab-plus";
       addViewBtn.textContent = "+";
-      addViewBtn.title = "New view";
       addViewBtn.setAttribute("aria-label", "New view");
+      attachTooltip(addViewBtn, "New view");
       addViewBtn.addEventListener("mousedown", (event) => event.preventDefault());
       addViewBtn.addEventListener("click", () => {
         openNamePrompt("New view", "New View", (newName) => {
@@ -1630,8 +1630,8 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
       const checked = activeLayout === opt.id;
       btn.setAttribute("aria-checked", String(checked));
       btn.dataset.active = checked ? "true" : "false";
-      btn.title = `${opt.label} view`;
       btn.setAttribute("aria-label", opt.label);
+      attachTooltip(btn, `${opt.label} view`);
       btn.append(createLayoutIcon(opt.id));
       btn.addEventListener("mousedown", (event) => event.preventDefault());
       btn.addEventListener("click", () => {
@@ -1871,7 +1871,6 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
       sourceHidden = !open;
       element.dataset.sourceHidden = sourceHidden ? "true" : "false";
       sourceToggle.setAttribute("aria-pressed", String(open));
-      sourceToggle.title = open ? "Close YAML" : "Open YAML";
     },
     destroy(): void {
       destroyed = true;
@@ -2055,9 +2054,10 @@ function createToolbarButton(
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = compact ? "base-ctrl-btn base-ctrl-icon" : "base-ctrl-btn";
-  btn.title = label;
   btn.setAttribute("aria-label", label);
   btn.dataset.icon = icon;
+  btn.dataset.tooltip = label;
+  attachTooltip(btn, () => btn.dataset.tooltip ?? label);
   updateToolbarButtonState(btn, label, false, 0, compact);
   return btn;
 }
@@ -2070,6 +2070,7 @@ function updateToolbarButtonState(
   compact: boolean,
 ): void {
   const iconKind = btn.dataset.icon;
+  btn.dataset.tooltip = label;
   btn.classList.toggle("is-dirty", dirty);
   btn.replaceChildren();
   if (iconKind === "filter" || iconKind === "sort" || iconKind === "group" || iconKind === "props") {
