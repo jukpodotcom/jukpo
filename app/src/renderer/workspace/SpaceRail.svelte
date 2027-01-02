@@ -1,4 +1,4 @@
-<!-- Left rail of Space tiles grouped by Account, with hover tooltips, drag-to-reorder, New space, and Accounts. -->
+<!-- Left rail of Space tiles grouped by Account, with hover tooltips, drag-to-reorder, New space, and Settings. -->
 <script lang="ts">
   import type { AccountCatalog, SpaceSummary } from "../../bridge";
   import { catalogOrder } from "../catalog-order.svelte";
@@ -19,7 +19,6 @@
     onenter,
     oncreatespace,
     onspaceaction,
-    onaccounts,
     onsettings,
   }: {
     catalog: readonly AccountCatalog[];
@@ -30,7 +29,6 @@
     onenter: (accountId: string, spaceId: string) => void;
     oncreatespace: (accountId: string, name: string) => void;
     onspaceaction: (accountId: string, space: SpaceSummary, action: SpaceAction) => void;
-    onaccounts: () => void;
     onsettings: () => void;
   } = $props();
 
@@ -437,21 +435,6 @@
     </div>
 
     <div class="rail-footer">
-      <button
-        type="button"
-        class="icon"
-        aria-label="Accounts"
-        onpointerenter={(event) => showTip(tipForAction("Accounts", event.currentTarget))}
-        onpointerleave={() => hideTip()}
-        onfocus={(event) => showTip(tipForAction("Accounts", event.currentTarget))}
-        onblur={() => clearTip()}
-        onclick={() => {
-          clearTip();
-          onaccounts();
-        }}
-      >
-        <Icon name="person" />
-      </button>
       <button
         type="button"
         class="icon"

@@ -5,7 +5,7 @@ import { test } from "./real-server";
 import { confirmRecoveryKey } from "./recovery";
 
 async function openAccounts(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: "Accounts", exact: true }).click();
+  await page.getByRole("button", { name: /^Account \(/ }).click();
   const settings = page.getByRole("dialog", { name: "Accounts" });
   await expect(settings).toBeVisible();
   return settings;

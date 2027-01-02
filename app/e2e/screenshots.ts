@@ -135,7 +135,7 @@ async function captureAuthScreens(page: Page, server: RunningServer, platform: "
   }
   let inviteUrl: string;
   if (platform === "desktop") {
-    await page.getByRole("button", { name: "Accounts", exact: true }).click();
+    await page.getByRole("button", { name: /^Account \(/ }).click();
     const settings = page.getByRole("dialog", { name: "Accounts" });
     await expect(settings.getByRole("group", { name: "Field Notes" })).toBeVisible();
     await settings.getByRole("navigation").getByRole("button", { name: "Manage server" }).click();
