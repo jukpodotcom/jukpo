@@ -48,6 +48,7 @@ describe("createThemeChoice", () => {
       scheme: "system",
       accent: "default",
       pageWidth: "normal",
+      interfaceSize: "default",
       editorSize: "default",
       showEditorBar: true,
       restoreLayoutOnStartup: false,
@@ -63,6 +64,7 @@ describe("createThemeChoice", () => {
       scheme: "dark",
       accent: "delft",
       pageWidth: "wide",
+      interfaceSize: "small",
       editorSize: "large",
       showEditorBar: false,
       restoreLayoutOnStartup: true,
@@ -72,6 +74,7 @@ describe("createThemeChoice", () => {
       scheme: "dark",
       accent: "delft",
       pageWidth: "wide",
+      interfaceSize: "small",
       editorSize: "large",
     });
 
@@ -81,6 +84,7 @@ describe("createThemeChoice", () => {
       scheme: "dark",
       accent: "delft",
       pageWidth: "wide",
+      interfaceSize: "small",
       editorSize: "large",
       showEditorBar: false,
       restoreLayoutOnStartup: true,
@@ -90,6 +94,7 @@ describe("createThemeChoice", () => {
       scheme: "dark",
       accent: "delft",
       pageWidth: "wide",
+      interfaceSize: "small",
       editorSize: "large",
     });
   });
@@ -101,6 +106,7 @@ describe("createThemeChoice", () => {
       scheme: "light",
       accent: "fern",
       pageWidth: "full",
+      interfaceSize: "large",
       editorSize: "small",
       showEditorBar: false,
       restoreLayoutOnStartup: true,
@@ -111,9 +117,16 @@ describe("createThemeChoice", () => {
       scheme: "light",
       accent: "fern",
       pageWidth: "full",
+      interfaceSize: "large",
       editorSize: "small",
     });
-    choice.choose({ scheme: "system", accent: "default", pageWidth: "normal", editorSize: "default" });
+    choice.choose({
+      scheme: "system",
+      accent: "default",
+      pageWidth: "normal",
+      interfaceSize: "default",
+      editorSize: "default",
+    });
     expect(root.dataset).toEqual({ theme: "nord" });
     choice.reset();
     expect(choice.current).toEqual({
@@ -121,6 +134,7 @@ describe("createThemeChoice", () => {
       scheme: "system",
       accent: "default",
       pageWidth: "normal",
+      interfaceSize: "default",
       editorSize: "default",
       showEditorBar: true,
       restoreLayoutOnStartup: false,
@@ -134,6 +148,7 @@ describe("createThemeChoice", () => {
       scheme: "dark",
       accent: "bogus",
       pageWidth: "wide",
+      interfaceSize: "huge",
       showEditorBar: "no",
       restoreLayoutOnStartup: "yes",
     });
@@ -142,6 +157,7 @@ describe("createThemeChoice", () => {
       scheme: "dark",
       accent: "default",
       pageWidth: "wide",
+      interfaceSize: "default",
       editorSize: "default",
       showEditorBar: true,
       restoreLayoutOnStartup: false,
@@ -151,6 +167,7 @@ describe("createThemeChoice", () => {
       scheme: "system",
       accent: "default",
       pageWidth: "normal",
+      interfaceSize: "default",
       editorSize: "default",
       showEditorBar: true,
       restoreLayoutOnStartup: false,
@@ -170,6 +187,7 @@ describe("createThemeChoice", () => {
       scheme: "light",
       accent: "default",
       pageWidth: "normal",
+      interfaceSize: "default",
       editorSize: "default",
       showEditorBar: true,
       restoreLayoutOnStartup: false,

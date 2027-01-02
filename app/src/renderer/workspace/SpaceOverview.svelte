@@ -381,7 +381,7 @@
 
   h1 {
     margin: 0;
-    font-size: 21px;
+    font-size: 2.1rem;
     font-weight: 700;
     line-height: 1.2;
     letter-spacing: -0.02em;
@@ -397,7 +397,7 @@
     align-items: center;
     gap: 5px;
     margin: 0;
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx-3);
   }
 
@@ -413,7 +413,7 @@
     gap: 5px;
     height: 26px;
     padding: 0 9px;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 500;
     color: var(--tx-2);
     background: var(--bg-2);
@@ -443,7 +443,7 @@
     width: 100%;
     height: 32px;
     padding: 0 10px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     color: var(--tx-4);
     text-align: left;
     background: var(--bg-2);
@@ -477,7 +477,7 @@
     flex: 1;
     min-width: 0;
     padding: 4px 0;
-    font-size: 13px;
+    font-size: 1.3rem;
     color: var(--tx);
     background: transparent;
     border: none;
@@ -492,7 +492,7 @@
 
   h2 {
     margin: 0;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     font-weight: 600;
     letter-spacing: 0.02em;
     color: var(--tx-4);
@@ -513,7 +513,7 @@
     gap: 9px;
     width: 100%;
     padding: 6px 8px;
-    font-size: 13px;
+    font-size: 1.3rem;
     color: var(--tx);
     text-align: left;
     background: none;
@@ -554,13 +554,13 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     color: var(--tx-4);
   }
 
   .page-time {
     flex: none;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     color: var(--tx-4);
   }
 
@@ -606,14 +606,14 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     font-weight: 500;
     color: var(--tx);
   }
 
   .folder-count {
     flex: none;
-    font-size: 11px;
+    font-size: 1.1rem;
     color: var(--tx-4);
   }
 
@@ -630,6 +630,6 @@
 
   .empty p {
     margin: 0;
-    font-size: 14px;
+    font-size: 1.4rem;
   }
 </style>

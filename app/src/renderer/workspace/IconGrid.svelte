@@ -190,7 +190,7 @@
 
   .tab-btn {
     padding: 3px 8px;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     font-weight: 500;
     color: var(--tx-3);
     background: transparent;
@@ -229,7 +229,7 @@
   .controls input {
     width: 100%;
     padding: 5px 8px 5px 27px;
-    font-size: 12px;
+    font-size: 1.2rem;
     background: var(--bg-3);
     border-radius: 6px;
   }
@@ -260,7 +260,7 @@
   .grid-wrap.fill .controls input {
     height: 42px;
     padding: 0 12px 0 34px;
-    font-size: 16px;
+    font-size: 1.6rem;
   }
 
   .grid-wrap.fill .search-icon {
@@ -299,7 +299,7 @@
   .empty {
     margin: 14px 0;
     text-align: center;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     color: var(--tx-3);
   }
 
@@ -310,7 +310,7 @@
 
     .tab-btn {
       min-height: 44px;
-      font-size: 14px;
+      font-size: 1.4rem;
     }
 
     .cells {

@@ -55,7 +55,7 @@
     max-width: 560px;
     margin-inline: auto;
     padding: 6px 8px 6px 12px;
-    font-size: 13px;
+    font-size: 1.3rem;
     color: var(--ember-on-tint);
     background: var(--ember-tint);
     border-radius: 8px;

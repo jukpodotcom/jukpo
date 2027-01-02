@@ -76,7 +76,7 @@
     flex: none;
     min-height: 44px;
     padding: 0 14px;
-    font-size: 16px;
+    font-size: 1.6rem;
     color: var(--tx);
     background: var(--bg);
     border: 1px solid var(--bg-4);
@@ -113,7 +113,7 @@
     width: 100%;
     min-height: 52px;
     padding: 0 16px;
-    font-size: 16px;
+    font-size: 1.6rem;
     font-weight: 500;
     color: var(--tx);
     text-align: left;
@@ -144,7 +144,7 @@
     align-items: center;
     min-height: 52px;
     padding: 0 16px;
-    font-size: 15px;
+    font-size: 1.5rem;
     color: var(--tx-4);
   }
 </style>

@@ -467,7 +467,7 @@
     width: 40px;
     height: 40px;
     border-radius: 10px;
-    font-size: 16px;
+    font-size: 1.6rem;
     font-weight: 600;
     color: var(--accent-text);
     background: var(--accent-tint);
@@ -482,7 +482,7 @@
   }
 
   .who-name {
-    font-size: 15px;
+    font-size: 1.5rem;
     color: var(--tx);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -491,7 +491,7 @@
 
   .sub {
     overflow: hidden;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     color: var(--tx-3);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -500,7 +500,7 @@
   .tag.admin {
     padding: 2px 8px;
     border-radius: 999px;
-    font-size: 11px;
+    font-size: 1.1rem;
     font-weight: 600;
     color: var(--accent-text);
     background: var(--accent-tint);
@@ -515,7 +515,7 @@
     padding: 12px 14px;
     border-radius: 10px;
     background: var(--bg-3);
-    font-size: 13px;
+    font-size: 1.3rem;
   }
 
   .account.mobile .facts,
@@ -541,7 +541,7 @@
   .host {
     min-width: 0;
     overflow: hidden;
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx-4);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -576,7 +576,7 @@
 
   h3 {
     margin: 0;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -611,13 +611,13 @@
   }
 
   .item-title {
-    font-size: 13.5px;
+    font-size: 1.35rem;
     font-weight: 600;
     color: var(--tx);
   }
 
   .item-sub {
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx-3);
   }
 
@@ -632,12 +632,12 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     color: var(--tx-2);
   }
 
   .hint {
-    font-size: 11.5px;
+    font-size: 1.15rem;
     color: var(--tx-4);
   }
 
@@ -651,7 +651,7 @@
     border-radius: 8px;
     background: var(--bg);
     border: 1px solid var(--bg-4);
-    font-size: 12.5px;
+    font-size: 1.25rem;
   }
 
   .account.mobile .words {
@@ -660,7 +660,7 @@
 
   .word-num {
     color: var(--tx-4);
-    font-size: 11px;
+    font-size: 1.1rem;
   }
 
   .word-actions {
@@ -671,7 +671,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 13px;
+    font-size: 1.3rem;
     color: var(--tx-2);
     cursor: pointer;
   }
@@ -702,7 +702,7 @@
     gap: 6px;
     padding: 7px 14px;
     border-radius: 8px;
-    font-size: 13px;
+    font-size: 1.3rem;
     font-weight: 500;
   }
 
@@ -710,7 +710,7 @@
   .account.mobile .secondary,
   .account.mobile .quiet {
     min-height: 44px;
-    font-size: 14px;
+    font-size: 1.4rem;
   }
 
   .primary {
@@ -748,7 +748,7 @@
 
   .status-ok {
     margin: 0;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     color: var(--moss-text);
   }
 
@@ -756,7 +756,7 @@
     margin: 0;
     padding: 8px 10px;
     border-radius: 8px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     color: var(--ember-on-tint);
     background: var(--ember-tint);
   }
@@ -765,7 +765,7 @@
     margin: 0;
     padding: 10px 12px;
     border-radius: 8px;
-    font-size: 13px;
+    font-size: 1.3rem;
     color: var(--clay-text);
     background: var(--clay-tint);
   }

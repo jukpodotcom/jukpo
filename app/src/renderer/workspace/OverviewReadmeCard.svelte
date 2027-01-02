@@ -164,7 +164,7 @@
     min-width: 0;
     padding: 2px 0;
     font-family: var(--mono);
-    font-size: 11.5px;
+    font-size: 1.15rem;
     font-weight: 500;
     color: var(--tx-3);
     text-align: left;
@@ -209,7 +209,7 @@
     align-items: center;
     height: 22px;
     padding: 0 7px;
-    font-size: 11px;
+    font-size: 1.1rem;
     font-weight: 500;
     color: var(--tx-3);
     background: transparent;
@@ -237,7 +237,7 @@
     justify-content: center;
     width: 100%;
     height: 28px;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     font-weight: 500;
     color: var(--tx-3);
     background: color-mix(in srgb, var(--tx) 3%, var(--bg-2));
@@ -260,7 +260,7 @@
 
   .readme-box.mobile .readme-label {
     min-height: 44px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     -webkit-tap-highlight-color: transparent;
   }
 
@@ -272,7 +272,7 @@
     min-width: 44px;
     height: 44px;
     padding: 0 12px;
-    font-size: 13.5px;
+    font-size: 1.35rem;
     color: var(--accent-text);
     -webkit-tap-highlight-color: transparent;
   }
@@ -292,7 +292,7 @@
 
   .readme-box.mobile .readme-toggle {
     min-height: 44px;
-    font-size: 13.5px;
+    font-size: 1.35rem;
     color: var(--accent-text);
     -webkit-tap-highlight-color: transparent;
   }

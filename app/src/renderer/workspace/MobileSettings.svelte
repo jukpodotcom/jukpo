@@ -303,7 +303,7 @@
 
   .bar-title {
     margin: 0 4px;
-    font-size: 17px;
+    font-size: 1.7rem;
     font-weight: 600;
     letter-spacing: -0.015em;
     color: var(--tx);
@@ -315,7 +315,7 @@
     gap: 2px;
     min-height: 44px;
     padding: 0 10px 0 2px;
-    font-size: 16px;
+    font-size: 1.6rem;
     font-weight: 500;
     color: var(--accent-text);
     background: transparent;
@@ -361,7 +361,7 @@
       max(16px, env(safe-area-inset-left));
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
-    font-size: 14px;
+    font-size: 1.4rem;
     line-height: 1.45;
     color: var(--tx-2);
   }
@@ -394,7 +394,7 @@
 
   .group-name {
     overflow: hidden;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 600;
     letter-spacing: 0.05em;
     text-transform: uppercase;
@@ -405,7 +405,7 @@
 
   .group-host {
     overflow: hidden;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     color: var(--tx-4);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -426,7 +426,7 @@
     width: 100%;
     min-height: 56px;
     padding: 8px 12px;
-    font-size: 15px;
+    font-size: 1.5rem;
     color: var(--tx);
     text-align: left;
     background: transparent;
@@ -458,7 +458,7 @@
   }
 
   .row-avatar {
-    font-size: 13px;
+    font-size: 1.3rem;
     font-weight: 600;
   }
 
@@ -492,7 +492,7 @@
     align-items: center;
     gap: 6px;
     overflow: hidden;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     color: var(--tx-3);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -506,7 +506,7 @@
   .detail-head h2 {
     margin: 0;
     overflow: hidden;
-    font-size: 20px;
+    font-size: 2rem;
     font-weight: 600;
     letter-spacing: -0.02em;
     color: var(--tx);
@@ -517,7 +517,7 @@
   .detail-sub {
     margin: 2px 0 0;
     overflow: hidden;
-    font-size: 13px;
+    font-size: 1.3rem;
     color: var(--tx-3);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -527,7 +527,7 @@
     flex: none;
     margin-left: auto;
     padding: 2px 8px;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     font-weight: 500;
     border-radius: 5px;
   }
@@ -566,7 +566,7 @@
   .add-btn {
     width: 100%;
     min-height: 44px;
-    font-size: 15px;
+    font-size: 1.5rem;
     font-weight: 600;
   }
 </style>

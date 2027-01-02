@@ -71,7 +71,7 @@
     gap: 7px;
     max-width: calc(100vw - 16px);
     padding: 4px 8px;
-    font-size: 12px;
+    font-size: 1.2rem;
     line-height: 1.3;
     color: var(--bg);
     white-space: nowrap;
@@ -95,7 +95,7 @@
   kbd {
     flex: none;
     font-family: var(--mono);
-    font-size: 10.5px;
+    font-size: 1.05rem;
     color: color-mix(in srgb, var(--bg) 70%, transparent);
   }
 </style>

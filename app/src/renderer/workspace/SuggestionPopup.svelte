@@ -144,7 +144,7 @@
 
   .heading {
     margin: 5px 8px 2px;
-    font-size: 11px;
+    font-size: 1.1rem;
     font-weight: 600;
     letter-spacing: 0.02em;
     color: var(--tx-4);
@@ -152,7 +152,7 @@
 
   .none {
     margin: 6px 8px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     color: var(--tx-4);
   }
 
@@ -162,7 +162,7 @@
     gap: 8px;
     width: 100%;
     padding: 5px 8px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     color: var(--tx-2);
     text-align: left;
     background: none;
@@ -198,7 +198,7 @@
 
     button {
       min-height: 44px;
-      font-size: 15px;
+      font-size: 1.5rem;
     }
 
     .icon {

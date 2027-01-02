@@ -96,7 +96,7 @@
     display: block;
     max-height: 160px;
     padding: 7px 10px;
-    font-size: 13px;
+    font-size: 1.3rem;
     line-height: 1.5;
     resize: none;
     border: none;
@@ -115,13 +115,13 @@
 
   .mobile textarea {
     padding: 10px 12px;
-    font-size: 16px;
+    font-size: 1.6rem;
   }
 
   .mobile .buttons button {
     min-height: 40px;
     padding: 0 14px;
-    font-size: 14.5px;
+    font-size: 1.45rem;
     border-radius: 10px;
   }
 </style>

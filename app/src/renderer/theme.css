@@ -496,6 +496,14 @@
   --page-max-width: 100%;
 }
 
+html[data-interface-size="small"] {
+  font-size: calc(10px * 12 / 14);
+}
+
+html[data-interface-size="large"] {
+  font-size: calc(10px * 17 / 14);
+}
+
 [data-editor-size="small"] {
   --editor-font-size: 12px;
 }
@@ -531,7 +539,12 @@
   scrollbar-color: var(--bg-4) transparent;
 }
 
-html,
+html {
+  margin: 0;
+  min-height: 100%;
+  font-size: 10px;
+}
+
 body {
   margin: 0;
   min-height: 100%;
@@ -539,7 +552,7 @@ body {
   background: var(--bg);
   color: var(--tx-2);
   font:
-    14px/1.5 -apple-system,
+    1.4rem/1.5 -apple-system,
     BlinkMacSystemFont,
     "Segoe UI",
     system-ui,
@@ -609,26 +622,26 @@ h3 {
 }
 
 .brand-name {
-  font-size: 10.5px;
+  font-size: 1.05rem;
   font-weight: 700;
   letter-spacing: 0.12em;
   color: var(--accent);
 }
 
 .brand-sub {
-  font-size: 11.5px;
+  font-size: 1.15rem;
   color: var(--tx-4);
 }
 
 .card h1,
 .card h2 {
-  font-size: 17px;
+  font-size: 1.7rem;
   letter-spacing: -0.015em;
   margin: 0 0 4px;
 }
 
 .lead {
-  font-size: 12.5px;
+  font-size: 1.25rem;
   line-height: 1.45;
   color: var(--tx-3);
   margin: 0 0 16px;
@@ -649,7 +662,7 @@ h3 {
 }
 
 .field label {
-  font-size: 12px;
+  font-size: 1.2rem;
   font-weight: 500;
   color: var(--tx-2);
 }
@@ -665,7 +678,7 @@ textarea {
   border: 1px solid transparent;
   border-radius: 6px;
   font: inherit;
-  font-size: 13px;
+  font-size: 1.3rem;
   transition:
     background-color 120ms ease,
     border-color 120ms ease;
@@ -711,13 +724,13 @@ textarea[aria-invalid="true"] {
 }
 
 .hint {
-  font-size: 11.5px;
+  font-size: 1.15rem;
   line-height: 1.35;
   color: var(--tx-4);
 }
 
 .problem {
-  font-size: 11.5px;
+  font-size: 1.15rem;
   line-height: 1.35;
   color: var(--ember-text);
 }
@@ -731,7 +744,7 @@ textarea[aria-invalid="true"] {
   background: var(--ember-tint);
   color: var(--ember-on-tint);
   border-radius: 6px;
-  font-size: 12px;
+  font-size: 1.2rem;
 }
 
 .warning {
@@ -740,7 +753,7 @@ textarea[aria-invalid="true"] {
   background: var(--clay-tint);
   color: var(--clay-text);
   border-radius: 6px;
-  font-size: 12px;
+  font-size: 1.2rem;
   line-height: 1.4;
 }
 
@@ -752,7 +765,7 @@ textarea[aria-invalid="true"] {
   background: var(--delft-tint);
   color: var(--delft-on-tint);
   border-radius: 5px;
-  font-size: 11.5px;
+  font-size: 1.15rem;
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
@@ -771,7 +784,7 @@ button {
   border: 0;
   border-radius: 6px;
   font: inherit;
-  font-size: 13px;
+  font-size: 1.3rem;
   cursor: pointer;
   transition:
     background-color 120ms ease,
@@ -789,7 +802,7 @@ button.primary {
   justify-content: center;
   gap: 6px;
   padding: 5px 11px;
-  font-size: 12.5px;
+  font-size: 1.25rem;
   font-weight: 600;
   color: var(--on-accent);
   background: var(--accent);
@@ -810,7 +823,7 @@ button.secondary {
   justify-content: center;
   gap: 6px;
   padding: 5px 11px;
-  font-size: 12.5px;
+  font-size: 1.25rem;
   font-weight: 500;
   color: var(--tx-2);
   background: var(--bg-3);
@@ -827,7 +840,7 @@ button.secondary:disabled {
 
 button.quiet {
   padding: 5px 9px;
-  font-size: 12.5px;
+  font-size: 1.25rem;
   font-weight: 500;
   color: var(--tx-3);
   background: transparent;
@@ -844,7 +857,7 @@ button.quiet:disabled {
 
 button.inline-action {
   padding: 2px 6px;
-  font-size: 12px;
+  font-size: 1.2rem;
   font-weight: 500;
   color: var(--tx-3);
   background: transparent;
@@ -858,7 +871,7 @@ button.inline-action:hover:not(:disabled) {
 
 button.danger {
   padding: 5px 11px;
-  font-size: 12.5px;
+  font-size: 1.25rem;
   font-weight: 600;
   color: var(--bg);
   background: var(--ember-text);
@@ -883,7 +896,7 @@ button.danger:disabled {
   gap: 10px;
   margin: 14px 0 0;
   padding: 0;
-  font-size: 12px;
+  font-size: 1.2rem;
   color: var(--tx-4);
 }
 
@@ -893,7 +906,7 @@ button.danger:disabled {
   background: transparent;
   padding: 2px 4px;
   margin-right: -4px;
-  font-size: 12px;
+  font-size: 1.2rem;
   border-radius: 4px;
 }
 
@@ -908,7 +921,7 @@ button.danger:disabled {
   gap: 10px;
   margin: 14px 0;
   color: var(--tx-4);
-  font-size: 11.5px;
+  font-size: 1.15rem;
 }
 
 .divider::before,
@@ -962,7 +975,7 @@ button.danger:disabled {
   input[type="password"],
   input[type="url"],
   textarea {
-    font-size: 16px;
+    font-size: max(16px, 1.6rem);
     min-height: 48px;
   }
 

@@ -399,13 +399,13 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 13px;
+    font-size: 1.3rem;
     font-weight: 600;
   }
 
   .total {
     padding: 1px 6px;
-    font-size: 11px;
+    font-size: 1.1rem;
     font-weight: 500;
     color: var(--tx-3);
     background: var(--bg-3);
@@ -444,7 +444,7 @@
   [role="tab"] {
     flex: 1;
     padding: 4px 8px;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 500;
     color: var(--tx-3);
     background: none;
@@ -505,7 +505,7 @@
 
   .empty {
     margin: 24px 8px;
-    font-size: 12px;
+    font-size: 1.2rem;
     line-height: 1.5;
     color: var(--tx-4);
     text-align: center;
@@ -545,7 +545,7 @@
     gap: 6px;
     min-width: 0;
     margin-bottom: 6px;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     font-style: italic;
     color: var(--tx-3);
   }
@@ -591,7 +591,7 @@
     place-items: center;
     width: 22px;
     height: 22px;
-    font-size: 11px;
+    font-size: 1.1rem;
     font-weight: 600;
     color: var(--tx);
     background: var(--bg-4);
@@ -608,7 +608,7 @@
   .author {
     min-width: 0;
     overflow: hidden;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     font-weight: 600;
     color: var(--tx);
     text-overflow: ellipsis;
@@ -617,7 +617,7 @@
 
   .when {
     flex: none;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     color: var(--tx-3);
     white-space: nowrap;
   }
@@ -628,7 +628,7 @@
   }
 
   .body {
-    font-size: 13px;
+    font-size: 1.3rem;
     line-height: 1.5;
     color: var(--tx);
     display: -webkit-box;
@@ -644,7 +644,7 @@
     align-items: center;
     gap: 5px;
     margin-top: 6px;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 500;
     color: var(--tx-3);
   }

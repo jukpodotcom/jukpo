@@ -1250,7 +1250,7 @@
 
   .nothing p {
     margin: 0;
-    font-size: 13px;
+    font-size: 1.3rem;
   }
 
   .new-note-btn {
@@ -1258,7 +1258,7 @@
     gap: 6px;
     align-items: center;
     padding: 6px 12px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     font-weight: 500;
     color: var(--tx-2);
     background: var(--bg-2);

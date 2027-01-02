@@ -325,7 +325,7 @@
     text-align: left;
     background: var(--bg-3);
     border-radius: 6px;
-    font-size: 13px;
+    font-size: 1.3rem;
     user-select: none;
     -webkit-app-region: no-drag;
   }
@@ -351,7 +351,7 @@
     height: 30px;
     margin-bottom: 2px;
     padding: 0 6px;
-    font-size: 13px;
+    font-size: 1.3rem;
     font-weight: 500;
     color: var(--tx);
     text-align: left;
@@ -393,7 +393,7 @@
     gap: 6px;
     margin: 0;
     padding: 0 8px;
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx-4);
   }
 
@@ -407,7 +407,7 @@
     gap: 8px;
     width: 100%;
     padding: 6px 8px;
-    font-size: 13px;
+    font-size: 1.3rem;
     color: var(--tx-3);
     background: none;
     border-radius: 6px;
@@ -421,7 +421,7 @@
   .trash-count {
     margin-left: auto;
     padding: 1px 6px;
-    font-size: 11px;
+    font-size: 1.1rem;
     font-weight: 500;
     color: var(--tx-3);
     background: var(--bg-3);
@@ -522,7 +522,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     font-weight: 500;
     color: var(--tx-2);
   }
@@ -532,7 +532,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 11px;
+    font-size: 1.1rem;
     color: var(--tx-4);
   }
 

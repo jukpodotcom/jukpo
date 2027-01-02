@@ -263,7 +263,7 @@
   max-height: 320px;
   padding: 4px;
   overflow-y: auto;
-  font-size: 13px;
+  font-size: 1.3rem;
   font-weight: normal;
   line-height: 1.4;
   color: var(--tx-2);
@@ -427,7 +427,7 @@
   width: 100%;
   padding: 4px 6px;
   font: inherit;
-  font-size: 13px;
+  font-size: 1.3rem;
   color: var(--tx);
   resize: vertical;
   background: var(--bg-2);
@@ -498,7 +498,7 @@
   width: 100%;
   padding: 4px 6px;
   font-family: var(--mono);
-  font-size: 13px;
+  font-size: 1.3rem;
   color: var(--tx);
   resize: vertical;
   background: var(--bg-2);
@@ -561,7 +561,7 @@
 .ProseMirror .mermaid-error {
   margin: 0;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 1.2rem;
   color: var(--code-deletion);
   text-align: left;
   white-space: pre-wrap;
@@ -593,7 +593,7 @@
 }
 
 .ProseMirror .query-count {
-  font-size: 11px;
+  font-size: 1.1rem;
   font-weight: 600;
   color: var(--tx-4);
   letter-spacing: 0.02em;
@@ -632,18 +632,18 @@
 }
 
 .ProseMirror .query-result-title {
-  font-size: 13px;
+  font-size: 1.3rem;
   font-weight: 500;
   color: var(--tx);
 }
 
 .ProseMirror .query-result-path {
-  font-size: 11px;
+  font-size: 1.1rem;
   color: var(--tx-4);
 }
 
 .ProseMirror .query-result-snippet {
-  font-size: 12px;
+  font-size: 1.2rem;
   color: var(--tx-3);
 }
 
@@ -656,7 +656,7 @@
 
 .ProseMirror .query-status {
   margin: 2px 0;
-  font-size: 12px;
+  font-size: 1.2rem;
   color: var(--tx-4);
 }
 
@@ -715,7 +715,7 @@
   gap: 6px;
   padding: 7px 10px;
   margin-bottom: -1px;
-  font-size: 12.5px;
+  font-size: 1.25rem;
   font-weight: 500;
   color: var(--tx-4);
   background: transparent;
@@ -735,7 +735,7 @@
 
 .base-count {
   padding: 2px 8px;
-  font-size: 11px;
+  font-size: 1.1rem;
   font-weight: 500;
   color: var(--tx-4);
   background: var(--bg-2);
@@ -783,7 +783,7 @@
   height: 28px;
   padding: 0 54px 0 27px;
   font: inherit;
-  font-size: 12px;
+  font-size: 1.2rem;
   color: var(--tx);
   background: color-mix(in srgb, var(--bg-2) 65%, transparent);
   border: 1px dashed var(--bg-4);
@@ -817,7 +817,7 @@
 
 .base-temp-badge {
   padding: 1px 5px;
-  font-size: 9.5px;
+  font-size: 0.95rem;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -840,7 +840,7 @@
   width: 18px;
   height: 18px;
   padding: 0;
-  font-size: 14px;
+  font-size: 1.4rem;
   line-height: 1;
   color: var(--tx-4);
   background: transparent;
@@ -872,7 +872,7 @@
   gap: 4px;
   height: 22px;
   padding: 0 8px;
-  font-size: 11.5px;
+  font-size: 1.15rem;
   font-weight: 500;
   color: var(--tx-4);
   background: transparent;
@@ -896,7 +896,7 @@
   height: 28px;
   padding: 0 9px;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 1.1rem;
   font-weight: 500;
   color: var(--tx-3);
   background: var(--bg-2);
@@ -918,7 +918,7 @@
 .base-new-page-btn {
   height: 28px;
   padding: 0 10px;
-  font-size: 12px;
+  font-size: 1.2rem;
   font-weight: 600;
   color: var(--on-accent);
   background: var(--accent);
@@ -958,7 +958,7 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 12px;
+  font-size: 1.2rem;
   font-weight: 500;
   color: var(--accent-text);
 }
@@ -979,7 +979,7 @@
 
 .base-unsaved-reset {
   padding: 3px 9px;
-  font-size: 11.5px;
+  font-size: 1.15rem;
   font-weight: 500;
   color: var(--tx-2);
   background: transparent;
@@ -992,7 +992,7 @@
 
 .base-unsaved-save {
   padding: 3px 9px;
-  font-size: 11.5px;
+  font-size: 1.15rem;
   font-weight: 600;
   color: var(--on-accent);
   background: var(--accent);
@@ -1010,7 +1010,7 @@
 
 .base-unsaved-secondary {
   padding: 3px 9px;
-  font-size: 11.5px;
+  font-size: 1.15rem;
   font-weight: 500;
   color: var(--tx-2);
   background: var(--bg);
@@ -1037,7 +1037,7 @@
 .base-kbd-hint {
   padding: 1px 5px;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 1rem;
   color: var(--tx-4);
   background: var(--bg);
   border: 1px solid var(--bg-3);
@@ -1058,7 +1058,7 @@
   align-items: center;
   gap: 5px;
   padding: 4px 9px;
-  font-size: 12px;
+  font-size: 1.2rem;
   font-weight: 500;
   color: var(--tx-2);
   background: var(--bg);
@@ -1087,7 +1087,7 @@
 
 .base-count-badge {
   padding: 0 5px;
-  font-size: 10.5px;
+  font-size: 1.05rem;
   font-weight: 600;
   color: var(--accent-text);
   background: var(--accent-tint);
@@ -1111,7 +1111,7 @@
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
-  font-size: 11.5px;
+  font-size: 1.15rem;
   color: var(--tx-3);
   background: var(--bg-2);
   border: 1px solid var(--bg-3);
@@ -1126,7 +1126,7 @@
 .base-filter-chip button {
   margin-left: 2px;
   padding: 0 2px;
-  font-size: 13px;
+  font-size: 1.3rem;
   line-height: 1;
   color: var(--tx-4);
   background: transparent;
@@ -1139,7 +1139,7 @@
 .base-board-add-btn {
   width: 100%;
   padding: 6px 8px;
-  font-size: 11.5px;
+  font-size: 1.15rem;
   color: var(--tx-4);
   text-align: left;
   background: transparent;
@@ -1171,14 +1171,14 @@
   align-items: center;
   justify-content: space-between;
   margin-bottom: 10px;
-  font-size: 12px;
+  font-size: 1.2rem;
   font-weight: 600;
   color: var(--tx);
 }
 
 .base-popover-empty {
   margin: 0 0 10px;
-  font-size: 12px;
+  font-size: 1.2rem;
   color: var(--tx-4);
 }
 
@@ -1188,7 +1188,7 @@
   justify-content: space-between;
   width: 100%;
   padding: 6px 8px;
-  font-size: 12px;
+  font-size: 1.2rem;
   color: var(--tx-2);
   text-align: left;
   background: transparent;
@@ -1218,7 +1218,7 @@
 .base-field-input {
   padding: 5px 7px;
   font: inherit;
-  font-size: 12px;
+  font-size: 1.2rem;
   color: var(--tx);
   background: var(--bg-2);
   border: 1px solid var(--bg-4);
@@ -1242,7 +1242,7 @@
 
 .base-rule-remove {
   padding: 2px 5px;
-  font-size: 14px;
+  font-size: 1.4rem;
   color: var(--tx-4);
   background: transparent;
   border-radius: 4px;
@@ -1256,7 +1256,7 @@
 .base-popover-add {
   width: 100%;
   padding: 5px 8px;
-  font-size: 12px;
+  font-size: 1.2rem;
   font-weight: 500;
   color: var(--tx-2);
   background: transparent;
@@ -1284,7 +1284,7 @@
 
 .base-formula-expr-input {
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: 1.15rem;
 }
 
 .base-combinator-row {
@@ -1293,7 +1293,7 @@
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 8px;
-  font-size: 11.5px;
+  font-size: 1.15rem;
   color: var(--tx-3);
 }
 
@@ -1312,7 +1312,7 @@
 }
 
 .base-prop-grip {
-  font-size: 11px;
+  font-size: 1.1rem;
   color: var(--tx-5);
   cursor: grab;
   letter-spacing: -1px;
@@ -1343,7 +1343,7 @@
 }
 
 .base-prompt-title {
-  font-size: 13.5px;
+  font-size: 1.35rem;
   font-weight: 600;
   color: var(--tx);
 }
@@ -1390,7 +1390,7 @@
   align-items: center;
   gap: 5px;
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: 1.2rem;
   font-weight: 500;
   color: var(--tx-3);
   background: transparent;
@@ -1411,7 +1411,7 @@
 
 .base-tab-plus {
   padding: 3px 7px;
-  font-size: 13px;
+  font-size: 1.3rem;
   line-height: 1.1;
   color: var(--tx-4);
 }
@@ -1424,7 +1424,7 @@
   width: 96px;
   padding: 0 4px;
   font: inherit;
-  font-size: 12px;
+  font-size: 1.2rem;
   color: var(--tx);
   background: var(--bg-2);
   border: 1px solid var(--accent);
@@ -1438,7 +1438,7 @@
 .base-tab-remove {
   margin-left: 2px;
   padding: 0 2px;
-  font-size: 12px;
+  font-size: 1.2rem;
   line-height: 1;
   color: var(--tx-4);
   opacity: 0;
@@ -1504,7 +1504,7 @@
   justify-content: space-between;
   gap: 10px;
   padding: 7px 12px;
-  font-size: 11.5px;
+  font-size: 1.15rem;
   color: var(--tx-4);
   background: color-mix(in srgb, var(--bg-2) 60%, transparent);
   border-top: 1px solid var(--bg-3);
@@ -1523,7 +1523,7 @@
 
 .base-inline-expand-link {
   padding: 0;
-  font-size: 11.5px;
+  font-size: 1.15rem;
   font-weight: 500;
   color: var(--accent-text);
   background: transparent;
@@ -1543,7 +1543,7 @@
   align-items: center;
   gap: 5px;
   padding: 2px 8px;
-  font-size: 11px;
+  font-size: 1.1rem;
   font-weight: 500;
   border: 1px solid transparent;
   border-radius: 999px;
@@ -1613,7 +1613,7 @@
 .base-status {
   padding: 20px 8px;
   margin: 0;
-  font-size: 12.5px;
+  font-size: 1.25rem;
   color: var(--tx-4);
   text-align: center;
 }
@@ -1637,14 +1637,14 @@
   align-items: center;
   gap: 6px;
   margin-bottom: 8px;
-  font-size: 12px;
+  font-size: 1.2rem;
   font-weight: 600;
   color: var(--tx-2);
 }
 
 .base-group-count {
   padding: 1px 6px;
-  font-size: 11px;
+  font-size: 1.1rem;
   font-weight: 500;
   color: var(--tx-4);
   background: var(--bg-2);
@@ -1662,13 +1662,13 @@
   width: 100%;
   margin: 0;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 1.3rem;
 }
 
 .base-table th {
   position: relative;
   padding: 0;
-  font-size: 11.5px;
+  font-size: 1.15rem;
   font-weight: 500;
   color: var(--tx-4);
   text-align: left;
@@ -1743,7 +1743,7 @@
 
 .base-summary-row td {
   padding: 5px 12px;
-  font-size: 11.5px;
+  font-size: 1.15rem;
   color: var(--tx-4);
   background: color-mix(in srgb, var(--bg-2) 45%, transparent);
   border-top: 1px solid var(--bg-3);
@@ -1754,7 +1754,7 @@
   padding: 2px 6px;
   margin: -2px -6px;
   font: inherit;
-  font-size: 11.5px;
+  font-size: 1.15rem;
   color: var(--tx-4);
   background: transparent;
   border-radius: 5px;
@@ -1779,7 +1779,7 @@
 }
 
 .base-summary-text {
-  font-size: 11.5px;
+  font-size: 1.15rem;
   font-weight: 500;
   color: var(--tx-3);
 }
@@ -1787,7 +1787,7 @@
 .base-new-row-btn {
   width: 100%;
   padding: 8px 12px;
-  font-size: 12px;
+  font-size: 1.2rem;
   color: var(--tx-4);
   text-align: left;
   background: color-mix(in srgb, var(--bg-2) 35%, transparent);
@@ -1884,7 +1884,7 @@
   justify-content: space-between;
   gap: 6px;
   padding: 2px 4px 6px;
-  font-size: 12px;
+  font-size: 1.2rem;
   font-weight: 600;
   color: var(--tx-2);
   border-bottom: 1px solid var(--bg-3);
@@ -1903,7 +1903,7 @@
 
 .base-card-title {
   margin-bottom: 8px;
-  font-size: 13px;
+  font-size: 1.3rem;
   font-weight: 600;
   line-height: 1.35;
 }
@@ -1920,7 +1920,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
-  font-size: 12px;
+  font-size: 1.2rem;
 }
 
 .base-card-field dt {
@@ -1959,7 +1959,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 9px 14px;
-  font-size: 13px;
+  font-size: 1.3rem;
   border-bottom: 1px solid var(--bg-3);
 }
 
@@ -1976,7 +1976,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  font-size: 12px;
+  font-size: 1.2rem;
   color: var(--tx-3);
 }
 
@@ -2012,7 +2012,7 @@
 
 .base-mono-date {
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: 1.15rem;
   color: var(--tx-3);
 }
 
@@ -2024,7 +2024,7 @@
 
 .base-pill {
   padding: 1px 7px;
-  font-size: 11px;
+  font-size: 1.1rem;
   color: var(--tx-3);
   background: var(--bg-2);
   border: 1px solid var(--bg-3);
@@ -2063,7 +2063,7 @@
   min-width: 72px;
   padding: 2px 6px;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 1.25rem;
   color: var(--tx);
   background: var(--bg);
   border: 1px solid var(--accent);
@@ -2071,7 +2071,7 @@
 }
 
 .base-cell-error {
-  font-size: 11.5px;
+  font-size: 1.15rem;
   color: var(--code-deletion);
 }
 
@@ -2102,7 +2102,7 @@
   align-items: center;
   padding: 2px 6px;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 1.25rem;
   font-weight: 600;
   color: var(--tx-2);
   cursor: pointer;
@@ -2127,7 +2127,7 @@
 
 .ProseMirror .note-embed-status {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 1.25rem;
   color: var(--tx-4);
 }
 
@@ -2338,7 +2338,7 @@
   top: 8px;
   right: 8px;
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: 1.2rem;
   font-weight: 500;
   color: var(--tx);
   background: var(--bg);
@@ -2418,14 +2418,14 @@
 }
 
 .ProseMirror .web-image-host {
-  font-size: 12px;
+  font-size: 1.2rem;
   color: var(--tx-4);
 }
 
 .ProseMirror .web-image-load {
   flex: none;
   padding: 6px 12px;
-  font-size: 13px;
+  font-size: 1.3rem;
   font-weight: 500;
   color: var(--tx);
   background: var(--bg-3);
@@ -2515,7 +2515,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 12px;
+  font-size: 1.2rem;
   color: var(--tx-4);
   cursor: auto;
 }
@@ -2537,7 +2537,7 @@
 
 .ProseMirror .file-page-badge {
   padding: 1px 6px;
-  font-size: 12px;
+  font-size: 1.2rem;
   font-weight: 500;
   color: var(--ember-text);
   background: var(--bg-3);
@@ -2559,7 +2559,7 @@
 
 .ProseMirror .file-size {
   flex: none;
-  font-size: 12px;
+  font-size: 1.2rem;
   color: var(--tx-4);
 }
 
@@ -2657,7 +2657,7 @@
 
   .ProseMirror .file-page-input {
     min-height: 44px;
-    font-size: 16px;
+    font-size: max(16px, 1.6rem);
   }
 
   .ProseMirror .image-reset {
@@ -2882,7 +2882,7 @@
   inset: 0;
   display: grid;
   place-items: center;
-  font-size: 10.5px;
+  font-size: 1.05rem;
   font-weight: 700;
   line-height: 1;
   color: var(--clay-text);
@@ -2944,7 +2944,7 @@
   height: 22px;
   padding: 0 20px 0 6px;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 1.1rem;
   font-weight: 500;
   color: var(--tx-3);
   background: transparent;
@@ -2987,7 +2987,7 @@
     padding: 4px 8px;
     border-radius: 5px;
     font-family: var(--mono);
-    font-size: 11.5px;
+    font-size: 1.15rem;
     color: var(--tx-2);
     background: transparent;
     gap: 6px;
@@ -3005,7 +3005,7 @@
   }
 
   .note-editor .note-body .ProseMirror .code-lang option::checkmark {
-    font-size: 10px;
+    font-size: 1rem;
     color: var(--accent-text);
   }
 }
@@ -3041,7 +3041,7 @@
   height: 22px;
   padding: 0 7px;
   font-family: inherit;
-  font-size: 11px;
+  font-size: 1.1rem;
   font-weight: 500;
   color: var(--tx-3);
   background: transparent;
@@ -3067,7 +3067,7 @@
 .note-editor.mobile .note-body .ProseMirror .code-copy {
   height: auto;
   min-height: 44px;
-  font-size: 13px;
+  font-size: 1.3rem;
 }
 
 .note-editor.mobile .note-body .ProseMirror .code-copy {

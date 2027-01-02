@@ -85,7 +85,7 @@
 
   h2 {
     margin-bottom: 12px;
-    font-size: 14px;
+    font-size: 1.4rem;
   }
 
   .field {

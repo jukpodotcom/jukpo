@@ -46,20 +46,21 @@ export const PAGE_WIDTHS = [
 
 export type PageWidth = (typeof PAGE_WIDTHS)[number]["id"];
 
-export const EDITOR_SIZES = [
+export const TEXT_SIZES = [
   { id: "small", name: "Small", hint: "Small · 12px" },
   { id: "default", name: "Default", hint: "Default · 14px" },
   { id: "large", name: "Large", hint: "Large · 17px" },
 ] as const;
 
-export type EditorSize = (typeof EDITOR_SIZES)[number]["id"];
+export type TextSize = (typeof TEXT_SIZES)[number]["id"];
 
 export type ThemeSetting = {
   readonly theme: ThemeId;
   readonly scheme: ThemeScheme;
   readonly accent: AccentId;
   readonly pageWidth: PageWidth;
-  readonly editorSize: EditorSize;
+  readonly interfaceSize: TextSize;
+  readonly editorSize: TextSize;
   readonly showEditorBar: boolean;
   readonly restoreLayoutOnStartup: boolean;
 };
@@ -82,6 +83,7 @@ const DEFAULT_SETTING: ThemeSetting = {
   scheme: "system",
   accent: "default",
   pageWidth: "normal",
+  interfaceSize: "default",
   editorSize: "default",
   showEditorBar: true,
   restoreLayoutOnStartup: false,
@@ -92,7 +94,7 @@ const isThemeScheme = (value: unknown): value is ThemeScheme =>
   value === "system" || value === "light" || value === "dark";
 const isAccentId = (value: unknown): value is AccentId => ACCENTS.some((accent) => accent.id === value);
 const isPageWidth = (value: unknown): value is PageWidth => PAGE_WIDTHS.some((width) => width.id === value);
-const isEditorSize = (value: unknown): value is EditorSize => EDITOR_SIZES.some((size) => size.id === value);
+const isTextSize = (value: unknown): value is TextSize => TEXT_SIZES.some((size) => size.id === value);
 
 function defaultStorage(): ThemeStorage | undefined {
   try {
@@ -111,8 +113,10 @@ function readSaved(storage: ThemeStorage | undefined): ThemeSetting {
     const accent = "accent" in saved && isAccentId(saved.accent) ? saved.accent : DEFAULT_SETTING.accent;
     const pageWidth =
       "pageWidth" in saved && isPageWidth(saved.pageWidth) ? saved.pageWidth : DEFAULT_SETTING.pageWidth;
+    const interfaceSize =
+      "interfaceSize" in saved && isTextSize(saved.interfaceSize) ? saved.interfaceSize : DEFAULT_SETTING.interfaceSize;
     const editorSize =
-      "editorSize" in saved && isEditorSize(saved.editorSize) ? saved.editorSize : DEFAULT_SETTING.editorSize;
+      "editorSize" in saved && isTextSize(saved.editorSize) ? saved.editorSize : DEFAULT_SETTING.editorSize;
     const showEditorBar =
       "showEditorBar" in saved && typeof saved.showEditorBar === "boolean"
         ? saved.showEditorBar
@@ -121,7 +125,7 @@ function readSaved(storage: ThemeStorage | undefined): ThemeSetting {
       "restoreLayoutOnStartup" in saved && typeof saved.restoreLayoutOnStartup === "boolean"
         ? saved.restoreLayoutOnStartup
         : DEFAULT_SETTING.restoreLayoutOnStartup;
-    return { theme, scheme, accent, pageWidth, editorSize, showEditorBar, restoreLayoutOnStartup };
+    return { theme, scheme, accent, pageWidth, interfaceSize, editorSize, showEditorBar, restoreLayoutOnStartup };
   } catch {
     // Storage may be unavailable in restricted contexts, or hold something that is not JSON.
     return DEFAULT_SETTING;
@@ -137,6 +141,8 @@ function show(root: ThemedRoot | undefined, setting: ThemeSetting): void {
   else root.dataset.accent = setting.accent;
   if (setting.pageWidth === "normal") delete root.dataset.pageWidth;
   else root.dataset.pageWidth = setting.pageWidth;
+  if (setting.interfaceSize === "default") delete root.dataset.interfaceSize;
+  else root.dataset.interfaceSize = setting.interfaceSize;
   if (setting.editorSize === "default") delete root.dataset.editorSize;
   else root.dataset.editorSize = setting.editorSize;
 }

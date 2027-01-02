@@ -372,7 +372,7 @@
     height: 26px;
     padding: 0 8px;
     font: inherit;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 500;
     color: var(--tx-2);
     background: none;
@@ -391,7 +391,7 @@
     }
 
     .heading-select::picker-icon {
-      font-size: 10px;
+      font-size: 1rem;
       color: var(--tx-4);
     }
 
@@ -408,7 +408,7 @@
     .heading-select option {
       padding: 5px 8px;
       border-radius: 5px;
-      font-size: 12.5px;
+      font-size: 1.25rem;
       color: var(--tx-2);
       background: transparent;
       gap: 6px;
@@ -426,7 +426,7 @@
     }
 
     .heading-select option::checkmark {
-      font-size: 11px;
+      font-size: 1.1rem;
       color: var(--accent-text);
     }
   }
@@ -434,7 +434,7 @@
   .mobile .heading-select {
     min-height: 44px;
     padding: 0 8px;
-    font-size: 13px;
+    font-size: 1.3rem;
     border-radius: 8px;
   }
 

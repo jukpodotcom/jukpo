@@ -979,7 +979,7 @@
     gap: 8px;
     min-height: 44px;
     padding: 0 18px;
-    font-size: 15px;
+    font-size: 1.5rem;
     font-weight: 500;
     color: var(--tx);
     background: var(--bg);

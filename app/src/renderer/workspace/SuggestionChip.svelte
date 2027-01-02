@@ -19,7 +19,7 @@
     align-items: center;
     gap: 4px;
     padding: 2px 7px;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     color: var(--tx-2);
     background: var(--bg-3);
     border-radius: 4px;
@@ -33,6 +33,6 @@
   .suggestion-chip.mobile {
     min-height: 36px;
     padding: 6px 10px;
-    font-size: 14px;
+    font-size: 1.4rem;
   }
 </style>

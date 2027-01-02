@@ -826,7 +826,7 @@
     flex-direction: column;
     gap: 1px;
     padding: 5px 9px;
-    font-size: 12px;
+    font-size: 1.2rem;
     line-height: 1.3;
     color: var(--bg);
     white-space: nowrap;
@@ -848,12 +848,12 @@
 
   .tooltip kbd {
     font-family: var(--mono);
-    font-size: 11px;
+    font-size: 1.1rem;
     color: color-mix(in srgb, var(--bg) 70%, transparent);
   }
 
   .tip-detail {
-    font-size: 11px;
+    font-size: 1.1rem;
     color: color-mix(in srgb, var(--bg) 75%, transparent);
   }
 
@@ -875,7 +875,7 @@
   }
 
   .modal-card h2 {
-    font-size: 14px;
+    font-size: 1.4rem;
     margin-bottom: 12px;
   }
 
@@ -890,7 +890,7 @@
     width: 100%;
     padding: 6px 10px;
     font: inherit;
-    font-size: 13px;
+    font-size: 1.3rem;
     color: var(--tx);
     background: var(--bg-3);
     border: 1px solid transparent;

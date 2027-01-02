@@ -256,7 +256,7 @@
   }
 
   .status {
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--moss-text);
   }
 
@@ -305,7 +305,7 @@
   .reason {
     flex: none;
     padding: 1px 7px;
-    font-size: 11px;
+    font-size: 1.1rem;
     font-weight: 500;
     color: var(--clay-text);
     background: var(--clay-tint);
@@ -344,7 +344,7 @@
     padding: 10px 12px;
     overflow: auto;
     font-family: var(--mono);
-    font-size: 11.5px;
+    font-size: 1.15rem;
     line-height: 1.5;
     color: var(--tx-2);
     white-space: pre-wrap;
@@ -357,7 +357,7 @@
   }
 
   .blocked {
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx-3);
   }
 </style>

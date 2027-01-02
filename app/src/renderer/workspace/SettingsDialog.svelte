@@ -270,7 +270,7 @@
 
   .nav-title {
     margin: 0 8px 10px;
-    font-size: 14px;
+    font-size: 1.4rem;
     font-weight: 600;
     letter-spacing: -0.015em;
     color: var(--tx);
@@ -286,7 +286,7 @@
   .group-label {
     overflow: hidden;
     padding: 4px 8px;
-    font-size: 11px;
+    font-size: 1.1rem;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -302,7 +302,7 @@
     width: 100%;
     min-height: 30px;
     padding: 4px 8px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     color: var(--tx-2);
     text-align: left;
     background: transparent;
@@ -325,7 +325,7 @@
     flex: none;
     width: 18px;
     height: 18px;
-    font-size: 10px;
+    font-size: 1rem;
     font-weight: 600;
     color: var(--tx-2);
     background: var(--bg-4);
@@ -345,7 +345,7 @@
 
   .nav-handle {
     flex: 1 1 auto;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     color: var(--tx-4);
   }
 
@@ -377,7 +377,7 @@
   .pane-titles h2 {
     margin: 0;
     overflow: hidden;
-    font-size: 15px;
+    font-size: 1.5rem;
     font-weight: 600;
     letter-spacing: -0.015em;
     color: var(--tx);
@@ -388,7 +388,7 @@
   .pane-sub {
     margin: 2px 0 0;
     overflow: hidden;
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx-3);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -419,7 +419,7 @@
     min-height: 0;
     padding: 8px 20px 20px;
     overflow-y: auto;
-    font-size: 13px;
+    font-size: 1.3rem;
     line-height: 1.45;
     color: var(--tx-2);
   }

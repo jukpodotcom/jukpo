@@ -42,7 +42,7 @@
     min-width: 0;
     min-height: 44px;
     padding: 0 10px 0 4px;
-    font-size: 16px;
+    font-size: 1.6rem;
     font-weight: 500;
     color: var(--accent-text);
     background: transparent;

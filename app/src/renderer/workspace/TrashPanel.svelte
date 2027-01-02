@@ -359,14 +359,14 @@
 
   h2 {
     margin: 0;
-    font-size: 14px;
+    font-size: 1.4rem;
     font-weight: 600;
     letter-spacing: -0.015em;
     color: var(--tx);
   }
 
   .space-tag {
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx-3);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -400,7 +400,7 @@
   .error {
     margin: 0;
     padding: 8px 10px;
-    font-size: 13px;
+    font-size: 1.3rem;
     color: var(--ember-on-tint);
     background: var(--ember-tint);
     border-radius: 8px;
@@ -417,7 +417,7 @@
 
   .empty-title {
     margin: 4px 0 0;
-    font-size: 13.5px;
+    font-size: 1.35rem;
     font-weight: 500;
     color: var(--tx-2);
   }
@@ -425,7 +425,7 @@
   .empty-sub {
     margin: 0;
     max-width: 300px;
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx-3);
   }
 
@@ -471,7 +471,7 @@
   }
 
   .name {
-    font-size: 13px;
+    font-size: 1.3rem;
     font-weight: 500;
     color: var(--tx);
     overflow: hidden;
@@ -480,7 +480,7 @@
   }
 
   .meta {
-    font-size: 11.5px;
+    font-size: 1.15rem;
     color: var(--tx-3);
   }
 
@@ -495,7 +495,7 @@
   .danger-ghost,
   .danger-solid {
     padding: 5px 10px;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 500;
     border-radius: 6px;
   }
@@ -557,7 +557,7 @@
   }
 
   .dialog.mobile h2 {
-    font-size: 17px;
+    font-size: 1.7rem;
   }
 
   .dialog.mobile .error {
@@ -592,11 +592,11 @@
   }
 
   .dialog.mobile .name {
-    font-size: 14.5px;
+    font-size: 1.45rem;
   }
 
   .dialog.mobile .meta {
-    font-size: 12px;
+    font-size: 1.2rem;
   }
 
   .dialog.mobile .actions {
@@ -614,6 +614,6 @@
   .dialog.mobile .danger-solid {
     min-height: 36px;
     padding: 0 11px;
-    font-size: 13px;
+    font-size: 1.3rem;
   }
 </style>

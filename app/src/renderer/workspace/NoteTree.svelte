@@ -588,14 +588,14 @@
 
   .section > span:first-child {
     flex: 1;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 500;
     color: var(--tx-4);
   }
 
   .view-only {
     padding: 0 6px;
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx-4);
     cursor: default;
   }
@@ -657,7 +657,7 @@
     gap: 6px;
     width: 100%;
     padding: 5px 8px 5px calc(8px + var(--depth) * 16px);
-    font-size: 13px;
+    font-size: 1.3rem;
     text-align: left;
     color: var(--tx-2);
     background: none;
@@ -739,7 +739,7 @@
     min-width: 0;
     margin: -3px 0;
     padding: 3px 6px;
-    font-size: 13px;
+    font-size: 1.3rem;
     border-radius: 6px;
   }
 
@@ -794,7 +794,7 @@
   .empty p {
     margin: 0;
     padding: 2px 8px 0;
-    font-size: 12px;
+    font-size: 1.2rem;
     color: var(--tx-4);
   }
 
@@ -804,7 +804,7 @@
     gap: 8px;
     width: 100%;
     padding: 6px 8px;
-    font-size: 13px;
+    font-size: 1.3rem;
     line-height: 1.3;
     text-align: left;
     color: var(--tx-2);

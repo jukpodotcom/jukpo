@@ -69,7 +69,14 @@ test.describe("Mobile App Settings and Account management", () => {
           await expect(appSettings.getByText("Page width")).toHaveCount(0);
           await appSettings.getByText("Dark", { exact: true }).click();
           await appSettings.getByRole("radio", { name: "Fern" }).check({ force: true });
-          await appSettings.getByText("Small", { exact: true }).click();
+          await appSettings
+            .getByRole("group", { name: "Interface text size" })
+            .getByText("Large", { exact: true })
+            .click();
+          await appSettings
+            .getByRole("group", { name: "Editor text size" })
+            .getByText("Small", { exact: true })
+            .click();
           await appSettings.getByText("Catppuccin", { exact: true }).click();
           await assertNoHorizontalOverflow(page);
 
@@ -77,6 +84,7 @@ test.describe("Mobile App Settings and Account management", () => {
           await expect(root).toHaveAttribute("data-theme", "catppuccin");
           await expect(root).toHaveAttribute("data-scheme", "dark");
           await expect(root).toHaveAttribute("data-accent", "fern");
+          await expect(root).toHaveAttribute("data-interface-size", "large");
           await expect(root).toHaveAttribute("data-editor-size", "small");
 
           await appSettings.getByRole("button", { name: "Close" }).click();
@@ -87,6 +95,7 @@ test.describe("Mobile App Settings and Account management", () => {
           await expect(root).toHaveAttribute("data-theme", "catppuccin");
           await expect(root).toHaveAttribute("data-scheme", "dark");
           await expect(root).toHaveAttribute("data-accent", "fern");
+          await expect(root).toHaveAttribute("data-interface-size", "large");
           await expect(root).toHaveAttribute("data-editor-size", "small");
 
           await page.getByRole("button", { name: "Accounts", exact: true }).click();

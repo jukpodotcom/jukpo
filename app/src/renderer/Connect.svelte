@@ -436,7 +436,7 @@
     gap: 4px;
     padding: 4px 8px;
     margin-right: -4px;
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 500;
     color: var(--tx-3);
     background: transparent;
@@ -453,7 +453,7 @@
     align-items: center;
     gap: 4px;
     padding: 2px 7px;
-    font-size: 11.5px;
+    font-size: 1.15rem;
     font-weight: 500;
     color: var(--tx-3);
     background: var(--bg-3);
@@ -532,7 +532,7 @@
   }
 
   .parsed-host {
-    font-size: 11.5px;
+    font-size: 1.15rem;
     color: var(--tx-3);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -544,7 +544,7 @@
     align-items: center;
     gap: 5px;
     padding: 2px 7px;
-    font-size: 11px;
+    font-size: 1.1rem;
     font-weight: 500;
     color: var(--tx-2);
     background: var(--bg-3);
@@ -583,18 +583,18 @@
   }
 
   .error-copy strong {
-    font-size: 12px;
+    font-size: 1.2rem;
     font-weight: 600;
   }
 
   .error-copy span {
-    font-size: 11.5px;
+    font-size: 1.15rem;
     opacity: 0.9;
   }
 
   .connect-cta {
     padding: 6px 12px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
   }
 
   .spinner {
@@ -637,7 +637,7 @@
     gap: 5px;
     padding: 2px 7px;
     margin-bottom: 8px;
-    font-size: 11px;
+    font-size: 1.1rem;
     font-weight: 500;
     color: var(--tx-2);
     background: var(--bg-3);
@@ -664,7 +664,7 @@
     width: 28px;
     height: 28px;
     border-radius: 6px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     font-weight: 600;
     color: var(--tx);
     background: var(--bg-4);
@@ -679,7 +679,7 @@
   }
 
   .server-meta strong {
-    font-size: 13px;
+    font-size: 1.3rem;
     font-weight: 600;
     color: var(--tx);
     overflow: hidden;
@@ -688,7 +688,7 @@
   }
 
   .server-meta .mono {
-    font-size: 11.5px;
+    font-size: 1.15rem;
     color: var(--tx-3);
     overflow: hidden;
     text-overflow: ellipsis;

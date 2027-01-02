@@ -27,7 +27,7 @@
     align-items: center;
     gap: 10px;
     padding: 8px 10px 8px 14px;
-    font-size: 13px;
+    font-size: 1.3rem;
     color: var(--tx);
     background: var(--bg-3);
     border-radius: 10px;
@@ -35,7 +35,7 @@
 
   .undo-btn {
     padding: 4px 10px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     font-weight: 600;
     color: var(--accent-text);
     background: var(--accent-tint);

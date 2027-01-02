@@ -119,7 +119,7 @@
     height: 26px;
     margin-left: 4px;
     padding: 0 8px;
-    font-size: 12.5px;
+    font-size: 1.25rem;
     color: var(--tx);
     background: var(--bg-3);
     border: 1px solid transparent;
@@ -134,7 +134,7 @@
   .count {
     min-width: 72px;
     padding: 0 8px;
-    font-size: 12px;
+    font-size: 1.2rem;
     text-align: right;
     white-space: nowrap;
   }
@@ -177,14 +177,14 @@
     width: 0;
     height: 44px;
     min-height: 44px;
-    font-size: 16px;
+    font-size: 1.6rem;
     border-radius: 8px;
   }
 
   .mobile .count {
     min-width: 0;
     padding: 0 4px 0 8px;
-    font-size: 13px;
+    font-size: 1.3rem;
   }
 
   .mobile button {
