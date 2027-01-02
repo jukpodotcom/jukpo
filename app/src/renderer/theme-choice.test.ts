@@ -19,10 +19,12 @@ function memoryStorage(initial: Record<string, string> = {}): ThemeStorage {
 }
 
 describe("createThemeChoice", () => {
-  it("offers theme families with distinct ids, Flynt among them", () => {
+  it("offers theme families with distinct ids, Flynt first and the rest alphabetical", () => {
     const ids = THEMES.map((theme) => theme.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toContain("flynt");
+    expect(ids[0]).toBe("flynt");
+    const rest = THEMES.slice(1).map((theme) => theme.name);
+    expect(rest).toEqual([...rest].sort((a, b) => a.localeCompare(b)));
   });
 
   it("uses Flynt theme names for accent choices", () => {
