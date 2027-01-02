@@ -188,7 +188,7 @@ describe("basePreview", () => {
 
     // Quick display switcher flips directly to Board without re-querying YAML.
     const layoutBtns = [...preview.element.querySelectorAll("button.base-layout-btn")];
-    expect(layoutBtns.map((b) => b.textContent)).toEqual(["Table", "Board", "Cards", "List"]);
+    expect(layoutBtns.map((b) => b.getAttribute("aria-label"))).toEqual(["Table", "Board", "Cards", "List"]);
     layoutBtns[1]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(preview.element.querySelector(".base-board")).not.toBeNull();
     const colHeads = [...preview.element.querySelectorAll(".base-board-col-head span:first-child")].map(
@@ -212,6 +212,83 @@ describe("basePreview", () => {
     }
     expect(preview.element.querySelectorAll("tbody tr")).toHaveLength(1);
     expect(preview.element.querySelector(".base-count")?.textContent).toBe("1 of 2 pages");
+
+    preview.destroy();
+  });
+
+  test("supports Filter/Group/Properties popovers, Save as new, and compact 4-row limit", async () => {
+    vi.useFakeTimers();
+    const rows = [1, 2, 3, 4, 5].map((i) => ({
+      noteId: `n${i}`,
+      name: `Page ${i}`,
+      folder: i % 2 === 0 ? "Design" : "Engineering",
+      cells: {
+        "file.name": { kind: "string" as const, value: `Page ${i}` },
+        status: { kind: "string" as const, value: i === 1 ? "Done" : "In Progress" },
+      },
+      propertyTypes: { status: "text" as const },
+    }));
+
+    const response: BaseQueryResponse = {
+      ok: true,
+      views: [{ name: "All", type: "table" }],
+      activeView: { name: "All", type: "table" },
+      columns: [
+        { id: "file.name", label: "Name", editableKey: null },
+        { id: "status", label: "Status", editableKey: "status" },
+      ],
+      rows,
+      groupByProperty: null,
+      totalMatched: rows.length,
+    };
+
+    const savedYaml: string[] = [];
+    const preview = basePreview({
+      query: async () => response,
+      open: () => {},
+      canEdit: () => true,
+      editProperty: async () => {},
+      watchChanges: () => () => {},
+      onSaveYaml: (next) => savedYaml.push(next),
+      rowLimit: 4,
+    });
+
+    preview.show("views:\n  - type: table\n    name: All\n");
+    await vi.advanceTimersByTimeAsync(250);
+
+    // Compact mode limits initial display to 4 rows with an expand toggle.
+    expect(preview.element.querySelectorAll("tbody tr")).toHaveLength(4);
+    const expandBtn = preview.element.querySelector("button.base-inline-expand-link");
+    expect(expandBtn?.textContent).toContain("Show all 5 pages");
+    expandBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(preview.element.querySelectorAll("tbody tr")).toHaveLength(5);
+
+    // Filter popover adds a rule and renders an active filter chip.
+    const filterBtn = preview.element.querySelector('button[aria-label="Filter"]');
+    filterBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const popover = document.body.querySelector(".base-popover");
+    popover?.querySelector("button.base-popover-add")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const valInput = popover?.querySelector("input.base-field-input");
+    if (valInput instanceof HTMLInputElement) {
+      valInput.value = "Done";
+      valInput.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    expect(preview.element.querySelectorAll(".base-filter-chip")).toHaveLength(1);
+    expect(preview.element.querySelectorAll("tbody tr")).toHaveLength(1);
+
+    // Save as new appends a second view to YAML via the prompt modal.
+    preview.element
+      .querySelector("button.base-unsaved-secondary")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const promptInput = document.body.querySelector(".base-prompt-card input");
+    if (promptInput instanceof HTMLInputElement) {
+      promptInput.value = "Done Items";
+    }
+    document.body
+      .querySelector(".base-prompt-card button.base-new-page-btn")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(savedYaml[0]).toContain("name: Done Items");
+    expect(savedYaml[0]).toContain('status.contains("Done")');
 
     preview.destroy();
   });

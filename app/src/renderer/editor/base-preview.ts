@@ -1,9 +1,26 @@
-// Live Obsidian Base view (Table, Board, Cards, or List) with two-row header, dashed ephemeral search,
-// unsaved-view bar (Reset / Save to view), Board drag-and-drop, column sorting, and two-way cell editing.
+// Live Obsidian Base view (Table, Board, Cards, or List) with full & inline-compact modes, Filter/Sort/Group/Properties
+// popovers, active filter chips, unsaved view-changes bar (Save to view / Save as new / Reset), + New View,
+// Board column + Add, drag-and-drop, column sorting, and two-way cell editing.
 import type { BaseViewType } from "@jukpo/core/bases";
 import type { PropertyType, PropertyValue } from "@jukpo/core/note-doc";
 import type { BaseCellValue, BaseColumnSpec, BaseQueryResponse, BaseResultGroup, BaseResultRow } from "../../bridge";
 import { openModeForEvent, type OpenMode } from "../tabs";
+import {
+  appendViewToYaml,
+  applyDraftFilters,
+  applyViewDraftToYaml,
+  cellToText,
+  createEmptyDraft,
+  isDraftDirty,
+  type BaseFilterOp,
+  type BaseSortOverride,
+  type BaseViewDraft,
+} from "./base-yaml-ops";
+
+export type BaseDraftSnapshot = {
+  readonly dirty: boolean;
+  readonly previewYaml: string;
+};
 
 export type BasePreviewOptions = {
   /** Evaluates the `.base` YAML `source` against the active Space, optionally for a named view. */
@@ -22,21 +39,27 @@ export type BasePreviewOptions = {
   onToggleSource?: (editing: boolean) => void;
   /** Initial state of the YAML source panel (defaults to visible for inline blocks, hidden for standalone Bases). */
   initialSourceHidden?: boolean;
-  /** Persists updated `.base` YAML when the user clicks "Save to view" on temporary layout/sort overrides. */
+  /** Persists updated `.base` YAML when the user saves view changes or adds a new view. */
   onSaveYaml?: (nextYaml: string) => void;
-  /** Creates a new Page in the active Space when clicking "+ New page". */
-  onCreatePage?: () => Promise<void>;
+  /** Creates a new Page in the active Space, optionally seeded with initial properties (e.g. Board column). */
+  onCreatePage?: (initialProperties?: Readonly<Record<string, PropertyValue>>) => Promise<void>;
+  /** Notifies the host (e.g. BaseEditor's slide-over YAML drawer) when draft dirty state or preview YAML changes. */
+  onDraftChange?: (snapshot: BaseDraftSnapshot) => void;
+  /** When set (e.g. 4 for inline Markdown embeds), caps initial rows with a Show all / Collapse toggle. */
+  rowLimit?: number;
 };
 
 export type BasePreview = {
   readonly element: HTMLElement;
   show(source: string): void;
   refresh(): void;
+  setSourceOpen(open: boolean): void;
   destroy(): void;
 };
 
 type SuccessResponse = Extract<BaseQueryResponse, { ok: true }>;
-type SortState = { readonly colId: string; readonly direction: "asc" | "desc" } | undefined;
+type PopoverKind = "filter" | "sort" | "group" | "props";
+type PropertyChoice = { readonly id: string; readonly label: string };
 
 const settleMs = 200;
 const layoutOptions: readonly { readonly id: BaseViewType; readonly label: string }[] = [
@@ -48,36 +71,35 @@ const layoutOptions: readonly { readonly id: BaseViewType; readonly label: strin
 
 /** Creates a live Base preview panel mounted below a ```base code block or inside BaseEditor. */
 export function basePreview(options: BasePreviewOptions): BasePreview {
+  const rowLimit = options.rowLimit;
   const element = document.createElement("section");
-  element.className = "base-preview";
+  element.className = "base-preview base-preview-compact";
   element.contentEditable = "false";
   element.dataset.state = "empty";
   element.setAttribute("aria-label", "Base view");
 
-  // Row 1: Underline view tabs + item count pill.
-  const tabsRow = document.createElement("div");
-  tabsRow.className = "base-tabs-row";
-
-  const tabs = document.createElement("div");
-  tabs.className = "base-tabs";
-  tabs.setAttribute("role", "tablist");
-
-  const countLabel = document.createElement("span");
-  countLabel.className = "base-count";
-
-  tabsRow.append(tabs, countLabel);
-
-  // Row 2: Dashed ephemeral search on left, Layout switcher + YAML + New page on right.
+  // Single-row header: YAML toggle + multi-view tabs on left, compact icon controls on right.
   const toolbar = document.createElement("div");
-  toolbar.className = "base-toolbar";
+  toolbar.className = "base-inline-header";
 
+  const leftGroup = document.createElement("div");
+  leftGroup.className = "base-toolbar-group";
+  const tabs = document.createElement("div");
+  tabs.className = "base-inline-tabs";
+  tabs.setAttribute("role", "tablist");
+  tabs.hidden = true;
+
+  const rightGroup = document.createElement("div");
+  rightGroup.className = "base-toolbar-group";
+
+  // Ephemeral Quick Search (icon button that expands into a dashed input).
   const filterWrap = document.createElement("div");
   filterWrap.className = "base-filter-wrap";
-  const filterIcon = createSearchIcon();
+  const filterIcon = createSvgIcon("search", "base-filter-icon");
   const filterInput = document.createElement("input");
   filterInput.type = "text";
   filterInput.className = "base-filter-input";
-  filterInput.placeholder = "Search this view…";
+  filterInput.placeholder = "Search…";
   filterInput.setAttribute("aria-label", "Filter base rows");
 
   const filterSuffix = document.createElement("span");
@@ -85,43 +107,47 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
   const tempBadge = document.createElement("span");
   tempBadge.className = "base-temp-badge";
   tempBadge.textContent = "Temp";
+  tempBadge.hidden = true;
   const clearBtn = document.createElement("button");
   clearBtn.type = "button";
   clearBtn.className = "base-filter-clear";
   clearBtn.setAttribute("aria-label", "Clear filter");
   clearBtn.textContent = "×";
-  clearBtn.hidden = true;
   filterSuffix.append(tempBadge, clearBtn);
   filterWrap.append(filterIcon, filterInput, filterSuffix);
 
-  const controls = document.createElement("div");
-  controls.className = "base-controls";
+  const openSearchBtn = document.createElement("button");
+  openSearchBtn.type = "button";
+  openSearchBtn.className = "base-ctrl-btn base-ctrl-icon";
+  openSearchBtn.title = "Quick search (session only, /)";
+  openSearchBtn.setAttribute("aria-label", "Quick search");
+  openSearchBtn.append(createSvgIcon("search"));
 
   const switcher = document.createElement("div");
   switcher.className = "base-layout-switcher";
   switcher.setAttribute("role", "radiogroup");
   switcher.setAttribute("aria-label", "Display layout");
 
-  let sourceHidden = options.initialSourceHidden ?? false;
+  // Config popover icon buttons (Filter, Sort, Group, Properties).
+  const filterBtn = createToolbarButton("filter", "Filter", true);
+  const sortBtn = createToolbarButton("sort", "Sort", true);
+  const groupBtn = createToolbarButton("group", "Group", true);
+  const propsBtn = createToolbarButton("props", "Properties", true);
 
+  let sourceHidden = options.initialSourceHidden ?? false;
   const sourceToggle = document.createElement("button");
   sourceToggle.type = "button";
   sourceToggle.className = "base-source-toggle";
   sourceToggle.textContent = "YAML";
   sourceToggle.setAttribute("aria-pressed", String(!sourceHidden));
-  sourceToggle.title = sourceHidden ? "Edit YAML" : "Hide YAML";
+  sourceToggle.title = sourceHidden ? "Open YAML" : "Close YAML";
   if (options.showSourceToggle === false) sourceToggle.hidden = true;
 
-  const newPageBtn = document.createElement("button");
-  newPageBtn.type = "button";
-  newPageBtn.className = "base-new-page-btn";
-  newPageBtn.textContent = "+ New page";
-  newPageBtn.hidden = options.onCreatePage === undefined || !options.canEdit();
+  leftGroup.append(sourceToggle, tabs);
+  rightGroup.append(switcher, openSearchBtn, filterWrap, filterBtn, sortBtn, groupBtn, propsBtn);
+  toolbar.append(leftGroup, rightGroup);
 
-  controls.append(switcher, sourceToggle, newPageBtn);
-  toolbar.append(filterWrap, controls);
-
-  // Unsaved view modifications bar (appears when layout or sort differs from saved view).
+  // Unsaved view modifications bar (Save to view / Save as new / Reset view).
   const unsavedBar = document.createElement("div");
   unsavedBar.className = "base-unsaved-bar";
   unsavedBar.hidden = true;
@@ -135,16 +161,25 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
 
   const unsavedActions = document.createElement("div");
   unsavedActions.className = "base-unsaved-actions";
-  const resetBtn = document.createElement("button");
-  resetBtn.type = "button";
-  resetBtn.className = "base-unsaved-reset";
-  resetBtn.textContent = "Reset";
   const saveViewBtn = document.createElement("button");
   saveViewBtn.type = "button";
   saveViewBtn.className = "base-unsaved-save";
   saveViewBtn.textContent = "Save to view";
-  unsavedActions.append(resetBtn, saveViewBtn);
+  const saveAsNewBtn = document.createElement("button");
+  saveAsNewBtn.type = "button";
+  saveAsNewBtn.className = "base-unsaved-secondary";
+  saveAsNewBtn.textContent = "Save as new";
+  const resetBtn = document.createElement("button");
+  resetBtn.type = "button";
+  resetBtn.className = "base-unsaved-reset";
+  resetBtn.textContent = "Reset view";
+  unsavedActions.append(saveViewBtn, saveAsNewBtn, resetBtn);
   unsavedBar.append(unsavedLabel, unsavedActions);
+
+  // Active filter chips bar.
+  const filterChipsBar = document.createElement("div");
+  filterChipsBar.className = "base-filter-chips";
+  filterChipsBar.hidden = true;
 
   const body = document.createElement("div");
   body.className = "base-body";
@@ -153,13 +188,29 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
   const status = document.createElement("p");
   status.className = "base-status";
 
-  element.append(tabsRow, toolbar, unsavedBar, body, status);
+  // Card footer ("Showing 4 of N pages" / "N pages", "Show all N pages", "+ New page").
+  const inlineFooter = document.createElement("div");
+  inlineFooter.className = "base-inline-footer";
+  inlineFooter.hidden = true;
+
+  element.append(toolbar, unsavedBar, filterChipsBar, body, status, inlineFooter);
+
+  // Floating popover & prompt modal (mounted lazily to document.body, removed on destroy).
+  const popoverEl = document.createElement("div");
+  popoverEl.className = "base-popover";
+  popoverEl.hidden = true;
+  popoverEl.addEventListener("click", (event) => event.stopPropagation());
+  document.body.append(popoverEl);
+
+  let promptBackdrop: HTMLElement | undefined;
 
   let currentSource = "";
   let selectedViewName: string | undefined;
-  let layoutOverride: BaseViewType | undefined;
-  let sortOverride: SortState;
+  let draft: BaseViewDraft = createEmptyDraft();
   let filterText = "";
+  let inlineSearchOpen = false;
+  let inlineCollapsed = true;
+  let activePopover: { kind: PopoverKind; anchor: HTMLElement } | undefined;
   let lastResponse: SuccessResponse | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let latest = 0;
@@ -168,25 +219,148 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
 
   if (sourceHidden) element.dataset.sourceHidden = "true";
 
+  const updateSearchChrome = (): void => {
+    const hasQuery = filterText !== "";
+    const showInput = inlineSearchOpen || hasQuery;
+    filterWrap.hidden = !showInput;
+    openSearchBtn.hidden = showInput;
+    tempBadge.hidden = !hasQuery;
+    clearBtn.hidden = false;
+  };
+  updateSearchChrome();
+
+  const closePopover = (): void => {
+    activePopover = undefined;
+    popoverEl.hidden = true;
+    popoverEl.replaceChildren();
+  };
+
+  const closePrompt = (): void => {
+    promptBackdrop?.remove();
+    promptBackdrop = undefined;
+  };
+
+  const openNamePrompt = (title: string, defaultValue: string, onConfirm: (name: string) => void): void => {
+    closePrompt();
+    const backdrop = document.createElement("div");
+    backdrop.className = "base-prompt-backdrop";
+    const card = document.createElement("div");
+    card.className = "base-prompt-card";
+    const heading = document.createElement("div");
+    heading.className = "base-prompt-title";
+    heading.textContent = title;
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "base-field-input";
+    input.value = defaultValue;
+    const actions = document.createElement("div");
+    actions.className = "base-prompt-actions";
+    const cancelBtn = document.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.className = "base-unsaved-reset";
+    cancelBtn.textContent = "Cancel";
+    const okBtn = document.createElement("button");
+    okBtn.type = "button";
+    okBtn.className = "base-new-page-btn";
+    okBtn.textContent = "Confirm";
+    actions.append(cancelBtn, okBtn);
+    card.append(heading, input, actions);
+    backdrop.append(card);
+
+    const submit = (): void => {
+      const name = input.value.trim();
+      closePrompt();
+      if (name !== "") onConfirm(name);
+    };
+    cancelBtn.addEventListener("click", closePrompt);
+    okBtn.addEventListener("click", submit);
+    backdrop.addEventListener("click", (event) => {
+      if (event.target === backdrop) closePrompt();
+    });
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        submit();
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        closePrompt();
+      }
+    });
+    document.body.append(backdrop);
+    promptBackdrop = backdrop;
+    input.focus();
+    input.select();
+  };
+
+  const notifyDraftChange = (response: SuccessResponse | undefined): void => {
+    if (options.onDraftChange === undefined) return;
+    if (response === undefined) {
+      options.onDraftChange({ dirty: false, previewYaml: currentSource });
+      return;
+    }
+    const dirty = isDraftDirty(draft, response.activeView.type, response.groupByProperty ?? null);
+    const previewYaml = dirty ? applyViewDraftToYaml(currentSource, response.activeView.name, draft) : currentSource;
+    options.onDraftChange({ dirty, previewYaml });
+  };
+
+  const onDocumentClick = (): void => {
+    if (activePopover !== undefined) closePopover();
+  };
+  const onDocumentKeydown = (event: KeyboardEvent): void => {
+    if (destroyed) return;
+    const active = document.activeElement;
+    const isTyping =
+      active instanceof HTMLInputElement ||
+      active instanceof HTMLTextAreaElement ||
+      active instanceof HTMLSelectElement ||
+      (active instanceof HTMLElement && active.isContentEditable);
+
+    if (event.key === "/" && !isTyping && element.offsetParent !== null) {
+      event.preventDefault();
+      if (!inlineSearchOpen) {
+        inlineSearchOpen = true;
+        updateSearchChrome();
+      }
+      filterInput.focus();
+      return;
+    }
+
+    if (event.key === "Escape") {
+      if (promptBackdrop !== undefined) {
+        closePrompt();
+      } else if (activePopover !== undefined) {
+        closePopover();
+      } else if (filterText !== "" && active === filterInput) {
+        filterText = "";
+        filterInput.value = "";
+        inlineSearchOpen = false;
+        updateSearchChrome();
+        if (lastResponse !== undefined) renderResult(lastResponse);
+      }
+    }
+  };
+  document.addEventListener("click", onDocumentClick);
+  document.addEventListener("keydown", onDocumentKeydown);
+
   sourceToggle.addEventListener("mousedown", (event) => event.preventDefault());
   sourceToggle.addEventListener("click", () => {
     sourceHidden = !sourceHidden;
     element.dataset.sourceHidden = sourceHidden ? "true" : "false";
     sourceToggle.setAttribute("aria-pressed", String(!sourceHidden));
-    sourceToggle.title = sourceHidden ? "Edit YAML" : "Hide YAML";
+    sourceToggle.title = sourceHidden ? "Open YAML" : "Close YAML";
     options.onToggleSource?.(!sourceHidden);
   });
 
-  newPageBtn.addEventListener("mousedown", (event) => event.preventDefault());
-  newPageBtn.addEventListener("click", () => {
-    if (options.onCreatePage === undefined) return;
-    void options.onCreatePage().then(() => scheduleRun(20));
+  openSearchBtn.addEventListener("mousedown", (event) => event.preventDefault());
+  openSearchBtn.addEventListener("click", () => {
+    inlineSearchOpen = true;
+    updateSearchChrome();
+    filterInput.focus();
   });
 
   filterInput.addEventListener("input", () => {
     filterText = filterInput.value;
-    clearBtn.hidden = filterText === "";
-    tempBadge.hidden = filterText !== "";
+    updateSearchChrome();
     if (lastResponse !== undefined) renderResult(lastResponse);
   });
 
@@ -194,54 +368,85 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
   clearBtn.addEventListener("click", () => {
     filterText = "";
     filterInput.value = "";
-    clearBtn.hidden = true;
-    tempBadge.hidden = false;
-    filterInput.focus();
+    inlineSearchOpen = false;
+    updateSearchChrome();
     if (lastResponse !== undefined) renderResult(lastResponse);
   });
 
   resetBtn.addEventListener("mousedown", (event) => event.preventDefault());
   resetBtn.addEventListener("click", () => {
-    layoutOverride = undefined;
-    sortOverride = undefined;
+    draft = createEmptyDraft();
+    closePopover();
     if (lastResponse !== undefined) renderResult(lastResponse);
   });
 
   saveViewBtn.addEventListener("mousedown", (event) => event.preventDefault());
   saveViewBtn.addEventListener("click", () => {
     if (lastResponse === undefined || options.onSaveYaml === undefined) return;
-    const nextYaml = applyViewOverridesToYaml(
-      currentSource,
-      lastResponse.activeView.name,
-      layoutOverride,
-      sortOverride,
-    );
-    layoutOverride = undefined;
-    sortOverride = undefined;
+    const nextYaml = applyViewDraftToYaml(currentSource, lastResponse.activeView.name, draft);
+    draft = createEmptyDraft();
     currentSource = nextYaml;
+    closePopover();
     options.onSaveYaml(nextYaml);
     void run();
   });
 
+  saveAsNewBtn.addEventListener("mousedown", (event) => event.preventDefault());
+  saveAsNewBtn.addEventListener("click", () => {
+    if (lastResponse === undefined || options.onSaveYaml === undefined) return;
+    const currentView = lastResponse.activeView;
+    openNamePrompt("Save as new view", `${currentView.name} (Copy)`, (newName) => {
+      if (options.onSaveYaml === undefined) return;
+      const nextYaml = appendViewToYaml(currentSource, newName, draft, currentView.type);
+      draft = createEmptyDraft();
+      selectedViewName = newName;
+      currentSource = nextYaml;
+      closePopover();
+      options.onSaveYaml(nextYaml);
+      void run();
+    });
+  });
+
+  const bindPopoverTrigger = (btn: HTMLButtonElement, kind: PopoverKind): void => {
+    btn.addEventListener("mousedown", (event) => event.preventDefault());
+    btn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (activePopover?.kind === kind) {
+        closePopover();
+        return;
+      }
+      if (lastResponse === undefined) return;
+      activePopover = { kind, anchor: btn };
+      renderPopover(lastResponse);
+    });
+  };
+  bindPopoverTrigger(filterBtn, "filter");
+  bindPopoverTrigger(sortBtn, "sort");
+  bindPopoverTrigger(groupBtn, "group");
+  bindPopoverTrigger(propsBtn, "props");
+
   const renderStatus = (message: string, state: "empty" | "loading" | "error"): void => {
     lastResponse = undefined;
+    closePopover();
     body.replaceChildren();
     body.hidden = true;
     tabs.replaceChildren();
     switcher.replaceChildren();
     toolbar.hidden = true;
     unsavedBar.hidden = true;
+    filterChipsBar.hidden = true;
+    inlineFooter.hidden = true;
     status.textContent = message;
     status.hidden = false;
-    countLabel.textContent = state === "loading" ? "Loading…" : "Base";
     element.dataset.state = state;
+    notifyDraftChange(undefined);
   };
 
   const openPageButton = (noteId: string, label: string, className: string, withIcon = false): HTMLButtonElement => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = className;
-    if (withIcon) button.append(createPageIcon());
+    if (withIcon) button.append(createSvgIcon("doc", "base-page-icon"));
     const span = document.createElement("span");
     span.textContent = label || "Untitled";
     button.append(span);
@@ -324,7 +529,7 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
       return wrap;
     }
 
-    const displayText = cellText(cell);
+    const displayText = cellToText(cell);
     const propType: PropertyType =
       (editableKey !== null ? row.propertyTypes[editableKey] : undefined) ??
       (cell.kind === "number" ? "number" : cell.kind === "date" ? "date" : "text");
@@ -333,7 +538,12 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
       return createCheckbox(row, col, false, editableKey);
     }
 
+    const toneClass = cell.kind === "string" ? semanticPillClass(displayText) : undefined;
+
     if (!canEditCell || propType === "list" || propType === "tags" || propType === "page") {
+      if (toneClass !== undefined) {
+        return createSemanticPill(displayText, toneClass);
+      }
       const span = document.createElement("span");
       span.className =
         displayText === "" ? "base-cell-empty" : cell.kind === "date" ? "base-mono-date" : "base-cell-text";
@@ -343,13 +553,20 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
 
     const button = document.createElement("button");
     button.type = "button";
-    button.className =
-      displayText === ""
-        ? "base-cell-edit empty"
-        : cell.kind === "date"
-          ? "base-cell-edit base-mono-date"
-          : "base-cell-edit";
-    button.textContent = displayText === "" ? "—" : displayText;
+    if (toneClass !== undefined) {
+      button.className = `base-status-pill ${toneClass}`;
+      const dot = document.createElement("span");
+      dot.className = "base-pill-dot";
+      button.append(dot, document.createTextNode(displayText));
+    } else {
+      button.className =
+        displayText === ""
+          ? "base-cell-edit empty"
+          : cell.kind === "date"
+            ? "base-cell-edit base-mono-date"
+            : "base-cell-edit";
+      button.textContent = displayText === "" ? "—" : displayText;
+    }
     button.setAttribute("aria-label", `Edit ${col.label} for ${row.name}`);
 
     button.addEventListener("click", () => {
@@ -407,13 +624,14 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
 
     const thead = document.createElement("thead");
     const headRow = document.createElement("tr");
+    const activeSortObj = draft.sort ?? undefined;
     for (const col of columns) {
       const th = document.createElement("th");
       th.scope = "col";
       const sortBtn = document.createElement("button");
       sortBtn.type = "button";
       sortBtn.className = "base-sort-btn";
-      const activeSort = sortOverride?.colId === col.id ? sortOverride.direction : undefined;
+      const activeSort = activeSortObj?.colId === col.id ? activeSortObj.direction : undefined;
       if (activeSort !== undefined) {
         th.setAttribute("aria-sort", activeSort === "asc" ? "ascending" : "descending");
         sortBtn.dataset.sort = activeSort;
@@ -429,9 +647,13 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
       }
       sortBtn.addEventListener("mousedown", (event) => event.preventDefault());
       sortBtn.addEventListener("click", () => {
-        if (sortOverride?.colId !== col.id) sortOverride = { colId: col.id, direction: "asc" };
-        else if (sortOverride.direction === "asc") sortOverride = { colId: col.id, direction: "desc" };
-        else sortOverride = undefined;
+        if (draft.sort === undefined || draft.sort === null || draft.sort.colId !== col.id) {
+          draft.sort = { colId: col.id, direction: "asc" };
+        } else if (draft.sort.direction === "asc") {
+          draft.sort = { colId: col.id, direction: "desc" };
+        } else {
+          draft.sort = undefined;
+        }
         if (lastResponse !== undefined) renderResult(lastResponse);
       });
       th.append(sortBtn);
@@ -451,18 +673,6 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     }
     table.append(thead, tbody);
     wrap.append(table);
-
-    if (options.onCreatePage !== undefined && options.canEdit()) {
-      const addRowBtn = document.createElement("button");
-      addRowBtn.type = "button";
-      addRowBtn.className = "base-new-row-btn";
-      addRowBtn.textContent = "+ New page";
-      addRowBtn.addEventListener("mousedown", (event) => event.preventDefault());
-      addRowBtn.addEventListener("click", () => {
-        void options.onCreatePage?.().then(() => scheduleRun(20));
-      });
-      wrap.append(addRowBtn);
-    }
 
     return wrap;
   };
@@ -519,11 +729,12 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     response: SuccessResponse,
     columns: readonly BaseColumnSpec[],
     rows: readonly BaseResultRow[],
+    effectiveGroupBy: string | null,
   ): HTMLElement => {
     const board = document.createElement("div");
     board.className = "base-board";
 
-    const { groups, editableGroupKey, groupColId } = buildBoardGroups(response, columns, rows);
+    const { groups, editableGroupKey, groupColId } = buildBoardGroups(response, columns, rows, effectiveGroupBy);
     const detailCols = columns.filter((col) => col.id !== "file.name" && col.id !== groupColId);
     const canDrag = editableGroupKey !== null && options.canEdit();
 
@@ -567,6 +778,23 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
       }
 
       colEl.append(head, cardsWrap);
+
+      if (options.onCreatePage !== undefined && options.canEdit()) {
+        const addBtn = document.createElement("button");
+        addBtn.type = "button";
+        addBtn.className = "base-board-add-btn";
+        addBtn.textContent = "+ Add";
+        addBtn.addEventListener("mousedown", (event) => event.preventDefault());
+        addBtn.addEventListener("click", () => {
+          const seed: Record<string, PropertyValue> | undefined =
+            editableGroupKey !== null && group.label !== ""
+              ? { [editableGroupKey]: { type: "text", value: group.label } }
+              : undefined;
+          void options.onCreatePage?.(seed).then(() => scheduleRun(20));
+        });
+        colEl.append(addBtn);
+      }
+
       board.append(colEl);
     }
     return board;
@@ -606,43 +834,290 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
     response: SuccessResponse,
     columns: readonly BaseColumnSpec[],
     rows: readonly BaseResultRow[],
+    effectiveGroupBy: string | null,
   ): HTMLElement => {
-    if (layout === "board") return renderBoard(response, columns, rows);
+    if (layout === "board") return renderBoard(response, columns, rows, effectiveGroupBy);
     if (layout === "cards") return renderCards(columns, rows);
     if (layout === "list") return renderList(columns, rows);
     return renderTable(columns, rows);
   };
 
+  const renderPopover = (response: SuccessResponse): void => {
+    if (activePopover === undefined) return;
+    const { kind, anchor } = activePopover;
+    const choices = collectPropertyChoices(response);
+    popoverEl.replaceChildren();
+    popoverEl.hidden = false;
+
+    if (kind === "filter") {
+      popoverEl.style.width = "340px";
+      const header = createPopoverTitle("Filter Rules (YAML)", draft.filters.length > 0 ? "Clear" : undefined, () => {
+        draft.filters = [];
+        renderResult(response);
+        renderPopover(response);
+      });
+      popoverEl.append(header);
+
+      if (draft.filters.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "base-popover-empty";
+        empty.textContent = "No filter rules applied.";
+        popoverEl.append(empty);
+      } else {
+        draft.filters.forEach((rule, index) => {
+          const row = document.createElement("div");
+          row.className = "base-rule-row";
+
+          const propSel = document.createElement("select");
+          propSel.className = "base-field-select";
+          for (const choice of choices) {
+            const opt = document.createElement("option");
+            opt.value = choice.id;
+            opt.textContent = choice.label;
+            opt.selected = rule.property === choice.id;
+            propSel.append(opt);
+          }
+          propSel.addEventListener("change", () => {
+            const target = draft.filters[index];
+            if (target === undefined) return;
+            target.property = propSel.value;
+            renderResult(response);
+          });
+
+          const opSel = document.createElement("select");
+          opSel.className = "base-field-select";
+          const ops: readonly { id: BaseFilterOp; label: string }[] = [
+            { id: "is", label: "is" },
+            { id: "is_not", label: "is not" },
+            { id: "contains", label: "contains" },
+          ];
+          for (const op of ops) {
+            const opt = document.createElement("option");
+            opt.value = op.id;
+            opt.textContent = op.label;
+            opt.selected = rule.op === op.id;
+            opSel.append(opt);
+          }
+          opSel.addEventListener("change", () => {
+            const target = draft.filters[index];
+            if (target === undefined) return;
+            if (opSel.value === "is" || opSel.value === "is_not" || opSel.value === "contains") {
+              target.op = opSel.value;
+            }
+            renderResult(response);
+          });
+
+          const valInput = document.createElement("input");
+          valInput.type = "text";
+          valInput.className = "base-field-input";
+          valInput.placeholder = "Value…";
+          valInput.value = rule.value;
+          valInput.addEventListener("input", () => {
+            const target = draft.filters[index];
+            if (target === undefined) return;
+            target.value = valInput.value;
+            renderResult(response);
+          });
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "base-rule-remove";
+          delBtn.textContent = "×";
+          delBtn.setAttribute("aria-label", "Remove filter rule");
+          delBtn.addEventListener("click", () => {
+            draft.filters.splice(index, 1);
+            renderResult(response);
+            renderPopover(response);
+          });
+
+          row.append(propSel, opSel, valInput, delBtn);
+          popoverEl.append(row);
+        });
+      }
+
+      const addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "base-popover-add";
+      addBtn.textContent = "+ Add filter rule";
+      addBtn.addEventListener("click", () => {
+        const defaultProp = choices.find((c) => c.id !== "file.name")?.id ?? "file.name";
+        draft.filters.push({ property: defaultProp, op: "contains", value: "" });
+        renderResult(response);
+        renderPopover(response);
+      });
+      popoverEl.append(addBtn);
+    } else if (kind === "sort") {
+      popoverEl.style.width = "260px";
+      const hasSort = draft.sort !== undefined && draft.sort !== null;
+      const header = createPopoverTitle("Sort Order", hasSort ? "Clear" : undefined, () => {
+        draft.sort = null;
+        renderResult(response);
+        closePopover();
+      });
+      popoverEl.append(header);
+
+      const currentSort: BaseSortOverride = draft.sort ?? {
+        colId: choices[0]?.id ?? "file.name",
+        direction: "asc",
+      };
+      const row = document.createElement("div");
+      row.className = "base-rule-row";
+
+      const propSel = document.createElement("select");
+      propSel.className = "base-field-select base-flex-1";
+      for (const choice of choices) {
+        const opt = document.createElement("option");
+        opt.value = choice.id;
+        opt.textContent = choice.label;
+        opt.selected = currentSort.colId === choice.id;
+        propSel.append(opt);
+      }
+
+      const dirSel = document.createElement("select");
+      dirSel.className = "base-field-select";
+      const ascOpt = document.createElement("option");
+      ascOpt.value = "asc";
+      ascOpt.textContent = "Asc ↑";
+      ascOpt.selected = currentSort.direction === "asc";
+      const descOpt = document.createElement("option");
+      descOpt.value = "desc";
+      descOpt.textContent = "Desc ↓";
+      descOpt.selected = currentSort.direction === "desc";
+      dirSel.append(ascOpt, descOpt);
+
+      const applySortChange = (): void => {
+        draft.sort = {
+          colId: propSel.value,
+          direction: dirSel.value === "desc" ? "desc" : "asc",
+        };
+        renderResult(response);
+      };
+      propSel.addEventListener("change", applySortChange);
+      dirSel.addEventListener("change", applySortChange);
+      row.append(propSel, dirSel);
+      popoverEl.append(row);
+    } else if (kind === "group") {
+      popoverEl.style.width = "210px";
+      popoverEl.append(createPopoverTitle("Group By"));
+      const currentGroup =
+        draft.groupBy !== undefined ? (draft.groupBy ?? "none") : (response.groupByProperty ?? "none");
+      const groupChoices: PropertyChoice[] = [
+        { id: "none", label: "None" },
+        ...choices.filter((c) => c.id !== "file.name"),
+      ];
+      for (const choice of groupChoices) {
+        const opt = document.createElement("button");
+        opt.type = "button";
+        const active = currentGroup === choice.id;
+        opt.className = active ? "base-popover-option active" : "base-popover-option";
+        const name = document.createElement("span");
+        name.textContent = choice.label;
+        opt.append(name);
+        if (active) {
+          const check = document.createElement("span");
+          check.textContent = "✓";
+          opt.append(check);
+        }
+        opt.addEventListener("click", () => {
+          const saved = response.groupByProperty ?? null;
+          if (choice.id === "none") {
+            draft.groupBy = saved === null ? undefined : null;
+          } else {
+            draft.groupBy = choice.id === saved ? undefined : choice.id;
+          }
+          closePopover();
+          renderResult(response);
+        });
+        popoverEl.append(opt);
+      }
+    } else if (kind === "props") {
+      popoverEl.style.width = "230px";
+      popoverEl.append(createPopoverTitle("Visible Properties"));
+      const toggleable = response.columns.filter((c) => c.id !== "file.name");
+      const activeIds = new Set(draft.order ?? toggleable.map((c) => c.id));
+      for (const col of toggleable) {
+        const label = document.createElement("label");
+        label.className = "base-popover-option";
+        const text = document.createElement("span");
+        text.textContent = col.label;
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.className = "base-checkbox";
+        cb.checked = activeIds.has(col.id);
+        cb.addEventListener("change", () => {
+          const next = new Set(draft.order ?? toggleable.map((c) => c.id));
+          if (cb.checked) next.add(col.id);
+          else next.delete(col.id);
+          const ordered = toggleable.map((c) => c.id).filter((id) => next.has(id));
+          const sameAsDefault =
+            ordered.length === toggleable.length && ordered.every((id, idx) => id === toggleable[idx]?.id);
+          draft.order = sameAsDefault ? undefined : ordered;
+          renderResult(response);
+        });
+        label.append(text, cb);
+        popoverEl.append(label);
+      }
+    }
+
+    const rect = anchor.getBoundingClientRect();
+    const popWidth = popoverEl.offsetWidth || 240;
+    const left = Math.min(rect.left, window.innerWidth - popWidth - 14);
+    popoverEl.style.left = `${Math.max(12, left)}px`;
+    popoverEl.style.top = `${rect.bottom + 6}px`;
+  };
+
   const renderResult = (response: SuccessResponse): void => {
     lastResponse = response;
     toolbar.hidden = false;
-    newPageBtn.hidden = options.onCreatePage === undefined || !options.canEdit();
 
+    const savedGroupBy = response.groupByProperty ?? null;
+    const activeLayout: BaseViewType = draft.type ?? response.activeView.type;
+    const layoutDirty = draft.type !== undefined && draft.type !== response.activeView.type;
+    const activeFilterCount = draft.filters.filter((f) => f.value.trim() !== "").length;
+    const filtersDirty = activeFilterCount > 0;
+    const sortDirty = draft.sort !== undefined;
+    const groupDirty =
+      draft.groupBy !== undefined && (draft.groupBy === null ? savedGroupBy !== null : draft.groupBy !== savedGroupBy);
+    const orderDirty = draft.order !== undefined;
+    const dirty = layoutDirty || filtersDirty || sortDirty || groupDirty || orderDirty;
+
+    // Effective groupBy property.
+    const effectiveGroupBy = draft.groupBy !== undefined ? draft.groupBy : savedGroupBy;
+
+    // Show inline view tabs on the left only when the Base defines multiple saved views.
     tabs.replaceChildren();
-    for (const view of response.views) {
-      const tab = document.createElement("button");
-      tab.type = "button";
-      tab.className = "base-tab";
-      tab.setAttribute("role", "tab");
-      const active = view.name === response.activeView.name;
-      tab.setAttribute("aria-selected", String(active));
-      tab.dataset.active = active ? "true" : "false";
-      tab.append(createLayoutIcon(view.type), document.createTextNode(view.name));
-      tab.addEventListener("mousedown", (event) => event.preventDefault());
-      tab.addEventListener("click", () => {
-        if (selectedViewName === view.name) return;
-        selectedViewName = view.name;
-        layoutOverride = undefined;
-        sortOverride = undefined;
-        void run();
-      });
-      tabs.append(tab);
+    if (response.views.length > 1) {
+      for (const view of response.views) {
+        const tab = document.createElement("button");
+        tab.type = "button";
+        tab.className = "base-tab base-inline-tab";
+        tab.setAttribute("role", "tab");
+        const active = view.name === response.activeView.name;
+        tab.setAttribute("aria-selected", String(active));
+        tab.dataset.active = active ? "true" : "false";
+        tab.append(createLayoutIcon(active ? activeLayout : view.type), document.createTextNode(view.name));
+        if (active && dirty) {
+          const dot = document.createElement("span");
+          dot.className = "base-amber-dot";
+          dot.title = "Unsaved view changes";
+          tab.append(dot);
+        }
+        tab.addEventListener("mousedown", (event) => event.preventDefault());
+        tab.addEventListener("click", () => {
+          if (selectedViewName === view.name) return;
+          selectedViewName = view.name;
+          draft = createEmptyDraft();
+          closePopover();
+          void run();
+        });
+        tabs.append(tab);
+      }
+      tabs.hidden = false;
+    } else {
+      tabs.hidden = true;
     }
 
-    const activeLayout: BaseViewType = layoutOverride ?? response.activeView.type;
-    const layoutDirty = layoutOverride !== undefined && layoutOverride !== response.activeView.type;
-    const isDirty = layoutDirty || sortOverride !== undefined;
-
+    // Layout segmented switcher (compact icon-only).
     switcher.classList.toggle("is-dirty", layoutDirty);
     switcher.replaceChildren();
     for (const opt of layoutOptions) {
@@ -654,52 +1129,99 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
       btn.setAttribute("aria-checked", String(checked));
       btn.dataset.active = checked ? "true" : "false";
       btn.title = `${opt.label} view`;
-      btn.append(createLayoutIcon(opt.id), document.createTextNode(opt.label));
+      btn.setAttribute("aria-label", opt.label);
+      btn.append(createLayoutIcon(opt.id));
       btn.addEventListener("mousedown", (event) => event.preventDefault());
       btn.addEventListener("click", () => {
         if (activeLayout === opt.id) return;
-        layoutOverride = opt.id === response.activeView.type ? undefined : opt.id;
+        draft.type = opt.id === response.activeView.type ? undefined : opt.id;
         renderResult(response);
       });
       switcher.append(btn);
     }
 
-    if (isDirty) {
-      const parts: string[] = [];
-      if (layoutDirty) parts.push(`layout (${activeLayout})`);
-      if (sortOverride !== undefined)
-        parts.push(`sort (${sortOverride.colId} ${sortOverride.direction.toUpperCase()})`);
-      unsavedText.textContent = `View ${parts.join(" & ")} modified (unsaved)`;
-      saveViewBtn.hidden = options.onSaveYaml === undefined || !options.canEdit();
+    // Update config icon button badges & dirty indicators.
+    updateToolbarButtonState(filterBtn, "Filter", filtersDirty, activeFilterCount, true);
+    updateToolbarButtonState(sortBtn, "Sort", sortDirty, 0, true);
+    const groupLabel = effectiveGroupBy !== null ? `Group: ${labelForProperty(response, effectiveGroupBy)}` : "Group";
+    updateToolbarButtonState(groupBtn, groupLabel, groupDirty, 0, true);
+    updateToolbarButtonState(propsBtn, "Properties", orderDirty, 0, true);
+
+    // Unsaved bar.
+    if (dirty) {
+      unsavedText.textContent = "Unsaved view changes (previewing locally)";
+      const canSave = options.onSaveYaml !== undefined && options.canEdit();
+      saveViewBtn.hidden = !canSave;
+      saveAsNewBtn.hidden = !canSave;
       unsavedBar.hidden = false;
     } else {
       unsavedBar.hidden = true;
     }
 
-    const filteredRows = applyQuickFilter(response.rows, filterText);
-    const orderedRows = applyColumnSort(filteredRows, sortOverride);
+    // Active filter chips bar.
+    const activeRules = draft.filters
+      .map((rule, index) => ({ rule, index }))
+      .filter(({ rule }) => rule.value.trim() !== "");
+    if (activeRules.length > 0) {
+      filterChipsBar.replaceChildren();
+      const opLabels: Record<BaseFilterOp, string> = { is: "is", is_not: "is not", contains: "contains" };
+      for (const { rule, index } of activeRules) {
+        const chip = document.createElement("span");
+        chip.className = "base-filter-chip";
+        const text = document.createElement("span");
+        text.textContent = `${labelForProperty(response, rule.property)} ${opLabels[rule.op]} `;
+        const val = document.createElement("strong");
+        val.textContent = rule.value;
+        const rm = document.createElement("button");
+        rm.type = "button";
+        rm.textContent = "×";
+        rm.setAttribute("aria-label", "Remove filter");
+        rm.addEventListener("click", () => {
+          draft.filters.splice(index, 1);
+          renderResult(response);
+        });
+        chip.append(text, val, rm);
+        filterChipsBar.append(chip);
+      }
+      filterChipsBar.hidden = false;
+    } else {
+      filterChipsBar.hidden = true;
+      filterChipsBar.replaceChildren();
+    }
+
+    // Visible columns (respecting draft.order).
+    const visibleColumns =
+      draft.order === undefined
+        ? response.columns
+        : response.columns.filter((col) => col.id === "file.name" || draft.order?.includes(col.id) === true);
+
+    // Data pipeline: Draft Filters -> Quick Search -> Column Sort.
+    const draftFiltered = applyDraftFilters(response.rows, draft.filters);
+    const searchedRows = applyQuickFilter(draftFiltered, filterText);
+    const orderedRows = applyColumnSort(searchedRows, draft.sort ?? undefined);
 
     const shown = orderedRows.length;
     const total = response.totalMatched;
-    countLabel.textContent =
-      shown === total ? (total === 1 ? "1 page" : `${total} pages`) : `${shown} of ${total} pages`;
+
+    // Optional row limiting (e.g. 4 rows for inline Markdown embeds unless expanded or board layout).
+    const displayRows =
+      rowLimit !== undefined && inlineCollapsed && activeLayout !== "board"
+        ? orderedRows.slice(0, rowLimit)
+        : orderedRows;
 
     if (orderedRows.length === 0) {
       body.replaceChildren();
       body.hidden = true;
-      status.textContent = filterText.trim() !== "" ? "No matching pages for filter." : "No matching pages.";
+      status.textContent =
+        filterText.trim() !== "" || filtersDirty ? "No matching pages for filter." : "No matching pages.";
       status.hidden = false;
-      element.dataset.state = "drawn";
-      return;
-    }
-
-    if (activeLayout === "board") {
-      body.replaceChildren(renderBoard(response, response.columns, orderedRows));
-    } else if (response.groups !== undefined && sortOverride === undefined) {
-      const visibleGroups = response.groups
-        .map((group) => ({ label: group.label, rows: applyQuickFilter(group.rows, filterText) }))
-        .filter((group) => group.rows.length > 0);
-      const groupNodes = visibleGroups.map((group) => {
+    } else if (activeLayout === "board") {
+      body.replaceChildren(renderBoard(response, visibleColumns, displayRows, effectiveGroupBy));
+      body.hidden = false;
+      status.hidden = true;
+    } else if (effectiveGroupBy !== null) {
+      const grouped = groupRowsByProperty(displayRows, effectiveGroupBy);
+      const groupNodes = grouped.map((group) => {
         const section = document.createElement("div");
         section.className = "base-group";
         const heading = document.createElement("div");
@@ -710,17 +1232,59 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
         count.className = "base-group-count";
         count.textContent = String(group.rows.length);
         heading.append(name, count);
-        section.append(heading, renderRowsForLayout(activeLayout, response, response.columns, group.rows));
+        section.append(heading, renderRowsForLayout(activeLayout, response, visibleColumns, group.rows, null));
         return section;
       });
       body.replaceChildren(...groupNodes);
+      body.hidden = false;
+      status.hidden = true;
     } else {
-      body.replaceChildren(renderRowsForLayout(activeLayout, response, response.columns, orderedRows));
+      body.replaceChildren(renderRowsForLayout(activeLayout, response, visibleColumns, displayRows, null));
+      body.hidden = false;
+      status.hidden = true;
     }
 
-    body.hidden = false;
-    status.hidden = true;
+    // Unified card footer.
+    inlineFooter.replaceChildren();
+    const summary = document.createElement("span");
+    summary.className = "base-count";
+    if (displayRows.length < orderedRows.length) {
+      summary.textContent = `Showing ${displayRows.length} of ${orderedRows.length} pages${
+        filterText.trim() !== "" ? " (session search)" : ""
+      }`;
+    } else if (shown !== total) {
+      summary.textContent = `${shown} of ${total} pages`;
+    } else {
+      summary.textContent = total === 1 ? "1 page" : `${total} pages`;
+    }
+    const footerActions = document.createElement("div");
+    footerActions.className = "base-inline-footer-actions";
+    if (rowLimit !== undefined && activeLayout !== "board" && orderedRows.length > rowLimit) {
+      const toggleBtn = document.createElement("button");
+      toggleBtn.type = "button";
+      toggleBtn.className = "base-inline-expand-link";
+      toggleBtn.textContent = inlineCollapsed ? `Show all ${orderedRows.length} pages` : `Collapse to ${rowLimit} rows`;
+      toggleBtn.addEventListener("click", () => {
+        inlineCollapsed = !inlineCollapsed;
+        renderResult(response);
+      });
+      footerActions.append(toggleBtn);
+    }
+    if (options.onCreatePage !== undefined && options.canEdit()) {
+      const addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "base-inline-expand-link muted";
+      addBtn.textContent = "+ New page";
+      addBtn.addEventListener("click", () => {
+        void options.onCreatePage?.().then(() => scheduleRun(20));
+      });
+      footerActions.append(addBtn);
+    }
+    inlineFooter.append(summary, footerActions);
+    inlineFooter.hidden = false;
+
     element.dataset.state = "drawn";
+    notifyDraftChange(response);
   };
 
   const run = async (): Promise<void> => {
@@ -771,113 +1335,95 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
       if (destroyed) return;
       void run();
     },
+    setSourceOpen(open: boolean): void {
+      sourceHidden = !open;
+      element.dataset.sourceHidden = sourceHidden ? "true" : "false";
+      sourceToggle.setAttribute("aria-pressed", String(open));
+      sourceToggle.title = open ? "Close YAML" : "Open YAML";
+    },
     destroy(): void {
       destroyed = true;
       latest += 1;
       if (timer !== undefined) clearTimeout(timer);
+      closePopover();
+      closePrompt();
+      popoverEl.remove();
+      document.removeEventListener("click", onDocumentClick);
+      document.removeEventListener("keydown", onDocumentKeydown);
       stopWatch();
     },
   };
 }
 
-function applyViewOverridesToYaml(
-  yaml: string,
-  viewName: string,
-  nextLayout: BaseViewType | undefined,
-  nextSort: SortState,
-): string {
-  const lines = yaml.replace(/\r\n?/g, "\n").split("\n");
-  // Locate the view block matching `name: <viewName>` (or the first `- type:` if there is only one view).
-  let viewStart = -1;
-  let viewEnd = lines.length;
-  let firstViewStart = -1;
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i] ?? "";
-    if (/^\s*-\s+(?:type|name):/.test(line)) {
-      if (firstViewStart === -1) firstViewStart = i;
-      if (viewStart !== -1) {
-        viewEnd = i;
-        break;
-      }
-    }
-    const nameMatch = /^\s*(?:-\s+)?name:\s*["']?(.+?)["']?\s*$/.exec(line);
-    if (nameMatch !== null && nameMatch[1]?.trim() === viewName) {
-      // Walk back to the `- ` line starting this view item.
-      let back = i;
-      while (back > 0 && !/^\s*-\s+/.test(lines[back] ?? "")) back--;
-      viewStart = back;
+function collectPropertyChoices(response: SuccessResponse): PropertyChoice[] {
+  const seen = new Set<string>();
+  const out: PropertyChoice[] = [];
+  const add = (id: string, label: string): void => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    out.push({ id, label });
+  };
+  for (const col of response.columns) add(col.id, col.label);
+  add("file.folder", "Folder");
+  for (const row of response.rows) {
+    for (const key of Object.keys(row.propertyTypes)) {
+      add(key, key.charAt(0).toUpperCase() + key.slice(1));
     }
   }
-  if (viewStart === -1) viewStart = firstViewStart;
-  if (viewStart === -1) return yaml;
+  return out;
+}
 
-  const block = lines.slice(viewStart, viewEnd);
-  const itemIndentMatch = /^(\s*)-\s+/.exec(block[0] ?? "");
-  const baseIndent = itemIndentMatch?.[1] ?? "  ";
-  const fieldIndent = `${baseIndent}  `;
+function labelForProperty(response: SuccessResponse, propId: string): string {
+  const col = response.columns.find((c) => c.id === propId);
+  if (col !== undefined) return col.label;
+  if (propId === "file.folder") return "Folder";
+  if (propId === "file.name") return "Page";
+  const clean = propId.startsWith("note.") ? propId.slice("note.".length) : propId;
+  return clean.charAt(0).toUpperCase() + clean.slice(1);
+}
 
-  if (nextLayout !== undefined) {
-    let replaced = false;
-    for (let i = 0; i < block.length; i++) {
-      const cur = block[i] ?? "";
-      if (/^\s*(?:-\s+)?type:\s*/.test(cur)) {
-        block[i] = cur.replace(/(type:\s*)\S+/, `$1${nextLayout}`);
-        replaced = true;
-        break;
-      }
+function groupRowsByProperty(rows: readonly BaseResultRow[], propId: string): BaseResultGroup[] {
+  const buckets = new Map<string, BaseResultRow[]>();
+  for (const row of rows) {
+    const label = propId === "file.folder" ? row.folder : cellToText(row.cells[propId] ?? { kind: "empty" });
+    let list = buckets.get(label);
+    if (list === undefined) {
+      list = [];
+      buckets.set(label, list);
     }
-    if (!replaced) block.splice(1, 0, `${fieldIndent}type: ${nextLayout}`);
+    list.push(row);
   }
-
-  if (nextSort !== undefined) {
-    // Remove any existing `sort:` block inside this view, then append the new one.
-    const cleaned: string[] = [];
-    let skippingSort = false;
-    let sortIndentLen = 0;
-    for (const cur of block) {
-      const sortMatch = /^(\s*)sort:\s*/.exec(cur);
-      if (sortMatch !== null) {
-        skippingSort = true;
-        sortIndentLen = (sortMatch[1] ?? "").length;
-        continue;
-      }
-      if (skippingSort) {
-        const curIndent = /^(\s*)/.exec(cur)?.[1]?.length ?? 0;
-        if (cur.trim() === "" || curIndent > sortIndentLen) continue;
-        skippingSort = false;
-      }
-      cleaned.push(cur);
-    }
-    cleaned.push(
-      `${fieldIndent}sort:`,
-      `${fieldIndent}  - property: ${nextSort.colId}`,
-      `${fieldIndent}    direction: ${nextSort.direction.toUpperCase()}`,
-    );
-    return [...lines.slice(0, viewStart), ...cleaned, ...lines.slice(viewEnd)].join("\n");
-  }
-
-  return [...lines.slice(0, viewStart), ...block, ...lines.slice(viewEnd)].join("\n");
+  return [...buckets.entries()]
+    .sort((a, b) => {
+      if (a[0] === "" && b[0] !== "") return 1;
+      if (b[0] === "" && a[0] !== "") return -1;
+      return a[0].localeCompare(b[0], undefined, { numeric: true, sensitivity: "base" });
+    })
+    .map(([label, groupRows]) => ({ label, rows: groupRows }));
 }
 
 function buildBoardGroups(
   response: SuccessResponse,
   columns: readonly BaseColumnSpec[],
   rows: readonly BaseResultRow[],
+  effectiveGroupBy: string | null,
 ): { groups: BaseResultGroup[]; editableGroupKey: string | null; groupColId: string | null } {
-  const explicitProp = response.groupByProperty ?? null;
-  if (response.groups !== undefined && explicitProp !== null) {
-    const allowedIds = new Set(rows.map((r) => r.noteId));
-    const filtered = response.groups
-      .map((g) => ({ label: g.label, rows: g.rows.filter((r) => allowedIds.has(r.noteId)) }))
-      .filter((g) => g.rows.length > 0 || response.rows.length === rows.length);
+  const explicitProp = effectiveGroupBy;
+  if (explicitProp !== null) {
     const editableKey =
       explicitProp.startsWith("file.") || explicitProp.startsWith("formula.") || explicitProp.startsWith("this.")
         ? null
         : explicitProp.startsWith("note.")
           ? explicitProp.slice("note.".length)
           : explicitProp;
-    return { groups: filtered, editableGroupKey: editableKey, groupColId: explicitProp };
+    if (response.groups !== undefined && explicitProp === (response.groupByProperty ?? null)) {
+      const allowedIds = new Set(rows.map((r) => r.noteId));
+      const filtered = response.groups
+        .map((g) => ({ label: g.label, rows: g.rows.filter((r) => allowedIds.has(r.noteId)) }))
+        .filter((g) => g.rows.length > 0 || response.rows.length === rows.length);
+      return { groups: filtered, editableGroupKey: editableKey, groupColId: explicitProp };
+    }
+    return { groups: groupRowsByProperty(rows, explicitProp), editableGroupKey: editableKey, groupColId: explicitProp };
   }
 
   const editableCol = columns.find((col) => {
@@ -890,27 +1436,7 @@ function buildBoardGroups(
 
   const groupColId = editableCol?.id ?? "file.folder";
   const editableGroupKey = editableCol?.editableKey ?? null;
-  const buckets = new Map<string, BaseResultRow[]>();
-
-  for (const row of rows) {
-    const label = groupColId === "file.folder" ? row.folder : cellText(row.cells[groupColId] ?? { kind: "empty" });
-    let list = buckets.get(label);
-    if (list === undefined) {
-      list = [];
-      buckets.set(label, list);
-    }
-    list.push(row);
-  }
-
-  const groups: BaseResultGroup[] = [...buckets.entries()]
-    .sort((a, b) => {
-      if (a[0] === "" && b[0] !== "") return 1;
-      if (b[0] === "" && a[0] !== "") return -1;
-      return a[0].localeCompare(b[0], undefined, { numeric: true, sensitivity: "base" });
-    })
-    .map(([label, groupRows]) => ({ label, rows: groupRows }));
-
-  return { groups, editableGroupKey, groupColId };
+  return { groups: groupRowsByProperty(rows, groupColId), editableGroupKey, groupColId };
 }
 
 function applyQuickFilter(rows: readonly BaseResultRow[], rawFilter: string): readonly BaseResultRow[] {
@@ -919,20 +1445,28 @@ function applyQuickFilter(rows: readonly BaseResultRow[], rawFilter: string): re
   return rows.filter((row) => {
     if (row.name.toLowerCase().includes(needle) || row.folder.toLowerCase().includes(needle)) return true;
     for (const cell of Object.values(row.cells)) {
-      if (cellText(cell).toLowerCase().includes(needle)) return true;
+      if (cellToText(cell).toLowerCase().includes(needle)) return true;
     }
     return false;
   });
 }
 
-function applyColumnSort(rows: readonly BaseResultRow[], sort: SortState): readonly BaseResultRow[] {
+function applyColumnSort(rows: readonly BaseResultRow[], sort: BaseSortOverride | undefined): readonly BaseResultRow[] {
   if (sort === undefined) return rows;
   const { colId, direction } = sort;
   return [...rows].sort((a, b) => {
     const ca =
-      colId === "file.name" ? ({ kind: "string", value: a.name } as const) : (a.cells[colId] ?? { kind: "empty" });
+      colId === "file.name"
+        ? ({ kind: "string", value: a.name } as const)
+        : colId === "file.folder"
+          ? ({ kind: "string", value: a.folder } as const)
+          : (a.cells[colId] ?? { kind: "empty" });
     const cb =
-      colId === "file.name" ? ({ kind: "string", value: b.name } as const) : (b.cells[colId] ?? { kind: "empty" });
+      colId === "file.name"
+        ? ({ kind: "string", value: b.name } as const)
+        : colId === "file.folder"
+          ? ({ kind: "string", value: b.folder } as const)
+          : (b.cells[colId] ?? { kind: "empty" });
     const aEmpty = ca.kind === "empty";
     const bEmpty = cb.kind === "empty";
     if (aEmpty && bEmpty) return 0;
@@ -941,30 +1475,29 @@ function applyColumnSort(rows: readonly BaseResultRow[], sort: SortState): reado
     let cmp: number;
     if (ca.kind === "number" && cb.kind === "number") cmp = ca.value - cb.value;
     else if (ca.kind === "boolean" && cb.kind === "boolean") cmp = Number(ca.value) - Number(cb.value);
-    else cmp = cellText(ca).localeCompare(cellText(cb), undefined, { numeric: true, sensitivity: "base" });
+    else cmp = cellToText(ca).localeCompare(cellToText(cb), undefined, { numeric: true, sensitivity: "base" });
     return direction === "asc" ? cmp : -cmp;
   });
 }
 
-function cellText(cell: BaseCellValue): string {
-  switch (cell.kind) {
-    case "empty":
-      return "";
-    case "boolean":
-      return cell.value ? "true" : "false";
-    case "number":
-      return String(cell.value);
-    case "string":
-      return cell.value;
-    case "date":
-      return cell.display;
-    case "link":
-      return cell.label;
-    case "list":
-      return cell.items.join(", ");
-    case "error":
-      return cell.message;
-  }
+function semanticPillClass(raw: string): string | undefined {
+  const lower = raw.trim().toLowerCase();
+  if (lower === "done" || lower === "complete" || lower === "completed" || lower === "shipped") return "tone-done";
+  if (lower === "in progress" || lower === "active" || lower === "doing") return "tone-progress";
+  if (lower === "review" || lower === "in review") return "tone-review";
+  if (lower === "high" || lower === "urgent" || lower === "blocked") return "tone-high";
+  if (lower === "medium" || lower === "normal") return "tone-medium";
+  if (lower === "backlog" || lower === "low" || lower === "todo" || lower === "to do") return "tone-muted";
+  return undefined;
+}
+
+function createSemanticPill(text: string, toneClass: string): HTMLSpanElement {
+  const span = document.createElement("span");
+  span.className = `base-status-pill ${toneClass}`;
+  const dot = document.createElement("span");
+  dot.className = "base-pill-dot";
+  span.append(dot, document.createTextNode(text));
+  return span;
 }
 
 function parseEditedValue(raw: string, propType: PropertyType): PropertyValue | null | "invalid" {
@@ -973,44 +1506,108 @@ function parseEditedValue(raw: string, propType: PropertyType): PropertyValue | 
     const num = Number(raw);
     return Number.isFinite(num) ? { type: "number", value: num } : "invalid";
   }
-  if (propType === "date") {
-    return { type: "date", value: raw };
-  }
+  if (propType === "date") return { type: "date", value: raw };
   return { type: "text", value: raw };
 }
 
-function createSearchIcon(): SVGSVGElement {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("class", "base-filter-icon");
-  svg.setAttribute("width", "12");
-  svg.setAttribute("height", "12");
-  svg.setAttribute("viewBox", "0 0 16 16");
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", "M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM14 14l-3.5-3.5");
-  path.setAttribute("stroke", "currentColor");
-  path.setAttribute("stroke-width", "1.5");
-  path.setAttribute("stroke-linecap", "round");
-  path.setAttribute("stroke-linejoin", "round");
-  svg.append(path);
-  return svg;
+function createToolbarButton(
+  icon: "filter" | "sort" | "group" | "props",
+  label: string,
+  compact: boolean,
+): HTMLButtonElement {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = compact ? "base-ctrl-btn base-ctrl-icon" : "base-ctrl-btn";
+  btn.title = label;
+  btn.setAttribute("aria-label", label);
+  btn.dataset.icon = icon;
+  updateToolbarButtonState(btn, label, false, 0, compact);
+  return btn;
 }
 
-function createPageIcon(): SVGSVGElement {
+function updateToolbarButtonState(
+  btn: HTMLButtonElement,
+  label: string,
+  dirty: boolean,
+  count: number,
+  compact: boolean,
+): void {
+  const iconKind = btn.dataset.icon;
+  btn.classList.toggle("is-dirty", dirty);
+  btn.replaceChildren();
+  if (iconKind === "filter" || iconKind === "sort" || iconKind === "group" || iconKind === "props") {
+    btn.append(createSvgIcon(iconKind));
+  }
+  if (!compact) {
+    const span = document.createElement("span");
+    span.textContent = label;
+    btn.append(span);
+  }
+  if (count > 0 && !compact) {
+    const badge = document.createElement("span");
+    badge.className = "base-count-badge";
+    badge.textContent = String(count);
+    btn.append(badge);
+  }
+  if (dirty) {
+    const dot = document.createElement("span");
+    dot.className = "base-amber-dot";
+    btn.append(dot);
+  }
+}
+
+function createPopoverTitle(title: string, actionLabel?: string, onAction?: () => void): HTMLDivElement {
+  const wrap = document.createElement("div");
+  wrap.className = "base-popover-title";
+  const span = document.createElement("span");
+  span.textContent = title;
+  wrap.append(span);
+  if (actionLabel !== undefined && onAction !== undefined) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "base-unsaved-reset";
+    btn.textContent = actionLabel;
+    btn.addEventListener("click", onAction);
+    wrap.append(btn);
+  }
+  return wrap;
+}
+
+type IconName = "search" | "doc" | "filter" | "sort" | "group" | "props";
+
+function createSvgIcon(name: IconName, className?: string): SVGSVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("class", "base-page-icon");
-  svg.setAttribute("width", "14");
-  svg.setAttribute("height", "14");
+  if (className !== undefined) svg.setAttribute("class", className);
+  svg.setAttribute("width", "13");
+  svg.setAttribute("height", "13");
   svg.setAttribute("viewBox", "0 0 16 16");
   svg.setAttribute("fill", "none");
   svg.setAttribute("aria-hidden", "true");
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", "M4.5 2h5l3 3v8.5a.5.5 0 0 1-.5.5H4.5a.5.5 0 0 1-.5-.5v-11a.5.5 0 0 1 .5-.5zM9.5 2v3h3");
   path.setAttribute("stroke", "currentColor");
-  path.setAttribute("stroke-width", "1.35");
+  path.setAttribute("stroke-width", "1.4");
   path.setAttribute("stroke-linecap", "round");
   path.setAttribute("stroke-linejoin", "round");
+  switch (name) {
+    case "search":
+      path.setAttribute("d", "M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM14 14l-3.5-3.5");
+      break;
+    case "doc":
+      path.setAttribute("d", "M4.5 2h5l3 3v8.5a.5.5 0 0 1-.5.5H4.5a.5.5 0 0 1-.5-.5v-11a.5.5 0 0 1 .5-.5zM9.5 2v3h3");
+      break;
+    case "filter":
+      path.setAttribute("d", "M2.5 3.5h11l-4.2 5v4l-2.6-1.3V8.5l-4.2-5z");
+      break;
+    case "sort":
+      path.setAttribute("d", "M2.5 4h7M2.5 7.5h5M2.5 11h3.5M11.5 5v7M9.5 10l2 2 2-2");
+      break;
+    case "group":
+      path.setAttribute("d", "M2.5 4h11v3h-11zM2.5 9.5h11v3h-11z");
+      break;
+    case "props":
+      path.setAttribute("d", "M3 4.5h10M3 8h10M3 11.5h10M6 3v3M10 6.5v3M7 10v3");
+      break;
+  }
   svg.append(path);
   return svg;
 }

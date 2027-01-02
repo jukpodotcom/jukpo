@@ -325,6 +325,24 @@
             },
             watchChanges: queryOptions.watchChanges,
           };
+          const createPageWithProps =
+            oncreatepage !== undefined
+              ? async (initialProperties?: Readonly<Record<string, PropertyValue>>) => {
+                  const created = await oncreatepage();
+                  if (created === undefined) return;
+                  if (initialProperties !== undefined) {
+                    for (const [key, value] of Object.entries(initialProperties)) {
+                      await baseOptions.editProperty(created, key, value);
+                    }
+                  }
+                  onopen(created, "new-tab");
+                }
+              : undefined;
+          const inlineBaseOptions: BasePreviewOptions = {
+            ...baseOptions,
+            rowLimit: 4,
+            ...(createPageWithProps !== undefined ? { onCreatePage: createPageWithProps } : {}),
+          };
           if (!embedded && doc.kind === "base") {
             baseDoc = doc;
             baseViewOptions = baseOptions;
@@ -343,7 +361,7 @@
               watchNotes: watch,
               acquireNote: (targetId) => notes.acquire(accountId, spaceId, targetId),
               previewExtensions: (targetId, nextChain) => [
-                ...textBlocks(openLink, queryOptions, baseOptions),
+                ...textBlocks(openLink, queryOptions, inlineBaseOptions),
                 NoteLinks.configure({
                   spaceId,
                   notes: () => spaceNotes,
@@ -368,7 +386,7 @@
             editable: initialEditable,
             injectCSS: false,
             extensions: [
-              ...textBlocks(openLink, queryOptions, baseOptions),
+              ...textBlocks(openLink, queryOptions, inlineBaseOptions),
               NoteLinks.configure({
                 spaceId,
                 notes: () => spaceNotes,
@@ -793,9 +811,15 @@
         editProperty={baseViewOptions.editProperty}
         watchChanges={baseViewOptions.watchChanges}
         onCreatePage={oncreatepage !== undefined
-          ? async () => {
+          ? async (initialProperties) => {
               const created = await oncreatepage();
-              if (created !== undefined) onopen(created, "new-tab");
+              if (created === undefined) return;
+              if (initialProperties !== undefined && baseViewOptions !== undefined) {
+                for (const [key, value] of Object.entries(initialProperties)) {
+                  await baseViewOptions.editProperty(created, key, value);
+                }
+              }
+              onopen(created, "new-tab");
             }
           : undefined}
       />
