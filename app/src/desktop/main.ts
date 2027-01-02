@@ -29,6 +29,7 @@ import {
   isNonEmptyString,
   isNullableId,
   isNullableItemIcon,
+  isOptionalBaseQueryOptions,
   isOptionalNonEmptyString,
   isOptionalPositiveInteger,
   isOptionalRecentPageFilter,
@@ -262,6 +263,12 @@ function registerBridge(bridge: IpcBridge, window: BrowserWindow): void {
       propertyKeys: (spaceId) => bridge.index.propertyKeys(parse(spaceId, isNonEmptyString)),
       tags: (spaceId, excludeNoteId) =>
         bridge.index.tags(parse(spaceId, isNonEmptyString), parse(excludeNoteId, isOptionalNonEmptyString)),
+      queryBase: (spaceId, source, options) =>
+        bridge.index.queryBase(
+          parse(spaceId, isNonEmptyString),
+          parse(source, isString),
+          parse(options, isOptionalBaseQueryOptions),
+        ),
     },
     comments: {
       list: (accountId, spaceId, noteId) =>

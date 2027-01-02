@@ -97,6 +97,7 @@ const bridge: Bridge = {
     linkedFrom: (spaceId, noteId) => invoke("index", "linkedFrom", spaceId, noteId),
     propertyKeys: (spaceId) => invoke("index", "propertyKeys", spaceId),
     tags: (spaceId, excludeNoteId) => invoke("index", "tags", spaceId, excludeNoteId),
+    queryBase: (spaceId, source, options) => invoke("index", "queryBase", spaceId, source, options),
   },
   comments: {
     list: (accountId, spaceId, noteId) => invoke("comments", "list", accountId, spaceId, noteId),

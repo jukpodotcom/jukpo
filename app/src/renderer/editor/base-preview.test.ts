@@ -1,0 +1,126 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, test, vi } from "vitest";
+import type { BaseQueryResponse } from "../../bridge";
+import { basePreview } from "./base-preview";
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("basePreview", () => {
+  test("renders Table, switches to Cards and List views, opens Pages, and edits cells two-way", async () => {
+    vi.useFakeTimers();
+    const opened: string[] = [];
+    const edits: { noteId: string; key: string; value: unknown }[] = [];
+
+    const makeResponse = (viewName = "Table"): BaseQueryResponse => ({
+      ok: true,
+      views: [
+        { name: "Table", type: "table" },
+        { name: "Cards", type: "cards" },
+        { name: "List", type: "list" },
+      ],
+      activeView:
+        viewName === "Cards"
+          ? { name: "Cards", type: "cards" }
+          : viewName === "List"
+            ? { name: "List", type: "list" }
+            : { name: "Table", type: "table" },
+      columns: [
+        { id: "file.name", label: "Page", editableKey: null },
+        { id: "done", label: "done", editableKey: "done" },
+        { id: "status", label: "status", editableKey: "status" },
+      ],
+      rows: [
+        {
+          noteId: "n1",
+          name: "Alpha Spec",
+          folder: "Projects",
+          cells: {
+            "file.name": { kind: "string", value: "Alpha Spec" },
+            done: { kind: "boolean", value: false },
+            status: { kind: "string", value: "Open" },
+          },
+          propertyTypes: { done: "checkbox", status: "text" },
+        },
+      ],
+      totalMatched: 1,
+    });
+
+    const query = vi.fn(async (_source: string, viewName?: string) => makeResponse(viewName));
+    const preview = basePreview({
+      query,
+      open: (noteId) => opened.push(noteId),
+      canEdit: () => true,
+      editProperty: async (noteId, key, value) => {
+        edits.push({ noteId, key, value });
+      },
+      watchChanges: () => () => {},
+    });
+
+    preview.show("views:\n  - type: table\n    name: Table\n");
+    await vi.advanceTimersByTimeAsync(250);
+
+    expect(preview.element.dataset.state).toBe("drawn");
+    expect(preview.element.querySelector("table.base-table")).not.toBeNull();
+
+    // Clicking Page name opens the note.
+    const pageLink = preview.element.querySelector("button.base-page-link");
+    expect(pageLink?.textContent).toBe("Alpha Spec");
+    pageLink?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(opened).toEqual(["n1"]);
+
+    // Toggling checkbox writes back to the Page's property.
+    const checkbox = preview.element.querySelector("input.base-checkbox");
+    expect(checkbox instanceof HTMLInputElement).toBe(true);
+    if (checkbox instanceof HTMLInputElement) {
+      checkbox.checked = true;
+      checkbox.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    await vi.advanceTimersByTimeAsync(50);
+    expect(edits[0]).toEqual({ noteId: "n1", key: "done", value: { type: "checkbox", value: true } });
+
+    // Clicking an editable text cell opens an input and commits on Enter.
+    const editBtn = preview.element.querySelector("button.base-cell-edit");
+    editBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const input = preview.element.querySelector("input.base-cell-input");
+    expect(input instanceof HTMLInputElement).toBe(true);
+    if (input instanceof HTMLInputElement) {
+      input.value = "Done";
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    }
+    await vi.advanceTimersByTimeAsync(50);
+    expect(edits[1]).toEqual({ noteId: "n1", key: "status", value: { type: "text", value: "Done" } });
+
+    // Switching view tabs renders Cards and List layouts.
+    const tabs = [...preview.element.querySelectorAll("button.base-tab")];
+    tabs[1]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(preview.element.querySelector(".base-cards")).not.toBeNull();
+
+    const listTabs = [...preview.element.querySelectorAll("button.base-tab")];
+    listTabs[2]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(preview.element.querySelector("ul.base-list")).not.toBeNull();
+
+    preview.destroy();
+  });
+
+  test("shows structured YAML errors without throwing", async () => {
+    vi.useFakeTimers();
+    const preview = basePreview({
+      query: async () => ({ ok: false, errors: ["Line 1: Bad YAML"] }),
+      open: () => {},
+      canEdit: () => false,
+      editProperty: async () => {},
+      watchChanges: () => () => {},
+    });
+
+    preview.show("bad: [");
+    await vi.advanceTimersByTimeAsync(250);
+
+    expect(preview.element.dataset.state).toBe("error");
+    expect(preview.element.querySelector(".base-status")?.textContent).toContain("Line 1: Bad YAML");
+    preview.destroy();
+  });
+});

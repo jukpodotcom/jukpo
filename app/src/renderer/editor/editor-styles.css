@@ -675,6 +675,318 @@
   border-top: none;
 }
 
+/* Base blocks: live Obsidian Base views (Table, Cards, List) drawn below ```base YAML source. */
+.ProseMirror .base-preview {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--bg-4);
+}
+
+.ProseMirror .code-block-wrap:has(> .base-preview[data-source-hidden="true"]) > :is(.code-block-header, pre),
+.ProseMirror:not([contenteditable="true"])
+  .code-block-wrap:has(> .base-preview[data-state="drawn"])
+  > :is(.code-block-header, pre) {
+  display: none;
+}
+
+.ProseMirror .code-block-wrap:has(> .base-preview[data-source-hidden="true"]) > .base-preview,
+.ProseMirror:not([contenteditable="true"]) .base-preview {
+  border-top: none;
+}
+
+.ProseMirror .base-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ProseMirror .base-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ProseMirror .base-tab {
+  padding: 3px 9px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--tx-3);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+
+.ProseMirror .base-tab:hover {
+  color: var(--tx);
+  background: var(--bg-3);
+}
+
+.ProseMirror .base-tab[data-active="true"] {
+  color: var(--tx);
+  background: var(--bg-3);
+  border-color: var(--bg-4);
+}
+
+.ProseMirror .base-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.ProseMirror .base-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--tx-4);
+}
+
+.ProseMirror .base-source-toggle {
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--tx-3);
+  background: var(--bg-3);
+  border-radius: 5px;
+}
+
+.ProseMirror .base-source-toggle:hover {
+  color: var(--tx);
+  background: var(--bg-4);
+}
+
+.ProseMirror:not([contenteditable="true"]) .base-source-toggle {
+  display: none;
+}
+
+.ProseMirror .base-status {
+  margin: 4px 0;
+  font-size: 12px;
+  color: var(--tx-4);
+}
+
+.ProseMirror .base-preview[data-state="error"] .base-status {
+  color: var(--code-deletion);
+}
+
+.ProseMirror :is(.base-body, .base-status)[hidden] {
+  display: none;
+}
+
+.ProseMirror .base-group + .base-group {
+  margin-top: 12px;
+}
+
+.ProseMirror .base-group-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tx-2);
+}
+
+.ProseMirror .base-group-count {
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--tx-4);
+  background: var(--bg-3);
+  border-radius: 999px;
+}
+
+.ProseMirror .base-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--bg-4);
+  border-radius: 8px;
+}
+
+.ProseMirror .base-table {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.ProseMirror .base-table th {
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--tx-3);
+  text-align: left;
+  white-space: nowrap;
+  background: var(--bg-3);
+  border-bottom: 1px solid var(--bg-4);
+}
+
+.ProseMirror .base-table td {
+  padding: 6px 10px;
+  color: var(--tx-2);
+  vertical-align: middle;
+  border-bottom: 1px solid var(--bg-3);
+}
+
+.ProseMirror .base-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.ProseMirror .base-table tbody tr:hover td {
+  background: color-mix(in srgb, var(--bg-3) 50%, transparent);
+}
+
+.ProseMirror .base-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px;
+}
+
+.ProseMirror .base-card {
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--bg-4);
+  border-radius: 8px;
+}
+
+.ProseMirror .base-card-title {
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ProseMirror .base-card-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+}
+
+.ProseMirror .base-card-field {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.ProseMirror .base-card-field dt {
+  color: var(--tx-4);
+  flex-shrink: 0;
+}
+
+.ProseMirror .base-card-field dd {
+  margin: 0;
+  color: var(--tx-2);
+  text-align: right;
+}
+
+.ProseMirror .base-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.ProseMirror .base-list-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  font-size: 13px;
+  border-radius: 6px;
+}
+
+.ProseMirror .base-list-item:hover {
+  background: var(--bg-3);
+}
+
+.ProseMirror .base-list-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--tx-3);
+}
+
+.ProseMirror .base-page-link {
+  padding: 0;
+  font: inherit;
+  font-weight: 500;
+  color: var(--accent-text);
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+}
+
+.ProseMirror .base-page-link:hover {
+  text-decoration: underline;
+}
+
+.ProseMirror .base-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ProseMirror .base-pill {
+  padding: 1px 6px;
+  font-size: 11px;
+  color: var(--tx-2);
+  background: var(--bg-3);
+  border-radius: 999px;
+}
+
+.ProseMirror .base-checkbox {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.ProseMirror .base-cell-edit {
+  padding: 1px 4px;
+  margin: -1px -4px;
+  font: inherit;
+  color: var(--tx-2);
+  text-align: left;
+  background: transparent;
+  border-radius: 4px;
+}
+
+.ProseMirror .base-cell-edit.empty,
+.ProseMirror .base-cell-empty {
+  color: var(--tx-5);
+}
+
+.ProseMirror .base-cell-edit:hover {
+  background: var(--bg-3);
+}
+
+.ProseMirror .base-cell-input {
+  width: 100%;
+  min-width: 72px;
+  padding: 2px 6px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--tx);
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+}
+
+.ProseMirror .base-cell-error {
+  font-size: 11.5px;
+  color: var(--code-deletion);
+}
+
 /* Transclusion embeds: live read-only preview of another Page, heading section, or block ID. */
 .ProseMirror .note-embed {
   margin: 10px 0;

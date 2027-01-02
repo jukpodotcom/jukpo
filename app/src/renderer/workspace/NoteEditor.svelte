@@ -15,6 +15,7 @@
   import type { NoteProperty, PropertyValue } from "@jukpo/core/note-doc";
   import { collectBlockIds, collectHeadings, type NoteAnchor } from "@jukpo/core/wikilinks";
   import type { Bridge, CommentsBridge, FolderSummary, NoteSummary } from "../../bridge";
+  import type { BasePreviewOptions } from "../editor/base-preview";
   import { textBlocks } from "../editor/blocks";
   import {
     captureCommentAnchor,
@@ -299,6 +300,28 @@
               };
             },
           };
+          const baseOptions: BasePreviewOptions = {
+            query: (source, viewName) =>
+              bridge.index.queryBase(spaceId, source, {
+                hostNoteId: openedId,
+                ...(viewName !== undefined ? { viewName } : {}),
+              }),
+            open: (linked, mode) => onopen(linked, mode),
+            canEdit: () => canEdit,
+            editProperty: async (targetNoteId, key, value) => {
+              if (!canEdit) return;
+              const open = await notes.acquire(accountId, spaceId, targetNoteId);
+              if (open === undefined) return;
+              try {
+                if (value === null) open.doc.deleteProperty(key);
+                else open.doc.setProperty(key, value);
+                await notes.flushNote(accountId, spaceId, targetNoteId);
+              } finally {
+                open.release();
+              }
+            },
+            watchChanges: queryOptions.watchChanges,
+          };
           const buildNoteEmbeds = (selfNoteId: string, embedChain: readonly string[]): AnyExtension =>
             NoteEmbeds.configure({
               spaceId,
@@ -308,7 +331,7 @@
               watchNotes: watch,
               acquireNote: (targetId) => notes.acquire(accountId, spaceId, targetId),
               previewExtensions: (targetId, nextChain) => [
-                ...textBlocks(openLink, queryOptions),
+                ...textBlocks(openLink, queryOptions, baseOptions),
                 NoteLinks.configure({
                   spaceId,
                   notes: () => spaceNotes,
@@ -333,7 +356,7 @@
             editable: initialEditable,
             injectCSS: false,
             extensions: [
-              ...textBlocks(openLink, queryOptions),
+              ...textBlocks(openLink, queryOptions, baseOptions),
               NoteLinks.configure({
                 spaceId,
                 notes: () => spaceNotes,
