@@ -24,6 +24,8 @@ export type BaseViewDraft = {
   groupBy?: string | null;
   /** `undefined` inherits saved order; string[] overrides visible columns (file.name is always first). */
   order?: string[];
+  /** Per-column summary overrides (`null` clears a saved summary for that column). */
+  summaries?: Record<string, string | null>;
 };
 
 export function createEmptyDraft(): BaseViewDraft {
@@ -37,7 +39,8 @@ export function isDraftDirty(draft: BaseViewDraft, savedType: BaseViewType, save
   const groupDirty =
     draft.groupBy !== undefined && (draft.groupBy === null ? savedGroupBy !== null : draft.groupBy !== savedGroupBy);
   const orderDirty = draft.order !== undefined;
-  return typeDirty || filtersDirty || sortDirty || groupDirty || orderDirty;
+  const summariesDirty = draft.summaries !== undefined && Object.keys(draft.summaries).length > 0;
+  return typeDirty || filtersDirty || sortDirty || groupDirty || orderDirty || summariesDirty;
 }
 
 /** Converts a UI filter rule into an Obsidian `.base` expression string understood by `@jukpo/core/bases`. */
@@ -183,6 +186,17 @@ export function applyViewDraftToYaml(yaml: string, viewName: string, draft: Base
     block.push(`${fieldIndent}order: [${list.join(", ")}]`);
   }
 
+  if (draft.summaries !== undefined) {
+    const merged = mergeSavedSummaries(block, draft.summaries);
+    block = removeYamlField(block, "summaries");
+    if (Object.keys(merged).length > 0) {
+      block.push(`${fieldIndent}summaries:`);
+      for (const [col, kind] of Object.entries(merged)) {
+        block.push(`${fieldIndent}  ${col}: ${formatYamlScalar(kind)}`);
+      }
+    }
+  }
+
   return [...lines.slice(0, viewStart), ...block, ...lines.slice(viewEnd)].join("\n");
 }
 
@@ -220,6 +234,15 @@ export function appendViewToYaml(
   if (draft.order !== undefined) {
     const list = draft.order.includes("file.name") ? draft.order : ["file.name", ...draft.order];
     newLines.push(`    order: [${list.join(", ")}]`);
+  }
+  if (draft.summaries !== undefined) {
+    const entries = Object.entries(draft.summaries).filter((entry): entry is [string, string] => entry[1] !== null);
+    if (entries.length > 0) {
+      newLines.push(`    summaries:`);
+      for (const [col, kind] of entries) {
+        newLines.push(`      ${col}: ${formatYamlScalar(kind)}`);
+      }
+    }
   }
 
   if (/^views:\s*$/m.test(trimmed)) {
@@ -344,6 +367,93 @@ export function deleteFormulaFromYaml(yaml: string, name: string): string {
     lines.splice(removedIdx, 1);
   }
   return lines.join("\n").replace(/^\n+/, "");
+}
+
+/** Computes a built-in Obsidian column summary value over a column's rendered cells. */
+export function computeSummaryLabel(cells: readonly BaseCellValue[], summaryKind: string): string {
+  const kind = summaryKind.trim().toLowerCase();
+  if (kind === "empty") {
+    const count = cells.filter((c) => c.kind === "empty" || (c.kind === "list" && c.items.length === 0)).length;
+    return `Empty ${count}`;
+  }
+  if (kind === "filled") {
+    const count = cells.filter((c) => c.kind !== "empty" && !(c.kind === "list" && c.items.length === 0)).length;
+    return `Filled ${count}`;
+  }
+  if (kind === "unique") {
+    const seen = new Set<string>();
+    for (const c of cells) {
+      const text = cellToText(c);
+      if (text !== "") seen.add(text);
+    }
+    return `Unique ${seen.size}`;
+  }
+  if (kind === "checked") {
+    const count = cells.filter((c) => c.kind === "boolean" && c.value).length;
+    return `Checked ${count}`;
+  }
+  if (kind === "unchecked") {
+    const count = cells.filter((c) => c.kind === "boolean" && !c.value).length;
+    return `Unchecked ${count}`;
+  }
+  if (kind === "sum" || kind === "average" || kind === "min" || kind === "max" || kind === "range") {
+    const nums = cells
+      .filter((c): c is Extract<BaseCellValue, { kind: "number" }> => c.kind === "number")
+      .map((c) => c.value);
+    if (nums.length === 0) return `${summaryKind} —`;
+    if (kind === "sum") return `Sum ${formatNum(nums.reduce((a, b) => a + b, 0))}`;
+    if (kind === "average") return `Avg ${formatNum(nums.reduce((a, b) => a + b, 0) / nums.length)}`;
+    const min = Math.min(...nums);
+    const max = Math.max(...nums);
+    if (kind === "min") return `Min ${formatNum(min)}`;
+    if (kind === "max") return `Max ${formatNum(max)}`;
+    return `Range ${formatNum(max - min)}`;
+  }
+  if (kind === "earliest" || kind === "latest") {
+    const dates = cells.filter((c): c is Extract<BaseCellValue, { kind: "date" }> => c.kind === "date");
+    if (dates.length === 0) return `${summaryKind} —`;
+    dates.sort((a, b) => a.iso.localeCompare(b.iso));
+    const chosen = kind === "earliest" ? dates[0] : dates[dates.length - 1];
+    return `${kind === "earliest" ? "Earliest" : "Latest"} ${chosen?.display ?? "—"}`;
+  }
+  return "";
+}
+
+function formatNum(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/\.?0+$/, "");
+}
+
+function mergeSavedSummaries(
+  block: readonly string[],
+  overrides: Readonly<Record<string, string | null>>,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  let inSummaries = false;
+  let baseIndentLen = 0;
+  for (const cur of block) {
+    const startMatch = /^(\s*)summaries:\s*$/.exec(cur);
+    if (startMatch !== null) {
+      inSummaries = true;
+      baseIndentLen = (startMatch[1] ?? "").length;
+      continue;
+    }
+    if (inSummaries) {
+      const curIndent = /^(\s*)/.exec(cur)?.[1]?.length ?? 0;
+      if (cur.trim() !== "" && curIndent <= baseIndentLen) {
+        inSummaries = false;
+        continue;
+      }
+      const entryMatch = /^\s+([^:\s]+):\s*["']?(.+?)["']?\s*$/.exec(cur);
+      if (entryMatch !== null && entryMatch[1] !== undefined && entryMatch[2] !== undefined) {
+        out[entryMatch[1]] = entryMatch[2].trim();
+      }
+    }
+  }
+  for (const [col, val] of Object.entries(overrides)) {
+    if (val === null) delete out[col];
+    else out[col] = val;
+  }
+  return out;
 }
 
 function escapeRegExp(value: string): string {

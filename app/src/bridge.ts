@@ -364,6 +364,7 @@ export type BaseQueryResponse =
       columns: BaseColumnSpec[];
       availableColumns?: BaseColumnSpec[];
       formulas?: Readonly<Record<string, string>>;
+      summaries?: Readonly<Record<string, string>>;
       rows: BaseResultRow[];
       groups?: BaseResultGroup[];
       groupByProperty?: string | null;
