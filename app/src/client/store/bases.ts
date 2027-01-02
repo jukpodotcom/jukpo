@@ -2,6 +2,7 @@
 // Runs five flat indexed queries without decoding NoteDoc Yjs blobs, delegating evaluation to `@jukpo/core/bases`.
 
 import {
+  evalSummaryExpr,
   evaluateBase,
   parseBase,
   propertyToBaseValue,
@@ -315,6 +316,19 @@ function formatBaseQueryResponse(
         }
       : undefined;
 
+  const customSummaryValues: Record<string, string> = {};
+  if (evaluated.view.summaries !== undefined) {
+    for (const [colId, summaryName] of Object.entries(evaluated.view.summaries)) {
+      const expr = definition.summaries[summaryName];
+      if (expr === undefined) continue;
+      const colVals = evaluated.rows.map((row) =>
+        colId in row.values ? (row.values[colId] ?? null) : resolveExtraColumnValue(row.record, colId),
+      );
+      const res = evalSummaryExpr(expr, colVals);
+      customSummaryValues[colId] = res.ok ? `${summaryName} ${valueToString(res.value)}` : res.error;
+    }
+  }
+
   return {
     ok: true,
     views: definition.views.map((view) => ({ name: view.name, type: view.type })),
@@ -323,6 +337,7 @@ function formatBaseQueryResponse(
     availableColumns,
     formulas: definition.formulaSources,
     ...(evaluated.view.summaries !== undefined ? { summaries: evaluated.view.summaries } : {}),
+    ...(Object.keys(customSummaryValues).length > 0 ? { customSummaryValues } : {}),
     ...(cardOptions !== undefined ? { cardOptions } : {}),
     ...(tableOptions !== undefined ? { tableOptions } : {}),
     rows,

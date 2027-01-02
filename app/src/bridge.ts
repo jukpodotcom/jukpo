@@ -377,6 +377,7 @@ export type BaseQueryResponse =
       availableColumns?: BaseColumnSpec[];
       formulas?: Readonly<Record<string, string>>;
       summaries?: Readonly<Record<string, string>>;
+      customSummaryValues?: Readonly<Record<string, string>>;
       cardOptions?: BaseCardOptions;
       tableOptions?: BaseTableOptions;
       rows: BaseResultRow[];

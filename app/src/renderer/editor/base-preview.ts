@@ -829,7 +829,10 @@ export function basePreview(options: BasePreviewOptions): BasePreview {
             ? ({ kind: "string", value: row.name } as const)
             : (row.cells[col.id] ?? { kind: "empty" }),
         );
-        const text = activeKind !== undefined ? computeSummaryLabel(colCells, activeKind) : "";
+        const text =
+          activeKind !== undefined
+            ? computeSummaryLabel(colCells, activeKind) || lastResponse?.customSummaryValues?.[col.id] || ""
+            : "";
         if (canConfigureSummary) {
           const btn = document.createElement("button");
           btn.type = "button";

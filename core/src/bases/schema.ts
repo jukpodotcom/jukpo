@@ -51,6 +51,8 @@ export type BaseDefinition = {
   readonly filters?: BaseFilterNode;
   readonly formulas: Readonly<Record<string, Expr>>;
   readonly formulaSources: Readonly<Record<string, string>>;
+  readonly summaries: Readonly<Record<string, Expr>>;
+  readonly summarySources: Readonly<Record<string, string>>;
   readonly properties: Readonly<Record<string, BasePropertyConfig>>;
   readonly views: readonly BaseViewDefinition[];
 };
@@ -68,7 +70,14 @@ export function parseBase(source: string): BaseParseResult {
   if (yamlResult.value === null) {
     return {
       ok: true,
-      definition: { formulas: {}, formulaSources: {}, properties: {}, views: [DEFAULT_VIEW] },
+      definition: {
+        formulas: {},
+        formulaSources: {},
+        summaries: {},
+        summarySources: {},
+        properties: {},
+        views: [DEFAULT_VIEW],
+      },
     };
   }
   if (!isYamlObject(yamlResult.value)) {
@@ -79,7 +88,8 @@ export function parseBase(source: string): BaseParseResult {
   const errors: string[] = [];
 
   const filters = root.filters !== undefined ? parseFilterNode(root.filters, "filters", errors) : undefined;
-  const { formulas, formulaSources } = parseFormulas(root.formulas, errors);
+  const { formulas, formulaSources } = parseFormulas(root.formulas, errors, "formulas");
+  const { formulas: summaries, formulaSources: summarySources } = parseFormulas(root.summaries, errors, "summaries");
   const properties = parsePropertiesConfig(root.properties, errors);
   const views = parseViews(root.views, errors);
 
@@ -90,6 +100,8 @@ export function parseBase(source: string): BaseParseResult {
       ...(filters !== undefined ? { filters } : {}),
       formulas,
       formulaSources,
+      summaries,
+      summarySources,
       properties,
       views: views.length > 0 ? views : [DEFAULT_VIEW],
     },
@@ -140,22 +152,23 @@ function parseFilterNode(raw: YamlValue, path: string, errors: string[]): BaseFi
 function parseFormulas(
   raw: YamlValue | undefined,
   errors: string[],
+  section: string,
 ): { formulas: Record<string, Expr>; formulaSources: Record<string, string> } {
   const formulas: Record<string, Expr> = Object.create(null);
   const formulaSources: Record<string, string> = Object.create(null);
   if (raw === undefined || raw === null) return { formulas, formulaSources };
   if (!isYamlObject(raw)) {
-    errors.push("formulas: expected a mapping of formula names to expressions.");
+    errors.push(`${section}: expected a mapping of names to expressions.`);
     return { formulas, formulaSources };
   }
   for (const [name, value] of Object.entries(raw)) {
     if (typeof value !== "string") {
-      errors.push(`formulas.${name}: expected an expression string.`);
+      errors.push(`${section}.${name}: expected an expression string.`);
       continue;
     }
     const parsed = parseExpr(value);
     if (!parsed.ok) {
-      errors.push(`formulas.${name}: ${parsed.error}`);
+      errors.push(`${section}.${name}: ${parsed.error}`);
       continue;
     }
     formulas[name] = parsed.expr;
