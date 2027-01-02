@@ -317,7 +317,11 @@ views:
       "    name: Gallery",
       "    image: cover",
       "    imageFit: contain",
+      "    imageAspectRatio: 1.5",
       "    cardSize: 280",
+      "    rowHeight: tall",
+      "    columnSize:",
+      "      file.name: 240",
       "    summaries:",
       "      priority: Sum",
     ].join("\n");
@@ -327,7 +331,10 @@ views:
     expect(parsed.definition.views[0]?.summaries).toEqual({ priority: "Sum" });
     expect(parsed.definition.views[0]?.image).toBe("cover");
     expect(parsed.definition.views[0]?.imageFit).toBe("contain");
+    expect(parsed.definition.views[0]?.imageAspectRatio).toBe(1.5);
     expect(parsed.definition.views[0]?.cardSize).toBe(280);
+    expect(parsed.definition.views[0]?.rowHeight).toBe("tall");
+    expect(parsed.definition.views[0]?.columnSize).toEqual({ "file.name": 240 });
   });
 
   test("fuzz: parseYaml, parseExpr, and parseBase never throw on arbitrary strings", () => {

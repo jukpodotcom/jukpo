@@ -359,7 +359,13 @@ export type BaseResultGroup = {
 export type BaseCardOptions = {
   image?: string;
   imageFit?: "cover" | "contain";
+  imageAspectRatio?: number;
   cardSize?: number;
+};
+
+export type BaseTableOptions = {
+  columnSize?: Readonly<Record<string, number>>;
+  rowHeight?: "short" | "medium" | "tall" | "extra";
 };
 
 export type BaseQueryResponse =
@@ -372,6 +378,7 @@ export type BaseQueryResponse =
       formulas?: Readonly<Record<string, string>>;
       summaries?: Readonly<Record<string, string>>;
       cardOptions?: BaseCardOptions;
+      tableOptions?: BaseTableOptions;
       rows: BaseResultRow[];
       groups?: BaseResultGroup[];
       groupByProperty?: string | null;

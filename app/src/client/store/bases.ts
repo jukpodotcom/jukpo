@@ -293,11 +293,25 @@ function formatBaseQueryResponse(
   }));
 
   const cardOptions =
-    evaluated.view.image !== undefined || evaluated.view.imageFit !== undefined || evaluated.view.cardSize !== undefined
+    evaluated.view.image !== undefined ||
+    evaluated.view.imageFit !== undefined ||
+    evaluated.view.imageAspectRatio !== undefined ||
+    evaluated.view.cardSize !== undefined
       ? {
           ...(evaluated.view.image !== undefined ? { image: evaluated.view.image } : {}),
           ...(evaluated.view.imageFit !== undefined ? { imageFit: evaluated.view.imageFit } : {}),
+          ...(evaluated.view.imageAspectRatio !== undefined
+            ? { imageAspectRatio: evaluated.view.imageAspectRatio }
+            : {}),
           ...(evaluated.view.cardSize !== undefined ? { cardSize: evaluated.view.cardSize } : {}),
+        }
+      : undefined;
+
+  const tableOptions =
+    evaluated.view.columnSize !== undefined || evaluated.view.rowHeight !== undefined
+      ? {
+          ...(evaluated.view.columnSize !== undefined ? { columnSize: evaluated.view.columnSize } : {}),
+          ...(evaluated.view.rowHeight !== undefined ? { rowHeight: evaluated.view.rowHeight } : {}),
         }
       : undefined;
 
@@ -310,6 +324,7 @@ function formatBaseQueryResponse(
     formulas: definition.formulaSources,
     ...(evaluated.view.summaries !== undefined ? { summaries: evaluated.view.summaries } : {}),
     ...(cardOptions !== undefined ? { cardOptions } : {}),
+    ...(tableOptions !== undefined ? { tableOptions } : {}),
     rows,
     ...(groups !== undefined ? { groups } : {}),
     groupByProperty: evaluated.view.groupBy?.property ?? null,

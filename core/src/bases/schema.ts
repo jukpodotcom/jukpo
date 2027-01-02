@@ -28,6 +28,7 @@ export type BasePropertyConfig = {
 };
 
 export type BaseImageFit = "cover" | "contain";
+export type BaseRowHeight = "short" | "medium" | "tall" | "extra";
 
 export type BaseViewDefinition = {
   readonly type: BaseViewType;
@@ -40,7 +41,10 @@ export type BaseViewDefinition = {
   readonly summaries?: Readonly<Record<string, string>>;
   readonly image?: string;
   readonly imageFit?: BaseImageFit;
+  readonly imageAspectRatio?: number;
   readonly cardSize?: number;
+  readonly columnSize?: Readonly<Record<string, number>>;
+  readonly rowHeight?: BaseRowHeight;
 };
 
 export type BaseDefinition = {
@@ -211,12 +215,27 @@ function parseViews(raw: YamlValue | undefined, errors: string[]): BaseViewDefin
     const image = typeof item.image === "string" && item.image.trim() !== "" ? item.image.trim() : undefined;
     const imageFit: BaseImageFit | undefined =
       item.imageFit === "cover" || item.imageFit === "contain" ? item.imageFit : undefined;
+    const imageAspectRatio =
+      typeof item.imageAspectRatio === "number" &&
+      Number.isFinite(item.imageAspectRatio) &&
+      item.imageAspectRatio >= 0.25 &&
+      item.imageAspectRatio <= 4
+        ? item.imageAspectRatio
+        : undefined;
     const cardSize =
       typeof item.cardSize === "number" &&
       Number.isFinite(item.cardSize) &&
       item.cardSize >= 120 &&
       item.cardSize <= 640
         ? Math.round(item.cardSize)
+        : undefined;
+    const columnSize = parseColumnSize(item.columnSize, `${path}.columnSize`, errors);
+    const rowHeight: BaseRowHeight | undefined =
+      item.rowHeight === "short" ||
+      item.rowHeight === "medium" ||
+      item.rowHeight === "tall" ||
+      item.rowHeight === "extra"
+        ? item.rowHeight
         : undefined;
 
     views.push({
@@ -230,7 +249,10 @@ function parseViews(raw: YamlValue | undefined, errors: string[]): BaseViewDefin
       ...(summaries !== undefined ? { summaries } : {}),
       ...(image !== undefined ? { image } : {}),
       ...(imageFit !== undefined ? { imageFit } : {}),
+      ...(imageAspectRatio !== undefined ? { imageAspectRatio } : {}),
       ...(cardSize !== undefined ? { cardSize } : {}),
+      ...(columnSize !== undefined ? { columnSize } : {}),
+      ...(rowHeight !== undefined ? { rowHeight } : {}),
     });
   }
   return views;
@@ -291,6 +313,25 @@ function parseDirection(raw: YamlValue | undefined, path: string, errors: string
   }
   errors.push(`${path}: expected 'ASC' or 'DESC'.`);
   return "asc";
+}
+
+function parseColumnSize(
+  raw: YamlValue | undefined,
+  path: string,
+  errors: string[],
+): Record<string, number> | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!isYamlObject(raw)) {
+    errors.push(`${path}: expected a mapping of column names to pixel widths.`);
+    return undefined;
+  }
+  const out: Record<string, number> = Object.create(null);
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value === "number" && Number.isFinite(value) && value >= 60 && value <= 800) {
+      out[key] = Math.round(value);
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 function parseSummaries(
