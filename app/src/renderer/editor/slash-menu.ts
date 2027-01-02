@@ -198,6 +198,23 @@ const slashItems: readonly SlashItem[] = [
     insert: (chain) => chain.setCodeBlock({ language: "query" }),
   },
   {
+    label: "Base",
+    icon: "table",
+    section: "Insert",
+    keywords: "database view table cards list properties formula ```base",
+    insert: (chain) =>
+      chain.insertContent({
+        type: "codeBlock",
+        attrs: { language: "base" },
+        content: [
+          {
+            type: "text",
+            text: "views:\n  - type: table\n    name: Table\n    order: [file.name, file.folder, file.tags]\n",
+          },
+        ],
+      }),
+  },
+  {
     label: "Footnote",
     icon: "superscript",
     section: "Insert",

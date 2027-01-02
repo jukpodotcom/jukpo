@@ -16,7 +16,8 @@
     "./comments": "./src/comments.ts",
     "./versions": "./src/versions.ts",
     "./callout": "./src/callout.ts",
-    "./wikilinks": "./src/wikilinks.ts"
+    "./wikilinks": "./src/wikilinks.ts",
+    "./bases": "./src/bases/index.ts"
   },
   "dependencies": {
     "@scure/base": "^2.5.1",

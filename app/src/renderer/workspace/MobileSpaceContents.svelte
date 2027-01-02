@@ -330,7 +330,7 @@
                 }}
                 onclick={() => onopennote(node.note.id)}
               >
-                <span class="glyph"><Icon name="note" {icon} /></span>
+                <span class="glyph"><Icon name={node.note.kind === "base" ? "table" : "note"} {icon} /></span>
                 <span class="text"><span class="name">{name}</span></span>
               </button>
             {/if}

@@ -94,6 +94,24 @@ export function collectFootnoteItems(blocks: readonly BlockJson[], out: Footnote
   return out;
 }
 
+/** Whether a document in SpaceTree is an ordinary Page or a standalone Obsidian Base. */
+export type NoteKind = "page" | "base";
+
+/** Default starter YAML written into a newly created standalone Base. */
+export const defaultBaseYaml = [
+  "views:",
+  "  - type: table",
+  "    name: Table",
+  "    order: [file.name, file.folder, file.tags]",
+  "  - type: cards",
+  "    name: Cards",
+  "    order: [file.name, file.folder, file.tags]",
+  "  - type: list",
+  "    name: List",
+  "    order: [file.name, file.folder]",
+  "",
+].join("\n");
+
 /** Encoded state of a Note with no title and no Blocks. */
 export const emptyNoteState: Uint8Array = Y.encodeStateAsUpdate(new Y.Doc());
 
@@ -448,6 +466,36 @@ export class NoteDoc {
   /** Body Blocks as ProseMirror JSON. */
   get blocks(): BlockJson[] {
     return this.body.toArray().flatMap(toJson);
+  }
+
+  /** Whether this document is an ordinary Page or a standalone Base. */
+  get kind(): NoteKind {
+    return this.#doc.getMap<unknown>("meta").get("kind") === "base" ? "base" : "page";
+  }
+
+  /** Marks this document as a Page or a standalone Base in one transaction. */
+  setKind(kind: NoteKind): void {
+    const meta = this.#doc.getMap<unknown>("meta");
+    if (this.kind === kind) return;
+    this.#doc.transact(() => {
+      if (kind === "base") meta.set("kind", "base");
+      else meta.delete("kind");
+    });
+  }
+
+  /** Raw `.base` YAML text for a standalone Base document. */
+  get baseYaml(): string {
+    return this.#doc.getText("base").toString();
+  }
+
+  /** Replaces the `.base` YAML text in one transaction when it changed. */
+  setBaseYaml(yaml: string): void {
+    const text = this.#doc.getText("base");
+    if (text.toString() === yaml) return;
+    this.#doc.transact(() => {
+      text.delete(0, text.length);
+      text.insert(0, yaml);
+    });
   }
 
   /** Replaces every Block in one transaction. */

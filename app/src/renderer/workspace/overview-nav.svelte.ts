@@ -1,7 +1,7 @@
 // Which overview, Home or a Space or Folder, Desktop shows in place of its panes, and every navigation that changes it.
 // A newer navigation cancels an older one still waiting for its Space to open, so a slow load never jumps back.
 import { untrack } from "svelte";
-import type { NoteSummary } from "../../bridge";
+import type { NoteKind, NoteSummary } from "../../bridge";
 import type { OpenMode } from "../tabs";
 import type { WorkspaceController } from "../workspace.svelte";
 
@@ -86,10 +86,10 @@ export function createOverviewNav(workspace: WorkspaceController) {
         workspace.history.back();
       }
     },
-    /** Creates a Page and shows it, closing any overview opened while it was being made. */
-    async createPage(parentId: string | null, title?: string): Promise<NoteSummary | undefined> {
+    /** Creates a Page or Base and shows it, closing any overview opened while it was being made. */
+    async createPage(parentId: string | null, title?: string, kind?: NoteKind): Promise<NoteSummary | undefined> {
       close();
-      const created = await workspace.items.createNote(parentId, title);
+      const created = await workspace.items.createNote(parentId, title, kind);
       current = undefined;
       return created;
     },

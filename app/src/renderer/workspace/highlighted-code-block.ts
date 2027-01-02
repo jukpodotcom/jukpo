@@ -7,17 +7,21 @@ import { CodeBlockLowlight, type CodeBlockLowlightOptions } from "@tiptap/extens
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { NodeView } from "@tiptap/pm/view";
 import { common, createLowlight } from "lowlight";
+import { basePreview, type BasePreview, type BasePreviewOptions } from "../editor/base-preview";
 import { mermaidPreview, type MermaidPreview } from "../editor/mermaid-preview";
 import { queryPreview, type QueryOptions, type QueryPreview } from "../editor/query-preview";
 
 const lowlight = createLowlight(common);
 const languageIds = lowlight.listLanguages().filter((id) => id !== "python-repl");
 const aliasIds = new Map<string, string | undefined>();
-// Mermaid and query are not lowlight grammars, but code-block languages that draw live output below their source.
+// Mermaid, query, and base are not lowlight grammars; they render live output below their source.
 const mermaid = "mermaid";
 const query = "query";
+const base = "base";
 
-export const HighlightedCodeBlock = CodeBlockLowlight.extend<CodeBlockLowlightOptions & { query?: QueryOptions }>({
+export const HighlightedCodeBlock = CodeBlockLowlight.extend<
+  CodeBlockLowlightOptions & { query?: QueryOptions; base?: BasePreviewOptions }
+>({
   addOptions() {
     return {
       ...this.parent?.(),
@@ -31,6 +35,7 @@ export const HighlightedCodeBlock = CodeBlockLowlight.extend<CodeBlockLowlightOp
       tabSize: 4,
       HTMLAttributes: {},
       query: undefined,
+      base: undefined,
     };
   },
 
@@ -43,7 +48,8 @@ export const HighlightedCodeBlock = CodeBlockLowlight.extend<CodeBlockLowlightOp
   addNodeView() {
     const classPrefix = this.options.languageClassPrefix ?? "";
     const queryOptions = this.options.query;
-    return (props) => languagePickerView(props, classPrefix, queryOptions);
+    const baseOptions = this.options.base;
+    return (props) => languagePickerView(props, classPrefix, queryOptions, baseOptions);
   },
 }).configure({ lowlight });
 
@@ -51,6 +57,7 @@ function languagePickerView(
   { node, editor, getPos }: NodeViewRendererProps,
   classPrefix: string,
   queryOptions: QueryOptions | undefined,
+  baseOptions: BasePreviewOptions | undefined,
 ): NodeView {
   const dom = document.createElement("div");
   dom.className = "code-block-wrap";
@@ -67,6 +74,7 @@ function languagePickerView(
   picker.setAttribute("aria-label", "Code language");
   picker.append(
     new Option("Auto-detect", ""),
+    new Option("Base", base),
     new Option("Mermaid", mermaid),
     new Option("Query", query),
     ...languageIds.map((id) => new Option(id === "plaintext" ? "Plain text" : id, id)),
@@ -107,11 +115,13 @@ function languagePickerView(
   let copiedTimer: number | undefined;
   let diagram: MermaidPreview | undefined;
   let queryView: QueryPreview | undefined;
+  let baseView: BasePreview | undefined;
   // The header and live previews are the view's own; ProseMirror reads and handles only the source.
   const ownPart = (target: Node): boolean =>
     header.contains(target) ||
     (diagram?.element.contains(target) ?? false) ||
-    (queryView?.element.contains(target) ?? false);
+    (queryView?.element.contains(target) ?? false) ||
+    (baseView?.element.contains(target) ?? false);
   const showDiagram = (language: string): void => {
     if (language !== mermaid) {
       diagram?.destroy();
@@ -138,9 +148,25 @@ function languagePickerView(
     }
     queryView.show(shown.textContent);
   };
+  const showBase = (language: string): void => {
+    if (language !== base || baseOptions === undefined) {
+      baseView?.destroy();
+      baseView?.element.remove();
+      baseView = undefined;
+      return;
+    }
+    if (baseView === undefined) {
+      baseView = basePreview(baseOptions);
+      dom.append(baseView.element);
+    }
+    baseView.show(shown.textContent);
+  };
   const show = (): void => {
     const language = languageOf(shown);
-    const id = language === "" || language === mermaid || language === query ? language : languageIdOf(language);
+    const id =
+      language === "" || language === mermaid || language === query || language === base
+        ? language
+        : languageIdOf(language);
     if (id === undefined) {
       unknownLanguage.value = language;
       unknownLanguage.text = language;
@@ -152,6 +178,7 @@ function languagePickerView(
     code.className = language === "" ? "" : `${classPrefix}${language}`;
     showDiagram(language);
     showQuery(language);
+    showBase(language);
   };
   const showEditable = (): void => {
     picker.disabled = !editor.isEditable;
@@ -209,6 +236,7 @@ function languagePickerView(
       editor.off("update", showEditable);
       diagram?.destroy();
       queryView?.destroy();
+      baseView?.destroy();
       if (copiedTimer !== undefined) window.clearTimeout(copiedTimer);
     },
   };

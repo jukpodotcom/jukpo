@@ -1,7 +1,8 @@
 // Typed Bridge contract shared by Desktop (Electron IPC), Mobile (Capacitor in-process), and Renderer UI.
 import { hasExactKeys, isUsername as isUsernameText, userChanges, type UserChange } from "@jukpo/core";
+import type { BaseViewType } from "@jukpo/core/bases";
 import type { CommentAnchor, CommentStatus } from "@jukpo/core/comments";
-import type { PropertyType } from "@jukpo/core/note-doc";
+import type { NoteKind, PropertyType } from "@jukpo/core/note-doc";
 import type { VersionDiff, VersionSnapshot } from "@jukpo/core/versions";
 import { isServerOrigin } from "./server-address";
 import { isNullableItemIcon, isSpaceColor, type SpaceColor, type SpaceLook } from "./space-look";
@@ -22,6 +23,7 @@ export {
 export { isNonEmptyBytes, isWorkspaceEvent, type WorkspaceEvent } from "./workspace-events";
 export type { UserChange } from "@jukpo/core";
 export { isCommentAnchor, isCommentStatus, type CommentAnchor, type CommentStatus } from "@jukpo/core/comments";
+export type { NoteKind } from "@jukpo/core/note-doc";
 export type { BlockChange, PropertyChange, TextChange, VersionDiff, VersionSnapshot } from "@jukpo/core/versions";
 
 export type Role = "admin" | "user";
@@ -184,6 +186,7 @@ export type FolderSummary = {
 export type NoteSummary = {
   id: string;
   spaceId: string;
+  kind?: NoteKind;
   parentId: string | null;
   title: string;
   icon: string | null;
@@ -318,6 +321,58 @@ export type PropertyKeySuggestion = {
   type: PropertyType;
 };
 
+export type BaseCellValue =
+  | { kind: "empty" }
+  | { kind: "boolean"; value: boolean }
+  | { kind: "number"; value: number }
+  | { kind: "string"; value: string }
+  | { kind: "date"; iso: string; display: string }
+  | { kind: "link"; target: string; label: string; noteId: string | null }
+  | { kind: "list"; items: readonly string[] }
+  | { kind: "error"; message: string };
+
+export type BaseColumnSpec = {
+  id: string;
+  label: string;
+  /** Property key on `Y.Map("properties")` when editable in Base views, or null for `file.*` / `formula.*`. */
+  editableKey: string | null;
+};
+
+export type BaseViewSummary = {
+  name: string;
+  type: BaseViewType;
+};
+
+export type BaseResultRow = {
+  noteId: string;
+  name: string;
+  folder: string;
+  cells: Record<string, BaseCellValue>;
+  propertyTypes: Record<string, PropertyType>;
+};
+
+export type BaseResultGroup = {
+  label: string;
+  rows: BaseResultRow[];
+};
+
+export type BaseQueryResponse =
+  | {
+      ok: true;
+      views: BaseViewSummary[];
+      activeView: BaseViewSummary;
+      columns: BaseColumnSpec[];
+      rows: BaseResultRow[];
+      groups?: BaseResultGroup[];
+      totalMatched: number;
+    }
+  | { ok: false; errors: readonly string[] };
+
+export type BaseQueryRequestOptions = {
+  viewName?: string;
+  hostNoteId?: string;
+};
+
 /** Spaces the signed-in Accounts hold, and each one's look and folder tree. */
 export type SpacesBridge = {
   catalog(): Promise<AccountCatalog[]>;
@@ -345,7 +400,13 @@ export type SpacesBridge = {
 
 /** A Page's content: creating it, opening its Yjs state, and saving local edits. */
 export type NotesBridge = {
-  create(accountId: string, spaceId: string, parentId: string | null, title?: string): Promise<NoteSummary>;
+  create(
+    accountId: string,
+    spaceId: string,
+    parentId: string | null,
+    title?: string,
+    kind?: NoteKind,
+  ): Promise<NoteSummary>;
   /** Resolves undefined when the Page does not exist or has been erased. */
   load(spaceId: string, noteId: string): Promise<NoteSnapshot | undefined>;
   /** Merges one local Yjs update into the Page and queues it for sync. */
@@ -389,6 +450,8 @@ export type IndexBridge = {
   propertyKeys(spaceId: string): Promise<PropertyKeySuggestion[]>;
   /** Distinct tags across the Space's Pages (frontmatter + inline), optionally excluding one Page. */
   tags(spaceId: string, excludeNoteId?: string): Promise<string[]>;
+  /** Evaluates an Obsidian `.base` YAML definition against the Space's local SQLite index. */
+  queryBase(spaceId: string, source: string, options?: BaseQueryRequestOptions): Promise<BaseQueryResponse>;
 };
 
 /**
@@ -624,6 +687,20 @@ export const isOptionalPositiveInteger = (value: unknown): value is number | und
 
 export const isOptionalRecentPageFilter = (value: unknown): value is RecentPageFilter | undefined =>
   value === undefined || value === "all" || value === "you" || value === "other";
+
+export const isOptionalNoteKind = (value: unknown): value is NoteKind | undefined =>
+  value === undefined || value === "page" || value === "base";
+
+export function isOptionalBaseQueryOptions(value: unknown): value is BaseQueryRequestOptions | undefined {
+  if (value === undefined) return true;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  for (const key of Object.keys(value)) {
+    if (key !== "viewName" && key !== "hostNoteId") return false;
+  }
+  const viewName: unknown = Reflect.get(value, "viewName");
+  const hostNoteId: unknown = Reflect.get(value, "hostNoteId");
+  return isOptionalNonEmptyString(viewName) && isOptionalNonEmptyString(hostNoteId);
+}
 
 export function isTreeItem(value: unknown): value is TreeItem {
   if (!hasExactKeys(value, ["kind", "id"])) return false;

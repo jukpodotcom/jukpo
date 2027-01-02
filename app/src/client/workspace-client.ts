@@ -9,7 +9,7 @@ import {
   normalizeCommentBody,
   type CommentEventPayload,
 } from "@jukpo/core/comments";
-import { NoteDoc } from "@jukpo/core/note-doc";
+import { NoteDoc, type NoteKind } from "@jukpo/core/note-doc";
 import { diffVersionSnapshot, encodeVersionPayload, type VersionSnapshot } from "@jukpo/core/versions";
 import {
   isCommentAnchor,
@@ -18,6 +18,8 @@ import {
   type Account,
   type AccountCatalog,
   type AttachmentSummary,
+  type BaseQueryRequestOptions,
+  type BaseQueryResponse,
   type CommentThreadSummary,
   type FolderSummary,
   type MemberChange,
@@ -641,11 +643,18 @@ export function createWorkspaceClient({
     },
 
     notes: {
-      async create(accountId: string, spaceId: string, parentId: string | null, title?: string): Promise<NoteSummary> {
+      async create(
+        accountId: string,
+        spaceId: string,
+        parentId: string | null,
+        title?: string,
+        kind?: NoteKind,
+      ): Promise<NoteSummary> {
         await requireSpaceRole(accountId, spaceId, ["owner", "editor"]);
         const created = await store.notes.create(accountId, spaceId, {
           parentId,
           ...(title !== undefined ? { title } : {}),
+          ...(kind !== undefined ? { kind } : {}),
         });
         sync.notifyLocalEdit(accountId, spaceId);
         emitEvent({ kind: "space-changed", spaceId });
@@ -838,6 +847,13 @@ export function createWorkspaceClient({
         const tags = await store.notes.tags(spaceId, excludeNoteId);
         await requireSpaceAccess(spaceId);
         return tags;
+      },
+
+      async queryBase(spaceId: string, source: string, options?: BaseQueryRequestOptions): Promise<BaseQueryResponse> {
+        await requireSpaceAccess(spaceId);
+        const result = await store.bases.queryBase(spaceId, source, options);
+        await requireSpaceAccess(spaceId);
+        return result;
       },
     },
 
@@ -1057,6 +1073,7 @@ function toNoteSummary(row: StoredNoteSummary): NoteSummary {
   return {
     id: row.id,
     spaceId: row.spaceId,
+    ...(row.kind === "base" ? { kind: "base" as const } : {}),
     parentId: row.parentId,
     title: row.title,
     icon: row.icon,

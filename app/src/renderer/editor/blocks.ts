@@ -15,6 +15,7 @@ import { columnResizing, columnResizingPluginKey } from "@tiptap/pm/tables";
 import StarterKit from "@tiptap/starter-kit";
 import { isWebAddress } from "../../bridge";
 import { HighlightedCodeBlock } from "../workspace/highlighted-code-block";
+import type { BasePreviewOptions } from "./base-preview";
 import { Callout } from "./callout";
 import { Details } from "./details";
 import { footnotes } from "./footnotes";
@@ -249,7 +250,11 @@ const LastLine = Extension.create({
 });
 
 /** Every text-level Block and mark a Note holds; `openLink` opens a web link the writer follows. */
-export function textBlocks(openLink: (url: string) => void, query?: QueryOptions): Extensions {
+export function textBlocks(
+  openLink: (url: string) => void,
+  query?: QueryOptions,
+  base?: BasePreviewOptions,
+): Extensions {
   return [
     StarterKit.configure({
       undoRedo: false,
@@ -258,7 +263,7 @@ export function textBlocks(openLink: (url: string) => void, query?: QueryOptions
       trailingNode: false,
       heading: { levels: [1, 2, 3, 4, 5, 6] },
     }),
-    query === undefined ? HighlightedCodeBlock : HighlightedCodeBlock.configure({ query }),
+    query === undefined && base === undefined ? HighlightedCodeBlock : HighlightedCodeBlock.configure({ query, base }),
     TaskList,
     ToDo.configure({ nested: true }),
     Callout.extend({ content: boxContent }),

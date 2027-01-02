@@ -6,6 +6,7 @@ import {
   type Bridge,
   type FolderSummary,
   type MemberChange,
+  type NoteKind,
   type NoteSummary,
   type SpaceLook,
   type SpaceLookChange,
@@ -520,20 +521,20 @@ export function createWorkspaceController(
       await runAction(() => bridge.tree.renameFolder(entry.accountId, space.id, folderId, name));
       await loadSpaceContents(space.id);
     },
-    /** Creates a Note without opening it, resolving once the Space lists it; undefined after reporting a failure. */
-    async addNote(parentId: string | null, title?: string): Promise<NoteSummary | undefined> {
+    /** Creates a Note or standalone Base without opening it, resolving once the Space lists it. */
+    async addNote(parentId: string | null, title?: string, kind?: NoteKind): Promise<NoteSummary | undefined> {
       if (active === undefined) return undefined;
       const { entry, space } = active;
-      const created = await runAction(() => bridge.notes.create(entry.accountId, space.id, parentId, title));
+      const created = await runAction(() => bridge.notes.create(entry.accountId, space.id, parentId, title, kind));
       if (created !== undefined) {
         await loadSpaceContents(space.id);
         await refreshCatalog();
       }
       return created;
     },
-    async createNote(parentId: string | null, title?: string): Promise<NoteSummary | undefined> {
+    async createNote(parentId: string | null, title?: string, kind?: NoteKind): Promise<NoteSummary | undefined> {
       const spaceId = active?.space.id;
-      const created = await items.addNote(parentId, title);
+      const created = await items.addNote(parentId, title, kind);
       if (created !== undefined && spaceId !== undefined) {
         updateLayout(spaceId, (layout) => openInPane(layout, created.id, "current"));
       }

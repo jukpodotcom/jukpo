@@ -1,5 +1,6 @@
 <!-- Browser-style tab strip with drag-to-reorder, cross-pane drag transfers, split toggle, and context menu. -->
 <script lang="ts">
+  import type { NoteKind } from "../../bridge";
   import type { PaneId, SplitEdge } from "../split-layout";
   import { tabNoteId, type TabStrip } from "../tabs";
   import { tooltip } from "../tooltip.svelte";
@@ -30,7 +31,7 @@
     ondragtab,
   }: {
     tabs: TabStrip;
-    noteInfo: (noteId: string) => { title: string; icon: string | null };
+    noteInfo: (noteId: string) => { title: string; icon: string | null; kind?: NoteKind };
     paneId: PaneId;
     paneLabel?: string;
     inactive?: boolean;
@@ -195,7 +196,7 @@
           }}
         >
           {#if info !== undefined}
-            <Icon name="note" icon={info.icon} />
+            <Icon name={info.kind === "base" ? "table" : "note"} icon={info.icon} />
           {/if}
           <span class="tab-label">{label}</span>
         </button>
