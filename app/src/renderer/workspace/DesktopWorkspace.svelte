@@ -497,7 +497,6 @@
       void workspace.spaces.create(accountId, name);
     }}
     onspaceaction={(accountId, space, action) => openSpaceDialog(accountId, space.id, action)}
-    onaccounts={() => openAccounts()}
     onsettings={() => openAppSettings()}
   />
 

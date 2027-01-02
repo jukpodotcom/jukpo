@@ -87,7 +87,7 @@ test.describe("Desktop App Settings and Account management", () => {
       await page.keyboard.press("ControlOrMeta+Shift+T");
       await expect(page.getByRole("toolbar", { name: "Formatting" })).toBeHidden();
 
-      await page.getByRole("button", { name: "Accounts", exact: true }).click();
+      await page.getByRole("button", { name: /^Account \(/ }).click();
       const accounts = page.getByRole("dialog", { name: "Accounts" });
       await expect(accounts).toBeVisible();
 
@@ -161,7 +161,7 @@ test.describe("Desktop App Settings and Account management", () => {
         await restartedPage.keyboard.press("Escape");
         await expect(restartedPage.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
 
-        await restartedPage.getByRole("button", { name: "Accounts", exact: true }).click();
+        await restartedPage.getByRole("button", { name: /^Account \(/ }).click();
         const reopened = restartedPage.getByRole("dialog", { name: "Accounts" });
         await reopened.getByRole("button", { name: "Log out" }).click();
         await expect(restartedPage.getByRole("heading", { name: "Connect your server" })).toBeVisible();
